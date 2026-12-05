@@ -187,7 +187,7 @@ impl Layer {
         })
         .detach();
         cx.subscribe(runs, |layer, _, event: &RunEvent, _| {
-            if !event.changes_state() {
+            if matches!(event, RunEvent::Pressed(_)) {
                 return;
             }
             // A wait for the canvas is its run's: the next run's canvas must not open the overlay unasked.

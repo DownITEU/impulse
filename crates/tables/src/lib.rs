@@ -4,7 +4,6 @@ mod cheat_engine;
 pub mod engine;
 mod index;
 pub mod mapping;
-mod run;
 mod sheet;
 mod source;
 mod table;

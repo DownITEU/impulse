@@ -162,12 +162,6 @@ library-source-change = Cambiar .exe
 library-source-remove = Quitar .exe
 library-source-trainer = Cambiar trainer...
 library-source-own-trainer = Su propio trainer
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = Versión
 library-version-row = { $date } · { $count } mods
 library-version-latest = { $date } · { $count } mods · última
@@ -243,8 +237,6 @@ cheats-edit-collection = Editar colección
 cheats-new-collection = Nueva colección
 cheats-pin = Fijar
 cheats-unpin = Desfijar
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -315,8 +307,6 @@ run-elevate-restart = Reiniciar como administrador
 run-rival-wait = Esperando a que se cierre { $app }
 run-rival-close = Cerrar { $app }
 run-rival-elevated = { $app } se ejecuta como administrador: ciérralo tú y vuelve a iniciar el juego
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1126,9 +1116,6 @@ wand-part-browser-about = Navegador de Microsoft para iniciar sesión, unos 300 
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = un archivo descargado no está firmado por WeMod
 wand-browser-unfinished = el instalador de WebView2 no terminó
 wand-category-challenge = Mods de desafío
@@ -1206,7 +1193,6 @@ panel-run-idle = Inactivo
 panel-run-starting = Iniciando
 panel-run-live = Trainer activo
 panel-run-stopping = Parando
-# outdated, English now: Failed
 panel-run-failed = Error al iniciar
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1232,8 +1218,6 @@ panel-cheat-unpin = Desfijar { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = Reset
 panel-actions-collect = Colección
 panel-actions-forget = Eliminar la colección { $name }

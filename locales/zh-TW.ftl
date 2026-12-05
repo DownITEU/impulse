@@ -156,12 +156,6 @@ library-source-change = 更換 .exe
 library-source-remove = 移除 .exe
 library-source-trainer = 更換修改器…
 library-source-own-trainer = 專屬修改器
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = 版本
 library-version-row = { $date } · { $count } 個修改項目
 library-version-latest = { $date } · { $count } 個修改項目 · 最新
@@ -228,8 +222,6 @@ cheats-edit-collection = 編輯組合
 cheats-new-collection = 新增組合
 cheats-pin = 釘選
 cheats-unpin = 取消釘選
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -296,8 +288,6 @@ run-elevate-restart = 以系統管理員身分重新啟動
 run-rival-wait = 正在等待 { $app } 關閉
 run-rival-close = 關閉 { $app }
 run-rival-elevated = { $app } 正以系統管理員身分執行：請自行關閉後再重新啟動
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1089,9 +1079,6 @@ wand-part-browser-about = 用於登入的 Microsoft 瀏覽器元件，約 300 MB
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = 下載的檔案未經 WeMod 簽章
 wand-browser-unfinished = WebView2 安裝程式未完成安裝
 wand-category-challenge = 挑戰修改
@@ -1168,7 +1155,6 @@ panel-run-idle = 未執行
 panel-run-starting = 啟動中
 panel-run-live = 修改器已開啟
 panel-run-stopping = 停止中
-# outdated, English now: Failed
 panel-run-failed = 無法啟動
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1192,8 +1178,6 @@ panel-cheat-unpin = 取消釘選 { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = 重設
 panel-actions-collect = 組合
 panel-actions-forget = 刪除組合 { $name }

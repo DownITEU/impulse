@@ -156,12 +156,6 @@ library-source-change = .exe बदलें
 library-source-remove = .exe हटाएँ
 library-source-trainer = ट्रेनर बदलें...
 library-source-own-trainer = इसका अपना ट्रेनर
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = वर्शन
 library-version-row = { $date } · { $count } मॉड
 library-version-latest = { $date } · { $count } मॉड · नवीनतम
@@ -228,8 +222,6 @@ cheats-edit-collection = कलेक्शन एडिट करें
 cheats-new-collection = नया कलेक्शन
 cheats-pin = पिन करें
 cheats-unpin = अनपिन करें
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -297,8 +289,6 @@ run-elevate-restart = एडमिनिस्ट्रेटर के रू�
 run-rival-wait = { $app } के बंद होने का इंतज़ार है
 run-rival-close = { $app } बंद करें
 run-rival-elevated = { $app } एडमिनिस्ट्रेटर के रूप में चल रहा है: इसे खुद बंद करें, फिर दोबारा लॉन्च करें
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1109,9 +1099,6 @@ wand-part-browser-about = साइन इन करने के लिए Micr
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = डाउनलोड की गई कोई फ़ाइल WeMod द्वारा हस्ताक्षरित नहीं है
 wand-browser-unfinished = WebView2 इंस्टॉलर पूरा नहीं हुआ
 wand-category-challenge = चैलेंज मॉड
@@ -1189,7 +1176,6 @@ panel-run-idle = नहीं चल रहा
 panel-run-starting = शुरू हो रहा है
 panel-run-live = ट्रेनर चालू
 panel-run-stopping = रुक रहा है
-# outdated, English now: Failed
 panel-run-failed = शुरू नहीं हो सका
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1215,8 +1201,6 @@ panel-cheat-unpin = { $name } अनपिन करें
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = रीसेट करें
 panel-actions-collect = कलेक्शन
 panel-actions-forget = कलेक्शन { $name } हटाएँ

@@ -71,8 +71,8 @@ impl Trainers {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&library, |trainers, _, event: &LibraryEvent, cx| match event {
-            // A map link is not the trainer's; an import's trainer comes as `Retrained`.
-            LibraryEvent::Linked | LibraryEvent::Imported(_) => {}
+            // A map link is not the trainer's.
+            LibraryEvent::Linked => {}
             LibraryEvent::Retrained(game) => {
                 trainers.shelf.forget(game);
                 trainers.open(cx);
@@ -228,24 +228,11 @@ impl Trainers {
         }
     }
 
-    /// The write's number (`Sheet::set`); `None`: the cheat waits for its parent.
-    pub fn set(&mut self, game: &GameId, index: usize, value: f64, cx: &mut Context<Self>) -> Option<u32> {
-        let write = self.shelf.sheet_mut(game)?.set(index, value)?;
+    pub fn set(&mut self, game: &GameId, index: usize, value: f64, cx: &mut Context<Self>) {
+        let Some(sheet) = self.shelf.sheet_mut(game) else { return };
+        sheet.values[index] = value;
         cx.emit(TrainerEvent::Set { game: game.clone(), index, value });
         cx.notify();
-        Some(write)
-    }
-
-    /// The run's session took or refused `index`'s write `write` of `sent` (`Sheet::answered`).
-    pub fn answered(&mut self, game: &GameId, index: usize, write: u32, sent: f64, taken: bool, cx: &mut Context<Self>) {
-        let Some(sheet) = self.shelf.sheet_mut(game) else { return };
-        let was = sheet.values[index];
-        sheet.answered(index, write, sent, taken);
-        let value = sheet.values[index];
-        if value != was {
-            cx.emit(TrainerEvent::Set { game: game.clone(), index, value });
-            cx.notify();
-        }
     }
 
     /// Every cheat at rest, as a trainer starts.
@@ -339,7 +326,7 @@ impl Trainers {
 
     /// Keeps a run's time and what it leaves on.
     pub fn run_closed(&mut self, game: &GameId, secs: u64, cx: &mut Context<Self>) {
-        match self.shelf.sheet(game).map(|sheet| (sheet.trainer.clone(), sheet.left())) {
+        match self.shelf.sheet(game).map(|sheet| (sheet.trainer.clone(), sheet.live_values())) {
             Some((trainer, left)) => self.profiles.edit_run(game, &trainer, |game, trainer| run::closed(game, trainer, secs, Some(left))),
             // The caches were cleared: only the time is kept.
             None => self.profiles.edit_game(game, |game| run::closed(game, &mut TrainerProfile::default(), secs, None)),

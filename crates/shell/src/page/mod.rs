@@ -5,7 +5,6 @@ mod disclaimer;
 mod header;
 mod hero;
 mod hosted;
-mod imported;
 mod pane;
 mod setup_notice;
 mod signed_out;
@@ -54,7 +53,6 @@ use disclaimer::Disclaimer;
 use header::{header, search_box};
 use hero::Hero;
 use hosted::HostedGame;
-use imported::imported;
 use setup_notice::SetupNotice;
 use signed_out::SignedOut;
 use status::status_bar;
@@ -127,7 +125,6 @@ impl Page {
         cx.observe(&account, |_, _, cx| cx.notify()).detach();
         let setup_notice = cx.new(|cx| SetupNotice::new(setup, disclaimer, window, cx));
         let signed_out = cx.new(|cx| SignedOut::new(account.clone(), setup_notice.clone(), registry.clone(), window, cx));
-        imported(&library, setup_notice.clone(), window, cx);
         let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, cx));
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
         let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), elevation.resume, elevation.restart, cx));
@@ -233,7 +230,7 @@ impl Page {
             })
             .detach();
             cx.subscribe(&runs, |sidebar: &mut Sidebar, _, event: &RunEvent, cx| {
-                if event.changes_state() {
+                if !matches!(event, RunEvent::Pressed(_)) {
                     sidebar.remark(cx);
                 }
             })

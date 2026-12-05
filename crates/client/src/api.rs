@@ -53,14 +53,12 @@ pub enum View {
         game: Option<u32>,
         trainer: Sheet,
     },
-    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number; and
-    /// whether it waits on its parent, its control off.
+    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number.
     Values {
         sheet: u32,
         values: Vec<f64>,
-        waits: Vec<bool>,
     },
-    /// `since`: when the run went live, in Unix seconds; `why`: why the last run failed, worded.
+    /// `since`: when the run went live, in Unix seconds; `why`: a failed start's reason, worded.
     Run {
         state: RunState,
         game: Option<u32>,
@@ -124,8 +122,6 @@ pub struct CheatRow {
     /// The bound hotkeys as the desktop's caps print them (`↓ F4`); none for a mod without keys.
     pub keys: Vec<String>,
     pub control: Control,
-    /// The cheat it waits on, by index.
-    pub parent: Option<u32>,
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -184,7 +180,7 @@ pub enum RunState {
     Starting,
     Live,
     Stopping,
-    /// The last run failed to start or ended failing; `Run::why` says why, until the next.
+    /// The last start failed; `Run::why` says why, until the next run.
     Failed,
 }
 

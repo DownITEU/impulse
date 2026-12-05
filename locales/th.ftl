@@ -156,12 +156,6 @@ library-source-change = เปลี่ยน .exe
 library-source-remove = ลบ .exe
 library-source-trainer = เปลี่ยนเทรนเนอร์...
 library-source-own-trainer = เทรนเนอร์ของตัวเอง
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = เวอร์ชัน
 library-version-row = { $date } · { $count } ม็อด
 library-version-latest = { $date } · { $count } ม็อด · ล่าสุด
@@ -228,8 +222,6 @@ cheats-edit-collection = แก้ไขชุด
 cheats-new-collection = ชุดใหม่
 cheats-pin = ปักหมุด
 cheats-unpin = เลิกปักหมุด
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -297,8 +289,6 @@ run-elevate-restart = รีสตาร์ทด้วยสิทธิ์ผ�
 run-rival-wait = กำลังรอให้ { $app } ปิด
 run-rival-close = ปิด { $app }
 run-rival-elevated = { $app } รันด้วยสิทธิ์ผู้ดูแลระบบ: ปิดแอปนั้นเองแล้วเปิดใหม่อีกครั้ง
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1090,9 +1080,6 @@ wand-part-browser-about = เบราว์เซอร์ของ Microsoft �
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = ไฟล์ที่ดาวน์โหลดไม่ได้ลงนามโดย WeMod
 wand-browser-unfinished = ตัวติดตั้ง WebView2 ทำงานไม่เสร็จ
 wand-category-challenge = ม็อดชาเลนจ์
@@ -1170,7 +1157,6 @@ panel-run-idle = ไม่ได้ทำงาน
 panel-run-starting = กำลังเริ่ม
 panel-run-live = เทรนเนอร์เปิดอยู่
 panel-run-stopping = กำลังหยุด
-# outdated, English now: Failed
 panel-run-failed = เริ่มไม่สำเร็จ
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1196,8 +1182,6 @@ panel-cheat-unpin = เลิกปักหมุด { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = รีเซ็ต
 panel-actions-collect = ชุด
 panel-actions-forget = ลบชุด { $name }

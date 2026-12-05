@@ -156,12 +156,6 @@ library-source-change = Ubah .exe
 library-source-remove = Hapus .exe
 library-source-trainer = Ganti trainer...
 library-source-own-trainer = Trainer bawaan
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = Versi
 library-version-row = { $date } · { $count } mod
 library-version-latest = { $date } · { $count } mod · terbaru
@@ -228,8 +222,6 @@ cheats-edit-collection = Edit koleksi
 cheats-new-collection = Koleksi baru
 cheats-pin = Sematkan
 cheats-unpin = Lepas sematan
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -294,8 +286,6 @@ run-elevate-restart = Mulai ulang sebagai administrator
 run-rival-wait = Menunggu { $app } ditutup
 run-rival-close = Tutup { $app }
 run-rival-elevated = { $app } berjalan sebagai administrator: tutup sendiri, lalu jalankan lagi
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1087,9 +1077,6 @@ wand-part-browser-about = Browser Microsoft untuk masuk ke akun, sekitar 300 MB
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = file yang diunduh tidak ditandatangani oleh WeMod
 wand-browser-unfinished = penginstal WebView2 tidak selesai
 wand-category-challenge = Mod tantangan
@@ -1164,7 +1151,6 @@ panel-run-idle = Tidak berjalan
 panel-run-starting = Menjalankan
 panel-run-live = Trainer aktif
 panel-run-stopping = Menghentikan
-# outdated, English now: Failed
 panel-run-failed = Gagal berjalan
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1184,8 +1170,6 @@ panel-cheat-unpin = Lepas sematan { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = Reset
 panel-actions-collect = Koleksi
 panel-actions-forget = Hapus koleksi { $name }

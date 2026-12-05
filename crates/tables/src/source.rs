@@ -6,10 +6,7 @@ mod tests;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
 };
 
 use anyhow::{Context, Result};
@@ -32,8 +29,6 @@ use crate::{
 pub struct Tables {
     index: Arc<Index>,
     ce: Arc<CheatEngine>,
-    /// An import was tried this session: CE is asked for though none was kept.
-    wanted: Arc<AtomicBool>,
 }
 
 impl Tables {
@@ -41,7 +36,7 @@ impl Tables {
 
     /// Keeps its files under `root` (blocking: drops what no table names).
     pub fn new(root: &Path) -> Self {
-        Self { index: Arc::new(Index::load(root)), ce: Arc::new(CheatEngine::load(root)), wanted: Arc::default() }
+        Self { index: Arc::new(Index::load(root)), ce: Arc::new(CheatEngine::load(root)) }
     }
 }
 
@@ -75,7 +70,6 @@ impl model::Imports for Tables {
     }
 
     fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
-        self.wanted.store(true, Ordering::Relaxed);
         let (index, ce) = (self.index.clone(), self.ce.clone());
         async move {
             import(index, ce, &path).await.map(|entry| imported(&entry)).map_err(|e| {
@@ -92,14 +86,13 @@ impl model::Imports for Tables {
     }
 }
 
-/// One part, Cheat Engine, listed once it is found or a table needs it (kept or tried): a user without tables is never
-/// asked for it.
+/// One part, Cheat Engine, listed once it is found or a table needs it: a user without tables is never asked for it.
 impl model::Setup for Tables {
     fn parts(&self) -> BoxFuture<'static, Vec<Part>> {
-        let (index, ce, wanted) = (self.index.clone(), self.ce.clone(), self.wanted.load(Ordering::Relaxed));
+        let (index, ce) = (self.index.clone(), self.ce.clone());
         unblock(move || {
             let part = ce.part();
-            (part.found.is_some() || wanted || !index.is_empty()).then_some(part).into_iter().collect()
+            (part.found.is_some() || !index.is_empty()).then_some(part).into_iter().collect()
         })
         .boxed()
     }
@@ -151,6 +144,6 @@ async fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: &Path) -> Result<
 
 fn imported(entry: &Entry) -> Imported {
     let id = Ref::new(&crate::source(), &entry.id);
-    let offer = Offer { id, cheats: entry.cheats, builds: None, revision: Some(entry.revision.clone()) };
+    let offer = Offer { id, cheats: entry.cheats, builds: Vec::new(), revision: Some(entry.revision.clone()) };
     Imported { offer, name: entry.name.clone() }
 }

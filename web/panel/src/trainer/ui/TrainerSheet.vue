@@ -16,13 +16,7 @@ import CollectDialog from './CollectDialog.vue';
 import CollectionsDialog from './CollectionsDialog.vue';
 
 /** The open game's trainer: collections, search and Reset over its sections. */
-const props = defineProps<{
-    trainer: Trainer;
-    values: number[] | null;
-    waits: boolean[] | null;
-    online: boolean;
-    live: boolean;
-}>();
+const props = defineProps<{ trainer: Trainer; values: number[] | null; online: boolean; live: boolean }>();
 
 const t = useT();
 const query = ref('');
@@ -151,7 +145,6 @@ const collectButton = computed(() => ({
                     :ready
                     :sheet="trainer.sheet"
                     :values
-                    :waits
                     :query="query.trim()"
                     :online
                     :live />

@@ -161,12 +161,6 @@ library-source-change = Змінити .exe
 library-source-remove = Відв'язати .exe
 library-source-trainer = Змінити трейнер...
 library-source-own-trainer = Свій трейнер
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = Версія
 library-version-row = { $date } · { $count ->
     [one] { $count } мод
@@ -253,8 +247,6 @@ cheats-edit-collection = Змінити колекцію
 cheats-new-collection = Нова колекція
 cheats-pin = Закріпити
 cheats-unpin = Відкріпити
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -329,8 +321,6 @@ run-elevate-restart = Перезапустити від імені адміні�
 run-rival-wait = Чекаємо на закриття { $app }
 run-rival-close = Закрити { $app }
 run-rival-elevated = Програму { $app } запущено від імені адміністратора: закрийте її самі й запустіть гру знову
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1152,9 +1142,6 @@ wand-part-browser-about = Браузер Microsoft для входу в облі
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = завантажений файл не має підпису WeMod
 wand-browser-unfinished = інсталятор WebView2 не завершив роботу
 wand-category-challenge = Випробування
@@ -1234,7 +1221,6 @@ panel-run-idle = Не запущено
 panel-run-starting = Запускаємо
 panel-run-live = Трейнер активний
 panel-run-stopping = Зупиняємо
-# outdated, English now: Failed
 panel-run-failed = Не вдалося запустити
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1264,8 +1250,6 @@ panel-cheat-unpin = Відкріпити «{ $name }»
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = Скинути
 panel-actions-collect = Колекція
 panel-actions-forget = Видалити колекцію «{ $name }»

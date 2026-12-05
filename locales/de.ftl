@@ -156,12 +156,6 @@ library-source-change = .exe ändern
 library-source-remove = .exe entfernen
 library-source-trainer = Trainer wechseln...
 library-source-own-trainer = Eigener Trainer
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = Version
 library-version-row = { $date } · { $count } Mods
 library-version-latest = { $date } · { $count } Mods · neueste
@@ -234,8 +228,6 @@ cheats-edit-collection = Sammlung bearbeiten
 cheats-new-collection = Neue Sammlung
 cheats-pin = Anheften
 cheats-unpin = Lösen
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -306,8 +298,6 @@ run-elevate-restart = Als Administrator neu starten
 run-rival-wait = Warte, bis { $app } geschlossen wird
 run-rival-close = { $app } schließen
 run-rival-elevated = { $app } läuft als Administrator: schließe es selbst und starte dann erneut
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1117,9 +1107,6 @@ wand-part-browser-about = Microsofts Browser für die Anmeldung, ca. 300 MB
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = eine heruntergeladene Datei ist nicht von WeMod signiert
 wand-browser-unfinished = das WebView2-Installationsprogramm wurde nicht abgeschlossen
 wand-category-challenge = Challenge-Mods
@@ -1197,7 +1184,6 @@ panel-run-idle = Trainer inaktiv
 panel-run-starting = Startet
 panel-run-live = Trainer aktiv
 panel-run-stopping = Stoppt
-# outdated, English now: Failed
 panel-run-failed = Start fehlgeschlagen
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1223,8 +1209,6 @@ panel-cheat-unpin = { $name } lösen
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = Reset
 panel-actions-collect = Sammlung
 panel-actions-forget = Sammlung { $name } löschen

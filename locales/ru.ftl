@@ -161,12 +161,6 @@ library-source-change = Сменить .exe
 library-source-remove = Убрать .exe
 library-source-trainer = Сменить трейнер...
 library-source-own-trainer = Свой трейнер
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = Версия
 library-version-row = { $date } · { $count ->
     [one] { $count } мод
@@ -253,8 +247,6 @@ cheats-edit-collection = Изменить коллекцию
 cheats-new-collection = Новая коллекция
 cheats-pin = Закрепить
 cheats-unpin = Открепить
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -329,8 +321,6 @@ run-elevate-restart = Перезапустить от имени админис�
 run-rival-wait = Ожидание закрытия { $app }
 run-rival-close = Закрыть { $app }
 run-rival-elevated = Приложение { $app } запущено от имени администратора: закройте его вручную и запустите снова
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1152,9 +1142,6 @@ wand-part-browser-about = Браузер Microsoft для входа, около
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = скачанный файл не подписан WeMod
 wand-browser-unfinished = установщик WebView2 не завершил работу
 wand-category-challenge = Испытания
@@ -1234,7 +1221,6 @@ panel-run-idle = Трейнер выключен
 panel-run-starting = Запуск
 panel-run-live = Трейнер работает
 panel-run-stopping = Остановка
-# outdated, English now: Failed
 panel-run-failed = Не удалось запустить
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1264,8 +1250,6 @@ panel-cheat-unpin = Открепить { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = Сброс
 panel-actions-collect = Коллекция
 panel-actions-forget = Удалить коллекцию { $name }

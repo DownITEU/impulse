@@ -156,12 +156,6 @@ library-source-change = .exe 변경
 library-source-remove = .exe 제거
 library-source-trainer = 트레이너 변경...
 library-source-own-trainer = 전용 트레이너
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = 버전
 library-version-row = { $date } · 모드 { $count }개
 library-version-latest = { $date } · 모드 { $count }개 · 최신
@@ -228,8 +222,6 @@ cheats-edit-collection = 컬렉션 편집
 cheats-new-collection = 새 컬렉션
 cheats-pin = 고정
 cheats-unpin = 고정 해제
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -294,8 +286,6 @@ run-elevate-restart = 관리자 권한으로 다시 시작
 run-rival-wait = { $app } 종료 대기 중
 run-rival-close = { $app } 닫기
 run-rival-elevated = { $app } 앱이 관리자 권한으로 실행 중입니다: 직접 닫은 후 다시 실행하세요
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1087,9 +1077,6 @@ wand-part-browser-about = 로그인에 사용되는 Microsoft 브라우저, 약 
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = 다운로드한 파일에 WeMod 서명이 없습니다
 wand-browser-unfinished = WebView2 설치 프로그램이 완료되지 않았습니다
 wand-category-challenge = 챌린지 모드
@@ -1164,7 +1151,6 @@ panel-run-idle = 실행 중 아님
 panel-run-starting = 시작 중
 panel-run-live = 트레이너 켜짐
 panel-run-stopping = 중지 중
-# outdated, English now: Failed
 panel-run-failed = 시작되지 않음
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1184,8 +1170,6 @@ panel-cheat-unpin = { $name } 고정 해제
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = 초기화
 panel-actions-collect = 컬렉션
 panel-actions-forget = 컬렉션 { $name } 삭제

@@ -156,12 +156,6 @@ library-source-change = .exe değiştir
 library-source-remove = .exe kaldır
 library-source-trainer = Trainer değiştir...
 library-source-own-trainer = Kendi trainer'ı
-# library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
 library-source-version = Sürüm
 library-version-row = { $date } · { $count } hile
 library-version-latest = { $date } · { $count } hile · en son
@@ -228,8 +222,6 @@ cheats-edit-collection = Koleksiyonu düzenle
 cheats-new-collection = Yeni koleksiyon
 cheats-pin = Sabitle
 cheats-unpin = Sabitlemeyi kaldır
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -297,8 +289,6 @@ run-elevate-restart = Yönetici olarak yeniden başlat
 run-rival-wait = { $app } uygulamasının kapanması bekleniyor
 run-rival-close = { $app } uygulamasını kapat
 run-rival-elevated = { $app } yönetici olarak çalışıyor: kendin kapatıp tekrar başlat
-# run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
 
 ## Map
 
@@ -1105,9 +1095,6 @@ wand-part-browser-about = Giriş yapmak için Microsoft'un tarayıcısı, yakla�
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = indirilen bir dosya WeMod tarafından imzalanmamış
 wand-browser-unfinished = WebView2 yükleyicisi tamamlanmadı
 wand-category-challenge = Zorluk
@@ -1185,7 +1172,6 @@ panel-run-idle = Trainer kapalı
 panel-run-starting = Başlatılıyor
 panel-run-live = Trainer açık
 panel-run-stopping = Trainer kapanıyor
-# outdated, English now: Failed
 panel-run-failed = Başlatılamadı
 # panel-run-start = Start
 # panel-run-stop = Stop
@@ -1211,8 +1197,6 @@ panel-cheat-unpin = Sabitlemeyi kaldır: { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
 panel-actions-reset = Sıfırla
 panel-actions-collect = Koleksiyon
 panel-actions-forget = { $name } koleksiyonunu sil

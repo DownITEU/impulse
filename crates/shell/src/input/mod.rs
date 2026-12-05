@@ -114,7 +114,7 @@ struct Config {
 impl Input {
     pub fn new(runs: &Entity<Runs>, cx: &mut Context<Self>) -> Self {
         cx.subscribe(runs, |input, runs, event: &RunEvent, cx| {
-            if event.changes_state() {
+            if !matches!(event, RunEvent::Pressed(_)) {
                 input.shared.live.store(runs.read(cx).pid().unwrap_or(0), Relaxed);
                 input.sync(cx);
             }

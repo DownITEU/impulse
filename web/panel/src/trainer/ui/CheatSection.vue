@@ -14,7 +14,6 @@ const props = defineProps<{
     ready: Ready;
     sheet: number;
     values: number[] | null;
-    waits: boolean[] | null;
     query: string;
     online: boolean;
     live: boolean;
@@ -30,10 +29,6 @@ const open = computed({
 });
 const count = computed(() => String(props.shown.cheats.length).padStart(2, '0'));
 const on = computed(() => countToggles(props.ready, props.values, props.shown.cheats));
-const parentOf = (cheat: number) => {
-    const parent = props.ready.cheats[cheat]?.parent;
-    return parent == null ? null : (props.ready.cheats[parent]?.name ?? '');
-};
 </script>
 
 <template>
@@ -50,8 +45,6 @@ const parentOf = (cheat: number) => {
                 :cheat
                 :sheet
                 :value="values?.[cheat]"
-                :waits="waits?.[cheat]"
-                :parent="parentOf(cheat)"
                 :query
                 :online
                 :live />

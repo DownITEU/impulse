@@ -18,7 +18,7 @@ use std::{
     time::Instant,
 };
 
-use model::{Imported, Installation, Offer, Origin, Ref, StoreId};
+use model::{Installation, Offer, Origin, Ref, StoreId};
 
 pub use find::{Find, rank};
 pub use id::GameId;
@@ -41,8 +41,6 @@ pub enum Support {
     UpdatePending,
     /// There is a trainer, but the game version could not be read.
     Unverified,
-    /// The trainer names no builds, so none is checked.
-    NotChecked,
     NoTrainer,
 }
 
@@ -74,8 +72,8 @@ pub struct Game {
     pub thumbnail: Option<String>,
     /// As the source knows it, for asking for the trainer and the maps.
     pub source: Arc<model::Game>,
-    /// The trainer used instead of its own, as the user chose (`Library::relink`).
-    pub trainer_from: Option<Choice>,
+    /// The release whose trainer is used instead of its own, as the user chose (`Library::relink`).
+    pub trainer_from: Option<Release>,
     /// The title's other releases with a trainer, one per trainer, other than its own's.
     pub others: Vec<Release>,
     /// The install in use: a launcher's, or an executable the user picked; `None` for a catalog game (`browse`).
@@ -99,21 +97,18 @@ impl Game {
         installs.flat_map(|install| iter::once(&install.location).chain(&install.alternates)).any(|dir| exe.starts_with(dir))
     }
 
-    /// The trainer in use: the chosen one, else its own.
+    /// The trainer in use: the chosen record's, else its own.
     pub fn offer(&self) -> Option<&Offer> {
-        self.trainer_from.as_ref().map_or(self.source.trainer.as_ref(), |from| Some(&from.offer))
+        self.trained_by()?.trainer.as_ref()
     }
 
-    /// What a trainer link names for the trainer in use: its record, else the import's offer; `None` without one.
-    pub fn trainer_link(&self) -> Option<&Ref> {
-        match &self.trainer_from {
-            Some(from) => Some(from.record.as_ref().unwrap_or(&from.offer.id)),
-            None => self.source.trainer.as_ref().map(|_| &self.source.id),
-        }
+    /// The record whose trainer is in use; `None` without one.
+    pub fn trained_by(&self) -> Option<&model::Game> {
+        Some(self.trainer_from.as_ref().map_or(&*self.source, |from| &*from.record)).filter(|record| record.trainer.is_some())
     }
 
     /// Uses `from`'s trainer, or with `None` its own.
-    pub fn retrain(&mut self, from: Option<Choice>) {
+    pub fn retrain(&mut self, from: Option<Release>) {
         self.trainer_from = from;
         self.judge();
     }
@@ -147,10 +142,9 @@ impl Game {
     fn judge(&mut self) {
         let build = self.install.as_ref().and_then(|install| install.build);
         let (offer, borrowed) = (self.offer(), self.trainer_from.is_some());
-        let support = match (offer.map(|offer| offer.builds.as_deref()), build) {
+        let support = match (offer, build) {
             (None, _) => Support::NoTrainer,
-            (Some(None), _) => Support::NotChecked,
-            (Some(Some(builds)), Some(build)) if builds.contains(&build) => Support::Ready,
+            (Some(offer), Some(build)) if offer.builds.contains(&build) => Support::Ready,
             // Another store's builds are not an update of this one.
             (Some(_), Some(_)) if !borrowed => Support::UpdatePending,
             (Some(_), _) => Support::Unverified,
@@ -189,27 +183,6 @@ pub struct Release {
 impl Release {
     fn of(record: &model::Game) -> Self {
         Self { store: store_of(record).into(), record: Arc::new(record.clone()) }
-    }
-}
-
-/// The trainer a game uses instead of its own: another record's, or one the user imported.
-#[derive(Clone)]
-pub struct Choice {
-    pub offer: Offer,
-    /// What shows of it: the record's store as printed, or the import's name.
-    pub name: Arc<str>,
-    /// The catalog record it is from; `None` for an import.
-    pub record: Option<Ref>,
-}
-
-impl Choice {
-    /// `record`'s trainer, when it has one.
-    pub fn record(record: &model::Game) -> Option<Self> {
-        Some(Self { offer: record.trainer.clone()?, name: store_of(record).into(), record: Some(record.id.clone()) })
-    }
-
-    fn imported(imported: &Imported) -> Self {
-        Self { offer: imported.offer.clone(), name: imported.name.as_str().into(), record: None }
     }
 }
 
@@ -252,27 +225,15 @@ impl Library {
         Forgotten::Removed(Self { games, trainers: self.trainers, catalog: self.catalog.clone() })
     }
 
-    /// Gives each game the trainer its `link` chose: a record's, else one of `imports`. A link to neither, to a record
-    /// without a trainer or to its own means its own. The games whose trainer copy changed (`Stamp`).
-    pub fn relink(&mut self, link: impl Fn(&GameId) -> Option<Ref>, imports: &[Imported]) -> Vec<GameId> {
+    /// Gives each game the trainer its `link` chose; a link to a record gone, without a trainer or its own means its own.
+    pub fn relink(&mut self, link: impl Fn(&GameId) -> Option<Ref>) {
         let catalog = &self.catalog;
-        let mut changed = Vec::new();
         for game in &mut self.games {
-            let link = link(&game.id).filter(|id| *id != game.source.id);
-            let record = link.as_ref().and_then(|id| trainer_record(catalog, id));
-            let import = link.as_ref().filter(|_| record.is_none()).and_then(|id| imports.iter().find(|imported| imported.offer.id == *id));
-            let offer = record.and_then(|record| record.trainer.as_ref()).or(import.map(|imported| &imported.offer));
-            let from = game.trainer_from.as_ref().map(|from| (&from.offer, from.record.as_ref()));
-            if from != offer.map(|offer| (offer, record.map(|record| &record.id))) {
-                let game = Arc::make_mut(game);
-                let was = game.stamp.clone();
-                game.retrain(record.and_then(Choice::record).or(import.map(Choice::imported)));
-                if game.stamp != was {
-                    changed.push(game.id.clone());
-                }
+            let chosen = link(&game.id).filter(|id| *id != game.source.id).and_then(|id| trainer_record(catalog, &id));
+            if game.trainer_from.as_ref().map(|from| &from.record.id) != chosen.map(|record| &record.id) {
+                Arc::make_mut(game).retrain(chosen.map(Release::of));
             }
         }
-        changed
     }
 
     /// The catalog's records with a trainer, by index, in the trainer picker's order: `game`'s title first, then the

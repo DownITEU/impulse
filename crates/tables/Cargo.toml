@@ -8,7 +8,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-agent.workspace = true
 disk.workspace = true
 hidden.workspace = true
 model.workspace = true

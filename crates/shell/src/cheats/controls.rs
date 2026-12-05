@@ -20,8 +20,8 @@ use model::{Cheat, Kind};
 use tweak_ui::{
     Role, Text, Tokens, tokens,
     widgets::{
-        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, badge_outline, button, icon, pressable, separator, switch, switch_pair,
-        text, text_field, tip,
+        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, button, icon, pressable, separator, switch, switch_pair, text,
+        text_field, tip,
     },
 };
 
@@ -51,7 +51,7 @@ pub(super) fn column(printed: &Printed, tk: &Tokens) -> f32 {
         Kind::Number => 2. * side + FIELD + 2. * gap,
         Kind::Button => 100.,
         Kind::Selection => SELECT,
-        Kind::Unknown => 100.,
+        Kind::Unknown => 0.,
     };
     printed.shapes.iter().map(width).fold(0., f32::max)
 }
@@ -72,11 +72,11 @@ impl CheatList {
     }
 
     /// `set_value` to what `to` makes of the live value, but not for what the cheat already has: a drag inside one tick
-    /// or a click at a limit sends nothing and makes no sound. A write (`Args::once`) is sent again.
+    /// or a click at a limit sends nothing and makes no sound.
     fn change_value(&mut self, game: &GameId, index: usize, to: impl FnOnce(&Cheat, f64) -> f64, cx: &mut Context<Self>) {
         let Some((cheat, now)) = self.current(game, index, cx) else { return };
         let value = to(cheat, now);
-        if value != now || cheat.args.once {
+        if value != now {
             self.set_value(index, value, cx);
         }
     }
@@ -169,7 +169,7 @@ impl CheatList {
                 .px(tk.u(3.5))
                 .into_any_element(),
             Kind::Selection => self.selection(index, value as usize, printed, running, cx),
-            Kind::Unknown => badge_outline(t(cx, key::CHEATS_UNSUPPORTED), Role::Neutral, None, cx).into_any_element(),
+            Kind::Unknown => div().into_any_element(),
         }
     }
 
