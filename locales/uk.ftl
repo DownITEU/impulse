@@ -161,6 +161,12 @@ library-source-change = Змінити .exe
 library-source-remove = Відв'язати .exe
 library-source-trainer = Змінити трейнер...
 library-source-own-trainer = Свій трейнер
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Версія
 library-version-row = { $date } · { $count ->
     [one] { $count } мод
@@ -247,6 +253,8 @@ cheats-edit-collection = Змінити колекцію
 cheats-new-collection = Нова колекція
 cheats-pin = Закріпити
 cheats-unpin = Відкріпити
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1144,6 +1152,10 @@ wand-part-browser-about = Браузер Microsoft для входу в облі
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
+# tables-ce-closed = Cheat Engine closed
+# tables-set-refused = The table may not fit this game version
+# tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = завантажений файл не має підпису WeMod
 wand-browser-unfinished = інсталятор WebView2 не завершив роботу
 wand-category-challenge = Випробування
@@ -1253,6 +1265,8 @@ panel-cheat-unpin = Відкріпити «{ $name }»
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Скинути
 panel-actions-collect = Колекція
 panel-actions-forget = Видалити колекцію «{ $name }»

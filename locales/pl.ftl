@@ -161,6 +161,12 @@ library-source-change = Zmień .exe
 library-source-remove = Usuń .exe
 library-source-trainer = Zmień trainer...
 library-source-own-trainer = Własny trainer
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Wersja
 library-version-row = { $count ->
     [one] { $date } · { $count } mod
@@ -247,6 +253,8 @@ cheats-edit-collection = Edytuj kolekcję
 cheats-new-collection = Nowa kolekcja
 cheats-pin = Przypnij
 cheats-unpin = Odepnij
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -1144,6 +1152,10 @@ wand-part-browser-about = Przeglądarka Microsoft do logowania, ok. 300 MB
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
+# tables-ce-closed = Cheat Engine closed
+# tables-set-refused = The table may not fit this game version
+# tables-unreached = Not reached yet: play on and try again
+# tables-ungrouped = General
 wand-files-unsigned = pobrany plik nie ma podpisu WeMod
 wand-browser-unfinished = instalator WebView2 nie ukończył instalacji
 wand-category-challenge = Wyzwania
@@ -1253,6 +1265,8 @@ panel-cheat-unpin = Odepnij { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
 # panel-off = Off
 # panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Reset
 panel-actions-collect = Kolekcja
 panel-actions-forget = Usuń kolekcję { $name }
