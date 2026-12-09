@@ -20,7 +20,8 @@ use model::{Cheat, Kind};
 use tweak_ui::{
     Role, Text, Tokens, tokens,
     widgets::{
-        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, button, icon, pressable, separator, switch, text, text_field, tip,
+        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, badge_outline, button, icon, pressable, separator, switch, switch_pair,
+        text, text_field, tip,
     },
 };
 
@@ -50,7 +51,7 @@ pub(super) fn column(printed: &Printed, tk: &Tokens) -> f32 {
         Kind::Number => 2. * side + FIELD + 2. * gap,
         Kind::Button => 100.,
         Kind::Selection => SELECT,
-        Kind::Unknown => 0.,
+        Kind::Unknown => 100.,
     };
     printed.shapes.iter().map(width).fold(0., f32::max)
 }
@@ -71,11 +72,11 @@ impl CheatList {
     }
 
     /// `set_value` to what `to` makes of the live value, but not for what the cheat already has: a drag inside one tick
-    /// or a click at a limit sends nothing and makes no sound.
+    /// or a click at a limit sends nothing and makes no sound. A write (`Args::once`) is sent again.
     fn change_value(&mut self, game: &GameId, index: usize, to: impl FnOnce(&Cheat, f64) -> f64, cx: &mut Context<Self>) {
         let Some((cheat, now)) = self.current(game, index, cx) else { return };
         let value = to(cheat, now);
-        if value != now {
+        if value != now || cheat.args.once {
             self.set_value(index, value, cx);
         }
     }
@@ -127,7 +128,8 @@ impl CheatList {
         let name = printed.rows[index].name.clone();
         let value_color = if live { tk.color.accent.ink } else { tk.color.text_3 };
         match cheat.kind {
-            Kind::Toggle => switch(("toggle", index), name, live, cx)
+            // A mod names its state in every theme, as on the remote panel.
+            Kind::Toggle => switch_pair(("toggle", index), name, live, cx)
                 .disabled(!running)
                 .on_press({
                     let game = printed.game.clone();
@@ -167,7 +169,7 @@ impl CheatList {
                 .px(tk.u(3.5))
                 .into_any_element(),
             Kind::Selection => self.selection(index, value as usize, printed, running, cx),
-            Kind::Unknown => div().into_any_element(),
+            Kind::Unknown => badge_outline(t(cx, key::CHEATS_UNSUPPORTED), Role::Neutral, None, cx).into_any_element(),
         }
     }
 

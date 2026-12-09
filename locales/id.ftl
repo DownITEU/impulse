@@ -156,6 +156,12 @@ library-source-change = Ubah .exe
 library-source-remove = Hapus .exe
 library-source-trainer = Ganti trainer...
 library-source-own-trainer = Trainer bawaan
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Versi
 library-version-row = { $date } · { $count } mod
 library-version-latest = { $date } · { $count } mod · terbaru
@@ -222,6 +228,8 @@ cheats-edit-collection = Edit koleksi
 cheats-new-collection = Koleksi baru
 cheats-pin = Sematkan
 cheats-unpin = Lepas sematan
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -286,6 +294,8 @@ run-elevate-restart = Mulai ulang sebagai administrator
 run-rival-wait = Menunggu { $app } ditutup
 run-rival-close = Tutup { $app }
 run-rival-elevated = { $app } berjalan sebagai administrator: tutup sendiri, lalu jalankan lagi
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -853,6 +863,10 @@ remote-note-busy = Sesi lain sedang berjalan, atau trainer belum siap.
 remote-note-nothing-on = Aktifkan beberapa mod terlebih dahulu.
 remote-note-name = Beri nama koleksinya terlebih dahulu.
 remote-note-full = Terlalu banyak koleksi untuk trainer ini.
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1064,6 +1078,18 @@ wand-part-files-site = Instal Wand dari situsnya dan masuk di sana (disarankan)
 wand-part-files-about = File Wand untuk menjalankan trainer, sekitar 70 MB
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = Browser Microsoft untuk masuk ke akun, sekitar 300 MB
+# tables-name = Cheat tables
+# tables-kind = Cheat Engine table
+# tables-folder = Cheat Engine folder
+# tables-folder-hint = where cheat tables' Cheat Engine is copied from
+# tables-folder-empty = no Cheat Engine in this folder
+# tables-part-about = runs cheat tables, about 90 MB
+# tables-part-site = Download it from its maker's site
+# tables-read-failed = Cheat Engine could not read this table
+# tables-not-a-table = not a Cheat Engine table
+# tables-ce-closed = Cheat Engine closed
+# tables-set-refused = The table may not fit this game version
+# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = file yang diunduh tidak ditandatangani oleh WeMod
 wand-browser-unfinished = penginstal WebView2 tidak selesai
 wand-category-challenge = Mod tantangan
@@ -1094,37 +1120,40 @@ wand-trainer-file-missing = file trainer tidak ditemukan (404): buka kembali gam
 
 ## Panel
 
-panel-brand = Impulse · Remote
-panel-no-game = Tidak ada game terbuka
-panel-dock-no-run = Tidak sedang bermain
 panel-drawer-close = Tutup
 panel-search-clear = Hapus pencarian
 panel-link-open = Online
 panel-link-connecting = Menyambungkan
 panel-link-lost = Offline
 panel-connection-title = Koneksi
-panel-connection-close = Tutup panel koneksi
 panel-connection-pairing = Untuk menyandingkan perangkat lain, klik tombol ponsel di bilah judul Impulse lalu pindai kode QR-nya.
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = Bahasa dan warna aksen mengikuti Impulse.
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = Penyandingan gagal
 panel-placeholder-refused-body = Kode sudah dipakai, kedaluwarsa, atau terlalu sering dicoba. Pindai ulang kode QR di Impulse.
 panel-placeholder-outdated = Perlu muat ulang
 panel-placeholder-outdated-body = Impulse telah diperbarui: halaman ini lebih lama dari aplikasinya.
 panel-placeholder-reload = Muat ulang
 panel-placeholder-offline = Tidak terhubung
-panel-placeholder-offline-body = Buka Impulse di PC Anda, klik tombol ponsel di bilah judul, aktifkan akses ponsel, lalu pindai kode QR. Perangkat ini harus berada di jaringan yang sama.
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Menyambungkan ke Impulse
 panel-placeholder-pick = Pilih game
 panel-placeholder-pick-body = Belum ada game yang terbuka. Buka pustaka lalu pilih satu.
 panel-placeholder-browse = Buka pustaka
 panel-library-title = Pustaka
-panel-library-close = Tutup pustaka
 panel-library-count = { $count } game
 panel-library-search = Cari game
 panel-library-playing = Sedang dimainkan
 panel-library-favorites = Favorit
 panel-library-all = Semua game
-panel-library-open = Buka
+# panel-library-live = Live
 panel-library-no-match = Tidak ada game yang cocok dengan “{ $query }”
 panel-library-empty = Pustaka kosong.
 panel-game-start = Jalankan game dan trainer
@@ -1135,7 +1164,12 @@ panel-run-idle = Tidak berjalan
 panel-run-starting = Menjalankan
 panel-run-live = Trainer aktif
 panel-run-stopping = Menghentikan
+# outdated, English now: Failed
 panel-run-failed = Gagal berjalan
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = Belum ada trainer
 panel-sheet-none-body = Belum ada trainer untuk game ini. Impulse akan menandainya di pustaka segera setelah tersedia.
 panel-sheet-pending = Memuat daftar cheat
@@ -1144,26 +1178,38 @@ panel-sheet-search = Cari mod
 panel-sheet-start-first = Jalankan game untuk memakai mod.
 panel-sheet-no-match = Tidak ada mod yang cocok dengan “{ $query }”
 panel-sheet-matches = { $count } hasil
-panel-sheet-end = Akhir · { $count } mod
 panel-section-mods = { $count } mod
-panel-section-mods-on = { $count } mod · { $on }/{ $toggles } aktif
 panel-cheat-pin = Sematkan { $name }
 panel-cheat-unpin = Lepas sematan { $name }
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Reset
 panel-actions-collect = Koleksi
 panel-actions-forget = Hapus koleksi { $name }
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = Koleksi baru
 panel-collect-tip = Menyimpan mod yang sedang aktif sebagai sebuah koleksi.
 panel-collect-name = Nama
-panel-collect-cancel = Batal
 panel-collect-save = Simpan
-panel-collect-close = Tutup
 panel-control-press = Aktifkan
 panel-control-apply = Terapkan
+# panel-control-staged = Not applied
 panel-control-value = { $name }: nilai
 panel-control-decrease = Kurangi { $name }
 panel-control-increase = Tambah { $name }
 panel-control-no-options = Tidak ada opsi
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = Simpan peta Anda di setiap PC

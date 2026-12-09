@@ -162,6 +162,12 @@ library-source-change = Cambiar .exe
 library-source-remove = Quitar .exe
 library-source-trainer = Cambiar trainer...
 library-source-own-trainer = Su propio trainer
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Versión
 library-version-row = { $date } · { $count } mods
 library-version-latest = { $date } · { $count } mods · última
@@ -237,6 +243,8 @@ cheats-edit-collection = Editar colección
 cheats-new-collection = Nueva colección
 cheats-pin = Fijar
 cheats-unpin = Desfijar
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -307,6 +315,8 @@ run-elevate-restart = Reiniciar como administrador
 run-rival-wait = Esperando a que se cierre { $app }
 run-rival-close = Cerrar { $app }
 run-rival-elevated = { $app } se ejecuta como administrador: ciérralo tú y vuelve a iniciar el juego
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -892,6 +902,10 @@ remote-note-busy = Hay otra sesión en marcha o el trainer aún no está listo.
 remote-note-nothing-on = Activa algún mod primero.
 remote-note-name = Ponle un nombre a la colección.
 remote-note-full = Demasiadas colecciones para este trainer.
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1103,6 +1117,18 @@ wand-part-files-site = Instala Wand desde su web e inicia sesión allí (recomen
 wand-part-files-about = Archivos de Wand que ejecutan los trainers, unos 70 MB
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = Navegador de Microsoft para iniciar sesión, unos 300 MB
+# tables-name = Cheat tables
+# tables-kind = Cheat Engine table
+# tables-folder = Cheat Engine folder
+# tables-folder-hint = where cheat tables' Cheat Engine is copied from
+# tables-folder-empty = no Cheat Engine in this folder
+# tables-part-about = runs cheat tables, about 90 MB
+# tables-part-site = Download it from its maker's site
+# tables-read-failed = Cheat Engine could not read this table
+# tables-not-a-table = not a Cheat Engine table
+# tables-ce-closed = Cheat Engine closed
+# tables-set-refused = The table may not fit this game version
+# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = un archivo descargado no está firmado por WeMod
 wand-browser-unfinished = el instalador de WebView2 no terminó
 wand-category-challenge = Mods de desafío
@@ -1133,31 +1159,34 @@ wand-trainer-file-missing = archivo del trainer no encontrado (404): abre el jue
 
 ## Panel
 
-panel-brand = Impulse · Remoto
-panel-no-game = Ningún juego abierto
-panel-dock-no-run = Sin sesión
 panel-drawer-close = Cerrar
 panel-search-clear = Borrar la búsqueda
 panel-link-open = En línea
 panel-link-connecting = Conectando
 panel-link-lost = Sin conexión
 panel-connection-title = Conexión
-panel-connection-close = Cerrar el panel de conexión
 panel-connection-pairing = Para vincular otro dispositivo, abre el panel remoto con el botón del teléfono en la barra de título de Impulse y escanea el QR desde ese dispositivo.
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = Este panel usa el mismo idioma y color que Impulse.
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = No se pudo vincular el dispositivo
 panel-placeholder-refused-body = El código ya se usó, caducó o hubo demasiados intentos. Vuelve a escanear el QR en Impulse.
 panel-placeholder-outdated = Recarga la página
 panel-placeholder-outdated-body = Impulse se actualizó y el panel aún tiene la versión anterior.
 panel-placeholder-reload = Recargar
 panel-placeholder-offline = Sin conexión
-panel-placeholder-offline-body = Abre Impulse en tu PC y pulsa el botón del teléfono en la barra de título. Activa el acceso móvil y escanea el QR. Este dispositivo y el PC deben estar en la misma red.
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Conectando con Impulse
 panel-placeholder-pick = Elige un juego
 panel-placeholder-pick-body = No hay ningún juego abierto. Abre la biblioteca y elige uno.
 panel-placeholder-browse = Abrir la biblioteca
 panel-library-title = Biblioteca
-panel-library-close = Cerrar la biblioteca
 panel-library-count = { $count ->
     [one] { $count } juego
    *[other] { $count } juegos
@@ -1166,7 +1195,7 @@ panel-library-search = Buscar juegos
 panel-library-playing = En juego
 panel-library-favorites = Favoritos
 panel-library-all = Todos los juegos
-panel-library-open = Abierto
+# panel-library-live = Live
 panel-library-no-match = Ningún juego coincide con «{ $query }»
 panel-library-empty = La biblioteca está vacía.
 panel-game-start = Iniciar el juego y el trainer
@@ -1177,7 +1206,12 @@ panel-run-idle = Inactivo
 panel-run-starting = Iniciando
 panel-run-live = Trainer activo
 panel-run-stopping = Parando
+# outdated, English now: Failed
 panel-run-failed = Error al iniciar
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = Aún no hay trainer
 panel-sheet-none-body = Aún no hay trainer para este juego. Impulse te lo indicará en la biblioteca en cuanto salga uno.
 panel-sheet-pending = Cargando mods
@@ -1189,35 +1223,41 @@ panel-sheet-matches = { $count ->
     [one] { $count } resultado
    *[other] { $count } resultados
 }
-panel-sheet-end = Fin · { $count ->
-    [one] { $count } mod
-   *[other] { $count } mods
-}
 panel-section-mods = { $count ->
     [one] { $count } mod
    *[other] { $count } mods
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } mod
-   *[other] { $count } mods
-} · { $on }/{ $toggles } activos
 panel-cheat-pin = Fijar { $name }
 panel-cheat-unpin = Desfijar { $name }
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Reset
 panel-actions-collect = Colección
 panel-actions-forget = Eliminar la colección { $name }
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = Nueva colección
 panel-collect-tip = Guarda los mods activos en una colección.
 panel-collect-name = Nombre
-panel-collect-cancel = Cancelar
 panel-collect-save = Guardar
-panel-collect-close = Cerrar
 panel-control-press = Activar
 panel-control-apply = Aplicar
+# panel-control-staged = Not applied
 panel-control-value = { $name }: valor
 panel-control-decrease = Reducir { $name }
 panel-control-increase = Aumentar { $name }
 panel-control-no-options = Sin opciones
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = Tus mapas en cada PC

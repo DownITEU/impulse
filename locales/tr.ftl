@@ -156,6 +156,12 @@ library-source-change = .exe değiştir
 library-source-remove = .exe kaldır
 library-source-trainer = Trainer değiştir...
 library-source-own-trainer = Kendi trainer'ı
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Sürüm
 library-version-row = { $date } · { $count } hile
 library-version-latest = { $date } · { $count } hile · en son
@@ -222,6 +228,8 @@ cheats-edit-collection = Koleksiyonu düzenle
 cheats-new-collection = Yeni koleksiyon
 cheats-pin = Sabitle
 cheats-unpin = Sabitlemeyi kaldır
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -289,6 +297,8 @@ run-elevate-restart = Yönetici olarak yeniden başlat
 run-rival-wait = { $app } uygulamasının kapanması bekleniyor
 run-rival-close = { $app } uygulamasını kapat
 run-rival-elevated = { $app } yönetici olarak çalışıyor: kendin kapatıp tekrar başlat
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -871,6 +881,10 @@ remote-note-busy = Başka bir oturum açık ya da trainer henüz hazır değil.
 remote-note-nothing-on = Önce en az bir hile aç.
 remote-note-name = Önce koleksiyona ad ver.
 remote-note-full = Bu trainer için çok fazla koleksiyon var.
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1082,6 +1096,18 @@ wand-part-files-site = Wand'ı kendi sitesinden kur ve orada giriş yap (öneril
 wand-part-files-about = Wand'ın trainerları çalıştıran dosyaları, yaklaşık 70 MB
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = Giriş yapmak için Microsoft'un tarayıcısı, yaklaşık 300 MB
+# tables-name = Cheat tables
+# tables-kind = Cheat Engine table
+# tables-folder = Cheat Engine folder
+# tables-folder-hint = where cheat tables' Cheat Engine is copied from
+# tables-folder-empty = no Cheat Engine in this folder
+# tables-part-about = runs cheat tables, about 90 MB
+# tables-part-site = Download it from its maker's site
+# tables-read-failed = Cheat Engine could not read this table
+# tables-not-a-table = not a Cheat Engine table
+# tables-ce-closed = Cheat Engine closed
+# tables-set-refused = The table may not fit this game version
+# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = indirilen bir dosya WeMod tarafından imzalanmamış
 wand-browser-unfinished = WebView2 yükleyicisi tamamlanmadı
 wand-category-challenge = Zorluk
@@ -1112,31 +1138,34 @@ wand-trainer-file-missing = trainer dosyası bulunamadı (404): oyunu yeniden a�
 
 ## Panel
 
-panel-brand = Impulse · Uzaktan kontrol
-panel-no-game = Açık oyun yok
-panel-dock-no-run = Oturum yok
 panel-drawer-close = Kapat
 panel-search-clear = Aramayı temizle
 panel-link-open = Çevrimiçi
 panel-link-connecting = Bağlanıyor
 panel-link-lost = Çevrimdışı
 panel-connection-title = Bağlantı
-panel-connection-close = Bağlantı panelini kapat
 panel-connection-pairing = Başka bir cihazı eşleştirmek için Impulse'un üst çubuğundaki telefon simgesine tıkla. QR kodunu eşleştireceğin cihazla tara.
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = Panel, Impulse'taki dil ve vurgu rengini kullanır.
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = Cihaz eşleştirilemedi
 panel-placeholder-refused-body = Kod kullanılmış, süresi dolmuş ya da çok fazla denenmiş. Impulse'taki QR kodunu yeniden tara.
 panel-placeholder-outdated = Sayfayı yenile
 panel-placeholder-outdated-body = Impulse güncellendi. Devam etmek için bu sayfayı yenile.
 panel-placeholder-reload = Yenile
 panel-placeholder-offline = Bağlantı yok
-panel-placeholder-offline-body = Bilgisayarında Impulse'u aç ve üst çubuktaki telefon simgesine tıkla. Telefon erişimini açıp QR kodunu tara. Bu cihaz bilgisayarla aynı ağda olmalı.
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Impulse'a bağlanıyor
 panel-placeholder-pick = Bir oyun seç
 panel-placeholder-pick-body = Açık oyun yok. Kütüphaneyi açıp birini seç.
 panel-placeholder-browse = Kütüphaneyi aç
 panel-library-title = Kütüphane
-panel-library-close = Kütüphaneyi kapat
 panel-library-count = { $count ->
     [one] { $count } oyun
    *[other] { $count } oyun
@@ -1145,7 +1174,7 @@ panel-library-search = Oyun ara
 panel-library-playing = Aktif oyun
 panel-library-favorites = Favoriler
 panel-library-all = Tüm oyunlar
-panel-library-open = Açık
+# panel-library-live = Live
 panel-library-no-match = “{ $query }” ile eşleşen oyun yok
 panel-library-empty = Kütüphane boş.
 panel-game-start = Oyunu ve trainerı başlat
@@ -1156,7 +1185,12 @@ panel-run-idle = Trainer kapalı
 panel-run-starting = Başlatılıyor
 panel-run-live = Trainer açık
 panel-run-stopping = Trainer kapanıyor
+# outdated, English now: Failed
 panel-run-failed = Başlatılamadı
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = Henüz trainer yok
 panel-sheet-none-body = Bu oyun için henüz trainer yok. Çıktığında kütüphanende görürsün.
 panel-sheet-pending = Hile listesi yükleniyor
@@ -1168,35 +1202,41 @@ panel-sheet-matches = { $count ->
     [one] { $count } sonuç
    *[other] { $count } sonuç
 }
-panel-sheet-end = Son · { $count ->
-    [one] { $count } hile
-   *[other] { $count } hile
-}
 panel-section-mods = { $count ->
     [one] { $count } hile
    *[other] { $count } hile
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } hile
-   *[other] { $count } hile
-} · { $on }/{ $toggles } açık
 panel-cheat-pin = Sabitle: { $name }
 panel-cheat-unpin = Sabitlemeyi kaldır: { $name }
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Sıfırla
 panel-actions-collect = Koleksiyon
 panel-actions-forget = { $name } koleksiyonunu sil
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = Yeni koleksiyon
 panel-collect-tip = Açık hileleri koleksiyon olarak kaydet.
 panel-collect-name = Ad
-panel-collect-cancel = İptal
 panel-collect-save = Kaydet
-panel-collect-close = Kapat
 panel-control-press = Uygula
 panel-control-apply = Uygula
+# panel-control-staged = Not applied
 panel-control-value = { $name }: değer
 panel-control-decrease = { $name } değerini azalt
 panel-control-increase = { $name } değerini artır
 panel-control-no-options = Seçenek yok
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = Haritaların her bilgisayarda aynı kalsın

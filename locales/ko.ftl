@@ -156,6 +156,12 @@ library-source-change = .exe 변경
 library-source-remove = .exe 제거
 library-source-trainer = 트레이너 변경...
 library-source-own-trainer = 전용 트레이너
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = 버전
 library-version-row = { $date } · 모드 { $count }개
 library-version-latest = { $date } · 모드 { $count }개 · 최신
@@ -222,6 +228,8 @@ cheats-edit-collection = 컬렉션 편집
 cheats-new-collection = 새 컬렉션
 cheats-pin = 고정
 cheats-unpin = 고정 해제
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -286,6 +294,8 @@ run-elevate-restart = 관리자 권한으로 다시 시작
 run-rival-wait = { $app } 종료 대기 중
 run-rival-close = { $app } 닫기
 run-rival-elevated = { $app } 앱이 관리자 권한으로 실행 중입니다: 직접 닫은 후 다시 실행하세요
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -853,6 +863,10 @@ remote-note-busy = 다른 실행이 진행 중이거나 트레이너가 아직 �
 remote-note-nothing-on = 먼저 모드를 하나 이상 켜세요.
 remote-note-name = 먼저 컬렉션 이름을 입력하세요.
 remote-note-full = 이 트레이너의 컬렉션 수가 최대치에 도달했습니다.
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1064,6 +1078,18 @@ wand-part-files-site = 공식 사이트에서 Wand를 설치하고 그곳에서 
 wand-part-files-about = 트레이너를 실행하는 Wand 파일, 약 70 MB
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = 로그인에 사용되는 Microsoft 브라우저, 약 300 MB
+# tables-name = Cheat tables
+# tables-kind = Cheat Engine table
+# tables-folder = Cheat Engine folder
+# tables-folder-hint = where cheat tables' Cheat Engine is copied from
+# tables-folder-empty = no Cheat Engine in this folder
+# tables-part-about = runs cheat tables, about 90 MB
+# tables-part-site = Download it from its maker's site
+# tables-read-failed = Cheat Engine could not read this table
+# tables-not-a-table = not a Cheat Engine table
+# tables-ce-closed = Cheat Engine closed
+# tables-set-refused = The table may not fit this game version
+# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = 다운로드한 파일에 WeMod 서명이 없습니다
 wand-browser-unfinished = WebView2 설치 프로그램이 완료되지 않았습니다
 wand-category-challenge = 챌린지 모드
@@ -1094,37 +1120,40 @@ wand-trainer-file-missing = 트레이너 파일을 찾을 수 없습니다(404):
 
 ## Panel
 
-panel-brand = Impulse · 원격
-panel-no-game = 열린 게임 없음
-panel-dock-no-run = 플레이 중 아님
 panel-drawer-close = 닫기
 panel-search-clear = 검색 지우기
 panel-link-open = 온라인
 panel-link-connecting = 연결 중
 panel-link-lost = 오프라인
 panel-connection-title = 연결
-panel-connection-close = 연결 패널 닫기
 panel-connection-pairing = 다른 기기를 페어링하려면 Impulse 제목 표시줄의 휴대폰 버튼을 클릭해 QR 코드를 스캔하세요.
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = 언어와 강조 색상은 Impulse 설정을 따릅니다.
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = 페어링 실패
 panel-placeholder-refused-body = 코드가 이미 사용되었거나 만료되었거나 시도 횟수를 초과했습니다. Impulse에서 QR 코드를 다시 스캔하세요.
 panel-placeholder-outdated = 새로 고침 필요
 panel-placeholder-outdated-body = Impulse가 업데이트되어 이 페이지가 이전 버전입니다.
 panel-placeholder-reload = 새로 고침
 panel-placeholder-offline = 연결되지 않음
-panel-placeholder-offline-body = PC에서 Impulse를 열고 제목 표시줄의 휴대폰 버튼을 클릭한 뒤 휴대폰 접속을 켜고 QR 코드를 스캔하세요. 이 기기가 같은 네트워크에 있어야 합니다.
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Impulse에 연결 중
 panel-placeholder-pick = 게임 선택
 panel-placeholder-pick-body = 열려 있는 게임이 없습니다. 라이브러리를 열어 게임을 선택하세요.
 panel-placeholder-browse = 라이브러리 열기
 panel-library-title = 라이브러리
-panel-library-close = 라이브러리 닫기
 panel-library-count = 게임 { $count }개
 panel-library-search = 게임 검색
 panel-library-playing = 현재 플레이 중
 panel-library-favorites = 즐겨찾기
 panel-library-all = 모든 게임
-panel-library-open = 열기
+# panel-library-live = Live
 panel-library-no-match = “{ $query }” 검색 결과가 없습니다
 panel-library-empty = 라이브러리가 비어 있습니다.
 panel-game-start = 게임과 트레이너 시작
@@ -1135,7 +1164,12 @@ panel-run-idle = 실행 중 아님
 panel-run-starting = 시작 중
 panel-run-live = 트레이너 켜짐
 panel-run-stopping = 중지 중
+# outdated, English now: Failed
 panel-run-failed = 시작되지 않음
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = 트레이너 없음
 panel-sheet-none-body = 이 게임의 트레이너는 아직 없습니다. 출시되면 라이브러리에서 바로 표시해 드립니다.
 panel-sheet-pending = 치트 목록 불러오는 중
@@ -1144,26 +1178,38 @@ panel-sheet-search = 모드 검색
 panel-sheet-start-first = 모드를 사용하려면 게임을 시작하세요.
 panel-sheet-no-match = “{ $query }”에 해당하는 모드가 없습니다
 panel-sheet-matches = { $count }개 일치
-panel-sheet-end = 끝 · 모드 { $count }개
 panel-section-mods = 모드 { $count }개
-panel-section-mods-on = 모드 { $count }개 · { $on }/{ $toggles } 켜짐
 panel-cheat-pin = { $name } 고정
 panel-cheat-unpin = { $name } 고정 해제
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = 초기화
 panel-actions-collect = 컬렉션
 panel-actions-forget = 컬렉션 { $name } 삭제
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = 새 컬렉션
 panel-collect-tip = 현재 켜져 있는 모드를 컬렉션으로 저장합니다.
 panel-collect-name = 이름
-panel-collect-cancel = 취소
 panel-collect-save = 저장
-panel-collect-close = 닫기
 panel-control-press = 활성화
 panel-control-apply = 적용
+# panel-control-staged = Not applied
 panel-control-value = { $name }: 값
 panel-control-decrease = { $name } 감소
 panel-control-increase = { $name } 증가
 panel-control-no-options = 옵션 없음
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = 모든 PC에서 내 맵 유지

@@ -11,7 +11,7 @@ mod link;
 pub use link::{Ask, Feed, Seen, ServerSide, Views, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Closed script hint for the panel's CSS font stack (only scripts for languages Impulse ships).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -30,10 +30,13 @@ pub enum PanelScript {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum View {
-    /// First on each connection. `accent`: `#rrggbb`.
+    /// First on each connection.
     Hello {
         version: u32,
-        accent: String,
+    },
+    /// The desktop's theme as the web kit's CSS custom properties (`tweak_theme::css`), with no backdrop.
+    Theme {
+        vars: Vec<(String, String)>,
     },
     /// Active UI language, projected override layers (`panel-*` only), and script for fonts.
     Locale {
@@ -50,12 +53,14 @@ pub enum View {
         game: Option<u32>,
         trainer: Sheet,
     },
-    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number.
+    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number; and
+    /// whether it waits on its parent, its control off.
     Values {
         sheet: u32,
         values: Vec<f64>,
+        waits: Vec<bool>,
     },
-    /// `since`: when the run went live, in Unix seconds; `why`: a failed start's reason, worded.
+    /// `since`: when the run went live, in Unix seconds; `why`: why the last run failed, worded.
     Run {
         state: RunState,
         game: Option<u32>,
@@ -77,8 +82,8 @@ pub struct Game {
     pub favorite: bool,
     pub open: bool,
     pub live: bool,
-    /// A run can start: installed, with a trainer, and no other run.
-    pub startable: bool,
+    /// Why a run cannot start, worded; none when it can.
+    pub blocked: Option<String>,
     /// The game has a cover: `/art/<game>` serves it once the window has shown it, else answers 404.
     pub art: bool,
 }
@@ -116,7 +121,11 @@ pub struct CheatRow {
     pub description: Option<String>,
     pub instructions: Option<String>,
     pub pinned: bool,
+    /// The bound hotkeys as the desktop's caps print them (`↓ F4`); none for a mod without keys.
+    pub keys: Vec<String>,
     pub control: Control,
+    /// The cheat it waits on, by index.
+    pub parent: Option<u32>,
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -175,7 +184,7 @@ pub enum RunState {
     Starting,
     Live,
     Stopping,
-    /// The last start failed; `Run::why` says why, until the next run.
+    /// The last run failed to start or ended failing; `Run::why` says why, until the next.
     Failed,
 }
 

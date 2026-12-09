@@ -69,6 +69,8 @@ pub struct Cheat {
     pub hotkeys: Vec<Option<Chord>>,
     pub instructions: Option<String>,
     pub description: Option<String>,
+    /// The cheat whose activation this one needs, as a hook before the value it reaches.
+    pub parent: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -103,6 +105,8 @@ pub struct Args {
     pub button: bool,
     /// What a button cheat sends when pressed.
     pub pressed: f64,
+    /// Each value is a write the game then owns, not a state: no rest to go back to, never kept or reset.
+    pub once: bool,
 }
 
 impl Args {

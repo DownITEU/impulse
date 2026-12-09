@@ -6,7 +6,7 @@ use client::{bindings, library::GameId, trainer::Sheet};
 use gpui_kit::{App, AppContext as _, Entity, SharedString, Subscription, Window, component::input::InputState};
 use model::{Cheat, Chord, Kind};
 
-use crate::{hotkeys::cap, ui::text::text};
+use crate::ui::text::text;
 
 // Room for the largest amounts trainers take.
 const INPUT_CHARS: usize = 12;
@@ -22,6 +22,8 @@ pub struct Row {
     pub shared: Vec<bool>,
     pub tip: Option<SharedString>,
     pub options: Vec<SharedString>,
+    /// The name of the cheat it waits on.
+    pub parent: Option<SharedString>,
 }
 
 pub struct Printed {
@@ -61,7 +63,11 @@ impl Printed {
                 .iter()
                 .zip(&sheet.hotkeys)
                 .zip(shared)
-                .map(|((cheat, slots), shared)| row(cheat, slots, shared, cx))
+                .enumerate()
+                .map(|(index, ((cheat, slots), shared))| {
+                    let parent = sheet.parent(index).map(|at| sheet.cheats[at].name.clone().into());
+                    Row { parent, ..row(cheat, slots, shared, cx) }
+                })
                 .collect(),
             shapes: sheet.cheats.iter().map(|cheat| (cheat.kind, cheat.args.button)).fold(Vec::new(), |mut shapes, shape| {
                 if !shapes.contains(&shape) {
@@ -102,7 +108,7 @@ const UNBOUND: &str = "-";
 
 fn caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<SharedString> {
     let body = |chord: &Option<Chord>| chord.map_or_else(|| UNBOUND.to_owned(), |chord| chord.to_string());
-    slots.iter().enumerate().map(|(slot, chord)| cap(kind, slot, &body(chord))).collect()
+    slots.iter().enumerate().map(|(slot, chord)| bindings::cap(kind, slot, &body(chord)).into()).collect()
 }
 
 /// A cheat's section as printed: the source's worded name, else its id.
@@ -119,6 +125,7 @@ fn row(cheat: &Cheat, slots: &[Option<Chord>], shared: Vec<bool>, cx: &App) -> R
         shared,
         tip: cheat.instructions.clone().or_else(|| cheat.description.clone()).filter(|text| !text.is_empty()).map(SharedString::from),
         options: cheat.args.options.iter().cloned().map(SharedString::from).collect(),
+        parent: None,
     }
 }
 

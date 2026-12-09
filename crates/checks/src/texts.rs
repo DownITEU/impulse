@@ -1,15 +1,16 @@
-//! The one dictionary, `locales/`: the code's ids match English's (the shell's unprefixed, wand's `wand-*`, the
-//! panel's `panel-*`), every translation passes `i18n`'s validator and follows English (`i18n::sync`), and
-//! `languages.json` names the files shipped.
+//! The one dictionary, `locales/`: the code's ids match English's (the shell's unprefixed, a built-in source's under
+//! its prefix, the panel's `panel-*`), every translation passes `i18n`'s validator and follows English
+//! (`i18n::sync`), and `languages.json` names the files shipped.
 
 use std::{collections::BTreeSet, env, fs};
 
-use i18n::{LANGUAGES, PANEL, WAND, coverage, panel_projection};
+use i18n::{LANGUAGES, PANEL, TABLES, WAND, coverage, panel_projection};
 
 use crate::{files, root, verdict};
 
-/// Where each domain's ids are named, and the prefix its ids carry (`None`: neither of the others).
-const DOMAINS: [(&str, Option<&str>); 3] = [("crates/shell/src/", None), ("crates/wand/src/", Some(WAND)), ("web/panel/src/", Some(PANEL))];
+/// Where each domain's ids are named, and the prefix its ids carry (`None`: none of the others).
+const DOMAINS: [(&str, Option<&str>); 4] =
+    [("crates/shell/src/", None), ("crates/wand/src/", Some(WAND)), ("crates/tables/src/", Some(TABLES)), ("web/panel/src/", Some(PANEL))];
 
 fn read(path: &str) -> String {
     fs::read_to_string(root().join(path)).unwrap().replace("\r\n", "\n")
@@ -31,7 +32,7 @@ fn keys(source: &str) -> impl Iterator<Item = String> + '_ {
     source.split("Key(\"").skip(1).filter_map(|rest| rest.split_once('"').map(|(id, _)| id.to_owned()))
 }
 
-/// The ids named by `t('...')` in the panel's TypeScript; `split('` and `x.t('` are not it.
+/// The ids named by `t('...')` in the panel's TypeScript and templates; `split('` and `x.t('` are not it.
 fn calls(source: &str) -> impl Iterator<Item = String> + '_ {
     let bare = |at: usize| !source[..at].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '$' | '.'));
     source.match_indices("t(").filter(move |(at, _)| bare(*at)).filter_map(|(at, _)| {
@@ -42,16 +43,17 @@ fn calls(source: &str) -> impl Iterator<Item = String> + '_ {
     })
 }
 
-fn used(path: &str, source: &str) -> Vec<String> {
+/// The ids a source file names; any other file (a font) is not read.
+fn used(path: &str) -> Vec<String> {
     match path.rsplit_once('.').map(|(_, extension)| extension) {
-        Some("rs") => keys(source).collect(),
-        Some("ts" | "tsx") => calls(source).collect(),
+        Some("rs") => keys(&read(path)).collect(),
+        Some("ts" | "vue") => calls(&read(path)).collect(),
         _ => Vec::new(),
     }
 }
 
 fn prefixed(id: &str) -> Option<&'static str> {
-    [WAND, PANEL].into_iter().find(|prefix| id.starts_with(prefix))
+    DOMAINS.into_iter().filter_map(|(_, prefix)| prefix).find(|prefix| id.starts_with(prefix))
 }
 
 #[test]
@@ -62,7 +64,7 @@ fn every_id_has_its_english_message_and_every_message_a_user() {
     let mut named = BTreeSet::new();
     for (folder, prefix) in DOMAINS {
         for path in files.iter().filter(|path| path.starts_with(folder)) {
-            for id in used(path, &read(path)) {
+            for id in used(path) {
                 if prefixed(&id) != prefix {
                     complaints.push(format!("{path}: `{id}` is not {folder}'s: its ids are {}", prefix.unwrap_or("unprefixed")));
                 } else if !defined.contains(&id) {

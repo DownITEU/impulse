@@ -32,7 +32,7 @@ use crate::{
 
 use clash::Conflict;
 
-pub use caps::{cap, caps};
+pub use caps::caps;
 pub use popover::bind_keys;
 pub use scope::hotkeys_scope;
 pub use settings::HotkeySettings;
@@ -84,7 +84,7 @@ impl Hotkeys {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&runs, |hotkeys, _, event: &RunEvent, cx| {
-            if !matches!(event, RunEvent::Pressed(_)) {
+            if event.changes_state() {
                 hotkeys.arm(cx);
             }
         })

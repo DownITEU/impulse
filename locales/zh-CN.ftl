@@ -156,6 +156,12 @@ library-source-change = 更换 .exe
 library-source-remove = 移除 .exe
 library-source-trainer = 更换修改器…
 library-source-own-trainer = 它自带的修改器
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = 版本
 library-version-row = { $date } · { $count } 个修改项
 library-version-latest = { $date } · { $count } 个修改项 · 最新
@@ -222,6 +228,8 @@ cheats-edit-collection = 编辑组合
 cheats-new-collection = 新建组合
 cheats-pin = 固定
 cheats-unpin = 取消固定
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -288,6 +296,8 @@ run-elevate-restart = 以管理员身份重启
 run-rival-wait = 正在等待 { $app } 关闭
 run-rival-close = 关闭 { $app }
 run-rival-elevated = { $app } 正以管理员身份运行：请先手动关闭它，再重新启动
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -855,6 +865,10 @@ remote-note-busy = 已有一次运行在进行，或修改器还没准备好。
 remote-note-nothing-on = 请先开启一些修改项。
 remote-note-name = 请先给组合起名。
 remote-note-full = 此修改器的组合数量已达上限。
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1066,6 +1080,18 @@ wand-part-files-site = 从官网安装 Wand 并在其中登录（推荐）
 wand-part-files-about = 运行修改器所需的 Wand 文件，约 70 MB
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = 用于登录的 Microsoft 浏览器组件，约 300 MB
+# tables-name = Cheat tables
+# tables-kind = Cheat Engine table
+# tables-folder = Cheat Engine folder
+# tables-folder-hint = where cheat tables' Cheat Engine is copied from
+# tables-folder-empty = no Cheat Engine in this folder
+# tables-part-about = runs cheat tables, about 90 MB
+# tables-part-site = Download it from its maker's site
+# tables-read-failed = Cheat Engine could not read this table
+# tables-not-a-table = not a Cheat Engine table
+# tables-ce-closed = Cheat Engine closed
+# tables-set-refused = The table may not fit this game version
+# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = 下载的文件没有 WeMod 签名
 wand-browser-unfinished = WebView2 安装程序未能完成
 wand-category-challenge = 挑战修改
@@ -1096,31 +1122,34 @@ wand-trainer-file-missing = 没找到修改器文件（404）：请重新打开�
 
 ## Panel
 
-panel-brand = Impulse · 手机端
-panel-no-game = 没有打开的游戏
-panel-dock-no-run = 未在游玩
 panel-drawer-close = 关闭
 panel-search-clear = 清除搜索
 panel-link-open = 已连接
 panel-link-connecting = 连接中
 panel-link-lost = 已断开
 panel-connection-title = 连接
-panel-connection-close = 关闭连接面板
 panel-connection-pairing = 要配对另一台设备，点击 Impulse 标题栏中的手机按钮，用它扫描二维码。
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = 语言和强调色跟随 Impulse。
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = 配对失败
 panel-placeholder-refused-body = 验证码已被使用、已过期或尝试次数过多。请重新扫描 Impulse 中的二维码。
 panel-placeholder-outdated = 需要重新加载
 panel-placeholder-outdated-body = Impulse 已更新：这个页面比它旧。
 panel-placeholder-reload = 重新加载
 panel-placeholder-offline = 未连接
-panel-placeholder-offline-body = 在电脑上打开 Impulse，点击标题栏中的手机按钮，开启手机访问并扫描二维码。这台设备必须处于同一网络。
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = 正在连接 Impulse
 panel-placeholder-pick = 选择一个游戏
 panel-placeholder-pick-body = 没有打开的游戏。打开游戏库并选择一个。
 panel-placeholder-browse = 打开游戏库
 panel-library-title = 游戏库
-panel-library-close = 关闭游戏库
 panel-library-count = { $count ->
     *[other] { $count } 个游戏
 }
@@ -1128,7 +1157,7 @@ panel-library-search = 搜索游戏
 panel-library-playing = 正在游玩
 panel-library-favorites = 收藏
 panel-library-all = 所有游戏
-panel-library-open = 打开
+# panel-library-live = Live
 panel-library-no-match = 没有匹配「{ $query }」的游戏
 panel-library-empty = 游戏库是空的。
 panel-game-start = 启动游戏和修改器
@@ -1139,7 +1168,12 @@ panel-run-idle = 未运行
 panel-run-starting = 正在启动
 panel-run-live = 修改器已开启
 panel-run-stopping = 正在停止
+# outdated, English now: Failed
 panel-run-failed = 未能启动
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = 还没有修改器
 panel-sheet-none-body = 这个游戏目前还没有修改器。一旦发布，Impulse 会在游戏库中标记出来。
 panel-sheet-pending = 正在加载修改项列表
@@ -1150,32 +1184,40 @@ panel-sheet-no-match = 没有匹配「{ $query }」的修改项
 panel-sheet-matches = { $count ->
     *[other] { $count } 个匹配项
 }
-panel-sheet-end = 结束 · { $count ->
-    *[other] { $count } 个修改项
-}
 panel-section-mods = { $count ->
     *[other] { $count } 个修改项
 }
-panel-section-mods-on = { $count ->
-    *[other] { $count } 个修改项
-} · { $on }/{ $toggles } 已开
 panel-cheat-pin = 固定 { $name }
 panel-cheat-unpin = 取消固定 { $name }
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = 重置
 panel-actions-collect = 组合
 panel-actions-forget = 删除组合 { $name }
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = 新建组合
 panel-collect-tip = 把当前开启的修改项保存为一个组合。
 panel-collect-name = 名称
-panel-collect-cancel = 取消
 panel-collect-save = 保存
-panel-collect-close = 关闭
 panel-control-press = 激活
 panel-control-apply = 应用
+# panel-control-staged = Not applied
 panel-control-value = { $name }：值
 panel-control-decrease = 减小 { $name }
 panel-control-increase = 增大 { $name }
 panel-control-no-options = 没有选项
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = 在每台电脑上同步你的地图

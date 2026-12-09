@@ -16,6 +16,7 @@ disk = { path = "crates/disk" }
 drive = { path = "crates/drive" }
 fetch = { path = "crates/fetch" }
 firewall = { path = "crates/firewall" }
+hidden = { path = "crates/hidden" }
 i18n = { path = "crates/i18n" }
 journal = { path = "crates/journal" }
 keyhook = { path = "crates/keyhook" }
@@ -27,6 +28,7 @@ remote = { path = "crates/remote" }
 sdk = { path = "crates/sdk" }
 shell = { path = "crates/shell" }
 sound = { path = "crates/sound" }
+tables = { path = "crates/tables" }
 topmost = { path = "crates/topmost" }
 tray = { path = "crates/tray" }
 # The UI kit: tweak-ui's repository, checked out beside this one.
@@ -59,6 +61,7 @@ gpui-pre-windows = { version = "=0.3.14", default-features = false }
 h2 = "0.4"
 httparse = "1"
 http = "1"
+icu_normalizer = "2"
 image = { version = "0.25", default-features = false }
 log = "0.4"
 markdown = "1.0.0"

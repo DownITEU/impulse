@@ -161,6 +161,12 @@ library-source-change = Змінити .exe
 library-source-remove = Відв'язати .exe
 library-source-trainer = Змінити трейнер...
 library-source-own-trainer = Свій трейнер
+# library-source-import = Import { $name }...
+# library-import-title = Import a trainer
+# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
+# library-import-pick = Choose file
+# library-imported = { $name } is this game's trainer now
+# library-import-failed = Not imported: { $why }
 library-source-version = Версія
 library-version-row = { $date } · { $count ->
     [one] { $count } мод
@@ -247,6 +253,8 @@ cheats-edit-collection = Змінити колекцію
 cheats-new-collection = Нова колекція
 cheats-pin = Закріпити
 cheats-unpin = Відкріпити
+# cheats-waits = Turn on { $name } first
+# cheats-unsupported = Not supported
 
 ## Hotkeys
 
@@ -321,6 +329,8 @@ run-elevate-restart = Перезапустити від імені адміні�
 run-rival-wait = Чекаємо на закриття { $app }
 run-rival-close = Закрити { $app }
 run-rival-elevated = Програму { $app } запущено від імені адміністратора: закрийте її самі й запустіть гру знову
+# run-unstopped = Mods may stay on until the game restarts
+# run-refused = { $name } was not applied
 
 ## Map
 
@@ -918,6 +928,10 @@ remote-note-busy = Уже запущено іншу сесію або трейн
 remote-note-nothing-on = Спершу ввімкніть хоча б один мод.
 remote-note-name = Спершу назвіть колекцію.
 remote-note-full = Забагато колекцій для цього трейнера.
+# remote-start-busy = Another run is on.
+# remote-start-not-installed = Not installed on this PC.
+# remote-start-not-hosted = Only the game Impulse was started for can run here.
+# remote-start-no-trainer = The trainer is not loaded yet.
 
 ## Plugins
 
@@ -1129,6 +1143,18 @@ wand-part-files-site = Установіть Wand із його сайту й у�
 wand-part-files-about = Файли Wand для запуску трейнерів, приблизно 70 МБ
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = Браузер Microsoft для входу в обліковий запис, приблизно 300 МБ
+# tables-name = Cheat tables
+# tables-kind = Cheat Engine table
+# tables-folder = Cheat Engine folder
+# tables-folder-hint = where cheat tables' Cheat Engine is copied from
+# tables-folder-empty = no Cheat Engine in this folder
+# tables-part-about = runs cheat tables, about 90 MB
+# tables-part-site = Download it from its maker's site
+# tables-read-failed = Cheat Engine could not read this table
+# tables-not-a-table = not a Cheat Engine table
+# tables-ce-closed = Cheat Engine closed
+# tables-set-refused = The table may not fit this game version
+# tables-unreached = Not reached yet: play on and try again
 wand-files-unsigned = завантажений файл не має підпису WeMod
 wand-browser-unfinished = інсталятор WebView2 не завершив роботу
 wand-category-challenge = Випробування
@@ -1159,31 +1185,34 @@ wand-trainer-file-missing = файл трейнера не знайдено (404
 
 ## Panel
 
-panel-brand = Impulse · Пульт
-panel-no-game = Гру не відкрито
-panel-dock-no-run = Не в грі
 panel-drawer-close = Закрити
 panel-search-clear = Очистити пошук
 panel-link-open = Онлайн
 panel-link-connecting = Підключення
 panel-link-lost = Офлайн
 panel-connection-title = Підключення
-panel-connection-close = Закрити панель підключення
 panel-connection-pairing = Щоб прив'язати ще один пристрій, натисніть значок телефона вгорі вікна Impulse на ПК. Відскануйте QR-код пристроєм, який хочете підключити.
+# outdated, English now: The language and the theme follow Impulse.
 panel-connection-follows = Мова й акцентний колір тут такі самі, як в Impulse.
+# panel-connection-address = PC
+# panel-connection-link = Link
+# panel-connection-since = Since
+# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
 panel-placeholder-refused = Не вдалося прив'язати пристрій
 panel-placeholder-refused-body = Код уже використано, він більше не діє або було забагато спроб. Ще раз відскануйте QR-код в Impulse.
 panel-placeholder-outdated = Оновіть сторінку
 panel-placeholder-outdated-body = Impulse оновився. Ця сторінка ще зі старої версії.
 panel-placeholder-reload = Оновити
 panel-placeholder-offline = Немає підключення
-panel-placeholder-offline-body = Відкрийте Impulse на ПК і натисніть значок телефона вгорі вікна. Увімкніть доступ з телефона й відскануйте QR-код. Цей пристрій і ПК мають бути в одній мережі.
+# panel-offline-step-1 = Open Impulse on your PC.
+# panel-offline-step-2 = Click the phone button in its title bar.
+# panel-offline-step-3 = Turn phone access on and scan the QR code.
+# panel-offline-step-4 = Keep this device on the same network.
 panel-placeholder-connecting = Підключаємося до Impulse
 panel-placeholder-pick = Виберіть гру
 panel-placeholder-pick-body = Гру не відкрито. Виберіть гру в бібліотеці.
 panel-placeholder-browse = Відкрити бібліотеку
 panel-library-title = Бібліотека
-panel-library-close = Закрити бібліотеку
 panel-library-count = { $count ->
     [one] { $count } гра
     [few] { $count } гри
@@ -1194,7 +1223,7 @@ panel-library-search = Пошук ігор
 panel-library-playing = У грі
 panel-library-favorites = Обране
 panel-library-all = Усі ігри
-panel-library-open = Відкрита
+# panel-library-live = Live
 panel-library-no-match = Немає ігор за запитом «{ $query }»
 panel-library-empty = Бібліотека порожня.
 panel-game-start = Запустити гру й трейнер
@@ -1205,7 +1234,12 @@ panel-run-idle = Не запущено
 panel-run-starting = Запускаємо
 panel-run-live = Трейнер активний
 panel-run-stopping = Зупиняємо
+# outdated, English now: Failed
 panel-run-failed = Не вдалося запустити
+# panel-run-start = Start
+# panel-run-stop = Stop
+# panel-session = Session
+# panel-session-on = { $on }/{ $toggles } on
 panel-sheet-none = Трейнера ще немає
 panel-sheet-none-body = Для цієї гри ще немає трейнера. Щойно він з'явиться, Impulse позначить гру в бібліотеці.
 panel-sheet-pending = Завантажуємо список читів
@@ -1219,41 +1253,43 @@ panel-sheet-matches = { $count ->
     [many] { $count } збігів
    *[other] { $count } збігу
 }
-panel-sheet-end = Кінець · { $count ->
-    [one] { $count } мод
-    [few] { $count } моди
-    [many] { $count } модів
-   *[other] { $count } мода
-}
 panel-section-mods = { $count ->
     [one] { $count } мод
     [few] { $count } моди
     [many] { $count } модів
    *[other] { $count } мода
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } мод
-    [few] { $count } моди
-    [many] { $count } модів
-   *[other] { $count } мода
-} · { $on }/{ $toggles } активно
 panel-cheat-pin = Закріпити «{ $name }»
 panel-cheat-unpin = Відкріпити «{ $name }»
+# panel-cheat-keys = Hotkeys: { $keys }
+# panel-off = Off
+# panel-on = On
+# panel-cheat-waits = Turn on { $name } first
+# panel-cheat-unsupported = Not supported
 panel-actions-reset = Скинути
 panel-actions-collect = Колекція
 panel-actions-forget = Видалити колекцію «{ $name }»
+# panel-collections-title = Collections
+# panel-collections-none = No collections
+# panel-forget-title = Delete the collection { $name }?
+# panel-forget-body = The mods stay as they are.
+# panel-forget-confirm = Delete
+# panel-reset-title = Turn every mod off?
+# panel-reset-body = Every mod goes off now. Pins and collections stay.
+# panel-cancel = Cancel
 panel-collect-title = Нова колекція
 panel-collect-tip = Збережіть у колекцію моди, які зараз увімкнено.
 panel-collect-name = Назва
-panel-collect-cancel = Скасувати
 panel-collect-save = Зберегти
-panel-collect-close = Закрити
 panel-control-press = Активувати
 panel-control-apply = Застосувати
+# panel-control-staged = Not applied
 panel-control-value = { $name }: значення
 panel-control-decrease = Зменшити значення «{ $name }»
 panel-control-increase = Збільшити значення «{ $name }»
 panel-control-no-options = Немає варіантів
+# panel-notes = Notes
+# panel-note-dismiss = Dismiss
 
 ## SYNC
 sync-title = Ваші карти на кожному ПК
