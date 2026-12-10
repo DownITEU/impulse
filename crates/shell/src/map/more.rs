@@ -16,7 +16,7 @@ use gpui_kit::{
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, anchor, caption, icon, keycap, pop, pressable, rule, text, text_field},
+    widgets::{Press, Size, Variant, anchor, caption, icon, keycap, menu_control, pop, pressable, rule, text, text_field},
 };
 
 use super::{
@@ -31,7 +31,7 @@ use crate::{
         anchor,
         assets::Icon,
         key,
-        menu::{menu_row, menu_title},
+        menu::menu_title,
         text::{t, text as said, tf},
     },
 };
@@ -193,7 +193,7 @@ impl Render for More {
         let keys = MAP_KEYS
             .into_iter()
             .filter(|&(label, _)| (label != key::MAP_FOLLOW || tracks) && (label != key::MAP_TELEPORT || teleports))
-            .map(|(label, keys)| menu_row((ElementId::from(label.0), "name"), t(cx, label), keycap(label.0, t(cx, keys), cx), cx));
+            .map(|(label, keys)| menu_control((ElementId::from(label.0), "name"), t(cx, label), keycap(label.0, t(cx, keys), cx), cx));
         let refresh = self.item("map-refresh", t(cx, key::MAP_REFRESH), cx).on_press(cx.listener(|more, _, _, cx| {
             more.maps.update(cx, |maps, cx| maps.refresh(cx));
         }));

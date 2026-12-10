@@ -43,10 +43,8 @@ impl SettingsView {
             Dropdown::new(|label| select_face("language", label, cx).w(px(200.)), t(cx, key::LANGUAGE), names, current, on_event)
                 .open(self.menu == Some(Menu::Language));
         let tk = tokens(cx);
-        let status = h_flex()
-            .items_center()
-            .gap(tk.u(2.))
-            .when(has_override, |row| row.child(badge(t(cx, key::LANGUAGE_OVERRIDE), Role::Accent, cx)));
+        let status =
+            h_flex().items_center().gap(tk.u(2.)).when(has_override, |row| row.child(badge(t(cx, key::LANGUAGE_OVERRIDE), Role::Accent)));
         let tools = h_flex()
             .items_center()
             .gap(tk.u(1.5))

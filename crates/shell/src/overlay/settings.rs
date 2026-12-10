@@ -2,10 +2,7 @@
 
 use gpui_kit::{Context, Entity, IntoElement, Render, Window, div, prelude::*};
 use i18n::Key as Message;
-use tweak_ui::{
-    tokens,
-    widgets::{segmented, switch},
-};
+use tweak_ui::widgets::{Size, segmented, switch};
 
 use super::{
     Layer, Slot,
@@ -56,7 +53,6 @@ impl Render for OverlaySettings {
         let prefs = self.settings.read(cx).prefs();
         // On until DON'T SHOW AGAIN was pressed in the question itself.
         let (asked, in_game) = (!prefs.skip_exclusive_warning, prefs.overlay_in_game());
-        let tk = tokens(cx);
         let keys = ROWS.into_iter().zip(&self.caps).map(|((slot, hint), cap)| row(t(cx, spec(slot).2), t(cx, hint), cx).child(cap.clone()));
         // Under Wine the overlay is in-game only: no window over the game, so no mode to pick and no fullscreen to warn of.
         let wine = client::wine();
@@ -64,8 +60,6 @@ impl Render for OverlaySettings {
             .flex()
             .flex_col()
             .flex_1()
-            .px(tk.u(4.5))
-            .py(tk.u(1.5))
             .when(!wine, |tab| {
                 let settings = self.settings.clone();
                 let mode = segmented(
@@ -76,7 +70,8 @@ impl Render for OverlaySettings {
                     move |at, _, cx| {
                         settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.set_overlay_in_game(at == 1), cx));
                     },
-                );
+                )
+                .size(Size::Md);
                 tab.child(row(t(cx, key::OVERLAY_MODE), t(cx, key::OVERLAY_MODE_HINT), cx).child(mode))
             })
             .children(keys)

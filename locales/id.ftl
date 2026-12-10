@@ -28,6 +28,7 @@ failure-signed-out = belum masuk
 failure-full = tidak ada ruang tersisa
 failure-not-found = tidak ditemukan
 failure-unsupported = belum didukung
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = ada pengaturan yang belum diisi: lihat Pengaturan, Aplikasi
 failure-game-not-found = game tidak ditemukan
 failure-launch-failed = launcher gagal menjalankan game: detail ada di log
@@ -44,6 +45,7 @@ failure-load-failed = trainer gagal masuk ke dalam game: detail ada di log
 failure-trainer-failed = trainer gagal berjalan di dalam game: detail ada di log
 failure-restart = game sudah berjalan: tutup dulu, lalu jalankan dari sini
 failure-internal = terjadi kesalahan: detail ada di log
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }: lihat Pengaturan, Aplikasi
 
 ## Page
@@ -661,6 +663,7 @@ overlay-exclusive-ask-hint = tanya sebelum membuka di atas layar penuh eksklusif
 
 settings = Pengaturan
 settings-appearance = Tampilan
+# settings-sources = Sources
 settings-overlay = Overlay
 settings-hotkeys = Hotkey
 settings-app = Aplikasi

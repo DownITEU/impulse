@@ -28,6 +28,7 @@ failure-signed-out = accesso non effettuato
 failure-full = spazio esaurito
 failure-not-found = non trovato
 failure-unsupported = non ancora supportato
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = configurazione incompleta: vedi Impostazioni > App
 failure-game-not-found = gioco non trovato
 failure-launch-failed = il launcher non è riuscito ad avviare il gioco: i dettagli sono nel log
@@ -44,6 +45,7 @@ failure-load-failed = non è stato possibile caricare il trainer nel gioco: i de
 failure-trainer-failed = il trainer non si è avviato nel gioco: i dettagli sono nel log
 failure-restart = il gioco è già in esecuzione: chiudilo, poi avvialo da qui
 failure-internal = qualcosa è andato storto: i dettagli sono nel log
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }: vedi Impostazioni > App
 
 ## Page
@@ -688,6 +690,7 @@ overlay-exclusive-ask-hint = chiedi quando l'overlay si apre su un gioco a scher
 
 settings = Impostazioni
 settings-appearance = Aspetto
+# settings-sources = Sources
 settings-overlay = Overlay
 settings-hotkeys = Hotkey
 settings-app = App

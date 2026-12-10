@@ -28,6 +28,7 @@ failure-signed-out = साइन इन नहीं है
 failure-full = जगह नहीं बची
 failure-not-found = नहीं मिला
 failure-unsupported = अभी सपोर्ट नहीं है
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = कोई सेटिंग छूट गई है: सेटिंग, ऐप देखें
 failure-game-not-found = गेम नहीं मिला
 failure-launch-failed = लॉन्चर गेम शुरू नहीं कर सका: विवरण लॉग में है
@@ -44,6 +45,7 @@ failure-load-failed = ट्रेनर गेम में लोड नही
 failure-trainer-failed = गेम में ट्रेनर शुरू नहीं हुआ: विवरण लॉग में है
 failure-restart = गेम पहले से चल रहा है: उसे बंद करें, फिर यहाँ से शुरू करें
 failure-internal = कुछ गड़बड़ हुई: विवरण लॉग में है
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }: सेटिंग, ऐप देखें
 
 ## Page
@@ -683,6 +685,7 @@ overlay-exclusive-ask-hint = एक्सक्लूसिव फ़ुलस�
 
 settings = सेटिंग
 settings-appearance = दिखावट
+# settings-sources = Sources
 settings-overlay = ओवरले
 settings-hotkeys = हॉटकी
 settings-app = ऐप

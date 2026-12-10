@@ -99,7 +99,7 @@ impl Stage {
             .min_w_0()
             .gap(tk.u(2.))
             .items_center()
-            .child(dot(tk.color.accent.base, 8.))
+            .child(dot(tk.color.accent.base, 8., cx))
             .child(clipped("route-name", Text::Name, to.name.to_owned()).flex_1().min_w_0().text_color(tk.color.text_1));
         let way = h_flex()
             .flex_none()

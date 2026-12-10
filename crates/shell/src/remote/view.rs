@@ -22,7 +22,7 @@ use crate::{
     settings::{Settings, label, row},
     ui::{
         assets::Icon,
-        dialog::{Kept, show, titled},
+        dialog::{Kept, listed, show},
         flash::flash,
         key,
         text::{t, tf},
@@ -67,7 +67,7 @@ impl RemoteView {
             return;
         }
         self.remote.update(cx, |remote, cx| remote.check_firewall(cx));
-        self.dialog = show(titled(key::REMOTE, 560., cx.entity(), cx), window, cx);
+        self.dialog = show(listed(key::REMOTE, 560., cx.entity(), cx), window, cx);
     }
 
     /// What keeps phones out, with the way to let them in; nothing while they reach the server.

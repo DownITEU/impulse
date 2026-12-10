@@ -13,19 +13,14 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Side, Slider, icon, icon_button, popover, switch, text},
+    widgets::{Side, Size, Slider, icon, icon_button, menu_control, popover, switch, text},
 };
 
 use super::{Docks, Spec};
 use crate::{
     overlay::caps::{KeyCap, spec},
     settings::{Prefs, Settings},
-    ui::{
-        assets::Icon,
-        key,
-        menu::{menu_row, menu_title},
-        text::t,
-    },
+    ui::{assets::Icon, key, menu::menu_title, text::t},
 };
 
 /// Wide enough for a row's words beside its control.
@@ -75,12 +70,12 @@ pub fn pref<T: 'static>(settings: &Entity<Settings>, change: impl Fn(&mut Prefs,
 /// A setting on or off; `set` is given the new value.
 pub fn switch_row(id: &'static str, label: Key, on: bool, set: impl Fn(bool, &mut App) + 'static, cx: &App) -> AnyElement {
     let name = t(cx, label);
-    let toggle = switch(id, name.clone(), on, cx).on_press(move |_, window, cx| {
+    let toggle = switch(id, name.clone(), on, cx).size(Size::Sm).on_press(move |_, window, cx| {
         set(!on, cx);
         // The HUD is drawn cached: the change shows once the window draws anew.
         window.refresh();
     });
-    menu_row((ElementId::from(id), "name"), name, toggle, cx).into_any_element()
+    menu_control((ElementId::from(id), "name"), name, toggle, cx).into_any_element()
 }
 
 /// One of a few `options` on a slider, the chosen one said beside it as `shown`; `set` is given the one picked.
@@ -105,11 +100,11 @@ pub fn stops_row<T: Copy + Into<u32> + 'static>(
     // Ticks are as wide as they are, so the row's end is theirs; a track takes a width.
     .when(!tk.character.ticks, |slider| slider.w(px(SLIDER)));
     let control = h_flex().flex_none().gap(tk.u(2.)).child(text(Text::Meta, shown, cx).text_color(tk.color.text_3)).child(slider);
-    menu_row((ElementId::from(id), "name"), name, control, cx).into_any_element()
+    menu_control((ElementId::from(id), "name"), name, control, cx).into_any_element()
 }
 
 /// A hotkey of the overlay's: its name and its cap, which binds it.
 pub fn key_row(cap: &Entity<KeyCap>, cx: &App) -> AnyElement {
     let (_, id, label) = spec(cap.read(cx).slot());
-    menu_row((ElementId::from(id), "name"), t(cx, label), cap.clone(), cx).into_any_element()
+    menu_control((ElementId::from(id), "name"), t(cx, label), cap.clone(), cx).into_any_element()
 }

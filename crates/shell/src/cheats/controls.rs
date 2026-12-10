@@ -20,8 +20,8 @@ use model::{Cheat, Kind};
 use tweak_ui::{
     Role, Text, Tokens, tokens,
     widgets::{
-        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, badge_outline, button, icon, pressable, separator, switch, switch_pair,
-        text, text_field, tip,
+        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, badge, button, icon, pressable, separator, switch, switch_pair, text,
+        text_field, tip,
     },
 };
 
@@ -169,7 +169,7 @@ impl CheatList {
                 .px(tk.u(3.5))
                 .into_any_element(),
             Kind::Selection => self.selection(index, value as usize, printed, running, cx),
-            Kind::Unknown => badge_outline(t(cx, key::CHEATS_UNSUPPORTED), Role::Neutral, None, cx).into_any_element(),
+            Kind::Unknown => badge(t(cx, key::CHEATS_UNSUPPORTED), Role::Neutral).outline(None).into_any_element(),
         }
     }
 

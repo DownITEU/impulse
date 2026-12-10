@@ -28,6 +28,7 @@ failure-signed-out = 未登入
 failure-full = 空間不足
 failure-not-found = 找不到
 failure-unsupported = 尚未支援
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = 缺少必要設定：請見「設定 · 應用程式」
 failure-game-not-found = 找不到遊戲
 failure-launch-failed = 啟動器無法啟動遊戲：詳情請見日誌
@@ -44,6 +45,7 @@ failure-load-failed = 修改器無法載入遊戲：詳情請見日誌
 failure-trainer-failed = 修改器無法在遊戲中啟動：詳情請見日誌
 failure-restart = 遊戲已在執行中：請先關閉遊戲，再從這裡啟動
 failure-internal = 發生錯誤：詳情請見日誌
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }：請見「設定 · 應用程式」
 
 ## Page
@@ -663,6 +665,7 @@ overlay-exclusive-ask-hint = 在獨佔全螢幕的遊戲上開啟重疊介面時
 
 settings = 設定
 settings-appearance = 外觀
+# settings-sources = Sources
 settings-overlay = 重疊介面
 settings-hotkeys = 快捷鍵
 settings-app = 應用程式

@@ -70,6 +70,6 @@ impl Render for SoundsView {
             let buttons = h_flex().gap(tk.u(1.)).child(listen).child(choose).when(file.is_some(), |row| row.child(reset)).child(toggle);
             row(t(cx, title), hint, cx).when(at + 1 == ROWS.len(), |row| row.border_b_0()).child(buttons)
         });
-        v_flex().flex_1().px(tk.u(4.5)).py(tk.u(1.5)).children(rows)
+        v_flex().flex_1().children(rows)
     }
 }

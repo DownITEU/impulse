@@ -28,6 +28,7 @@ failure-signed-out = ออกจากระบบแล้ว
 failure-full = ไม่มีพื้นที่เหลือ
 failure-not-found = ไม่พบ
 failure-unsupported = ยังไม่รองรับ
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = ขาดการตั้งค่า ดูที่ ตั้งค่า, แอป
 failure-game-not-found = ไม่พบเกม
 failure-launch-failed = ตัวเปิดเกมเริ่มเกมไม่ได้ ดูรายละเอียดในบันทึก
@@ -44,6 +45,7 @@ failure-load-failed = เทรนเนอร์เข้าเกมไม่�
 failure-trainer-failed = เทรนเนอร์ไม่ทำงานในเกม ดูรายละเอียดในบันทึก
 failure-restart = เกมรันอยู่แล้ว ปิดเกมก่อน แล้วเปิดจากที่นี่
 failure-internal = เกิดข้อผิดพลาด ดูรายละเอียดในบันทึก
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why } ดูที่ ตั้งค่า, แอป
 
 ## Page
@@ -664,6 +666,7 @@ overlay-exclusive-ask-hint = ถามเมื่อโอเวอร์เล
 
 settings = ตั้งค่า
 settings-appearance = หน้าตา
+# settings-sources = Sources
 settings-overlay = โอเวอร์เลย์
 settings-hotkeys = ปุ่มลัด
 settings-app = แอป

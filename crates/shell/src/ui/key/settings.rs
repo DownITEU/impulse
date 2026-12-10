@@ -4,6 +4,7 @@ use i18n::Key;
 
 pub const SETTINGS: Key = Key("settings");
 pub const SETTINGS_APPEARANCE: Key = Key("settings-appearance");
+pub const SETTINGS_SOURCES: Key = Key("settings-sources");
 pub const SETTINGS_OVERLAY: Key = Key("settings-overlay");
 pub const SETTINGS_HOTKEYS: Key = Key("settings-hotkeys");
 pub const SETTINGS_SOUNDS: Key = Key("settings-sounds");

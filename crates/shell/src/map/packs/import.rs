@@ -77,7 +77,7 @@ impl PackImport {
         let (name, description) = (about.name.clone().into(), about.description.clone().into());
         let progress = offer.has_progress();
         let import = cx.new(|_| Self { board, map, offer: Some(offer), name, description, by, fit, progress, dialog: None });
-        import.update(cx, |import, cx| import.dialog = show(titled(key::MAP_PACK_IMPORT_TITLE, WIDTH, cx.entity(), cx), window, cx));
+        import.update(cx, |import, cx| import.dialog = show(titled(key::MAP_PACK_IMPORT_TITLE, Some(WIDTH), cx.entity(), cx), window, cx));
     }
 
     fn takes(&self) -> bool {

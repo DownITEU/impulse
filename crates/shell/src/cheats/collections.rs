@@ -32,7 +32,7 @@ use crate::{
     trainer::Trainers,
     ui::{
         assets::Icon,
-        dialog::{Kept, card, show},
+        dialog::{Kept, headed, show},
         input::input,
         key,
         text::{t, tf},
@@ -227,7 +227,7 @@ impl CollectionEditor {
             // Six tiles across, inside the padding and the borders.
             let tk = tokens(cx);
             let (gap, pad) = (f32::from(tk.u(2.)), f32::from(tk.u(4.)) * 2. + 2.);
-            card(t(cx, title), 6. * TILE + 5. * gap + pad, Some(handle), view.clone(), cx)
+            headed(t(cx, title), 6. * TILE + 5. * gap + pad, Some(handle), view.clone(), cx)
         })
         .on_close(move |_, cx| {
             closed.update(cx, |_, cx| cx.emit(EditorClosed)).ok();

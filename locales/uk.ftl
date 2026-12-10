@@ -28,6 +28,7 @@ failure-signed-out = ви не ввійшли
 failure-full = немає вільного місця
 failure-not-found = не знайдено
 failure-unsupported = ще не підтримується
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = не все налаштовано — перевірте вкладку «Програма» в налаштуваннях
 failure-game-not-found = гру не знайдено
 failure-launch-failed = лаунчер не зміг запустити гру: деталі в розділі «Лог»
@@ -44,6 +45,7 @@ failure-load-failed = не вдалося завантажити трейнер 
 failure-trainer-failed = трейнер не запустився в грі: деталі в розділі «Лог»
 failure-restart = гру вже запущено: закрийте її, потім запустіть звідси
 failure-internal = щось пішло не так: деталі в розділі «Лог»
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why } — перевірте вкладку «Програма» в налаштуваннях
 
 ## Page
@@ -726,6 +728,7 @@ overlay-exclusive-ask-hint = питати, коли оверлей відкри�
 
 settings = Налаштування
 settings-appearance = Вигляд
+# settings-sources = Sources
 settings-overlay = Оверлей
 settings-hotkeys = Клавіші
 settings-app = Програма

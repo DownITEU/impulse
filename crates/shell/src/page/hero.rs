@@ -94,7 +94,7 @@ impl Hero {
             })
             .ok();
         };
-        Dropdown::new(move |_| trigger, caption, options, usize::MAX, on_event).align(Align::End).width(px(220.)).open(self.menu)
+        Dropdown::new(move |_| trigger, caption, options, usize::MAX, on_event).commands().align(Align::End).width(px(MENU)).open(self.menu)
     }
 
     /// The art lies behind the actions: an outline needs the page under it.
@@ -216,8 +216,11 @@ impl Hero {
             })
             .ok();
         };
-        let menu =
-            Dropdown::new(move |_| more, label.clone(), options, current, on_event).align(Align::End).width(px(220.)).open(self.menu);
+        let menu = Dropdown::new(move |_| more, label.clone(), options, current, on_event)
+            .commands()
+            .align(Align::End)
+            .width(px(MENU))
+            .open(self.menu);
         let menu = match version {
             Some(at) => {
                 let shown = trainers.sheet(&game.id).and_then(|sheet| sheet.version.as_deref());
@@ -237,6 +240,9 @@ impl Hero {
         }
     }
 }
+
+/// The `⋯` menu's least width.
+const MENU: f32 = 300.;
 
 /// The game's own overlay mode: the OVERLAY tab's, IN-GAME, OVER THE GAME, OFF.
 const OVERLAY_MODES: [(Option<OverlayMode>, Key); 4] = [

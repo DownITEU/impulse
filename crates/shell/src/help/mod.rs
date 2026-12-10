@@ -14,7 +14,7 @@ use tweak_ui::{
 use crate::{
     settings::Settings,
     ui::{
-        dialog::{Kept, show, titled},
+        dialog::{Kept, listed, show},
         input::filter_input,
         key,
     },
@@ -59,7 +59,7 @@ impl Help {
         }
         let (filter, typed) = filter_input(key::HELP_FILTER, window, cx);
         self.open = Some(Open { filter, unfolded: None, _typed: typed });
-        self.dialog = show(titled(key::HELP, 560., cx.entity(), cx), window, cx);
+        self.dialog = show(listed(key::HELP, 560., cx.entity(), cx), window, cx);
     }
 
     /// The startup notices are gone: a fresh install's onboarding runs, once.

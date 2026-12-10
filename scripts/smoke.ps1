@@ -21,30 +21,45 @@ if (-not $Steps) {
         'wait:1500', "shot:$out\01-library.png",
         'wheel:760,700,-5', 'wait:500', "shot:$out\02-cheats.png", 'wheel:760,500,5',
         'click:1008,25', 'wait:900', "shot:$out\03-settings.png",
-        'click:382,199', "shot:$out\04-settings-overlay.png",
-        'click:382,233', "shot:$out\05-settings-hotkeys.png",
-        'click:364,267', "shot:$out\06-settings-app.png",
-        'click:393,301', 'wait:1500', "shot:$out\07-settings-resources.png",
-        'key:27',
-        'click:947,25', 'wait:700', "shot:$out\07-remote.png", 'key:27',
-        'click:919,319', 'wait:3000', "shot:$out\08-map.png", 'click:20,400', 'wait:700',
-        'click:1060,785', 'wait:900', "shot:$out\09-log.png", 'click:1060,785',
-        'click:120,122', 'text:far', "shot:$out\10-filter.png", 'key:8', 'key:8', 'key:8',
-        'click:1236,87', "shot:$out\11-sources.png", 'click:640,571', 'wait:500', "shot:$out\12-end.png"
+        'click:252,160', "shot:$out\03b-settings-sources.png",
+        'click:321,160', "shot:$out\04-settings-overlay.png",
+        'click:390,160', "shot:$out\05-settings-hotkeys.png",
+        'click:456,160', "shot:$out\06-settings-sounds.png",
+        'click:509,160', "shot:$out\07-settings-app.png",
+        'click:570,160', 'wait:1500', "shot:$out\08-settings-resources.png",
+        'click:636,160', 'wait:500', "shot:$out\09-settings-sync.png",
+        'click:695,160', "shot:$out\10-settings-plugins.png",
+        'click:814,160', "shot:$out\11-settings-about.png", 'key:27',
+        'click:840,25', 'wait:700', "shot:$out\12-remote.png", 'key:27',
+        'click:901,25', 'wait:500', "shot:$out\13-help.png", 'key:27',
+        'click:1235,319', 'wait:3000', "shot:$out\14-map.png", 'key:27', 'wait:700',
+        'click:993,785', 'wait:900', "shot:$out\15-log.png", 'click:993,785',
+        'click:120,122', 'text:far', "shot:$out\16-filter.png", 'key:8', 'key:8', 'key:8',
+        'click:1236,87', 'wait:300', "shot:$out\17-menu.png", 'move:1100,250', 'wait:500', "shot:$out\18-version.png", 'key:27', 'key:27',
+        'click:1236,87', 'click:1096,190', 'wait:900', "shot:$out\19-trainers.png", 'key:27',
+        'click:1236,87', 'click:1137,220', 'wait:700', "shot:$out\20-import.png", 'key:27', 'wait:500', "shot:$out\21-end.png"
     ) -join ';'
 }
 $settings = Join-Path $env:LOCALAPPDATA 'Impulse\settings.json'
-$backup = "$settings.smoke"
-# A run killed before its finally left the user's copy here.
-if (Test-Path $backup) { Move-Item -Force $backup $settings }
+$window = Join-Path $env:LOCALAPPDATA 'Impulse\window.json'
+function Restore-Kept { foreach ($file in $settings, $window) { if (Test-Path "$file.smoke") { Move-Item -Force "$file.smoke" $file } } }
+# A run killed before its finally left the user's copies here.
+Restore-Kept
 try {
     if (Test-Path $settings) {
-        Copy-Item $settings $backup
+        Copy-Item $settings "$settings.smoke"
         $text = [IO.File]::ReadAllText($settings) -replace '"hide_from_capture"\s*:\s*true', '"hide_from_capture": false'
         if ($Language) { $text = $text -replace '"language"\s*:\s*(null|"[^"]*")', "`"language`": `"$Language`"" }
         [IO.File]::WriteAllText($settings, $text)
     }
+    # The clicks are for 1280x800: another saved size moves them onto other controls.
+    if (Test-Path $window) {
+        Copy-Item $window "$window.smoke"
+        $text = [IO.File]::ReadAllText($window) -replace '"maximized"\s*:\s*true', '"maximized": false'
+        $text = $text -replace '("bounds"\s*:\s*\[\s*[^,]+,\s*[^,]+,)[^\]]*\]', '$1 1280.0, 800.0]'
+        [IO.File]::WriteAllText($window, $text)
+    }
     & (Join-Path $PSScriptRoot 'ui.ps1') -Steps $Steps
 } finally {
-    if (Test-Path $backup) { Move-Item -Force $backup $settings }
+    Restore-Kept
 }

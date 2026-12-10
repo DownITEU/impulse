@@ -53,7 +53,7 @@ impl Disclaimer {
                 let view = cx.entity();
                 // Nothing runs before the notice is accepted: only its buttons end it.
                 let notice =
-                    dialog(t(cx, key::DISCLAIMER_TITLE), move |_, _, cx| card(t(cx, key::DISCLAIMER_TITLE), 560., None, view.clone(), cx))
+                    dialog(t(cx, key::DISCLAIMER_TITLE), move |_, _, cx| card(t(cx, key::DISCLAIMER_TITLE), None, view.clone(), cx))
                         .persistent();
                 self.dialog = show(notice, window, cx);
             }

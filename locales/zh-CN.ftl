@@ -28,6 +28,7 @@ failure-signed-out = 未登录
 failure-full = 空间不足
 failure-not-found = 未找到
 failure-unsupported = 暂不支持
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = 缺少一项设置：见 设置 · 应用
 failure-game-not-found = 没有找到游戏
 failure-launch-failed = 启动器没能启动游戏：详情见日志
@@ -44,6 +45,7 @@ failure-load-failed = 修改器无法进入游戏：详情见日志
 failure-trainer-failed = 修改器没能在游戏中启动：详情见日志
 failure-restart = 游戏已在运行：请关闭它，再从这里启动
 failure-internal = 出了点问题：详情见日志
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }：见 设置 · 应用
 
 ## Page
@@ -663,6 +665,7 @@ overlay-exclusive-ask-hint = 悬浮窗覆盖在独占全屏的游戏上时询问
 
 settings = 设置
 settings-appearance = 外观
+# settings-sources = Sources
 settings-overlay = 悬浮窗
 settings-hotkeys = 快捷键
 settings-app = 应用

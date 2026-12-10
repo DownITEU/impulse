@@ -28,7 +28,7 @@ use tweak_ui::{
 
 use super::{Found, Library};
 use crate::ui::{
-    dialog::{Kept, card, show},
+    dialog::{Kept, headed, show},
     input::input,
     key,
     text::{t, tf},
@@ -195,7 +195,7 @@ impl GamePicker {
         self.picker = Some(Picker { purpose, games, choices, shown, selected: 0, scroll, subject, filter: filter.clone(), _typed });
         let (view, closed) = (cx.entity(), cx.weak_entity());
         let list =
-            dialog(t(cx, self.title()), move |handle, _, cx| card(t(cx, view.read(cx).title()), 520., Some(handle), view.clone(), cx))
+            dialog(t(cx, self.title()), move |handle, _, cx| headed(t(cx, view.read(cx).title()), 520., Some(handle), view.clone(), cx))
                 .on_close(move |_, cx| {
                     // Whoever waits on it (the overlay's focus) reads `is_open` again.
                     closed.update(cx, |_, cx| cx.notify()).ok();
@@ -287,7 +287,7 @@ impl Render for GamePicker {
                         .gap(tk.u(3.))
                         .when_some(mods, |tags, mods| tags.child(text(Text::Tag, mods, cx).text_color(tk.color.text_3)))
                         .child(text(Text::Tag, tag, cx).text_color(tk.color.text_4))
-                        .when(in_use, |tags| tags.child(badge(t(cx, key::PICKER_IN_USE), Role::Accent, cx))),
+                        .when(in_use, |tags| tags.child(badge(t(cx, key::PICKER_IN_USE), Role::Accent))),
                 )
         });
         let (title, caption) = picker.purpose.words();

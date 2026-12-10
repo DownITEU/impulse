@@ -92,7 +92,7 @@ impl GroupPicker {
         let tk = tokens(cx);
         let name: SharedString = group.map_or_else(|| t(cx, key::MAP_GROUP_NONE), |group| group.name.clone().into());
         let (link, color) = (group.map(|group| group.id.clone()), group.map(|group| group.color));
-        let tag = group.filter(|group| matches!(group.id, Link::Own(_))).map(|_| badge(t(cx, key::MAP_MINE), Role::Accent, cx));
+        let tag = group.filter(|group| matches!(group.id, Link::Own(_))).map(|_| badge(t(cx, key::MAP_MINE), Role::Accent));
         list_option(("map-group-option", slot), name.clone(), picked, cx)
             .h(px(30.))
             .px(tk.u(2.5))

@@ -1,10 +1,7 @@
 //! The Settings `HOTKEYS` tab.
 
 use gpui_kit::{Context, Entity, IntoElement, Render, Window, component::v_flex, prelude::*};
-use tweak_ui::{
-    tokens,
-    widgets::{segmented, switch},
-};
+use tweak_ui::widgets::{Size, segmented, switch};
 
 use super::Hotkeys;
 use crate::{
@@ -25,7 +22,6 @@ impl HotkeySettings {
 
 impl Render for HotkeySettings {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tk = tokens(cx);
         let (enabled, game_only) = {
             let hotkeys = self.hotkeys.read(cx);
             (hotkeys.enabled(), hotkeys.game_only())
@@ -33,8 +29,6 @@ impl Render for HotkeySettings {
         let hotkeys = self.hotkeys.clone();
         v_flex()
             .flex_1()
-            .px(tk.u(4.5))
-            .py(tk.u(1.5))
             .child(
                 row(t(cx, key::HOTKEYS_ENABLED), t(cx, key::HOTKEYS_ENABLED_HINT), cx).child(
                     switch("hotkeys-enabled", t(cx, key::HOTKEYS_ENABLED), enabled, cx).on_press(
@@ -42,12 +36,17 @@ impl Render for HotkeySettings {
                     ),
                 ),
             )
-            .child(row(t(cx, key::HOTKEYS_WORKS_IN), t(cx, key::HOTKEYS_WORKS_IN_HINT), cx).border_b_0().child(segmented(
-                "hotkeys-scope-setting",
-                t(cx, key::HOTKEYS_WORKS_IN),
-                [t(cx, key::HOTKEYS_GLOBAL), t(cx, key::HOTKEYS_IN_GAME)],
-                usize::from(game_only),
-                move |at, _, cx| hotkeys.update(cx, |hotkeys, cx| hotkeys.set_game_only(at == 1, cx)),
-            )))
+            .child(
+                row(t(cx, key::HOTKEYS_WORKS_IN), t(cx, key::HOTKEYS_WORKS_IN_HINT), cx).border_b_0().child(
+                    segmented(
+                        "hotkeys-scope-setting",
+                        t(cx, key::HOTKEYS_WORKS_IN),
+                        [t(cx, key::HOTKEYS_GLOBAL), t(cx, key::HOTKEYS_IN_GAME)],
+                        usize::from(game_only),
+                        move |at, _, cx| hotkeys.update(cx, |hotkeys, cx| hotkeys.set_game_only(at == 1, cx)),
+                    )
+                    .size(Size::Md),
+                ),
+            )
     }
 }

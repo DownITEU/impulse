@@ -33,7 +33,6 @@ use crate::{
 };
 
 const FORM_WIDTH: f32 = 400.;
-const NOTICE_WIDTH: f32 = 560.;
 
 pub struct SignedOut {
     account: Entity<Account>,
@@ -115,28 +114,26 @@ impl SignedOut {
         match (self.is_open(cx), has) {
             (true, false) => {
                 self.form = self.registry.form();
-                let (title, width) = match self.form {
-                    Some(_) => (key::SIGNED_OUT_FORM_TITLE, FORM_WIDTH),
-                    None => (key::SIGNED_OUT_TITLE, NOTICE_WIDTH),
-                };
+                let title = if self.form.is_some() { key::SIGNED_OUT_FORM_TITLE } else { key::SIGNED_OUT_TITLE };
                 let closed = cx.weak_entity();
-                let notice = titled(title, width, cx.entity(), cx).ignore_scrim().on_close(move |window, cx| {
-                    closed
-                        .update(cx, |view, cx| {
-                            // Still due: the user closed it, and an attempt of theirs ends with it; else it went as its
-                            // cause did. The notice waiting behind hears both.
-                            if view.is_open(cx) {
-                                view.dismissed = true;
-                                view.account.update(cx, |account, cx| account.cancel(cx));
-                            }
-                            view.password.update(cx, |state, cx| {
-                                state.set_value("", window, cx);
-                                state.set_masked(true, window, cx);
-                            });
-                            cx.notify();
-                        })
-                        .ok();
-                });
+                let notice =
+                    titled(title, self.form.is_some().then_some(FORM_WIDTH), cx.entity(), cx).ignore_scrim().on_close(move |window, cx| {
+                        closed
+                            .update(cx, |view, cx| {
+                                // Still due: the user closed it, and an attempt of theirs ends with it; else it went as its
+                                // cause did. The notice waiting behind hears both.
+                                if view.is_open(cx) {
+                                    view.dismissed = true;
+                                    view.account.update(cx, |account, cx| account.cancel(cx));
+                                }
+                                view.password.update(cx, |state, cx| {
+                                    state.set_value("", window, cx);
+                                    state.set_masked(true, window, cx);
+                                });
+                                cx.notify();
+                            })
+                            .ok();
+                    });
                 self.dialog = show(notice, window, cx);
             }
             (false, true) => self.close(window, cx),
@@ -201,7 +198,6 @@ impl SignedOut {
             .glyph(Icon::Warn.path());
         v_flex()
             .gap(tk.u(3.))
-            .p(tk.u(5.))
             .child(unofficial)
             .child(text_field(&self.login, "signed-out-login").disabled(trying))
             .child(text_field(&self.password, "signed-out-password").disabled(trying).reveal())

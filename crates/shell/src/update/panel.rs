@@ -72,6 +72,7 @@ impl Render for UpdatePanel {
                     settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.update_channel = next, cx));
                 },
             )
+            .size(Size::Md)
             .self_start(),
         );
         let automatic = tab_row(cx, Icon::Clock, false, t(cx, key::UPDATE_AUTO), t(cx, key::UPDATE_AUTO_HINT)).child(

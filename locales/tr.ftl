@@ -28,6 +28,7 @@ failure-signed-out = giriş yapılmadı
 failure-full = yer kalmadı
 failure-not-found = bulunamadı
 failure-unsupported = henüz desteklenmiyor
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = bir ayar eksik. Ayarlar → Genel bölümüne bak
 failure-game-not-found = oyun bulunamadı
 failure-launch-failed = başlatıcı oyunu başlatamadı, ayrıntılar logda
@@ -44,6 +45,7 @@ failure-load-failed = trainer oyuna yüklenemedi, ayrıntılar logda
 failure-trainer-failed = trainer oyunda başlamadı, ayrıntılar logda
 failure-restart = oyun zaten çalışıyor: kapat, sonra buradan başlat
 failure-internal = bir şeyler ters gitti, ayrıntılar logda
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }. Ayarlar → Genel bölümüne bak
 
 ## Page
@@ -679,6 +681,7 @@ overlay-exclusive-ask-hint = Overlay özel tam ekrandaki bir oyunun üzerinde a�
 
 settings = Ayarlar
 settings-appearance = Görünüm
+# settings-sources = Sources
 settings-overlay = Overlay
 settings-hotkeys = Kısayol
 settings-app = Genel

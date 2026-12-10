@@ -145,8 +145,6 @@ impl SettingsView {
             .flex()
             .flex_col()
             .flex_1()
-            .px(tokens(cx).u(4.5))
-            .pb(tokens(cx).u(1.5))
             .child(theme)
             .child(color)
             .child(surface)
@@ -266,7 +264,8 @@ impl SettingsView {
         let labels = T::KEYS.iter().map(|&label| t(cx, label));
         let pick = segmented(name.0, t(cx, name), labels.collect::<Vec<_>>(), at, move |at, _, cx| {
             settings.update(cx, |settings, cx| settings.tweak(|knobs| set(knobs, T::ALL[at]), cx));
-        });
+        })
+        .size(Size::Md);
         item(t(cx, name), t(cx, about), cx).child(pick)
     }
 
@@ -284,7 +283,8 @@ impl SettingsView {
         let settings = self.settings.clone();
         let pick = segmented(name.0, t(cx, name), labels.map(|label| t(cx, label)), at, move |at, _, cx| {
             settings.update(cx, |settings, cx| settings.edit(|prefs| set(prefs, options[at]), cx));
-        });
+        })
+        .size(Size::Md);
         item(t(cx, name), t(cx, about), cx).child(pick)
     }
 

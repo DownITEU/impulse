@@ -7,7 +7,7 @@ mod export;
 mod import;
 
 use client::map::state::{Pack, PackCounts};
-use gpui_kit::{App, Context, Div, Role as Aria, SharedString, Stateful, Toggled, prelude::*};
+use gpui_kit::{AnyElement, App, Context, Div, Role as Aria, SharedString, Stateful, Toggled, prelude::*};
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
@@ -41,8 +41,8 @@ fn counts(counts: PackCounts, cx: &App) -> SharedString {
 }
 
 /// A pack's initials, on its row and on what it brings.
-pub(super) fn pack_badge(pack: &Pack, cx: &App) -> Div {
-    badge(pack.badge.to_string(), Role::Info, cx)
+pub(super) fn pack_badge(pack: &Pack) -> AnyElement {
+    badge(pack.badge.to_string(), Role::Info).into_any_element()
 }
 
 pub(super) fn say(note: Toast, window: &mut gpui_kit::Window, cx: &mut App) {

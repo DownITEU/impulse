@@ -78,7 +78,7 @@ impl Render for SyncView {
         let tk = tokens(cx);
         let sync = self.sync.read(cx);
         let (status, email, refused, age) = (sync.status(), sync.email().map(str::to_owned), sync.refused(), sync.age());
-        let page = v_flex().px(tk.u(4.5)).py(tk.u(2.5)).gap(tk.u(1.5));
+        let page = v_flex().gap(tk.u(1.5));
         let Some(email) = email.filter(|_| status != Status::Waiting) else {
             self._tick = Task::ready(());
             return self.disconnected(status, refused, page, cx).into_any_element();

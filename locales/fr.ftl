@@ -28,6 +28,7 @@ failure-signed-out = déconnecté
 failure-full = espace insuffisant
 failure-not-found = introuvable
 failure-unsupported = pas encore pris en charge
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = il manque un réglage : voir Paramètres > App
 failure-game-not-found = le jeu est introuvable
 failure-launch-failed = le launcher n'a pas pu lancer le jeu : voir le log
@@ -44,6 +45,7 @@ failure-load-failed = le trainer n'a pas pu être chargé dans le jeu : voir le 
 failure-trainer-failed = le trainer n'a pas démarré dans le jeu : voir le log
 failure-restart = le jeu est déjà lancé : fermez-le, puis lancez-le d'ici
 failure-internal = erreur inattendue : voir le log
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why } : voir Paramètres > App
 
 ## Page
@@ -706,6 +708,7 @@ overlay-exclusive-ask-hint = demander quand l'overlay s'ouvre sur un jeu en plei
 
 settings = Paramètres
 settings-appearance = Apparence
+# settings-sources = Sources
 settings-overlay = Overlay
 settings-hotkeys = Raccourcis
 settings-app = App

@@ -13,8 +13,8 @@ use model::{Clear, Ref};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        Press, Shade, Size, Variant, badge_outline, button, button_with_icon, collapsible, eyebrow, hint, icon, pressable, progress,
-        segmented, text as drawn, title,
+        Press, Shade, Size, Variant, badge, button, button_with_icon, collapsible, eyebrow, hint, icon, pressable, progress, segmented,
+        text as drawn, title,
     },
 };
 
@@ -61,7 +61,7 @@ impl ResourcesView {
 impl Render for ResourcesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
-        let body = v_flex().px(tk.u(4.5)).py(tk.u(2.5));
+        let body = v_flex();
         let resources = self.resources.read(cx);
         let (Some(light), Some(scan)) = (&resources.light, &resources.scan) else {
             return body.child(hint(t(cx, key::RESOURCES_READING), cx)).into_any_element();
@@ -162,6 +162,7 @@ fn limits(limit: Option<u64>, cx: &Context<ResourcesView>) -> Div {
     let choices = segmented("limit", t(cx, key::RESOURCES_LIMIT), LIMITS.map(|(name, _)| t(cx, name)), current, move |at, _, cx| {
         view.update(cx, |view, cx| view.set_limit(LIMITS[at].1, cx)).ok();
     })
+    .size(Size::Md)
     .divided()
     .w_full();
     v_flex()
@@ -220,7 +221,7 @@ impl ResourcesView {
         let tk = tokens(cx);
         // What goes to the store says so, once a round has taken it there: what a clear of another PC's would leave.
         let synced =
-            synced.then(|| badge_outline(t(cx, key::RESOURCES_SYNCED), Role::Success, Some(Icon::CloudOk.path()), cx).into_any_element());
+            synced.then(|| badge(t(cx, key::RESOURCES_SYNCED), Role::Success).outline(Some(Icon::CloudOk.path())).into_any_element());
         let hatched = Some(Shade::Hatched(tk.color.text_4));
         let row =
             entry_with(hatched, t(cx, key::RESOURCES_PROGRESS), t(cx, key::RESOURCES_PROGRESS_HINT), sized(cx, scan.progress), synced, cx);

@@ -69,7 +69,7 @@ impl Render for TrackStrip {
                     .min_w_0()
                     .items_center()
                     .gap(tk.u(2.))
-                    .child(dot(tk.color.accent.base, 8.))
+                    .child(dot(tk.color.accent.base, 8., cx))
                     .child(clipped("track-name", Text::Name, name).flex_1().min_w_0());
                 let hints = v_flex().gap(tk.u(1.5)).children(self.next(cx)).children(self.docked.then(|| self.stop(cx)));
                 card.child(head).child(text(Text::Meta, words, cx).text_color(tk.color.text_2)).child(hints)

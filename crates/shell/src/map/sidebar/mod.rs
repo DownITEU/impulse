@@ -14,8 +14,8 @@ use std::{collections::HashSet, sync::Arc};
 
 use client::map::state::{GroupDiff, Hide, Pack, Tally};
 use gpui_kit::{
-    App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable, IntoElement, Render, RenderImage, Role as Aria, SharedString,
-    Stateful, Subscription, Window,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable, IntoElement, Render, RenderImage, Role as Aria,
+    SharedString, Stateful, Subscription, Window,
     component::{
         h_flex,
         input::{InputEvent, InputState},
@@ -289,7 +289,7 @@ fn tri(shown: usize, all: usize) -> Check {
 pub(super) fn section(
     id: impl Into<ElementId>,
     open: bool,
-    badge: Option<Div>,
+    badge: Option<AnyElement>,
     title: impl Into<SharedString>,
     note: Div,
     check: Option<Checkbox>,

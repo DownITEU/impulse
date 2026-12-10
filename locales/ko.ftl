@@ -28,6 +28,7 @@ failure-signed-out = 로그아웃 상태임
 failure-full = 저장 공간이 부족함
 failure-not-found = 찾을 수 없음
 failure-unsupported = 아직 지원되지 않음
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = 누락된 설정이 있습니다: 설정 > 앱을 확인하세요
 failure-game-not-found = 게임을 찾을 수 없음
 failure-launch-failed = 런처가 게임을 시작하지 못했습니다: 로그에서 세부 정보를 확인하세요
@@ -44,6 +45,7 @@ failure-load-failed = 트레이너를 게임에 연결하지 못했습니다: �
 failure-trainer-failed = 게임에서 트레이너가 시작되지 않았습니다: 로그에서 세부 정보를 확인하세요
 failure-restart = 게임이 이미 실행 중입니다: 게임을 닫은 후 여기에서 시작하세요
 failure-internal = 오류가 발생했습니다: 로그에서 세부 정보를 확인하세요
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }: 설정 > 앱을 확인하세요
 
 ## Page
@@ -661,6 +663,7 @@ overlay-exclusive-ask-hint = 단독 전체 화면 위에 열기 전에 확인
 
 settings = 설정
 settings-appearance = 모양
+# settings-sources = Sources
 settings-overlay = 오버레이
 settings-hotkeys = 단축키
 settings-app = 앱

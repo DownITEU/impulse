@@ -44,7 +44,7 @@ impl Sidebar {
             let header = section(
                 ("map-pack", index),
                 open,
-                Some(pack_badge(pack, cx)),
+                Some(pack_badge(pack)),
                 pack.about.name.clone(),
                 note,
                 Some(toggle),

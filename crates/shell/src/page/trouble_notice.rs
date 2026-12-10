@@ -12,7 +12,7 @@ use tweak_ui::{
 };
 
 use crate::ui::{
-    dialog::{WIDTH, card, message, show},
+    dialog::{card, message, show},
     key,
     text::t,
 };
@@ -42,7 +42,7 @@ fn tell(trouble: Trouble, closed: oneshot::Sender<()>, window: &mut Window, cx: 
         let close = handle.clone();
         let ok = button("trouble-close", t(cx, key::CLOSE), Variant::Solid, Role::Accent, Size::Md, cx)
             .on_press(move |_, window, cx| close.close(window, cx));
-        card(t(cx, title), WIDTH, Some(handle), message(t(cx, words), [ok], cx), cx)
+        card(t(cx, title), Some(handle), message(t(cx, words), [ok], cx), cx)
     })
     .on_close(move |_, _| drop(closed.take()));
     show(told, window, cx);

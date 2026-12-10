@@ -1,4 +1,4 @@
-//! The SETTINGS dialog: its tabs, APPEARANCE (`appearance.rs`) and APP here; the others are views of their own slices.
+//! The SETTINGS dialog: its tabs, APPEARANCE (`appearance.rs`), SOURCES and APP here; the others are views of their own slices.
 
 use std::rc::Rc;
 
@@ -12,13 +12,13 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Shade, WithTip, badge, clipped, hint, icon, name, switch, tabs, text, tip},
+    widgets::{DialogHandle, Shade, WithTip, badge, clipped, dialog, hint, icon, switch, tabs, text, tip},
 };
 
 use super::{Folders, Prefs, Settings, Shown, fonts::Face, look_fields::LookFields};
 use crate::ui::{
     assets::Icon,
-    dialog::{Kept, show, titled},
+    dialog::{Kept, headed, show},
     key,
     text::t,
 };
@@ -27,6 +27,7 @@ use client::looks::Refused;
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
     Appearance,
+    Sources,
     Overlay,
     Hotkeys,
     Sounds,
@@ -37,8 +38,9 @@ enum Tab {
     About,
 }
 
-const TABS: [(Key, Tab); 9] = [
+const TABS: [(Key, Tab); 10] = [
     (key::SETTINGS_APPEARANCE, Tab::Appearance),
+    (key::SETTINGS_SOURCES, Tab::Sources),
     (key::SETTINGS_OVERLAY, Tab::Overlay),
     (key::SETTINGS_HOTKEYS, Tab::Hotkeys),
     (key::SETTINGS_SOUNDS, Tab::Sounds),
@@ -79,6 +81,11 @@ pub struct Tabs {
     pub plugins: AnyView,
     pub about: AnyView,
 }
+
+/// The dialog at most, a narrower or shorter window shrinks it.
+const SIZE: (f32, f32) = (1032., 718.);
+/// A page's widest: a row's name and its control stay in one glance.
+const PAGE: f32 = 760.;
 
 /// The dialog opened or showed another tab: what it shows may be read again.
 pub struct Looked;
@@ -145,7 +152,11 @@ impl SettingsView {
         }
         // What the last look left open or refused is cleared as the next opens: the card drew it through its exit.
         (self.menu, self.refused, self.renaming) = (None, None, None);
-        self.dialog = show(titled(key::SETTINGS, 704., cx.entity(), cx), window, cx);
+        let view = cx.entity();
+        let card = move |handle: &DialogHandle, _: &mut Window, cx: &mut App| {
+            headed(t(cx, key::SETTINGS), SIZE.0, Some(handle), view.clone(), cx).h(px(SIZE.1)).max_h_full()
+        };
+        self.dialog = show(dialog(t(cx, key::SETTINGS), card), window, cx);
         // An update may have installed a newer version since the last look.
         self.folders.update(cx, |folders, cx| folders.scan(cx));
         self.fields_follow(window, cx);
@@ -181,13 +192,16 @@ impl SettingsView {
             .ok();
         })
         .compact()
-        .badge(plugins, alpha.clone(), badge(alpha, Role::Warning, cx));
+        .badge(plugins, alpha.clone(), badge(alpha, Role::Warning));
         div().flex_none().px(tokens(cx).u(2.)).child(strip)
     }
 
+    /// Where each source's files are, and the components the catalog's trainers need.
+    fn sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div().flex().flex_col().children(self.folder_rows(cx)).child(self.setup_row(cx).border_b_0())
+    }
+
     fn app(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let folders = self.folder_rows(cx);
-        let setup = self.setup_row(cx);
         let language = self.language_row(cx);
         let prefs = self.settings.read(cx).prefs();
         let (close_to_tray, hidden, ask_unconfirmed) = (!prefs.quit_on_close, prefs.hide_from_capture, !prefs.skip_unconfirmed_warning);
@@ -199,16 +213,11 @@ impl SettingsView {
         };
         // The in-game overlay is drawn in the game's own picture, which a capture takes whole.
         let inside = in_game.then_some(key::HIDE_FROM_CAPTURE_INSIDE);
-        let tk = tokens(cx);
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
-            .px(tk.u(4.5))
-            .py(tk.u(1.5))
-            .children(folders)
-            .child(setup)
             .child(language)
             .child(toggle("close-to-tray", key::CLOSE_TO_TRAY, key::CLOSE_TO_TRAY_HINT, None, close_to_tray, |p, on| p.quit_on_close = !on))
             // On until ALWAYS PLAY was pressed in the question itself.
@@ -226,9 +235,12 @@ impl SettingsView {
 
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().flex().flex_col().min_h(px(300.)).child(self.tabs(cx)).child(
-            div().id("settings-page").flex_1().min_h_0().overflow_y_scrollbar().child(match self.tab {
+        let tk = tokens(cx);
+        let page = div().flex().flex_col().w_full().max_w(px(PAGE)).px(tk.u(9.)).pt(tk.u(3.)).pb(tk.u(7.));
+        div().flex().flex_col().flex_1().min_h_0().child(self.tabs(cx)).child(
+            div().id("settings-page").flex_1().min_h_0().overflow_y_scrollbar().child(page.child(match self.tab {
                 Tab::Appearance => self.appearance(cx).into_any_element(),
+                Tab::Sources => self.sources(cx).into_any_element(),
                 Tab::Overlay => self.tabs.overlay.clone().into_any_element(),
                 Tab::Hotkeys => self.tabs.hotkeys.clone().into_any_element(),
                 Tab::Sounds => self.tabs.sounds.clone().into_any_element(),
@@ -237,7 +249,7 @@ impl Render for SettingsView {
                 Tab::Sync => self.tabs.sync.clone().into_any_element(),
                 Tab::Plugins => self.tabs.plugins.clone().into_any_element(),
                 Tab::About => self.tabs.about.clone().into_any_element(),
-            }),
+            })),
         )
     }
 }
@@ -261,19 +273,16 @@ fn described(
     let tk = tokens(cx);
     // Ids of their own: a tab's rows share one id scope, and a tip is keyed by its id.
     let note = note.map(|note| div().id(note.clone()).child(icon(Icon::Info.path(), 13., tk.color.warning.ink)).tip(tip(note)));
-    let label = div().flex().flex_col().child(h_flex().gap(tk.u(1.5)).child(name(title, cx)).children(note).children(after));
+    let title = text(Text::Label, title, cx).text_color(tk.color.text_1);
+    let label = div().flex().flex_col().gap(px(3.)).child(h_flex().gap(tk.u(1.5)).child(title).children(note).children(after));
     if about.is_empty() {
         return label;
     }
-    // A pixel over the kit's hint where it is mono: that reads small in a settings row.
-    let face = tk.character.of_text(Text::Hint);
-    let size = tk.text(face.size) + if face.mono { px(1.) } else { px(0.) };
     let about = match cut {
-        true => clipped(about.clone(), Text::Hint, about).text_color(tk.color.text_3).text_size(size).into_any_element(),
-        false => hint(about, cx).text_size(size).into_any_element(),
+        true => clipped(about.clone(), Text::Hint, about).text_color(tk.color.text_3).into_any_element(),
+        false => hint(about, cx).into_any_element(),
     };
-    // A caps title starts lower in its line than a hint ends, so the pair sits 2 px low in its row: the pad lifts it.
-    label.pb(px(4.)).child(about)
+    label.child(about)
 }
 
 /// A setting's row: the control the caller adds keeps its width; the hint takes one line. Without one the row is tighter.

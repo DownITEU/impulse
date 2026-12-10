@@ -19,7 +19,7 @@ failure-signed-out ffcd7abd52e04c7c
 failure-full 49d3eec10571a1c9
 failure-not-found 2eae1b9efbee991c
 failure-unsupported f04bc6800f354fb9
-failure-setup-needed c2a5125ebb1da91a
+failure-setup-needed db08079db2b3f0f9
 failure-game-not-found 722f862dd988874b
 failure-launch-failed 04b7ddefbf5ad314
 failure-not-started 869e67f70688c3e7
@@ -35,7 +35,7 @@ failure-load-failed 3044dfd0b9f4f5e2
 failure-trainer-failed 59c1b4e7369d349a
 failure-restart 71248df7ab4e17e1
 failure-internal 701d46a24c987d95
-failure-place 39945ed8cfa86413
+failure-place b0e55e92fd83fd78
 catalog-failed-tag 871da454003a742a
 catalog-failed e4210a1a5cc9c373
 catalog-failed-body 2bb6f2174a43d3e8
@@ -615,6 +615,7 @@ overlay-exclusive-ok 4b06988837565608
 overlay-exclusive-ask-hint 28bf33a9b0b59240
 settings 1b215ec9bbc3876e
 settings-appearance 63e047288ee0cb56
+settings-sources 8c2c1acd8563e51c
 settings-overlay fa66b9de8fee0f48
 settings-hotkeys 5a2953ab83610574
 settings-app 48b063321b7daf7c

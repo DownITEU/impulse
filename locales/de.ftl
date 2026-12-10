@@ -28,6 +28,7 @@ failure-signed-out = nicht angemeldet
 failure-full = kein Speicherplatz frei
 failure-not-found = nicht gefunden
 failure-unsupported = noch nicht unterstützt
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = eine Einstellung fehlt (Einstellungen > App)
 failure-game-not-found = Spiel nicht gefunden
 failure-launch-failed = der Launcher konnte das Spiel nicht starten (Details im Log)
@@ -44,6 +45,7 @@ failure-load-failed = der Trainer konnte nicht ins Spiel geladen werden (Details
 failure-trainer-failed = der Trainer ist im Spiel nicht gestartet (Details im Log)
 failure-restart = das Spiel läuft bereits: schließe es und starte es dann von hier
 failure-internal = etwas ist schiefgelaufen (Details im Log)
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why } (Einstellungen > App)
 
 ## Page
@@ -691,6 +693,7 @@ overlay-exclusive-ask-hint = nachfragen, wenn das Overlay über einem Spiel im e
 
 settings = Einstellungen
 settings-appearance = Design
+# settings-sources = Sources
 settings-overlay = Overlay
 settings-hotkeys = Hotkeys
 settings-app = App

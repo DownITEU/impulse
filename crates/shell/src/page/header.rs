@@ -24,7 +24,7 @@ use gpui_kit::{
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, clipped, icon, icon_button, keycap, pressable, text, tip},
+    widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, clipped, icon, icon_button, pressable, text, tip},
 };
 
 const HEIGHT: f32 = 52.;
@@ -173,8 +173,6 @@ pub fn search_box(library: &Library, picker: &Entity<GamePicker>, cx: &App) -> i
         _ => t(cx, key::PAGE_SEARCH_NONE),
     };
     let picker = picker.clone();
-    // The kit's text field rule: the keycap is as far from the right edge as from the top and bottom.
-    let inset = tk.u(1.25);
     let button = pressable("search", search.clone(), Variant::Outline, Role::Neutral, Size::Md, cx)
         .occlude()
         .flex_initial()
@@ -182,14 +180,12 @@ pub fn search_box(library: &Library, picker: &Entity<GamePicker>, cx: &App) -> i
         .w(px(360.))
         .min_w(px(220.))
         .pl(tk.u(3.))
-        .pr(inset)
         .gap(tk.u(2.5))
         .text_color(tk.color.text_3)
         .on_press(move |_, window, cx| picker.update(cx, |picker, cx| picker.find(window, cx)))
         .child(text(Text::Field, ">", cx).text_color(tk.color.accent.ink))
-        .child(text(Text::Field, search, cx).flex_1().min_w_0().truncate())
-        .child(div().h_full().py(inset).child(keycap("search-key", t(cx, key::PAGE_SEARCH_KEY), cx).h_full()));
-    anchor(anchor::SEARCH, button)
+        .child(text(Text::Field, search, cx).flex_1().min_w_0().truncate());
+    anchor(anchor::SEARCH, capped(button, "search-key", t(cx, key::PAGE_SEARCH_KEY), Variant::Outline, Role::Neutral, Size::Md, cx))
 }
 
 /// A shield while Impulse runs as administrator.

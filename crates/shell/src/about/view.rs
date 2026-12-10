@@ -56,8 +56,6 @@ fn page(updates: &AnyView, cx: &App) -> impl IntoElement {
         .child(text(Text::Body, t(cx, key::ABOUT_INTRO), cx).text_color(tk.color.text_3));
     let contact = tf(cx, key::ABOUT_CONTACT_HINT, &[("address", Arg::Str(EMAIL))]);
     v_flex()
-        .px(tk.u(4.5))
-        .py(tk.u(1.5))
         .child(intro)
         .child(updates.clone())
         .child(entry(cx, Icon::Github, Link::Repo, [key::ABOUT_GITHUB, key::ABOUT_STAR], t(cx, key::ABOUT_GITHUB_HINT), true))

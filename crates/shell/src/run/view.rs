@@ -16,7 +16,7 @@ use gpui_kit::{
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, icon, keycap, panel, pressable, styled, text},
+    widgets::{Press, Size, Variant, capped, icon, panel, pressable, styled, text},
 };
 
 use super::{Ask, Runs, State, clock::print};
@@ -85,21 +85,13 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
             )
         })
         .when(launchable, |bar| {
-            bar.child(
-                pressable("launch", launch_text.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
-                    .pl(tk.u(4.))
-                    .pr(tk.u(2.5))
-                    .gap(tk.u(3.))
-                    .on_press(move |_, window, cx| start.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx)))
-                    .child(icon(Icon::Play.path(), 13., tk.color.accent.fg))
-                    .child(launch_text)
-                    .child(
-                        keycap("launch-key", enter_text, cx)
-                            .bg(tk.color.accent.base.opacity(0.))
-                            .border_color(tk.color.accent.fg.opacity(0.45))
-                            .text_color(tk.color.accent.fg),
-                    ),
-            )
+            let face = pressable("launch", launch_text.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
+                .pl(tk.u(4.))
+                .gap(tk.u(3.))
+                .on_press(move |_, window, cx| start.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx)))
+                .child(icon(Icon::Play.path(), 13., tk.color.accent.fg))
+                .child(launch_text);
+            bar.child(capped(face, "launch-key", enter_text, Variant::Solid, Role::Accent, Size::Lg, cx))
         })
 }
 

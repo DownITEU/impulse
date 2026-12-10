@@ -17,7 +17,7 @@ use super::disclaimer::Disclaimer;
 use crate::{
     setup::{Check, Getting, Setup},
     ui::{
-        dialog::{Kept, card, link, show},
+        dialog::{Kept, headed, link, show},
         key,
         text::{self as words, failed, t, tf},
     },
@@ -80,7 +80,7 @@ impl SetupNotice {
                 let (view, closed, number) = (cx.entity(), cx.weak_entity(), self.opened);
                 let notice = dialog(self.title(cx), move |handle, _, cx| {
                     let title = view.read(cx).title(cx);
-                    card(title, WIDTH, Some(handle), view.clone(), cx)
+                    headed(title, WIDTH, Some(handle), view.clone(), cx)
                 })
                 .ignore_scrim()
                 .on_close(move |window, cx| {

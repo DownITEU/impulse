@@ -28,7 +28,7 @@ failure-signed-out = signed out
 failure-full = no room left
 failure-not-found = not found
 failure-unsupported = not supported yet
-failure-setup-needed = a setting is missing: see Settings, App
+failure-setup-needed = a setting is missing: see Settings, Sources
 failure-game-not-found = the game was not found
 failure-launch-failed = the launcher could not start the game: the log has the details
 failure-not-started = the game did not start in time: check its launcher, then try again
@@ -44,7 +44,7 @@ failure-load-failed = the trainer could not get into the game: the log has the d
 failure-trainer-failed = the trainer did not start in the game: the log has the details
 failure-restart = the game is already running: close it, then start it from here
 failure-internal = something went wrong: the log has the details
-failure-place = { $why }: see Settings, App
+failure-place = { $why }: see Settings, Sources
 
 ## Page
 
@@ -679,6 +679,7 @@ overlay-exclusive-ask-hint = ask before opening over exclusive fullscreen
 
 settings = Settings
 settings-appearance = Appearance
+settings-sources = Sources
 settings-overlay = Overlay
 settings-hotkeys = Hotkeys
 settings-app = App

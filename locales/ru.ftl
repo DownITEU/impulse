@@ -28,6 +28,7 @@ failure-signed-out = вы не вошли в аккаунт
 failure-full = не осталось места
 failure-not-found = не найдено
 failure-unsupported = пока не поддерживается
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = не всё настроено. Откройте раздел «Общие» в настройках
 failure-game-not-found = игра не найдена
 failure-launch-failed = лаунчер не смог запустить игру: подробности в логе
@@ -44,6 +45,7 @@ failure-load-failed = не удалось загрузить трейнер в �
 failure-trainer-failed = трейнер не запустился в игре: подробности в логе
 failure-restart = игра уже запущена: закройте её, затем запустите отсюда
 failure-internal = что-то пошло не так: подробности в логе
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }. Проверьте раздел «Общие» в настройках
 
 ## Page
@@ -726,6 +728,7 @@ overlay-exclusive-ask-hint = спрашивать, когда оверлей о�
 
 settings = Настройки
 settings-appearance = Оформление
+# settings-sources = Sources
 settings-overlay = Оверлей
 settings-hotkeys = Хоткеи
 settings-app = Общие

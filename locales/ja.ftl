@@ -28,6 +28,7 @@ failure-signed-out = ログインしていません
 failure-full = 空き容量がありません
 failure-not-found = 見つかりません
 failure-unsupported = まだサポートされていません
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = 必要な設定がありません。設定の「アプリ」を確認してください
 failure-game-not-found = ゲームが見つかりませんでした
 failure-launch-failed = ランチャーがゲームを起動できませんでした。詳細はログを確認してください
@@ -44,6 +45,7 @@ failure-load-failed = トレーナーをゲームに読み込めませんでし�
 failure-trainer-failed = ゲーム内でトレーナーを起動できませんでした。詳細はログを確認してください
 failure-restart = ゲームはすでに実行されています。ゲームを終了してから、ここで起動してください
 failure-internal = 問題が発生しました。詳細はログを確認してください
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why }：設定の「アプリ」を確認してください
 
 ## Page
@@ -663,6 +665,7 @@ overlay-exclusive-ask-hint = 排他フルスクリーンのゲームでオーバ
 
 settings = 設定
 settings-appearance = 外観
+# settings-sources = Sources
 settings-overlay = オーバーレイ
 settings-hotkeys = ホットキー
 settings-app = アプリ

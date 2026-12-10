@@ -20,9 +20,6 @@ use super::{
     text::{t, tf},
 };
 
-/// A question's or a short notice's card.
-pub const WIDTH: f32 = 420.;
-
 /// What a dialog's owner keeps of it: `None` until it opened.
 pub trait Kept {
     fn close(&self, window: &mut Window, cx: &mut App);
@@ -43,8 +40,7 @@ impl Kept for Option<DialogHandle> {
 
 /// A form dialog's body, its parts spaced.
 pub fn form(cx: &App) -> Div {
-    let tk = tokens(cx);
-    v_flex().p(tk.u(4.)).gap(tk.u(4.))
+    v_flex().gap(tokens(cx).u(4.))
 }
 
 /// A form's part: `caption` over what the caller adds.
@@ -81,18 +77,33 @@ pub fn show(dialog: Dialog, window: &mut Window, cx: &mut App) -> Option<DialogH
     Dialogs::of(window, cx).map(|dialogs| dialogs.open(dialog.at_top(), window, cx))
 }
 
-/// A titled box `width` wide around `body`. With a `close` it has a ×; without, only the body's buttons end it.
-pub fn card(title: impl Into<SharedString>, width: f32, close: Option<&DialogHandle>, body: impl IntoElement, cx: &App) -> DialogCard {
-    let card = dialog_card().headed().title(title).w(px(width)).child(body);
+/// A message's or a form's box around `body`, padded, under its title. With a `close` it has a ×; without, only the body's
+/// buttons end it.
+pub fn card(title: impl Into<SharedString>, close: Option<&DialogHandle>, body: impl IntoElement, cx: &App) -> DialogCard {
+    closable(dialog_card().title(title).child(body), close, cx)
+}
+
+/// A list's or tabs' box `width` wide: the title in a bar over a rule, the body flush under it, padding itself.
+pub fn headed(title: impl Into<SharedString>, width: f32, close: Option<&DialogHandle>, body: impl IntoElement, cx: &App) -> DialogCard {
+    closable(dialog_card().headed().title(title).w(px(width)).child(body), close, cx)
+}
+
+fn closable(card: DialogCard, close: Option<&DialogHandle>, cx: &App) -> DialogCard {
     match close {
         Some(handle) => card.close_label(t(cx, key::CLOSE)).closable(handle),
         None => card,
     }
 }
 
-/// A dialog of `view`'s body under the fixed `title`, which is its name for assistive tech in the language it opens in.
-pub fn titled<V: Render>(title: Key, width: f32, view: Entity<V>, cx: &App) -> Dialog {
-    dialog(t(cx, title), move |handle, _, cx| card(t(cx, title), width, Some(handle), view.clone(), cx))
+/// A dialog of `view`'s body (a message or a form) under the fixed `title`, which is its name for assistive tech in the
+/// language it opens in; `width` for a narrow form, else the kit's.
+pub fn titled<V: Render>(title: Key, width: Option<f32>, view: Entity<V>, cx: &App) -> Dialog {
+    dialog(t(cx, title), move |handle, _, cx| card(t(cx, title), Some(handle), view.clone(), cx).when_some(width, |card, w| card.w(px(w))))
+}
+
+/// `titled`, for a body of lists or tabs: a `headed` box `width` wide.
+pub fn listed<V: Render>(title: Key, width: f32, view: Entity<V>, cx: &App) -> Dialog {
+    dialog(t(cx, title), move |handle, _, cx| headed(t(cx, title), width, Some(handle), view.clone(), cx))
 }
 
 /// Asks before something that cannot be undone to `name`: `words` over CANCEL and `yes`, which closes it and runs `on_yes`.
@@ -115,7 +126,7 @@ pub fn ask(
                 on_yes(window, cx);
             }),
         ];
-        card(t(cx, title), WIDTH, Some(handle), message(words.clone(), buttons, cx), cx)
+        card(t(cx, title), Some(handle), message(words.clone(), buttons, cx), cx)
     });
     show(asked, window, cx)
 }
@@ -123,13 +134,10 @@ pub fn ask(
 /// A dialog's body: `words` at reading size over `buttons` pressed to the right.
 pub fn message(words: impl IntoElement, buttons: impl IntoIterator<Item = Stateful<Div>>, cx: &App) -> Div {
     let t = tokens(cx);
-    div()
-        .flex()
-        .flex_col()
-        .gap(t.u(5.))
-        .p(t.u(5.))
-        .child(styled(div(), Text::Body, t).child(words))
-        .child(div().flex().justify_end().gap(t.u(2.5)).children(buttons))
+    v_flex()
+        .gap(t.u(4.))
+        .child(styled(div(), Text::Body, t).text_color(t.color.text_2).child(words))
+        .child(h_flex().justify_end().gap(t.u(2.)).pt(t.u(1.)).children(buttons))
 }
 
 /// A source's page: only a web address opens.

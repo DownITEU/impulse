@@ -78,7 +78,7 @@ impl Ask {
     fn open(&mut self, question: Question, title: Key, window: &mut Window, cx: &mut Context<Self>) {
         self.asking = Some(question);
         let closed = cx.weak_entity();
-        let dialog = titled(title, 480., cx.entity(), cx).on_close(move |_, cx| {
+        let dialog = titled(title, None, cx.entity(), cx).on_close(move |_, cx| {
             closed.update(cx, |_, cx| cx.emit(Closed)).ok();
         });
         self.dialog = show(dialog, window, cx);

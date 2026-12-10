@@ -28,6 +28,7 @@ failure-signed-out = wylogowano
 failure-full = brak miejsca
 failure-not-found = nie znaleziono
 failure-unsupported = na razie brak obsługi
+# outdated, English now: a setting is missing: see Settings, Sources
 failure-setup-needed = wymagana konfiguracja (Ustawienia → Ogólne)
 failure-game-not-found = nie znaleziono gry
 failure-launch-failed = launcher nie mógł uruchomić gry: szczegóły w logu
@@ -44,6 +45,7 @@ failure-load-failed = nie udało się załadować trainera do gry: szczegóły w
 failure-trainer-failed = trainer nie uruchomił się w grze: szczegóły w logu
 failure-restart = gra jest już uruchomiona: zamknij ją, a potem uruchom stąd
 failure-internal = coś poszło nie tak: szczegóły w logu
+# outdated, English now: { $why }: see Settings, Sources
 failure-place = { $why } (Ustawienia → Ogólne)
 
 ## Page
@@ -726,6 +728,7 @@ overlay-exclusive-ask-hint = pytaj, gdy nakładka otwiera się nad grą w trybie
 
 settings = Ustawienia
 settings-appearance = Wygląd
+# settings-sources = Sources
 settings-overlay = Nakładka
 settings-hotkeys = Skróty
 settings-app = Ogólne
