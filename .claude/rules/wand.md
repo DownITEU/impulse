@@ -10,6 +10,7 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, 
 ## Invariants
 - Never bundle or commit third-party binaries. Check hashes and publisher signatures (`PUBLISHERS`: WeMod LLC, earlier Daring Development Inc.) before loading one; keep verified images locked until the run ends; the service and plugin match the trainer's architecture.
 - Credentials stay inside the session code, under user-scoped DPAPI. Never log tokens, auth codes, passwords, headers or response bodies: API errors log method, path and status only.
+- Wand's own token is used as it is, never refreshed or revoked here: a refresh may end the one Wand keeps. Expired or refused, it is read from Wand again, else the user signs in again.
 - Remote ids, paths and links are untrusted (`purchaseUris` reach `launchers::store_links` only; a map id is checked before a path is built; a release id is `[A-Za-z0-9_-]` up to 64 and another game's answer is refused). Read the user's Wand install and settings, never modify them.
 - Every request to WeMod names itself `install::user_agent()` (`Wand/<version in use>`), set once in `Wand::new` before the bridge: some networks' edge turns other clients away.
 - `launch.proxy` (`proxy.rs`) is the one write into a game's folder: a leftover it cannot account for is refused, never overwritten; a launcher gone beside its backup is put back; dropping the mount restores it.
@@ -32,5 +33,5 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, 
 - Runs follow Wand's Tophat path (`activate.flags`), the classic loader's 4 and 8 excepted.
 - The game version sent is the install's build (0 when unknown), never the running exe's.
 - A real Wand install wins over our copy of the trainer files, which is never saved as a choice; only the newest copy is kept, renamed in place once every file is signed. WebView2's installer is kept under Wine only.
-- `log_in` is Wand's own form (`app_password`, client `infinity`, a Turnstile token); the token is exchanged like Wand's handoff, then revoked.
+- The session is client `infinity`'s, Wand's own: another client's token gets no trainers. `log_in` is Wand's own form (`app_password`, a Turnstile token); that session is ours, kept and refreshed.
 - Account maps' pictures and clips are not taken; the session's token is never kept.

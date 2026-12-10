@@ -1,6 +1,6 @@
 use std::fmt;
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail};
 use model::{Failure, FailureKind};
 use serde::de::DeserializeOwned;
 
@@ -65,13 +65,6 @@ pub(super) fn refused(e: anyhow::Error) -> anyhow::Error {
         _ => return e.context("sign in"),
     };
     e.context(Failure::new(FailureKind::SignedOut).saying(text(words)))
-}
-
-/// Ends an access token, as a sign-out does.
-pub(super) async fn revoke(t: &Transport, token: &str) -> Result<()> {
-    let status = t.fetch(request("DELETE", "/auth/token", Some(token), None)).await?.status;
-    ensure!((200..300).contains(&status), "{}: HTTP {status}", target("DELETE", "/auth/token"));
-    Ok(())
 }
 
 /// A resource refused the access token.

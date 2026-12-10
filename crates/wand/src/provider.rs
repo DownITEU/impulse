@@ -179,7 +179,7 @@ impl model::Accounts for Wand {
                     return send(&tx, SignIn::Failed(Failure::from(e)));
                 }
             };
-            log::info!("Session: new from the sign-in form, expires in {} d", session.expires_in().as_secs() / 86_400);
+            log::info!("Session: new from the sign-in form, expires in {} h", session.expires_in().as_secs() / 3600);
             let ready: Link = Ok((session.clone(), transport.clone(), Source::Wand));
             *lock(&link) = (future::ready(ready).boxed().shared(), false);
             send(&tx, SignIn::Cleared);
@@ -429,10 +429,9 @@ fn connect(transport: &Result<Transport, Failure>, data_dir: &Path, refresh: boo
         let how = match source {
             Source::Restored => "restored",
             Source::Refreshed => "refreshed",
-            Source::Wand => "new from Wand",
+            Source::Wand => "Wand's",
         };
-        let days = session.expires_in().as_secs().saturating_add(43_200) / 86_400;
-        log::info!("Session: {how}, expires in {days} d");
+        log::info!("Session: {how}, expires in {} h", session.expires_in().as_secs() / 3600);
         Ok((Arc::new(session), transport, source))
     }
     .boxed()

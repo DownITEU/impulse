@@ -9,15 +9,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use blocking::unblock;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::transport::Transport;
 
-const CLIENT_ID: &str = "overlay";
-// The client Wand's own sign-in names.
-const WAND_CLIENT_ID: &str = "infinity";
+// Wand's own client: another client's token gets no trainers.
+const CLIENT_ID: &str = "infinity";
 const VAULT: &str = "session.bin";
 // Refresh with under a day left, so a running app does not hit expiry mid-use.
 const REFRESH_MARGIN: u64 = 86_400;
@@ -25,11 +24,16 @@ const REFRESH_MARGIN: u64 = 86_400;
 #[derive(Default, Serialize, Deserialize)]
 pub struct Session {
     access_token: String,
-    refresh_token: String,
+    // None for Wand's own token: Wand refreshes it, and a refresh here may end the one Wand keeps.
+    #[serde(default)]
+    refresh_token: Option<String>,
     expires_at: u64,
     // 0 in a file from before it was kept: refreshed once.
     #[serde(default)]
     refresh_at: u64,
+    // An older build's session is another client's, which gets no trainers: taken again.
+    #[serde(default)]
+    client: String,
     // The API refused the access token before its expiry: the next connect refreshes it.
     #[serde(skip)]
     rejected: AtomicBool,
@@ -49,19 +53,10 @@ pub enum Source {
 }
 
 #[derive(Deserialize)]
-struct Code {
-    code: String,
-}
-
-#[derive(Deserialize)]
-struct Login {
-    access_token: String,
-}
-
-#[derive(Deserialize)]
 struct Token {
     access_token: String,
-    refresh_token: String,
+    #[serde(default)]
+    refresh_token: Option<String>,
     expires_in: u64,
 }
 
@@ -78,26 +73,30 @@ impl TryFrom<Token> for Session {
             refresh_token: t.refresh_token,
             expires_at,
             refresh_at: expires_at.saturating_sub(margin),
+            client: CLIENT_ID.to_owned(),
             rejected: AtomicBool::default(),
         })
     }
 }
 
-/// Stored session, refreshed when close to expiry or `refresh`; a new one from Wand only when there is none or it was revoked.
+/// The stored session, refreshed when close to expiry or `refresh`; Wand's own token when there is none, it cannot
+/// refresh or its refresh was refused.
 pub async fn connect(t: &Transport, data_dir: PathBuf, refresh: bool) -> Result<(Session, Source)> {
     let stored = {
         let vault = data_dir.join(VAULT);
         unblock(move || disk::read_sealed::<Session>(&vault)).await
-    };
+    }
+    .filter(|s| s.client == CLIENT_ID);
     let (session, source) = match stored {
         Some(s) if !refresh && !s.needs_refresh() => return Ok((s, Source::Restored)),
-        Some(s) => match s.refresh(t).await {
+        Some(Session { refresh_token: Some(token), .. }) => match refreshed(t, token).await {
             Ok(s) => (s, Source::Refreshed),
-            // Network errors must not burn a new Wand handoff; only a rejected refresh token does.
-            Err(e) if api::is_rejected(&e) => (from_wand(t).await?, Source::Wand),
+            // Network errors keep the session; only a rejected refresh token gives it up.
+            Err(e) if api::is_rejected(&e) => (from_wand(None).await?, Source::Wand),
             Err(e) => return Err(e),
         },
-        None => (from_wand(t).await?, Source::Wand),
+        Some(s) => (from_wand(refresh.then_some(s.access_token)).await?, Source::Wand),
+        None => (from_wand(None).await?, Source::Wand),
     };
     Ok((keep(data_dir, session, source).await, source))
 }
@@ -119,46 +118,39 @@ async fn keep(data_dir: PathBuf, session: Session, source: Source) -> Session {
     session
 }
 
-async fn from_wand(t: &Transport) -> Result<Session> {
-    let wand = unblock(handoff::read).await?;
-    sign_in(t, wand.expose()).await
+/// Wand's token as it is now; `refused` is one the API turned away, which only Wand can replace.
+async fn from_wand(refused: Option<String>) -> Result<Session> {
+    let session = unblock(handoff::read).await?;
+    if refused.is_some_and(|token| token == session.access_token) {
+        return Err(anyhow!("Wand's session was refused").context(handoff::signed_out()));
+    }
+    Ok(session)
 }
 
 /// The account's own sign-in, kept as a new session; `turnstile` is a token from `Transport::challenge`.
 pub async fn log_in(t: &Transport, data_dir: PathBuf, username: &str, password: &str, turnstile: &str) -> Result<Session> {
     let form = [
         ("grant_type", "app_password"),
-        ("client_id", WAND_CLIENT_ID),
+        ("client_id", CLIENT_ID),
         ("username", username),
         ("password", password),
         ("turnstile_token", turnstile),
     ];
-    let Login { access_token } = api::call(t, "POST", "/auth/token", None, Some(&form), 200).await.map_err(api::refused)?;
-    let session = sign_in(t, &access_token).await;
-    // Only the exchange needed it.
-    if let Err(e) = api::revoke(t, &access_token).await {
-        log::warn!("sign-in token not revoked: {e:#}");
-    }
-    Ok(keep(data_dir, session?, Source::Wand).await)
+    let token: Token = api::call(t, "POST", "/auth/token", None, Some(&form), 200).await.map_err(api::refused)?;
+    Ok(keep(data_dir, token.try_into()?, Source::Wand).await)
 }
 
-/// A token of Wand's client only mints the overlay code; the resulting session is Impulse's own.
-async fn sign_in(t: &Transport, access_token: &str) -> Result<Session> {
-    let Code { code } = api::call(t, "POST", "/v3/auth/overlay_code", Some(access_token), None, 201).await?;
-    let form = [("grant_type", "tiny_code"), ("code", code.as_str()), ("client_id", CLIENT_ID)];
-    let token: Token = api::call(t, "POST", "/auth/token", None, Some(&form), 200).await.context("exchange Wand sign-in code")?;
+async fn refreshed(t: &Transport, refresh_token: String) -> Result<Session> {
+    let form = [("grant_type", "refresh_token"), ("refresh_token", refresh_token.as_str()), ("client_id", CLIENT_ID)];
+    let mut token: Token = api::call(t, "POST", "/auth/token", None, Some(&form), 200).await.context("refresh the session")?;
+    // An answer without a new one keeps the old.
+    token.refresh_token.get_or_insert(refresh_token);
     token.try_into()
 }
 
 impl Session {
     pub fn expires_in(&self) -> Duration {
         Duration::from_secs(self.expires_at.saturating_sub(now()))
-    }
-
-    async fn refresh(&self, t: &Transport) -> Result<Self> {
-        let form = [("grant_type", "refresh_token"), ("refresh_token", self.refresh_token.as_str()), ("client_id", CLIENT_ID)];
-        let token: Token = api::call(t, "POST", "/auth/token", None, Some(&form), 200).await.context("refresh Impulse session")?;
-        token.try_into()
     }
 
     /// Authorized GET of a JSON resource.
@@ -184,7 +176,7 @@ mod tests {
     use super::*;
 
     fn lasting(expires_in: u64) -> Result<Session> {
-        Session::try_from(Token { access_token: "a".into(), refresh_token: "r".into(), expires_in })
+        Session::try_from(Token { access_token: "a".into(), refresh_token: Some("r".into()), expires_in })
     }
 
     #[tokio::test]
@@ -195,13 +187,13 @@ mod tests {
         let transport = Transport::spawn(dir.clone()).unwrap();
         let turnstile = transport.challenge(|| println!("Cloudflare asks for a click")).await.unwrap();
         let session = log_in(&transport, dir, &var("IMPULSE_E2E_LOGIN"), &var("IMPULSE_E2E_PASSWORD"), &turnstile).await.unwrap();
-        println!("signed in, the session lasts {} s", session.expires_in().as_secs());
+        println!("signed in, the session lasts {} s, refreshable: {}", session.expires_in().as_secs(), session.refresh_token.is_some());
     }
 
     #[test]
     fn debug_is_redacted() {
         let session =
-            Session { access_token: "secret-access".to_owned(), refresh_token: "secret-refresh".to_owned(), ..Session::default() };
+            Session { access_token: "secret-access".to_owned(), refresh_token: Some("secret-refresh".to_owned()), ..Session::default() };
         assert_eq!(format!("{session:?}"), "Session(<redacted>)");
     }
 
@@ -218,5 +210,13 @@ mod tests {
         assert!(fresh.needs_refresh());
         assert!(!lasting(3600).unwrap().needs_refresh(), "a short one at half its life");
         assert!(Session::default().needs_refresh());
+    }
+
+    #[test]
+    fn an_older_builds_session_is_another_clients() {
+        let older = r#"{"access_token":"a","refresh_token":"r","expires_at":1,"refresh_at":0}"#;
+        let session: Session = serde_json::from_str(older).unwrap();
+        assert_ne!(session.client, CLIENT_ID);
+        assert_eq!(lasting(60).unwrap().client, CLIENT_ID);
     }
 }
