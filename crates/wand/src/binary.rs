@@ -1,4 +1,4 @@
-//! The trainer DLL on disk: fetched once from the public CDN and named by its hash.
+//! The trainer DLL on disk: fetched once from the public CDN and named by the start of its hash.
 
 use std::{
     fs, io,
@@ -30,7 +30,10 @@ pub fn ensure(data_dir: &Path, wand_caches: &[PathBuf], url: &str, hash: &str) -
     ensure!(url.starts_with("https://"), "the trainer binary is not served over https");
     ensure!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()), "the trainer binary hash is malformed");
     let hash = hash.to_ascii_lowercase();
-    let path = data_dir.join(DIR).join(format!("{hash}.dll"));
+    // A short name: a game tool that logs stack frames into a fixed buffer ends the game when one overflows it.
+    let path = data_dir.join(DIR).join(format!("{}.dll", &hash[..16]));
+    // A copy an older build kept under the whole hash moves over.
+    let _ = fs::rename(data_dir.join(DIR).join(format!("{hash}.dll")), &path);
     // Hashed again on every use: cheap next to the injection, and a damaged copy is fetched anew.
     if hash_of(&path).is_ok_and(|found| found == hash) {
         return Ok(path);
@@ -131,7 +134,7 @@ mod tests {
         let dir = dir("copy");
         let content = b"pretend dll";
         let hash = sha256(content).to_uppercase();
-        let path = dir.join(DIR).join(format!("{}.dll", hash.to_lowercase()));
+        let path = dir.join(DIR).join(format!("{}.dll", &hash.to_lowercase()[..16]));
         disk::replace(&path, content).unwrap();
         // The URL cannot resolve: a download would fail.
         assert_eq!(ensure(&dir, &[], "https://x.invalid/t", &hash).unwrap(), path);
@@ -140,6 +143,19 @@ mod tests {
         fs::write(&path, b"tampered").unwrap();
         assert!(ensure(&dir, &[], "https://x.invalid/t", &hash).is_err());
         assert_ne!(hash_of(&path).unwrap(), hash.to_lowercase());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_copy_under_the_whole_hash_moves_to_the_short_name() {
+        let dir = dir("rename");
+        let content = b"pretend dll";
+        let hash = sha256(content);
+        let old = dir.join(DIR).join(format!("{hash}.dll"));
+        disk::replace(&old, content).unwrap();
+        let path = ensure(&dir, &[], "https://x.invalid/t", &hash).unwrap();
+        assert_eq!(path.file_name().unwrap().len(), 20);
+        assert!(path.exists() && !old.exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 
