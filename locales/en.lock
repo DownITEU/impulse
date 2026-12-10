@@ -144,6 +144,7 @@ library-source-import e4e011bffbfaefe9
 library-import-title 1d921dd75a28e949
 library-import-warning 8f2e94cd9e70148d
 library-import-pick ff97c55644b463e8
+library-import-yes 3efdc2aab3c62086
 library-imported 385706789518ed34
 library-import-failed 0ecdf23480675ed0
 library-source-version 30fb66f957ba03e2
@@ -161,6 +162,13 @@ picker-trainer e42b1049113f1340
 picker-in-use 857fd2360ba80f8a
 picker-find-title 89c55a5049ee0b8b
 picker-find dea60170febb45aa
+drop-import 9963d074b15c0096
+drop-import-for 5015290352a7ace6
+drop-open 57f9c5f40f766c4d
+drop-busy 664ca7c32fc9200f
+drop-open-for 319c666d6f6e3a31
+drop-add 478c370445c5c45f
+drop-refused 7d716cc7bbc81d36
 cheats-failed-tag db61d49a58b420e6
 cheats-failed c9d680233d07bb0a
 cheats-failed-body aa746fb196be843a

@@ -162,6 +162,7 @@ library-source-own-trainer = 專屬修改器
 # library-import-title = Import a trainer
 # library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
 # library-import-pick = Choose file
+# library-import-yes = Import
 # library-imported = { $name } is this game's trainer now
 # library-import-failed = Not imported: { $why }
 library-source-version = 版本
@@ -182,6 +183,16 @@ picker-trainer = 優先顯示其他商店版本，再依名稱排序：其他版
 picker-in-use = 使用中
 picker-find-title = 尋找遊戲
 picker-find = 依名稱搜尋所有修改器 · ↑ ↓ 選擇，Enter 開啟
+
+## Drop
+
+# drop-import = Drop to import
+# drop-import-for = { $kind } for { $game }
+# drop-open = Open a game first
+# drop-busy = Stop the trainer first
+# drop-open-for = Then drop the { $kind } here
+# drop-add = Drop to add a game
+# drop-refused = Drop one file: { $types }
 
 ## Cheats
 

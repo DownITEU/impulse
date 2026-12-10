@@ -162,6 +162,7 @@ library-source-own-trainer = เทรนเนอร์ของตัวเอ
 # library-import-title = Import a trainer
 # library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
 # library-import-pick = Choose file
+# library-import-yes = Import
 # library-imported = { $name } is this game's trainer now
 # library-import-failed = Not imported: { $why }
 library-source-version = เวอร์ชัน
@@ -182,6 +183,16 @@ picker-trainer = ร้านอื่นของเกมก่อน แล�
 picker-in-use = ใช้อยู่
 picker-find-title = ค้นหาเกม
 picker-find = เทรนเนอร์ทั้งหมดตามชื่อ · ↑ ↓ เลือก, Enter เปิด
+
+## Drop
+
+# drop-import = Drop to import
+# drop-import-for = { $kind } for { $game }
+# drop-open = Open a game first
+# drop-busy = Stop the trainer first
+# drop-open-for = Then drop the { $kind } here
+# drop-add = Drop to add a game
+# drop-refused = Drop one file: { $types }
 
 ## Cheats
 

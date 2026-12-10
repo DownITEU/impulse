@@ -162,6 +162,7 @@ library-source-own-trainer = Kendi trainer'ı
 # library-import-title = Import a trainer
 # library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
 # library-import-pick = Choose file
+# library-import-yes = Import
 # library-imported = { $name } is this game's trainer now
 # library-import-failed = Not imported: { $why }
 library-source-version = Sürüm
@@ -182,6 +183,16 @@ picker-trainer = Önce diğer mağazalar, sonra ada göre: başka sürüm için 
 picker-in-use = Kullanımda
 picker-find-title = Oyun bul
 picker-find = Tüm trainerlar ada göre · ↑ ↓ seç, Enter ile aç
+
+## Drop
+
+# drop-import = Drop to import
+# drop-import-for = { $kind } for { $game }
+# drop-open = Open a game first
+# drop-busy = Stop the trainer first
+# drop-open-for = Then drop the { $kind } here
+# drop-add = Drop to add a game
+# drop-refused = Drop one file: { $types }
 
 ## Cheats
 

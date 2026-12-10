@@ -25,7 +25,7 @@ use model::{Failure, Imported, Ref, Snapshot};
 use crate::{Load, settings::Settings};
 pub use picker::GamePicker;
 pub use sidebar::{Marks, Sidebar, edge as sidebar_edge, vacant};
-pub use source_menu::{pick_source, source_options, version_rows};
+pub use source_menu::{import, pick_source, source_options, version_rows};
 
 pub enum LibraryEvent {
     Listed,

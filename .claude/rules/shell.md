@@ -32,6 +32,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - A key no element binds reaches only the window root, when nothing has the focus.
 - Ctrl+K, Ctrl+F and F1 come through `Page`'s keystroke observer, not bindings; over the game the HUD binds Ctrl+F itself.
 - Art of the open game sits under `image_cache(retain_all(id))`: `img`'s own cache keeps every picture decoded until quit.
+- `on_file_drop_exit` reaches only a hovered hitbox, never one under a dialog's scrim: `Drops` lets its target go in `render`, once `has_active_drag` is false.
 
 ## Decisions
 - `Trainers` loads the open game's trainer only: the API cuts a client off after about ten trainer requests.

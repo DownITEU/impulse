@@ -84,6 +84,8 @@ pub fn exe(install: &Installation) -> Option<&Path> {
     }
 }
 
+pub use launchers::shortcut;
+
 /// The catalog games that keep their executable where `exe` is, by index (blocking).
 pub fn owners(games: &[model::Game], exe: &Path) -> Vec<usize> {
     let owners: HashSet<&Ref> = launchers::owners(games, exe).into_iter().map(|(game, _)| &game.id).collect();

@@ -7,6 +7,7 @@ mod epic;
 mod gog;
 mod registry;
 mod rockstar;
+mod shortcut;
 mod standalone;
 mod start;
 mod steam;
@@ -26,6 +27,7 @@ use std::{
 use model::{Game, Installation, Origin, Ref, StoreId};
 
 pub use custom::{Custom, install, owners};
+pub use shortcut::shortcut;
 pub use start::start;
 pub use store::{store_links, store_name};
 

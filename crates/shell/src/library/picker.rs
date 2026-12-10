@@ -114,12 +114,21 @@ impl GamePicker {
         self.picker.as_ref().map_or(key::PICKER_TITLE, |picker| picker.purpose.words().0)
     }
 
-    /// Asks for the game's executable, then adds it or opens the picker.
+    /// Asks for the game's executable, then adds it as `add_exe` does.
     pub fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (paths, library) = (prompt(cx), self.library.clone());
+        let paths = prompt(cx);
         cx.spawn_in(window, async move |view, cx| {
             let Some(exe) = picked_file(paths).await else { return };
-            let Some(found) = library.update(cx, |library, cx| library.find(exe, cx)).await else { return };
+            view.update_in(cx, |view, window, cx| view.add_exe(exe, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// Adds the game whose executable `exe` is, opens it when listed, or opens the picker when the catalog has several.
+    pub fn add_exe(&mut self, exe: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let found = self.library.update(cx, |library, cx| library.find(exe, cx));
+        cx.spawn_in(window, async move |view, cx| {
+            let Some(found) = found.await else { return };
             view.update_in(cx, |view, window, cx| view.offer(found, window, cx)).ok();
         })
         .detach();

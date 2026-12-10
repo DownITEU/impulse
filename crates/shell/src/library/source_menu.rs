@@ -1,5 +1,7 @@
 //! The hero's `⋯`: switches the open game's sources.
 
+use std::path::PathBuf;
+
 use client::{
     Load,
     library::{
@@ -78,20 +80,25 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
         Entry::Forget => library.update(cx, |library, cx| library.forget(&id, cx)),
         Entry::Trainer => picker.update(cx, |picker, cx| picker.trainer(&id, window, cx)),
         Entry::OwnTrainer => library.update(cx, |library, cx| library.set_trainer(&id, None, cx)),
-        Entry::Import(source) => import(library, id, source, window, cx),
+        Entry::Import(source) => import(library, id, source, None, window, cx),
         Entry::Use(false) | Entry::Version => {}
     }
 }
 
-/// Warns what an import does, asks for its file, then imports it through `source` as `id`'s trainer; nothing once
-/// `source` is gone.
-fn import(library: &Entity<Library>, id: GameId, source: SourceId, window: &mut Window, cx: &mut App) {
+/// Warns what an import does, then imports `file` (asked for when `None`) through `source` as `id`'s trainer; nothing
+/// once `source` is gone.
+pub fn import(library: &Entity<Library>, id: GameId, source: SourceId, file: Option<PathBuf>, window: &mut Window, cx: &mut App) {
     let Some((_, kind)) = library.read(cx).import_kinds().into_iter().find(|(kind, _)| *kind == source) else { return };
     let (name, library) = (text(cx, &kind.name), library.downgrade());
-    let words = (key::LIBRARY_IMPORT_TITLE, key::LIBRARY_IMPORT_WARNING, key::LIBRARY_IMPORT_PICK);
+    let yes = if file.is_some() { key::LIBRARY_IMPORT_YES } else { key::LIBRARY_IMPORT_PICK };
+    let words = (key::LIBRARY_IMPORT_TITLE, key::LIBRARY_IMPORT_WARNING, yes);
     let on_yes = {
         let name = name.clone();
         move |_: &mut Window, cx: &mut App| {
+            if let Some(file) = file.clone() {
+                library.update(cx, |library, cx| library.import(id.clone(), &source, file, cx)).ok();
+                return;
+            }
             let extensions = kind.extensions.iter().cloned().map(SharedString::from).collect();
             let filter = Some(FileFilter { name: name.clone(), extensions });
             let prompt = Some(t(cx, key::LIBRARY_IMPORT_PICK));

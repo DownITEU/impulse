@@ -30,6 +30,7 @@ use crate::{
     account::Account,
     cheats::CheatList,
     crash,
+    drop::{Covered, Drops},
     help::{Bridge, Help},
     hotkeys::{HotkeySettings, Hotkeys},
     input::Input,
@@ -73,6 +74,7 @@ pub struct Page {
     /// None in a build without the remote panel's server.
     remote_view: Option<Entity<RemoteView>>,
     help: Entity<Help>,
+    drops: Entity<Drops>,
     /// Impulse runs as administrator.
     elevated: bool,
     _tray: Entity<TrayIcon>,
@@ -151,6 +153,11 @@ impl Page {
         })
         .detach();
         let picker = cx.new(|_| GamePicker::new(library.clone()));
+        let drops = {
+            let page = cx.weak_entity();
+            let covered: Covered = Box::new(move |window, cx| page.upgrade().is_none_or(|page| page.read(cx).covered(window, cx)));
+            cx.new(|cx| Drops::new(library.clone(), runs.clone(), picker.clone(), covered, cx))
+        };
         let in_game = cx.new(|cx| InGame::new(registry.clone(), &runs, &settings, &trainers, cx));
         let input = cx.new(|cx| Input::new(&runs, cx));
         let layer = cx.new(|cx| Layer::new(&paths, &runs, &settings, input.clone(), in_game.clone(), window, cx));
@@ -290,6 +297,7 @@ impl Page {
             settings_view,
             remote_view,
             help,
+            drops,
             elevated: elevation.elevated,
             _tray: tray,
             layer,
@@ -325,6 +333,11 @@ impl Page {
     /// HELP, whose tours `Root` draws over everything.
     pub fn help(&self) -> &Entity<Help> {
         &self.help
+    }
+
+    /// What a file dragged over the window would do, which `Root` draws over the page.
+    pub fn drops(&self) -> &Entity<Drops> {
+        &self.drops
     }
 
     /// Whether the page is over a game: `Root` draws no stage then.
@@ -366,6 +379,15 @@ impl Page {
         cx.notify();
     }
 
+    /// Something over the page has the input: the game, a dialog, a tour, the log or the map.
+    fn covered(&self, window: &Window, cx: &App) -> bool {
+        Dialogs::of(window, cx).is_some_and(|dialogs| dialogs.any_open(cx))
+            || self.help.read(cx).touring(cx)
+            || self.log.read(cx).is_open()
+            || self.layer.read(cx).is_over()
+            || self.map_modal(cx)
+    }
+
     /// Ctrl+K (the search), Ctrl+F (the mods' filter) and F1 (HELP), seen whatever has the focus (a key nobody binds
     /// reaches no element then); not over the game, a dialog or a tour.
     fn keys(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -376,12 +398,7 @@ impl Page {
         if !(search || filter || help) {
             return;
         }
-        let covered = Dialogs::of(window, cx).is_some_and(|dialogs| dialogs.any_open(cx))
-            || self.help.read(cx).touring(cx)
-            || self.log.read(cx).is_open()
-            || self.layer.read(cx).is_over()
-            || self.map_modal(cx);
-        if covered {
+        if self.covered(window, cx) {
             return;
         }
         if search {

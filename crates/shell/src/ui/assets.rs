@@ -77,6 +77,8 @@ icons! {
     Github = "github",
     Discord = "discord",
     Download = "download",
+    FileImport = "file-import",
+    FilePlus = "file-plus",
     Place = "place",
     Camera = "camera",
     Eye = "eye",
