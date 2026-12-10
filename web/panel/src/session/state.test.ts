@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import { VERSION } from '@/api';
+
 import {
     initial,
     isLive,
+    isOnline,
     isRunning,
     type Run,
     reduce,
     type State,
     valuesOf,
-    waitsOf,
 } from './state';
 
 const run: Run = { type: 'run', state: 'live', game: 0, since: 0, why: null };
@@ -30,9 +32,7 @@ describe('the session state', () => {
         const values = (sheet: number) =>
             apply(shown, { type: 'values', sheet, values: [1], waits: [true] });
         expect(valuesOf(values(1))).toBeNull();
-        expect(waitsOf(values(1))).toBeNull();
-        expect(valuesOf(values(2))).toEqual([1]);
-        expect(waitsOf(values(2))).toEqual([true]);
+        expect(valuesOf(values(2))).toMatchObject({ values: [1], waits: [true] });
     });
 
     it('lets controls act only on the live game while the socket is open', () => {
@@ -42,11 +42,17 @@ describe('the session state', () => {
         expect(isLive({ ...shown, run: { ...run, state: 'starting' } })).toBe(false);
     });
 
-    it('gives each note its own id, so the same words show twice', () => {
+    it('is online only on a link whose app speaks this protocol', () => {
+        expect(isOnline(apply(shown, { type: 'hello', version: VERSION }))).toBe(true);
+        expect(isOnline(apply(shown, { type: 'hello', version: VERSION + 1 }))).toBe(false);
+        expect(isOnline({ ...shown, link: 'connecting' })).toBe(false);
+    });
+
+    it('takes each note as a new one, so the same words show twice', () => {
         const first = apply(initial, { type: 'note', text: 'a' }).note;
         const again = apply(initial, { type: 'note', text: 'a' }).note;
         expect(first?.text).toBe('a');
-        expect(again?.id).not.toBe(first?.id);
+        expect(again).not.toBe(first);
     });
 
     it('names a game running while it starts or is live', () => {

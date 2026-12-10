@@ -1,9 +1,9 @@
 //! Cheat tables, run by the user's own Cheat Engine: hidden, driven from here, never shipped with the app.
 
 mod cheat_engine;
-pub mod engine;
+mod engine;
 mod index;
-pub mod mapping;
+mod mapping;
 mod run;
 mod sheet;
 mod source;
@@ -16,6 +16,12 @@ const SOURCE: &str = "tables";
 
 fn source() -> model::SourceId {
     model::SourceId::new(SOURCE).expect("a valid source id")
+}
+
+/// Logged under `what`, then the user's failure.
+fn failed(what: &str, error: anyhow::Error) -> model::Failure {
+    log::warn!("{what}: {error:#}");
+    error.into()
 }
 
 /// 32 hex digits from the system's random source.

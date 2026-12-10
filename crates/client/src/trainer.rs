@@ -3,7 +3,7 @@
 
 mod shelf;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use model::{Args, Cheat, Chord, Kind, Plan, Ref, Trainer};
 pub use shelf::Shelf;
@@ -21,7 +21,8 @@ pub const NOTES: &str = "app:notes";
 pub struct Sheet {
     /// Its profile's key.
     pub trainer: Ref,
-    pub cheats: Vec<Cheat>,
+    /// Fixed from `new`: `parents` is made from it.
+    cheats: Vec<Cheat>,
     /// By cheat, then slot: the source's bindings, with the user's choices once their owner lays them over.
     pub hotkeys: Vec<Vec<Option<Chord>>>,
     /// What it was asked for; another stamp on the game means it is stale.
@@ -34,6 +35,8 @@ pub struct Sheet {
     taken: Vec<f64>,
     /// Per cheat, the number of its last write: only the answer to it puts a value back.
     writes: Vec<u32>,
+    /// Per cheat, its parent's index; `None` too for a parent not listed, which never turns on.
+    parents: Vec<Option<usize>>,
     pub pinned: HashSet<usize>,
     /// Section ids.
     pub folded: HashSet<String>,
@@ -52,18 +55,21 @@ pub struct Sheet {
 pub enum Step {
     Set(f64),
     /// A button's press: sent, kept nowhere.
-    Press(f64),
+    Press,
 }
 
 impl Sheet {
     pub fn new(trainer: Trainer, id: Ref, stamp: Stamp, profile: &TrainerProfile) -> Self {
         let Trainer { cheats, pinned, location, teleport, notes, version, plan } = trainer;
         let slots = |cheat: &Cheat| (0..cheat.kind.slots()).map(|slot| cheat.hotkeys.get(slot).copied().flatten()).collect();
+        let at: HashMap<&str, usize> = cheats.iter().enumerate().map(|(index, cheat)| (cheat.id.as_str(), index)).collect();
+        let parents = cheats.iter().map(|cheat| at.get(cheat.parent.as_deref()?).copied()).collect();
         let mut sheet = Self {
             trainer: id,
             values: cheats.iter().map(initial).collect(),
             taken: cheats.iter().map(initial).collect(),
             writes: vec![0; cheats.len()],
+            parents,
             pinned: (0..cheats.len()).filter(|&index| pinned.contains(&cheats[index].id)).collect(),
             hotkeys: cheats.iter().map(slots).collect(),
             cheats,
@@ -152,9 +158,12 @@ impl Sheet {
         !self.ready(index) && !self.is_live(index)
     }
 
+    pub fn cheats(&self) -> &[Cheat] {
+        &self.cheats
+    }
+
     pub fn parent(&self, index: usize) -> Option<usize> {
-        let parent = self.cheats[index].parent.as_ref()?;
-        self.cheats.iter().position(|cheat| cheat.id == *parent)
+        self.parents[index]
     }
 
     /// Whether `value` may reach the session now: to rest, or with its parent's activation taken.
@@ -233,7 +242,7 @@ fn step(cheat: &Cheat, value: f64, slot: usize) -> Option<Step> {
     let up = slot == 1;
     let next = match cheat.kind {
         Kind::Toggle => 1. - value.min(1.),
-        Kind::Button => return Some(Step::Press(cheat.args.pressed)),
+        Kind::Button => return Some(Step::Press),
         Kind::Number | Kind::Slider => {
             let step = cheat.args.stride();
             cheat.args.clamp(round_to(if up { value + step } else { value - step }, &cheat.args, step))

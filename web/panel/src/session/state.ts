@@ -12,12 +12,13 @@ export type Trainer = Of<'trainer'>;
 /** `lost`: never opened, or the server is gone; retried either way. */
 export type Link = 'connecting' | 'open' | 'lost';
 
-export type Note = { id: number; text: string };
+/** A sheet's values, and which of its cheats wait on their parent. */
+export type Values = Of<'values'>;
 
 /** The newest of each view the app sent; the panel keeps nothing else. */
 export type State = {
     link: Link;
-    /** When this socket opened (ms since the epoch): the connection's Since, gone with the socket. */
+    /** When this socket's hello came (ms since the epoch): the connection's Since, gone with the socket. */
     opened: number | null;
     /** The code this page came with was refused: used, expired, or tried too often. */
     refused: boolean;
@@ -26,10 +27,10 @@ export type State = {
     locale: Of<'locale'> | null;
     games: Game[];
     trainer: Trainer | null;
-    values: Of<'values'> | null;
+    values: Values | null;
     run: Run | null;
-    /** The newest note: the page shows each once, as it comes. */
-    note: Note | null;
+    /** The newest note: the page shows each once, as it comes, the same words again too. */
+    note: Of<'note'> | null;
 };
 
 export const initial: State = {
@@ -45,8 +46,6 @@ export const initial: State = {
     run: null,
     note: null,
 };
-
-let noted = 0;
 
 /** What `view` changes. */
 export function reduce(view: View): Partial<State> {
@@ -66,22 +65,12 @@ export function reduce(view: View): Partial<State> {
         case 'run':
             return { run: view };
         case 'note':
-            noted += 1;
-            return { note: { id: noted, text: view.text } };
+            return { note: view };
     }
 }
 
 /** The shown trainer's values: none until a values view names its sheet. */
-export function valuesOf(state: State): number[] | null {
-    return shownValues(state)?.values ?? null;
-}
-
-/** Which of the shown trainer's cheats wait on their parent: none until a values view names its sheet. */
-export function waitsOf(state: State): boolean[] | null {
-    return shownValues(state)?.waits ?? null;
-}
-
-function shownValues(state: State): Of<'values'> | null {
+export function valuesOf(state: State): Values | null {
     return state.values?.sheet === state.trainer?.sheet ? state.values : null;
 }
 
@@ -92,6 +81,11 @@ export function isLive(state: State): boolean {
         state.run?.state === 'live' &&
         state.run.game === state.trainer?.game
     );
+}
+
+/** This socket's app said hello in our protocol: commands may go. */
+export function isOnline(state: State): boolean {
+    return state.link === 'open' && !isOutdated(state);
 }
 
 /** The app speaks another protocol: this page is older than the app. */

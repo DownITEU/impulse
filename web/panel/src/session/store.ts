@@ -2,7 +2,7 @@ import { shallowReactive, shallowReadonly } from 'vue';
 
 import type { Command, View } from '@/api';
 
-import { initial, reduce, type State } from './state';
+import { initial, isOnline, reduce, type State } from './state';
 
 const RETRY_FIRST = 1000;
 const RETRY_LAST = 10_000;
@@ -25,26 +25,28 @@ function update(patch: Partial<State>): void {
     Object.assign(state, patch);
 }
 
+/** The next socket sends every view again: until its hello, run and values come, nothing acts. */
+function unlink(link: State['link']): void {
+    update({ link, opened: null, values: null, run: null });
+}
+
 /** The newest of each view, read only. */
 export function useSession(): State {
     return shown;
 }
 
-/** A view from the app; the demo feeds them too. */
+/** A view from the app; the demo feeds them too. The link is up once the app said hello on it. */
 export function receive(view: View): void {
     update(reduce(view));
+    if (view.type === 'hello') update({ link: 'open', opened: Date.now(), refused: false });
 }
 
 /** A game's cover, served once the window has shown it. */
 export const coverOf = (game: number): string => `/art/${game}`;
 
-/** The link is up; the demo has none and says so too. */
-export function opened(): void {
-    update({ link: 'open', opened: Date.now(), refused: false });
-}
-
-/** Dropped while the socket is down: the views that come back with it are the truth. */
+/** Dropped unless online: the views that come back with the link are the truth. */
 export function send(command: Command): void {
+    if (!isOnline(state)) return;
     if (local) local(command);
     else if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(command));
 }
@@ -74,6 +76,7 @@ export async function connect(): Promise<void> {
         const old = socket;
         socket = null;
         old?.close();
+        unlink('connecting');
         open(RETRY_FIRST);
     });
     // A phone drops sockets while asleep: try again as it wakes or comes back online.
@@ -93,9 +96,9 @@ function open(retry: number): void {
     let wasOpen = false;
     ws.onopen = () => {
         wasOpen = true;
-        opened();
     };
     ws.onmessage = (event) => {
+        if (socket !== ws) return;
         try {
             receive(JSON.parse(event.data) as View);
         } catch {
@@ -105,8 +108,7 @@ function open(retry: number): void {
     ws.onclose = () => {
         if (socket !== ws) return;
         socket = null;
-        // The next socket sends every view again: until its run and values come, nothing acts.
-        update({ link: wasOpen ? 'connecting' : 'lost', opened: null, values: null, run: null });
+        unlink(wasOpen ? 'connecting' : 'lost');
         const nextRetry = wasOpen ? RETRY_FIRST : Math.min(retry * 2, RETRY_LAST);
         retryTimer = window.setTimeout(() => {
             retryTimer = null;

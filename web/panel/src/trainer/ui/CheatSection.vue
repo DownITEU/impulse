@@ -3,7 +3,7 @@ import { TwCollapsible, TwIcon } from '@tweak/ui';
 import { computed, ref } from 'vue';
 
 import { useT } from '@/i18n/texts';
-import type { Ready } from '@/session/state';
+import type { Ready, Values } from '@/session/state';
 
 import { countToggles, type Shown } from '../model/sections';
 import CheatItem from './CheatItem.vue';
@@ -13,8 +13,7 @@ const props = defineProps<{
     shown: Shown;
     ready: Ready;
     sheet: number;
-    values: number[] | null;
-    waits: boolean[] | null;
+    values: Values | null;
     query: string;
     online: boolean;
     live: boolean;
@@ -43,14 +42,15 @@ const parentOf = (cheat: number) => {
         </template>
         <template v-if="on.toggles" #aside>{{ t('panel-session-on', on) }}</template>
         <ul class="flex flex-col divide-y divide-stroke-1">
+            <!-- `waits?.`: an older app's values come without them. -->
             <CheatItem
                 v-for="cheat in shown.cheats"
                 :key="cheat"
                 :row="ready.cheats[cheat]!"
                 :cheat
                 :sheet
-                :value="values?.[cheat]"
-                :waits="waits?.[cheat]"
+                :value="values?.values[cheat]"
+                :waits="values?.waits?.[cheat]"
                 :parent="parentOf(cheat)"
                 :query
                 :online

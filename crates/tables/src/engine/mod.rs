@@ -30,11 +30,11 @@ use serde::{
 };
 use serde_json::json;
 
-use crate::table;
+use crate::table::ForCe;
 
 const RPC: &str = include_str!("rpc.lua");
 /// What `rpc.lua` answers: records kept from another are read again.
-pub const ANSWERS: u32 = 2;
+pub const ANSWERS: u32 = 3;
 pub const EXE: &str = "cheatengine-x86_64.exe";
 /// CE's start up to its call; a cold one from a slow disk takes seconds.
 const DIAL: Duration = Duration::from_secs(30);
@@ -91,8 +91,12 @@ pub struct Record {
     /// CE's `VarType`: `vtAutoAssembler`, `vtDword`, ...; a group header's is `vtByte`.
     pub kind: String,
     pub group: bool,
-    /// As CE prints them: `[moHideChildren,moActivateChildrenAsWell]`.
-    pub options: String,
+    /// A script, or a group CE switches with its records: what lies under it waits on its activation.
+    pub hook: bool,
+    /// CE switches its children on along with it (`moActivateChildrenAsWell`).
+    pub switches: bool,
+    /// Its children never show (`moAlwaysHideChildren`).
+    pub hides: bool,
     /// An Auto Assembler script that runs Lua in CE: `{$lua}`, `{$luacode}`, `luacall`.
     pub lua: bool,
     pub hex: bool,
@@ -152,10 +156,8 @@ impl Engine {
         self.ce.pid()
     }
 
-    /// Loads a table without its own Lua (CE runs it as it loads it): its records, then CE's own hotkeys of it
-    /// removed.
-    pub async fn load(&self, table: &str) -> Result<Vec<Record>> {
-        let table = table.to_owned();
+    /// Loads a table: its records, then CE's own hotkeys of it removed.
+    pub async fn load(&self, table: ForCe) -> Result<Vec<Record>> {
         let staged = blocking::unblock(move || stage(&table)).await?;
         let loaded: Loaded = self.call(json!({ "op": "load", "path": staged.0 })).await?;
         Ok(loaded.records)
@@ -231,12 +233,12 @@ fn read<T: DeserializeOwned>(answer: &str) -> Result<T> {
     }
 }
 
-/// The table stripped, in a closed file of its own: CE will not open one another handle may still write.
-fn stage(table: &str) -> Result<Temporary> {
+/// In a closed file of its own: CE will not open one another handle may still write.
+fn stage(table: &ForCe) -> Result<Temporary> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let name = format!("impulse-table-{}-{}.CT", process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
     let path = env::temp_dir().join(name);
-    disk::replace(&path, table::for_ce(table)?.as_bytes())?;
+    disk::replace(&path, table.as_str().as_bytes())?;
     Ok(Temporary(path))
 }
 

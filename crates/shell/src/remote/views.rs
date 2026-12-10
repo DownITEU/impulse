@@ -33,14 +33,13 @@ use crate::{
 pub struct Dirty(u8);
 
 impl Dirty {
-    pub const HELLO: Self = Self(1);
-    pub const LIBRARY: Self = Self(2);
-    pub const TRAINER: Self = Self(4);
-    pub const RUN: Self = Self(8);
-    pub const VALUES: Self = Self(16);
-    pub const LOCALE: Self = Self(32);
-    pub const THEME: Self = Self(64);
-    pub const ALL: Self = Self(127);
+    pub const LIBRARY: Self = Self(1);
+    pub const TRAINER: Self = Self(2);
+    pub const RUN: Self = Self(4);
+    pub const VALUES: Self = Self(8);
+    pub const LOCALE: Self = Self(16);
+    pub const THEME: Self = Self(32);
+    pub const ALL: Self = Self(63);
 
     fn has(self, other: Self) -> bool {
         self.0 & other.0 != 0
@@ -58,7 +57,6 @@ impl BitOr for Dirty {
 /// The last of each view sent.
 #[derive(Default)]
 pub struct Shown {
-    hello: Option<View>,
     theme: Option<View>,
     locale: Option<View>,
     library: Option<View>,
@@ -92,9 +90,6 @@ impl Remote {
                 *kept = Some(view);
             }
         };
-        if dirty.has(Dirty::HELLO) {
-            send(&mut shown.hello, View::Hello { version: api::VERSION });
-        }
         if dirty.has(Dirty::THEME) {
             send(&mut shown.theme, theme(cx));
         }
@@ -120,7 +115,7 @@ impl Remote {
             let open = listed_open(library.read(cx)).map(|game| &game.id);
             let sheet = open.and_then(|game| trainers.read(cx).sheet(game));
             let values = sheet.map(|sheet| sheet.values.clone()).unwrap_or_default();
-            let waits = sheet.map(|sheet| (0..sheet.cheats.len()).map(|index| sheet.waits(index)).collect()).unwrap_or_default();
+            let waits = sheet.map(|sheet| (0..sheet.cheats().len()).map(|index| sheet.waits(index)).collect()).unwrap_or_default();
             send(&mut shown.values, View::Values { sheet: shown.sheet, values, waits });
         }
         if dirty.has(Dirty::RUN) {
@@ -205,12 +200,12 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
     let sections = sections.map(|(id, cheats)| Section {
         name: match id == PINNED {
             true => t(cx, key::CHEATS_PINNED).to_string(),
-            false => category(&sheet.cheats[cheats[0]], cx).to_string(),
+            false => category(&sheet.cheats()[cheats[0]], cx).to_string(),
         },
         pinned: id == PINNED,
         cheats: cheats.into_iter().map(|index| index as u32).collect(),
     });
-    let cheats = sheet.cheats.iter().enumerate().map(|(index, cheat)| CheatRow {
+    let cheats = sheet.cheats().iter().enumerate().map(|(index, cheat)| CheatRow {
         name: cheat.name.clone(),
         description: cheat.description.clone(),
         instructions: cheat.instructions.clone(),
