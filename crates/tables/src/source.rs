@@ -6,10 +6,7 @@ mod tests;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
 };
 
 use anyhow::{Context, Result};
@@ -26,22 +23,27 @@ use crate::{
     cheat_engine::CheatEngine,
     index::{Entry, Index},
     mapping, sheet, table,
-    texts::{KIND, NAME, NOT_A_TABLE, text},
+    texts::{ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, KIND, NAME, NOT_A_TABLE, app_text, text},
 };
 
 pub struct Tables {
     index: Arc<Index>,
     ce: Arc<CheatEngine>,
-    /// An import was tried this session: CE is asked for though none was kept.
-    wanted: Arc<AtomicBool>,
 }
 
 impl Tables {
     pub const SOURCE: &str = crate::SOURCE;
 
     /// Keeps its files under `root` (blocking: drops what no table names).
+    /// What the user turns on or off as an engine.
+    pub fn engine() -> model::Engine {
+        let (name, hint, about) = (app_text(ENGINE), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
+        let needs = ENGINE_NEEDS.map(app_text).into();
+        model::Engine { id: crate::engine(), source: crate::source(), name, hint, about, needs }
+    }
+
     pub fn new(root: &Path) -> Self {
-        Self { index: Arc::new(Index::load(root)), ce: Arc::new(CheatEngine::load(root)), wanted: Arc::default() }
+        Self { index: Arc::new(Index::load(root)), ce: Arc::new(CheatEngine::load(root)) }
     }
 }
 
@@ -75,22 +77,16 @@ impl model::Imports for Tables {
     }
 
     fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
-        self.wanted.store(true, Ordering::Relaxed);
         let (index, ce) = (self.index.clone(), self.ce.clone());
         async move { import(index, ce, &path).await.map(|entry| imported(&entry)).map_err(|e| crate::failed("table import", e)) }.boxed()
     }
 }
 
-/// One part, Cheat Engine, listed once it is found or a table needs it (kept or tried): a user without tables is never
-/// asked for it.
+/// One part, Cheat Engine: the source exists only while its engine is on, so whoever turned it on is told where CE is.
 impl model::Setup for Tables {
     fn parts(&self) -> BoxFuture<'static, Vec<Part>> {
-        let (index, ce, wanted) = (self.index.clone(), self.ce.clone(), self.wanted.load(Ordering::Relaxed));
-        unblock(move || {
-            let part = ce.part();
-            (part.found.is_some() || wanted || !index.is_empty()).then_some(part).into_iter().collect()
-        })
-        .boxed()
+        let ce = self.ce.clone();
+        unblock(move || vec![ce.part()]).boxed()
     }
 
     fn check(&self) -> BoxFuture<'static, Result<Vec<Part>, Failure>> {

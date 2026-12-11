@@ -20,9 +20,10 @@ use tweak_ui::{
     widgets::{DialogHandle, Press, Size, Variant, button, callout, text, text_field},
 };
 
-use super::{disclaimer::account_sources, setup_notice::SetupNotice};
+use super::setup_notice::SetupNotice;
 use crate::{
     account::Account,
+    agreements::account_sources,
     ui::{
         assets::Icon,
         dialog::{Kept, link, message, show, titled},
@@ -40,6 +41,10 @@ pub struct SignedOut {
     registry: Arc<Registry>,
     // Closed by the user, until the header opens it again.
     dismissed: bool,
+    /// A first start: it opens only when asked, the first run having shown the sign-in.
+    quiet: bool,
+    /// Asked for (`open`): up over the notices before it, until it closes.
+    called: bool,
     dialog: Option<DialogHandle>,
     // The source's form, read as the notice opens.
     form: Option<Form>,
@@ -55,6 +60,7 @@ impl SignedOut {
         account: Entity<Account>,
         setup_notice: Entity<SetupNotice>,
         registry: Arc<Registry>,
+        quiet: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -77,6 +83,8 @@ impl SignedOut {
             setup_notice,
             registry,
             dismissed: false,
+            quiet,
+            called: false,
             dialog: None,
             form: None,
             login,
@@ -89,7 +97,8 @@ impl SignedOut {
     }
 
     pub fn is_open(&self, cx: &App) -> bool {
-        !self.dismissed && self.account.read(cx).signed_out() && !self.setup_notice.read(cx).ahead(cx)
+        let due = self.called || (!self.quiet && !self.setup_notice.read(cx).ahead(cx));
+        !self.dismissed && self.account.read(cx).signed_out() && due
     }
 
     /// Something at or before this notice is up: the notices after it wait.
@@ -104,7 +113,7 @@ impl SignedOut {
 
     /// Up again after the user closed it, while still signed out.
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.dismissed, self.asked) = (false, false);
+        (self.dismissed, self.asked, self.called) = (false, false, true);
         self.sync(window, cx);
     }
 
@@ -126,6 +135,7 @@ impl SignedOut {
                                     view.dismissed = true;
                                     view.account.update(cx, |account, cx| account.cancel(cx));
                                 }
+                                view.called = false;
                                 view.password.update(cx, |state, cx| {
                                     state.set_value("", window, cx);
                                     state.set_masked(true, window, cx);

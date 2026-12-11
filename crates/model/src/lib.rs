@@ -2,6 +2,7 @@
 
 mod chord;
 mod cloud;
+mod engine;
 mod failure;
 mod game;
 mod ids;
@@ -18,6 +19,7 @@ pub mod trouble;
 
 pub use chord::{Chord, Held, mouse};
 pub use cloud::{Cloud, CloudAccount, Consent, Object};
+pub use engine::Engine;
 pub use failure::{Failure, FailureKind};
 pub use game::{AppKind, Game, Install, Locator, Match, Offer, Standalone};
 pub use ids::{EngineId, Ref, SourceId};

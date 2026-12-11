@@ -14,6 +14,10 @@ pub const STORE_TRAINER_FILES: Key = Key("wand-store-trainer-files");
 pub const STORE_TRAINER_FILES_HINT: Key = Key("wand-store-trainer-files-hint");
 pub const STORE_BROWSER: Key = Key("wand-store-browser");
 pub const STORE_BROWSER_HINT: Key = Key("wand-store-browser-hint");
+pub const ENGINE: Key = Key("wand-engine");
+pub const ENGINE_HINT: Key = Key("wand-engine-hint");
+pub const ENGINE_ABOUT: Key = Key("wand-engine-about");
+pub const ENGINE_NEEDS: [Key; 2] = [Key("wand-engine-needs-account"), Key("wand-engine-needs-parts")];
 pub const FOLDER: Key = Key("wand-folder");
 pub const FOLDER_HINT: Key = Key("wand-folder-hint");
 pub const FOLDER_EMPTY: Key = Key("wand-folder-empty");
@@ -51,6 +55,11 @@ pub const SERVICE_SILENT: Key = Key("wand-service-silent");
 pub const SERVICE_TAKEN: Key = Key("wand-service-taken");
 pub const ACTIVATE_UNSUPPORTED: Key = Key("wand-activate-unsupported");
 pub const TRAINER_FILE_MISSING: Key = Key("wand-trainer-file-missing");
+
+/// In the app's domain: an engine's texts show while its source is off.
+pub fn app_text(key: Key) -> Text {
+    Text::app(key.0)
+}
 
 pub fn text(key: Key) -> Text {
     Text::key(&crate::source(), key.0)

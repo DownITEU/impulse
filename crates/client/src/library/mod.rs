@@ -8,6 +8,7 @@ mod land;
 mod links;
 mod picked;
 mod rows;
+mod selection;
 pub mod sources;
 pub mod titles;
 
@@ -22,6 +23,7 @@ pub use land::Landing;
 pub use links::Links;
 pub use picked::{Picked, PickedSnapshot};
 pub use rows::{Installs, browse, kept, scan};
+pub use selection::Selections;
 
 #[cfg(test)]
 mod tests;
@@ -132,7 +134,7 @@ impl Game {
     /// What a trainer link names for the trainer in use: its record, else the import's offer; `None` without one.
     pub fn trainer_link(&self) -> Option<&Ref> {
         match &self.trainer_from {
-            Some(from) => Some(from.record.as_ref().unwrap_or(&from.offer.id)),
+            Some(from) => Some(from.names()),
             None => self.record.as_ref().filter(|record| record.trainer.is_some()).map(|record| &record.id),
         }
     }
@@ -224,7 +226,7 @@ impl Release {
 }
 
 /// The trainer a game uses instead of its own: another record's, or one the user imported.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Choice {
     pub offer: Offer,
     /// What shows of it: the record's store as printed, or the import's name.
@@ -239,8 +241,18 @@ impl Choice {
         Some(Self { offer: record.trainer.clone()?, name: store_of(record).into(), record: Some(record.id.clone()) })
     }
 
-    fn imported(imported: &Imported) -> Self {
+    pub fn imported(imported: &Imported) -> Self {
         Self { offer: imported.offer.clone(), name: imported.name.as_str().into(), record: None }
+    }
+
+    /// Whether it is another trainer than the one of `own`, the game's record.
+    pub fn instead_of(&self, own: Option<&Ref>) -> bool {
+        self.record.is_none() || self.record.as_ref() != own
+    }
+
+    /// What a choice keeps: its record's id, else the import's offer.
+    pub fn names(&self) -> &Ref {
+        self.record.as_ref().unwrap_or(&self.offer.id)
     }
 }
 
@@ -314,21 +326,25 @@ impl Library {
         Forgotten::Removed(Self::new(games, self.trainers, self.catalog.clone()))
     }
 
-    /// Gives each game the trainer its `link` chose: a record's, else one of `imports`. A link to neither, to a record
-    /// without a trainer or to its own means its own. The games whose trainer copy changed (`Stamp`).
-    pub fn relink(&mut self, link: impl Fn(&GameId) -> Option<Ref>, imports: &[Imported]) -> Vec<GameId> {
+    /// Gives each game the trainer `selections` chose, an older build's link taking its engine once its trainer is
+    /// listed. The games whose trainer copy changed (`Stamp`).
+    pub fn select(&mut self, selections: &mut Selections, imports: &[Imported]) -> Vec<GameId> {
+        selections.resolve(|link| choice(&self.catalog, imports, link));
+        self.relink(|game| selections.chosen(game), imports)
+    }
+
+    /// Gives each game the trainer `chosen` names (`choice`). One named by neither, a record without a trainer or its
+    /// own means its own.
+    fn relink(&mut self, chosen: impl Fn(&GameId) -> Option<Ref>, imports: &[Imported]) -> Vec<GameId> {
         let catalog = &self.catalog;
         let mut changed = Vec::new();
         for game in &mut self.games {
-            let link = link(&game.id).filter(|id| game.record_id() != Some(id));
-            let record = link.as_ref().and_then(|id| trainer_record(catalog, id));
-            let import = link.as_ref().filter(|_| record.is_none()).and_then(|id| imports.iter().find(|imported| imported.offer.id == *id));
-            let offer = record.and_then(|record| record.trainer.as_ref()).or(import.map(|imported| &imported.offer));
-            let from = game.trainer_from.as_ref().map(|from| (&from.offer, from.record.as_ref()));
-            if from != offer.map(|offer| (offer, record.map(|record| &record.id))) {
+            let from = chosen(&game.id).and_then(|id| choice(catalog, imports, &id));
+            let from = from.filter(|from| from.instead_of(game.record_id()));
+            if from != game.trainer_from {
                 let game = Arc::make_mut(game);
                 let was = game.stamp.clone();
-                game.retrain(record.and_then(Choice::record).or(import.map(Choice::imported)));
+                game.retrain(from);
                 if game.stamp != was {
                     changed.push(game.id.clone());
                 }
@@ -358,8 +374,10 @@ impl Library {
     }
 }
 
-fn trainer_record<'a>(catalog: &'a [model::Game], id: &Ref) -> Option<&'a model::Game> {
-    catalog.iter().find(|record| record.id == *id && record.trainer.is_some())
+/// The trainer `id` names (`Choice::names`): a catalog record's, else an import's.
+fn choice(catalog: &[model::Game], imports: &[Imported], id: &Ref) -> Option<Choice> {
+    let record = catalog.iter().find(|record| record.id == *id && record.trainer.is_some());
+    record.map_or_else(|| imports.iter().find(|imported| imported.offer.id == *id).map(Choice::imported), Choice::record)
 }
 
 /// Whether a record is one install with `game`'s launcher install: the scan listed `game` for it.

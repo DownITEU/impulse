@@ -2,7 +2,7 @@
 
 use client::{
     Load,
-    library::{Game, Support},
+    library::{Choice, Game, Support},
     trainer::{PINNED, Sheet},
 };
 use gpui_kit::{
@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 
 use i18n::Arg;
-use model::Kind;
+use model::{Kind, SourceId};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Row, Rows, Size, Variant, WithTip, anchor, button, callout, clipped, icon, icon_button, keycap, rows, text, tip},
@@ -23,14 +23,14 @@ use tweak_ui::{
 use super::{CheatList, Printed, controls::column};
 use crate::{
     hotkeys::caps,
-    library::catalog_failed,
+    library::{catalog_failed, import},
     run::run_note,
     ui::{
         anchor,
         assets::Icon,
         input::filter,
         key, notice_card,
-        text::{failed, t, tf},
+        text::{failed, t, text as said, tf},
     },
 };
 
@@ -77,8 +77,14 @@ impl CheatList {
 
     /// Offers the trainers of the title's other releases and the picker for any other, to an installed game.
     fn no_trainer(&self, game: &Game, cx: &Context<Self>) -> Div {
+        let library = self.library.read(cx);
+        if library.no_catalog()
+            && let Some((source, kind)) = library.import_kinds().into_iter().next()
+        {
+            return self.no_import(game, source, &kind.name, cx);
+        }
         // Not "none yet": the catalog that would say is missing, and with it every trainer to choose.
-        if let Some(failure) = self.library.read(cx).catalog_failure() {
+        if let Some(failure) = library.catalog_failure() {
             return catalog_failed(failure, cx);
         }
         let tk = tokens(cx);
@@ -87,25 +93,37 @@ impl CheatList {
             Some(other) => tf(cx, key::CHEATS_OTHER_STORE, &[("store", Arg::Str(&other.store))]),
             None => t(cx, key::CHEATS_NO_TRAINER_BODY),
         };
-        let uses = game.others.iter().enumerate().map(|(at, other)| {
-            let (id, from) = (game.id.clone(), other.record.id.clone());
-            button(
-                ("use-trainer", at),
-                tf(cx, key::CHEATS_USE_TRAINER, &[("store", Arg::Str(&other.store))]),
-                Variant::Outline,
-                Role::Neutral,
-                Size::Sm,
-                cx,
-            )
-            .on_press(
-                cx.listener(move |list, _, _, cx| list.library.update(cx, |library, cx| library.set_trainer(&id, Some(from.clone()), cx))),
-            )
-        });
+        let uses =
+            game.others.iter().enumerate().map(|(at, other)| {
+                let (id, from) = (game.id.clone(), other.record.clone());
+                button(
+                    ("use-trainer", at),
+                    tf(cx, key::CHEATS_USE_TRAINER, &[("store", Arg::Str(&other.store))]),
+                    Variant::Outline,
+                    Role::Neutral,
+                    Size::Sm,
+                    cx,
+                )
+                .on_press(cx.listener(move |list, _, _, cx| {
+                    list.library.update(cx, |library, cx| library.set_trainer(&id, Choice::record(&from), cx))
+                }))
+            });
         let id = game.id.clone();
         let other = button("other-trainer", t(cx, key::CHEATS_OTHER_TRAINER), Variant::Outline, Role::Neutral, Size::Sm, cx)
             .on_press(cx.listener(move |list, _, window, cx| list.picker.update(cx, |picker, cx| picker.trainer(&id, window, cx))));
         notice_card(t(cx, key::CHEATS_NO_TRAINER_TAG), heading, body, cx)
             .when(game.installed(), |card| card.child(h_flex().flex_wrap().justify_center().gap(tk.u(2.)).children(uses).child(other)))
+    }
+
+    /// No source has a catalog: an imported file is the game's trainer.
+    fn no_import(&self, game: &Game, source: SourceId, kind: &model::Text, cx: &Context<Self>) -> Div {
+        let kind = said(cx, kind);
+        let heading = tf(cx, key::CHEATS_NO_IMPORT, &[("kind", Arg::Str(&kind)), ("game", Arg::Str(&game.name))]);
+        let (library, id) = (self.library.clone(), game.id.clone());
+        let label = tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&kind))]);
+        let import = button("import", label, Variant::Outline, Role::Neutral, Size::Sm, cx)
+            .on_press(move |_, window, cx| import(&library, id.clone(), source.clone(), None, window, cx));
+        notice_card(t(cx, key::CHEATS_NO_TRAINER_TAG), heading, t(cx, key::CHEATS_NO_IMPORT_BODY), cx).child(import)
     }
 
     fn cheat_list(&self, game: &Game, sheet: &Sheet, printed: &Printed, running: bool, cx: &Context<Self>) -> impl IntoElement {

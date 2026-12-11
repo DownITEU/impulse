@@ -16,7 +16,7 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - Cheats and bindings come from one `mapping::map` call: a run sets exactly what the sheet shows.
 - A value CE would run as Lua (math, brackets) is never sent: a list or set-value hotkey's value must be a plain number of the record's type. A record whose activation runs Lua in CE (its own or a child's) and a type we cannot set are `Unknown`, with no key.
 - `imports.json` commits a table; its file and CE's records of it are kept by revision (SHA-256), so a crash never pairs another's. A file is refused before CE starts unless UTF-8 and a `CheatTable`.
-- The CE part is optional: a user without tables is never asked for it, and its absence opens no notice by itself.
+- The CE part is optional: listed while the tables engine is on, its absence opens no notice by itself.
 
 ## Traps
 - CE's own server socket accepts nothing (`createSocketServer` on 7.7): CE must dial us.

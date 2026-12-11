@@ -1,7 +1,6 @@
 //! The combined page: the title bar, the installed games, the open game's pane and the status
 //! bar. It makes the slices' entities and lays out their views; over a game the overlay's `Hud` takes its place.
 
-mod disclaimer;
 mod header;
 mod hero;
 mod hosted;
@@ -13,7 +12,7 @@ mod status;
 mod trouble_notice;
 mod update_notice;
 
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
 use client::{Registry, library::Game, storage::Paths};
 use gpui_kit::{
@@ -28,9 +27,12 @@ use tweak_ui::widgets::Dialogs;
 use crate::{
     about::AboutView,
     account::Account,
+    agreements::Agreements,
     cheats::CheatList,
     crash,
     drop::{Covered, Drops},
+    engines::Engines,
+    first_run::{FirstRun, FirstRunView, Parts, SignIn},
     help::{Bridge, Help},
     hotkeys::{HotkeySettings, Hotkeys},
     input::Input,
@@ -42,7 +44,7 @@ use crate::{
     remote::{Remote, RemoteView, Serve},
     resources::{Resources, ResourcesEvent, ResourcesView},
     run::{Ask, Elevation, RunEvent, Runs},
-    settings::{Folders, Looked, Settings, SettingsView, Tabs},
+    settings::{Folders, Looked, PrefsFile, Settings, SettingsView, Tabs},
     setup::Setup,
     sounds::{Cues, SoundsView},
     sources::Sources,
@@ -51,8 +53,7 @@ use crate::{
     trainer::{TrainerEvent, Trainers},
     update::{UpdatePanel, Updates},
 };
-use disclaimer::Disclaimer;
-use header::{header, pulse, search_box};
+use header::{bare_header, header, pulse, search_box};
 use hero::Hero;
 use hosted::HostedGame;
 use imported::imported;
@@ -93,6 +94,9 @@ pub struct Page {
     // The notices open their own dialogs; the page keeps the last of the chain, which holds those before it. The
     // header opens the sign-in again.
     signed_out: Entity<SignedOut>,
+    /// Up on a first start, over the whole window until Finish.
+    first_run: Entity<FirstRun>,
+    first_run_view: Entity<FirstRunView>,
     _update_notice: Entity<UpdateNotice>,
     _hosted: Option<Entity<HostedGame>>,
     _cues: Entity<Cues>,
@@ -105,6 +109,9 @@ pub struct Provided {
     pub serve: Option<Serve>,
     pub elevation: Elevation,
     pub cloud: CloudSync,
+    pub engines: Arc<client::engines::Engines>,
+    /// Loaded before the engines were composed.
+    pub prefs: PrefsFile,
 }
 
 impl Page {
@@ -116,23 +123,35 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let Provided { serve, elevation, cloud } = provided;
+        let Provided { serve, elevation, cloud, engines, prefs } = provided;
         let sources = cx.new(|cx| Sources::new(&registry, cx));
-        let settings = cx.new(|cx| Settings::new(&paths, registry.clone(), &sources, cx));
+        let settings = cx.new(|cx| Settings::new(prefs, &paths, registry.clone(), &sources, cx));
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        let disclaimer = cx.new(|cx| Disclaimer::new(settings.clone(), registry.clone(), window, cx));
+        let switches = cx.new(|_| Engines::new(engines.clone()));
+        let first_start = settings.read(cx).first_start();
+        let first_run = cx.new(|cx| FirstRun::new(first_start, switches.clone(), cx));
+        cx.observe(&first_run, |_, _, cx| cx.notify()).detach();
+        let agreements =
+            cx.new(|cx| Agreements::new(settings.clone(), registry.clone(), &sources, switches.clone(), first_run.clone(), window, cx));
         let setup = cx.new(|cx| Setup::new(registry.clone(), &sources, cx));
-        let folders = cx.new(|cx| Folders::new(registry.clone(), &setup, cx));
-        let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), cx));
+        let folders = cx.new(|cx| Folders::new(registry.clone(), &setup, &sources, cx));
+        let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, cx));
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
-        let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, cx));
+        let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, &sources, cx));
         cx.observe(&account, |_, _, cx| cx.notify()).detach();
-        let setup_notice = cx.new(|cx| SetupNotice::new(setup, disclaimer, window, cx));
-        let signed_out = cx.new(|cx| SignedOut::new(account.clone(), setup_notice.clone(), registry.clone(), window, cx));
+        let setup_notice = cx.new(|cx| SetupNotice::new(setup.clone(), agreements, first_start, window, cx));
+        let signed_out = cx.new(|cx| SignedOut::new(account.clone(), setup_notice.clone(), registry.clone(), first_start, window, cx));
+        let first_run_view = {
+            let signed_out = signed_out.clone();
+            let sign_in: SignIn = Rc::new(move |window, cx| signed_out.update(cx, |notice, cx| notice.open(window, cx)));
+            let (settings, registry, engines) = (settings.clone(), registry.clone(), switches.clone());
+            let parts = Parts { settings, registry, engines, setup, folders: folders.clone(), account: account.clone(), sign_in };
+            cx.new(|cx| FirstRunView::new(first_run.clone(), parts, window, cx))
+        };
         imported(&library, setup_notice.clone(), window, cx);
-        let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, cx));
+        let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, &sources, cx));
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
-        let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), elevation.resume, elevation.restart, cx));
+        let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), engines, elevation.resume, elevation.restart, cx));
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
         let hosted = elevation.hosted.map(|game| cx.new(|cx| HostedGame::new(game, signed_out.clone(), account.clone(), runs.clone(), cx)));
         crash::watch(&runs, cx);
@@ -198,7 +217,7 @@ impl Page {
             about: cx.new(|_| AboutView::new(update_panel.into())).into(),
         };
         let open_setup = move |window: &mut Window, cx: &mut App| setup_notice.update(cx, |notice, cx| notice.open(window, cx));
-        let settings_view = cx.new(|cx| SettingsView::new(settings.clone(), folders, tabs, open_setup, window, cx));
+        let settings_view = cx.new(|cx| SettingsView::new(settings.clone(), folders, switches, tabs, open_setup, window, cx));
         // The sync's chip beside the map, and the Resources row that names it, lead to its tab.
         cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_sync(window, cx)).detach();
         cx.subscribe_in(&resources_view, window, |page, _, _: &OpenSync, window, cx| page.open_sync(window, cx)).detach();
@@ -314,6 +333,8 @@ impl Page {
             scroll: ScrollHandle::new(),
             updates,
             signed_out,
+            first_run,
+            first_run_view,
             _update_notice: update_notice,
             _hosted: hosted,
             _cues: cues,
@@ -385,6 +406,7 @@ impl Page {
     /// Something over the page has the input: the game, a dialog, a tour, the log or the map.
     fn covered(&self, window: &Window, cx: &App) -> bool {
         Dialogs::of(window, cx).is_some_and(|dialogs| dialogs.any_open(cx))
+            || self.first_run.read(cx).is_up()
             || self.help.read(cx).touring(cx)
             || self.log.read(cx).is_open()
             || self.layer.read(cx).is_over()
@@ -418,6 +440,16 @@ impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.layer.read(cx).is_over() {
             return self.hud.clone().into_any_element();
+        }
+        // Only the window's buttons: what the rest of the page does waits for Finish.
+        if self.first_run.read(cx).is_up() {
+            return v_flex()
+                .relative()
+                .size_full()
+                .child(bare_header(window, cx))
+                .child(div().flex_1().min_h_0().child(self.first_run_view.clone()))
+                .child(pulse(cx))
+                .into_any_element();
         }
         v_flex()
             .relative()

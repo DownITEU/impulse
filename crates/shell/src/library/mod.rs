@@ -3,6 +3,7 @@
 
 mod imports;
 mod picker;
+mod scan;
 mod sidebar;
 mod source_menu;
 
@@ -14,14 +15,17 @@ use std::{
 use blocking::unblock;
 use client::{
     Registry,
-    library::{self as listing, Forgotten, Game, GameId, Landing, Links, Picked, sources},
+    library::{self as listing, Choice, Forgotten, Game, GameId, Landing, Links, Picked, Selections, sources},
     storage::Paths,
 };
-use futures::StreamExt;
-use gpui_kit::{AsyncApp, Context, Entity, EventEmitter, Task, WeakEntity};
-use model::{Failure, Imported, Ref, Snapshot};
+use gpui_kit::{Context, Entity, EventEmitter, Task};
+use model::{Failure, FailureKind, Imported, Ref};
+use scan::{catalog, listen, rescan};
 
-use crate::settings::Settings;
+use crate::{
+    settings::Settings,
+    sources::{Sources, SourcesChanged},
+};
 pub use picker::GamePicker;
 pub use sidebar::{Marks, Sidebar, catalog_failed, edge as sidebar_edge, vacant};
 pub use source_menu::{import, pick_source, source_options, version_rows};
@@ -55,7 +59,7 @@ pub struct Library {
     paths: Paths,
     picked: Picked,
     links: Links,
-    trainer_links: Links,
+    selections: Selections,
     /// What the sources importing list now: a trainer link may name one.
     imports: Vec<Imported>,
     /// `None` until the first list: a list is made even without a catalog.
@@ -83,7 +87,19 @@ pub struct Library {
 impl EventEmitter<LibraryEvent> for Library {}
 
 impl Library {
-    pub fn new(registry: Arc<Registry>, paths: &Paths, settings: Entity<Settings>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        registry: Arc<Registry>,
+        paths: &Paths,
+        settings: Entity<Settings>,
+        sources: &Entity<Sources>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.subscribe(sources, |library, _, changed: &SourcesChanged, cx| {
+            if changed.plays {
+                library.relist(cx);
+            }
+        })
+        .detach();
         // Opens once the list holds it.
         let open = settings.read(cx).prefs().game.clone();
         Self {
@@ -94,7 +110,7 @@ impl Library {
             paths: paths.clone(),
             picked: Picked::load(paths),
             links: Links::maps(paths),
-            trainer_links: Links::trainers(paths),
+            selections: Selections::load(paths),
             imports: Vec::new(),
             list: None,
             catalog_failure: None,
@@ -109,7 +125,13 @@ impl Library {
 
     /// Lists anew after the source's caches were cleared; a browsed game goes with its catalog.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        (self.list, self.catalog_failure) = (None, None);
+        self.list = None;
+        self.relist(cx);
+    }
+
+    /// Lists again over the list shown: a source came or went.
+    fn relist(&mut self, cx: &mut Context<Self>) {
+        self.catalog_failure = None;
         self._listing = listen(&self.registry, cx);
         if self.stop_browsing() {
             cx.emit(LibraryEvent::Opened);
@@ -127,8 +149,14 @@ impl Library {
         self.list.as_ref()
     }
 
+    /// Why the catalog could not be read; none without a source of one.
     pub fn catalog_failure(&self) -> Option<&Failure> {
-        self.catalog_failure.as_ref()
+        self.catalog_failure.as_ref().filter(|_| !self.no_catalog())
+    }
+
+    /// No source has a catalog: the games are the launchers' alone.
+    pub fn no_catalog(&self) -> bool {
+        self.catalog_failure.as_ref().is_some_and(|failure| failure.kind == FailureKind::Unsupported)
     }
 
     pub fn games(&self) -> &[Arc<Game>] {
@@ -234,15 +262,12 @@ impl Library {
         }
     }
 
-    /// The user's choice of the trainer `id` uses: a catalog record's or an import's offer; `None` or its own record is
-    /// its own.
-    pub fn set_trainer(&mut self, id: &GameId, record: Option<Ref>, cx: &mut Context<Self>) {
+    /// The user's choice of the trainer `id` uses: a catalog record's or an import's; `None` or its own is its own.
+    pub fn set_trainer(&mut self, id: &GameId, choice: Option<Choice>, cx: &mut Context<Self>) {
         // A list replaced meanwhile may have let the game go.
         let Some(own) = self.game(id).map(|game| game.record_id().cloned()) else { return };
-        match record.filter(|record| own.as_ref() != Some(record)) {
-            Some(record) => self.trainer_links.set(id, &record),
-            None => drop(self.trainer_links.clear(id)),
-        }
+        let choice = choice.filter(|choice| choice.instead_of(own.as_ref()));
+        self.selections.choose(id, choice.as_ref());
         self.relink(cx);
     }
 
@@ -279,34 +304,33 @@ impl Library {
         }
     }
 
-    /// The catalog and the games `exe` may belong to.
-    pub fn find(&self, exe: PathBuf, cx: &mut Context<Self>) -> Task<Option<Found>> {
+    /// The catalog and the games `exe` may belong to; no catalog, none.
+    pub fn find(&self, exe: PathBuf, cx: &mut Context<Self>) -> Task<Found> {
         let registry = self.registry.clone();
         cx.spawn(async move |_, _| {
-            let Some(games) = catalog(registry.as_ref()).await else {
-                log::warn!("no catalog to add {} from", exe.display());
-                return None;
-            };
-            let found = unblock(move || {
+            let games = catalog(registry.as_ref()).await.unwrap_or_default();
+            unblock(move || {
                 let owners = sources::owners(&games, &exe);
                 Found { exe, games: Arc::new(games), owners }
-            });
-            Some(found.await)
+            })
+            .await
         })
     }
 
-    /// Adds `games[at]` with its executable and opens it; a listed game takes it as its source.
-    pub fn add(&mut self, exe: PathBuf, games: Arc<Vec<model::Game>>, at: usize, cx: &mut Context<Self>) {
+    /// Adds `games[at]` with its executable and opens it; a listed game takes it as its source. No `at`: a game of its
+    /// own, with no record.
+    pub fn add(&mut self, exe: PathBuf, games: Arc<Vec<model::Game>>, at: Option<usize>, cx: &mut Context<Self>) {
         // A row added from this path keeps it, its executable changed since or not.
         let id = GameId::exe(&exe);
         if self.game(&id).is_some() {
             return self.open(id, cx);
         }
-        if let Some(id) = self.row_of(&games[at].id).cloned() {
-            self.pick(id.clone(), exe, Some(&games[at].id), cx);
+        let record = at.map(|at| &games[at].id);
+        if let Some(id) = record.and_then(|record| self.row_of(record)).cloned() {
+            self.pick(id.clone(), exe, record, cx);
             return self.open(id, cx);
         }
-        self.picked.set(&id, exe, Some(&games[at].id));
+        self.picked.set(&id, exe, record);
         cx.spawn(async move |library, cx| {
             rescan(&library, games, cx).await;
             library
@@ -326,7 +350,7 @@ impl Library {
         let Some(list) = &self.list else { return };
         let Some(at) = list.catalog.iter().position(|game| game.id == *record) else { return };
         let games = list.catalog.clone();
-        self.add(exe, games, at, cx);
+        self.add(exe, games, Some(at), cx);
     }
 
     /// Shows `list` with the trainers chosen now: a scan that ran meanwhile has the old choice. What is kept by a
@@ -336,7 +360,7 @@ impl Library {
         self.picked.moved(&list.picks_moved);
         let moved_to = |id: &GameId| list.moved_to(id).cloned();
         self.links.moved(moved_to);
-        self.trainer_links.moved(moved_to);
+        self.selections.moved(moved_to);
         // The one kept, not the one open: a list without its row (no catalog yet) may have opened the first meanwhile.
         let saved = self.settings.read(cx).prefs().game.clone();
         if let Some(row) = saved.as_ref().and_then(moved_to) {
@@ -346,7 +370,7 @@ impl Library {
         if let Some(row) = self.shown_as.as_ref().and_then(moved_to) {
             self.shown_as = Some(row);
         }
-        list.relink(|game| self.trainer_links.get(game), &self.imports);
+        list.select(&mut self.selections, &self.imports);
         // The browse under way, else the game shown.
         let browsed = self.wanted.clone().or_else(|| Some((self.browsed.as_ref()?.record_id()?.clone(), false)));
         let landing = list.land(self.list.as_ref(), self.open.as_ref(), browsed, self.shown_as.as_ref());
@@ -376,111 +400,4 @@ impl Library {
 fn switched(cx: &mut Context<Library>) {
     cx.emit(LibraryEvent::Switched);
     cx.notify();
-}
-
-/// Lists with each copy of the catalog; until there is one, the launchers' games without their records.
-fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Task<()> {
-    let mut games = registry.games();
-    cx.spawn(async move |library, cx| {
-        // The list without a catalog runs beside the stream: a slow scan holds up neither a copy nor its failure.
-        let (mut have_copy, mut without) = (false, None::<Task<()>>);
-        while let Some(snapshot) = games.next().await {
-            let (all, failure) = match snapshot {
-                Snapshot::Cached(Some(all)) | Snapshot::Fresh(Ok(all)) => (Some(all), None),
-                Snapshot::Fresh(Err(e)) if !have_copy => (None, Some(e)),
-                Snapshot::Cached(None) => (None, None),
-                Snapshot::Fresh(Err(_)) => continue,
-            };
-            have_copy |= all.is_some();
-            library
-                .update(cx, |library, cx| {
-                    library.catalog_failure = failure;
-                    cx.notify();
-                })
-                .ok();
-            match all {
-                Some(all) => {
-                    without = None;
-                    rescan(&library, Arc::new(all), cx).await;
-                }
-                None if without.is_none() => {
-                    let library = library.clone();
-                    without = Some(cx.spawn(async move |cx| rescan(&library, Arc::default(), cx).await));
-                }
-                None => {}
-            }
-        }
-        // A source may end its stream after a failure: the list without a catalog still lands.
-        if let Some(without) = without {
-            without.await;
-        }
-    })
-}
-
-/// Lists the installed games of `games` anew, with the executables the user picked. A first list shows the last
-/// scan's installs at once: reading the launchers takes minutes on a cold disk with hundreds of games.
-async fn rescan(library: &WeakEntity<Library>, mut games: Arc<Vec<model::Game>>, cx: &mut AsyncApp) {
-    loop {
-        let Ok((picked, version, seq, paths, registry, first)) = library.update(cx, |library, _| {
-            library.scan_seq += 1;
-            let first = library.list.is_none();
-            (library.picked.snapshot(), library.picked.version(), library.scan_seq, library.paths.clone(), library.registry.clone(), first)
-        }) else {
-            return;
-        };
-        if first {
-            let (all, picked, paths) = (games.clone(), picked.clone(), paths.clone());
-            if let Some(list) = unblock(move || listing::kept(&all, &picked, &paths)).await {
-                library
-                    .update(cx, |library, cx| {
-                        // Another scan's list may have come meanwhile: it is newer.
-                        if library.scan_seq == seq && library.picked.version() == version {
-                            library.set(list, cx);
-                        }
-                    })
-                    .ok();
-            }
-        }
-        let (all, scan_paths) = (games.clone(), paths.clone());
-        let (list, installs) = unblock(move || listing::scan(&all, &picked, &scan_paths)).await;
-        // `Some(true)`: shown; `Some(false)`: the picked executables changed meanwhile; `None`: a newer scan runs.
-        let shown = library.update(cx, |library, cx| {
-            if library.scan_seq != seq {
-                return None;
-            }
-            let current = library.picked.version() == version;
-            if current {
-                library.set(list, cx);
-            }
-            Some(current)
-        });
-        match shown {
-            // Kept once shown: a list dropped for a newer one never reaches the next start.
-            Ok(Some(true)) => {
-                if let Some(installs) = installs {
-                    unblock(move || installs.keep(&paths)).await;
-                }
-                return;
-            }
-            Ok(Some(false)) => {}
-            _ => return,
-        }
-        // Again, with the catalog as it is now.
-        if let Some(all) = catalog(registry.as_ref()).await {
-            games = Arc::new(all);
-        }
-    }
-}
-
-/// The source's games, the disk copy when there is one.
-async fn catalog(registry: &Registry) -> Option<Vec<model::Game>> {
-    let mut snapshots = registry.games();
-    while let Some(snapshot) = snapshots.next().await {
-        match snapshot {
-            Snapshot::Cached(Some(all)) | Snapshot::Fresh(Ok(all)) => return Some(all),
-            Snapshot::Fresh(Err(_)) => return None,
-            Snapshot::Cached(None) => {}
-        }
-    }
-    None
 }

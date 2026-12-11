@@ -67,7 +67,7 @@ impl Wand {
         let folder = Arc::new(Setting::load(&data_dir));
         // On some networks WeMod's edge turns away a client that names itself otherwise; the bridge's name too.
         fetch::name_as(WEMOD, install::name_agent(folder.install().as_ref()));
-        let transport = Transport::spawn(data_dir.clone()).map_err(|e| {
+        let transport = Transport::shared(data_dir.clone()).map_err(|e| {
             log::error!("Transport: {e:#}");
             Failure::from(e)
         });
@@ -90,6 +90,20 @@ impl Wand {
             }
             .boxed()
             .shared(),
+        }
+    }
+
+    /// What the user turns on or off as an engine.
+    pub fn engine() -> model::Engine {
+        let (name, hint, about) = (app_text(ENGINE), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
+        let needs = ENGINE_NEEDS.map(app_text).into();
+        model::Engine { id: crate::engine(), source: crate::source(), name, hint, about, needs }
+    }
+
+    /// Turned off: the bridge lets its browser go and fails what waits on it; what this asks after fails at once.
+    pub fn retire(&self) {
+        if let Ok(transport) = &self.transport {
+            transport.close();
         }
     }
 

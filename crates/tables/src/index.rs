@@ -61,10 +61,6 @@ impl Index {
         index
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.state().saved.tables.is_empty()
-    }
-
     /// Every list from now on, the current one first.
     pub fn watch(&self) -> UnboundedReceiver<Vec<Entry>> {
         let (tx, rx) = mpsc::unbounded();

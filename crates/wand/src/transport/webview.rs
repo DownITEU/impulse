@@ -130,6 +130,12 @@ pub(super) fn run(data_dir: &Path, started: SyncSender<EventLoopProxy<Cmd>>) {
                     end(bridge.as_ref());
                 }
             }
+            // Its owner turned off: nothing of it runs on; a later owner's request makes a browser again.
+            Event::UserEvent(Cmd::Close) => {
+                fail_all(&mut queue, &pending, &mut challenge, "the bridge closed");
+                end(bridge.as_ref());
+                (bridge, ready) = (None, false);
+            }
             // The check's window closed by the user: the sign-in waits no longer.
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
                 if let Some((_, tx, ..)) = challenge.take() {
@@ -188,7 +194,7 @@ pub(super) fn run(data_dir: &Path, started: SyncSender<EventLoopProxy<Cmd>>) {
                     challenge = Some((id, tx, Some(asked), Instant::now() + CHALLENGE_TIMEOUT));
                 }
                 Cmd::Challenge(_, tx, _) => drop(tx.send(Err(offline("webview dispatch failed")))),
-                Cmd::Answer(_) | Cmd::Left(_) | Cmd::Ready => {}
+                Cmd::Answer(_) | Cmd::Left(_) | Cmd::Ready | Cmd::Close => {}
             }
         }
     });

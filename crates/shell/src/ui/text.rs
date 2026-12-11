@@ -183,7 +183,7 @@ fn size(bytes: u64) -> (String, usize) {
 
 /// The app's own message as a `Text`, for what a source would say.
 pub fn app_text(key: Key) -> Text {
-    Text::key(&SourceId::app(), key.0)
+    Text::app(key.0)
 }
 
 pub fn text(cx: &App, text: &Text) -> SharedString {

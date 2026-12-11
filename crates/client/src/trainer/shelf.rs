@@ -126,6 +126,20 @@ impl Shelf {
         self.put(game, sheet)
     }
 
+    /// The sources changed: every copy goes but a run's held one. The games whose shown copy went.
+    pub fn drop_unheld(&mut self) -> Vec<GameId> {
+        self.waiting.clear();
+        let mut gone = Vec::new();
+        self.shown.retain(|game, _| {
+            let held = self.held.contains(game);
+            if !held {
+                gone.push(game.clone());
+            }
+            held
+        });
+        gone
+    }
+
     /// The copies go; the holds stay with their owners.
     pub fn clear(&mut self) {
         self.shown.clear();

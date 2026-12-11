@@ -198,8 +198,8 @@ mod tests {
         assert!(registry.has(&id("plugin-a")), "restored directly even if disk open would fail");
         assert_eq!(plugins.remove(&id("plugin-b")).err().map(|e| e.kind), Some(FailureKind::Internal));
         assert!(!registry.has(&id("plugin-b")), "a disabled plugin stays out of the registry");
-        let told: Vec<_> = futures::executor::block_on_stream(changes).take(2).collect();
-        assert_eq!(told, [crate::Change::Removed(id("plugin-a")), crate::Change::Added(id("plugin-a"))]);
+        let told: Vec<_> = futures::executor::block_on_stream(changes).take(2).map(|c| (c.source, c.added)).collect();
+        assert_eq!(told, [(id("plugin-a"), false), (id("plugin-a"), true)]);
         assert_eq!(plugins.list().len(), 2);
     }
 
@@ -212,8 +212,8 @@ mod tests {
         let changes = registry.changes();
         plugins.set_value(&id("plugin-a"), "level", Value::Number(2.)).unwrap();
         plugins.set_value(&id("plugin-b"), "level", Value::Number(2.)).unwrap();
-        let told: Vec<_> = futures::executor::block_on_stream(changes).take(2).collect();
-        assert_eq!(told, [crate::Change::Removed(id("plugin-a")), crate::Change::Added(id("plugin-a"))]);
+        let told: Vec<_> = futures::executor::block_on_stream(changes).take(2).map(|c| (c.source, c.added)).collect();
+        assert_eq!(told, [(id("plugin-a"), false), (id("plugin-a"), true)]);
         assert!(!registry.has(&id("plugin-b")));
     }
 }

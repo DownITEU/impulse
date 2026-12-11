@@ -43,8 +43,7 @@ impl Help {
         let tours = cx.new(|cx| Tours::new(bridge, window, cx));
         // Whoever reads `touring` observes HELP.
         cx.observe(&tours, |_, _, cx| cx.notify()).detach();
-        // Made with the page: no notice was accepted yet in this start.
-        let onboard = !settings.read(cx).prefs().disclaimer_seen;
+        let onboard = settings.read(cx).first_start();
         Self { tours, settings, onboard, open: None, dialog: None }
     }
 

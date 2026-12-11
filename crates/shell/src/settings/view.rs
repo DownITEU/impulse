@@ -16,6 +16,7 @@ use tweak_ui::{
 };
 
 use super::{Folders, Prefs, Settings, Shown, fonts::Face, look_fields::LookFields};
+use crate::engines::Engines;
 use crate::ui::{
     assets::Icon,
     dialog::{Kept, headed, show},
@@ -93,6 +94,7 @@ pub struct Looked;
 pub struct SettingsView {
     pub(super) settings: Entity<Settings>,
     pub(super) folders: Entity<Folders>,
+    pub(super) engines: Entity<Engines>,
     // The folder rows' path fields, one per row of `folders`.
     pub(super) fields: Vec<Entity<InputState>>,
     pub(super) look_fields: LookFields,
@@ -115,6 +117,7 @@ impl SettingsView {
     pub fn new(
         settings: Entity<Settings>,
         folders: Entity<Folders>,
+        engines: Entity<Engines>,
         tabs: Tabs,
         setup: impl Fn(&mut Window, &mut App) + 'static,
         window: &mut Window,
@@ -122,11 +125,13 @@ impl SettingsView {
     ) -> Self {
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
         cx.observe(&folders, |_, _, cx| cx.notify()).detach();
+        cx.observe(&engines, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&folders, window, |view, folders, &Shown(at), window, cx| view.folder_shown(folders, at, window, cx)).detach();
         let look_fields = LookFields::new(window, cx);
         let view = Self {
             settings,
             folders,
+            engines,
             fields: Vec::new(),
             look_fields,
             menu: None,
@@ -198,7 +203,7 @@ impl SettingsView {
 
     /// Where each source's files are, and the components the catalog's trainers need.
     fn sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div().flex().flex_col().children(self.folder_rows(cx)).child(self.setup_row(cx).border_b_0())
+        div().flex().flex_col().child(self.engine_rows(cx)).children(self.folder_rows(cx)).child(self.setup_row(cx).border_b_0())
     }
 
     fn app(&self, cx: &mut Context<Self>) -> impl IntoElement {

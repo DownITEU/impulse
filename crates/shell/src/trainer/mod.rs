@@ -23,6 +23,7 @@ use model::{Chord, Locale, Ref, Snapshot, TrainerVersion};
 use crate::{
     account::{Account, SignedIn},
     library::{Library, LibraryEvent},
+    sources::{Sources, SourcesChanged},
     ui::text::{Texts, content_locale},
 };
 pub use title::title;
@@ -68,8 +69,20 @@ impl Trainers {
         paths: &Paths,
         library: Entity<Library>,
         account: &Entity<Account>,
+        sources: &Entity<Sources>,
         cx: &mut Context<Self>,
     ) -> Self {
+        // A gone source's copies and releases go; the open game's loads again with the library's next list.
+        cx.subscribe(sources, |trainers, _, changed: &SourcesChanged, cx| {
+            if changed.plays {
+                trainers.releases.clear();
+                for game in trainers.shelf.drop_unheld() {
+                    cx.emit(TrainerEvent::Changed(game));
+                }
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe(&library, |trainers, _, event: &LibraryEvent, cx| match event {
             // A map link is not the trainer's; an import's trainer comes as `Retrained`.
             LibraryEvent::Linked | LibraryEvent::Imported(_) => {}

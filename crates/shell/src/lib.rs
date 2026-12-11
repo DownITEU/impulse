@@ -3,9 +3,12 @@
 
 mod about;
 mod account;
+mod agreements;
 mod cheats;
 mod crash;
 mod drop;
+mod engines;
+mod first_run;
 mod help;
 mod hotkeys;
 mod input;
@@ -41,6 +44,7 @@ pub use placement::restore as window_placement;
 pub use remote::Serve;
 pub use root::Root;
 pub use run::{Elevation, Hosted, Pending};
+pub use settings::PrefsFile;
 pub use sync::CloudSync;
 pub use ui::assets::Assets;
 

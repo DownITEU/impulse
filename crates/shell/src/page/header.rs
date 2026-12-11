@@ -102,16 +102,47 @@ pub fn header(
     cx: &App,
 ) -> impl IntoElement {
     let tk = tokens(cx);
-    let maximized = window.is_maximized();
-    let (maximize_icon, maximize_name) = match maximized {
-        true => (Icon::WinRestore, t(cx, key::PAGE_RESTORE)),
-        false => (Icon::WinMax, t(cx, key::PAGE_MAXIMIZE)),
-    };
     // A kept name is no session: NOT SIGNED IN wins, and opens the sign-in again.
     let sign_in = account.signed_out().then(|| sign_in_button(signed_out, cx));
     let name = account.user().filter(|_| sign_in.is_none()).map(|user| SharedString::from(user.name.clone()));
     let (settings, help) = (settings.clone(), help.clone());
     let help_label = t(cx, key::HELP);
+    title_bar(cx).child(search).child(
+        h_flex()
+            .flex_1()
+            .justify_end()
+            .h_full()
+            .gap(tk.u(3.5))
+            .when(elevated, |row| row.child(elevated_mark(cx)))
+            .children(remote.map(|remote| anchor(anchor::REMOTE, remote_button(remote, cx))))
+            .child(anchor(
+                anchor::HELP,
+                header_control("help", help_label.clone(), Icon::Help, cx)
+                    .on_press(move |_, window, cx| help.update(cx, |help, cx| help.open(window, cx)))
+                    .tip(tip(help_label)),
+            ))
+            .children(sign_in)
+            .child(anchor(
+                anchor::SETTINGS,
+                header_control("settings", t(cx, key::SETTINGS), Icon::Settings, cx)
+                    .gap(tk.u(2.5))
+                    .on_press(move |_, window, cx| settings.update(cx, |view, cx| view.open(window, cx)))
+                    .when_some(name.filter(|name| !name.is_empty()), |button, name| {
+                        button.child(clipped("account-name", Text::Name, name).max_w(px(160.)).text_color(tk.color.text_1))
+                    }),
+            ))
+            .child(window_buttons(window, cx)),
+    )
+}
+
+/// The title bar of the first run: the brand and the window's buttons only.
+pub fn bare_header(window: &Window, cx: &App) -> impl IntoElement {
+    title_bar(cx).child(h_flex().flex_1().justify_end().h_full().child(window_buttons(window, cx)))
+}
+
+/// The bar, dragging the window, with the brand on its left.
+fn title_bar(cx: &App) -> Div {
+    let tk = tokens(cx);
     bar(Edge::Bottom, cx)
         .flex()
         .items_center()
@@ -125,39 +156,18 @@ pub fn header(
             // The brand keeps its size and wide tracking: a role's are close but not the same.
             text(Text::Title, "IMPULSE", cx).ml(px(LEAD + WIDE)).text_size(tk.text(16.)).letter_spacing(0.22).text_color(tk.color.text_1),
         ))
-        .child(search)
-        .child(
-            h_flex()
-                .flex_1()
-                .justify_end()
-                .h_full()
-                .gap(tk.u(3.5))
-                .when(elevated, |row| row.child(elevated_mark(cx)))
-                .children(remote.map(|remote| anchor(anchor::REMOTE, remote_button(remote, cx))))
-                .child(anchor(
-                    anchor::HELP,
-                    header_control("help", help_label.clone(), Icon::Help, cx)
-                        .on_press(move |_, window, cx| help.update(cx, |help, cx| help.open(window, cx)))
-                        .tip(tip(help_label)),
-                ))
-                .children(sign_in)
-                .child(anchor(
-                    anchor::SETTINGS,
-                    header_control("settings", t(cx, key::SETTINGS), Icon::Settings, cx)
-                        .gap(tk.u(2.5))
-                        .on_press(move |_, window, cx| settings.update(cx, |view, cx| view.open(window, cx)))
-                        .when_some(name.filter(|name| !name.is_empty()), |button, name| {
-                            button.child(clipped("account-name", Text::Name, name).max_w(px(160.)).text_color(tk.color.text_1))
-                        }),
-                ))
-                .child(
-                    h_flex()
-                        .h_full()
-                        .child(caption("minimize", t(cx, key::PAGE_MINIMIZE), Icon::WinMin, WindowControlArea::Min, cx))
-                        .child(caption("maximize", maximize_name, maximize_icon, WindowControlArea::Max, cx))
-                        .child(caption("close", t(cx, key::CLOSE), Icon::Close, WindowControlArea::Close, cx)),
-                ),
-        )
+}
+
+fn window_buttons(window: &Window, cx: &App) -> Div {
+    let (maximize_icon, maximize_name) = match window.is_maximized() {
+        true => (Icon::WinRestore, t(cx, key::PAGE_RESTORE)),
+        false => (Icon::WinMax, t(cx, key::PAGE_MAXIMIZE)),
+    };
+    h_flex()
+        .h_full()
+        .child(caption("minimize", t(cx, key::PAGE_MINIMIZE), Icon::WinMin, WindowControlArea::Min, cx))
+        .child(caption("maximize", maximize_name, maximize_icon, WindowControlArea::Max, cx))
+        .child(caption("close", t(cx, key::CLOSE), Icon::Close, WindowControlArea::Close, cx))
 }
 
 /// `> SEARCH 3,654 TRAINERS  CTRL K`: opens the picker's search.

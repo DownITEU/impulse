@@ -3,6 +3,7 @@
 use i18n::Key;
 
 pub const RUN_NO_CHEATS: Key = Key("run-no-cheats");
+pub const RUN_SWITCHING: Key = Key("run-switching");
 pub const RUN_PREPARING: Key = Key("run-preparing");
 pub const RUN_LAUNCHING: Key = Key("run-launching");
 pub const RUN_WAITING: Key = Key("run-waiting");

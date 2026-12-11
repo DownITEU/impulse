@@ -3,9 +3,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{
-    App, Context, Div, Entity, Focusable, PathPromptOptions, SharedString, Window, component::input::InputEvent, div, prelude::*,
-};
+use gpui_kit::{App, Context, Div, Entity, Focusable, SharedString, Window, component::input::InputEvent, div, prelude::*};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Dropdown, MenuEvent, Press, Size, Variant, button, icon, icon_button, text as drawn},
@@ -17,7 +15,7 @@ use super::{
 };
 use crate::ui::{
     assets::Icon,
-    input::{field, input},
+    input::{choose_folder, field, input},
     key,
     text::{said, t, text},
 };
@@ -49,26 +47,6 @@ impl SettingsView {
         self.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
     }
 
-    fn browse_folder(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some(t(cx, key::FOLDER_SELECT)),
-            filter: None,
-        });
-        cx.spawn_in(window, async move |view, cx| match picked.await {
-            Ok(Ok(Some(paths))) => {
-                if let Some(path) = paths.into_iter().next() {
-                    view.update_in(cx, |view, window, cx| view.pick_folder(at, path, window, cx)).ok();
-                }
-            }
-            Ok(Err(e)) => log::warn!("folder picker: {e:#}"),
-            _ => {}
-        })
-        .detach();
-    }
-
     /// What the sources need on this PC: OPEN shows the components dialog over Settings.
     pub(super) fn setup_row(&self, cx: &mut Context<Self>) -> Div {
         let open = button("setup-open", t(cx, key::SETUP_OPEN), Variant::Outline, Role::Neutral, Size::Sm, cx)
@@ -77,7 +55,9 @@ impl SettingsView {
     }
 
     pub(super) fn folder_rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        (0..self.fields.len()).map(|at| self.folder_row(at, cx)).collect()
+        let folders = self.folders.read(cx);
+        let listed: Vec<usize> = (0..self.fields.len()).filter(|&at| folders.listed(at)).collect();
+        listed.into_iter().map(|at| self.folder_row(at, cx)).collect()
     }
 
     /// The field is the list's trigger: typing is the field's, the chevron and Down open the picks.
@@ -103,9 +83,11 @@ impl SettingsView {
                 )
             })
             .child(
-                icon_button(("folder-browse", at), t(cx, key::FOLDER_SELECT), glyph(Icon::Folder.path(), 14.), 20., cx)
-                    .h_full()
-                    .on_press(cx.listener(move |view, _, window, cx| view.browse_folder(at, window, cx))),
+                icon_button(("folder-browse", at), t(cx, key::FOLDER_SELECT), glyph(Icon::Folder.path(), 14.), 20., cx).h_full().on_press(
+                    cx.listener(move |_, _, window, cx| {
+                        choose_folder(window, cx, move |view: &mut Self, path, window, cx| view.pick_folder(at, path, window, cx));
+                    }),
+                ),
             );
         let face = div().id(("folder", at)).child(field(state, name.clone(), cx).w_full().trailing(buttons));
         let view = cx.weak_entity();

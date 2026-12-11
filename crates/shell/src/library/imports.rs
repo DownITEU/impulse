@@ -1,8 +1,11 @@
-//! The trainers the user imported, which a game's trainer link may name.
+//! The trainers the user imported, which a game's trainer choice may name.
 
 use std::{path::PathBuf, sync::Arc};
 
-use client::{Registry, library::GameId};
+use client::{
+    Registry,
+    library::{Choice, GameId},
+};
 use futures::{StreamExt, select};
 use gpui_kit::{Context, Task};
 use model::{ImportKind, Imported, SourceId};
@@ -44,7 +47,7 @@ impl Library {
             library
                 .update(cx, |library, cx| {
                     if let Ok(imported) = &imported {
-                        library.set_trainer(&game, Some(imported.offer.id.clone()), cx);
+                        library.set_trainer(&game, Some(Choice::imported(imported)), cx);
                     }
                     cx.emit(LibraryEvent::Imported(imported.map(|imported| imported.name)));
                 })
@@ -59,11 +62,11 @@ impl Library {
         self.relink(cx);
     }
 
-    /// The shown list's trainers as linked now; a game whose trainer copy changed is `Retrained` (the same one picked
+    /// The shown list's trainers as chosen now; a game whose trainer copy changed is `Retrained` (the same one picked
     /// again reloads nothing).
     pub(super) fn relink(&mut self, cx: &mut Context<Self>) {
         let Some(list) = &mut self.list else { return };
-        for game in list.relink(|game| self.trainer_links.get(game), &self.imports) {
+        for game in list.select(&mut self.selections, &self.imports) {
             cx.emit(LibraryEvent::Retrained(game));
         }
         cx.notify();

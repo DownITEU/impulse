@@ -1,7 +1,9 @@
 //! The user's preferences in `settings.json` and the look in `theme.json`, kept here alone, and the Settings dialog.
 
 mod advanced;
+mod agreed;
 mod appearance;
+mod engine_rows;
 mod folder_rows;
 mod folders;
 mod fonts;
@@ -44,6 +46,7 @@ use super::{
         text::{Texts, t},
     },
 };
+pub use agreed::Owed;
 use look::Look;
 pub use mods::ModsChoices;
 pub use toasts::{SHOW_FOR, ToastChoices};
@@ -130,8 +133,13 @@ pub struct Prefs {
     pub language: Option<String>,
     /// The remote panel's server listens; off by default.
     pub remote: bool,
-    /// The first-launch notice about the account data was accepted.
-    pub disclaimer_seen: bool,
+    /// The risk of trainers, everyone's to agree to. Its old name on disk: an older build reads it as accepted.
+    #[serde(rename = "disclaimer_seen")]
+    pub risk_agreed: bool,
+    /// The account sources whose terms the user agreed to, by name. `None` with `risk_agreed`: an older build's
+    /// acceptance, of every account source there then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accounts_agreed: Option<BTreeSet<String>>,
     /// The map's tour ran once by itself.
     pub map_tour_seen: bool,
     /// The overlay no longer asks about an exclusive fullscreen game.
@@ -176,8 +184,24 @@ impl Prefs {
     }
 }
 
+/// The settings file as loaded before the window: `app` composes the engines on its answer, `Settings` takes it.
+pub struct PrefsFile(Stored<Prefs>);
+
+impl PrefsFile {
+    pub fn open(paths: &Paths) -> Self {
+        Self(Stored::load(paths.settings()))
+    }
+
+    /// Nothing was ever agreed to: the first run shows, and no engine is built before its choice.
+    pub fn first_start(&self) -> bool {
+        !self.0.risk_agreed
+    }
+}
+
 pub struct Settings {
     prefs: Stored<Prefs>,
+    /// Read once, as loaded.
+    first_start: bool,
     look: Look,
     /// The sources' catalogs, for each language's `Texts`.
     registry: Arc<Registry>,
@@ -189,16 +213,26 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub fn new(paths: &Paths, registry: Arc<Registry>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
+    pub fn new(file: PrefsFile, paths: &Paths, registry: Arc<Registry>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
         // A source's catalogs come and go with it; the language and its overrides stay.
         cx.subscribe(sources, |settings, _, _: &SourcesChanged, cx| settings.commit(cx)).detach();
-        let mut prefs = Stored::<Prefs>::load(paths.settings());
+        let first_start = file.first_start();
+        let PrefsFile(mut prefs) = file;
         let (look, moved) = Look::open(paths, &prefs.accent, cx);
         if moved && !prefs.accent.is_empty() {
             prefs.edit(|prefs| prefs.accent.clear());
         }
-        let mut settings =
-            Self { prefs, look, registry, locales_dir: paths.locales(), overrides: None, request_id: 0, _load: Task::ready(()) };
+        let mut settings = Self {
+            prefs,
+            first_start,
+            look,
+            registry,
+            locales_dir: paths.locales(),
+            overrides: None,
+            request_id: 0,
+            _load: Task::ready(()),
+        };
+        settings.take_older_acceptance();
         settings.commit(cx);
         settings.reload(cx);
         settings
@@ -206,6 +240,11 @@ impl Settings {
 
     pub fn prefs(&self) -> &Prefs {
         &self.prefs
+    }
+
+    /// This run is the first start (`PrefsFile::first_start`), whatever was agreed since.
+    pub fn first_start(&self) -> bool {
+        self.first_start
     }
 
     pub fn has_override(&self) -> bool {
@@ -410,7 +449,7 @@ mod tests {
         let plays = Cue::ALL.map(|cue| prefs.cues.plays(cue));
         assert_eq!(plays, [true, true, false, false, true, true]);
         assert!(Cue::ALL.iter().all(|&cue| prefs.cues.file(cue).is_none()));
-        assert!(!prefs.disclaimer_seen && !prefs.skip_exclusive_warning);
+        assert!(!prefs.risk_agreed && prefs.accounts_agreed.is_none() && !prefs.skip_exclusive_warning);
     }
 
     #[test]

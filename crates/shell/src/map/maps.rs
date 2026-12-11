@@ -120,7 +120,7 @@ impl Maps {
         cx.subscribe(&library, |maps, _, _: &LibraryEvent, cx| maps.gather(cx)).detach();
         // After `Titles`' own: a source gone has left the titles before the offers are gathered.
         let titles = cx.new(|cx| Titles::new(registry.clone(), sources, cx));
-        cx.subscribe(sources, |maps, _, SourcesChanged(changed), cx| maps.sources_changed(changed, cx)).detach();
+        cx.subscribe(sources, |maps, _, SourcesChanged { changed, .. }, cx| maps.sources_changed(changed, cx)).detach();
         // Whoever offers LINK A MAP reads the titles through `Maps`.
         cx.subscribe(&titles, |maps, _, _: &TitlesEvent, cx| {
             maps.gather(cx);

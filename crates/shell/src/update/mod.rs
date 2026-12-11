@@ -132,7 +132,7 @@ impl Updates {
         let current = updater::current();
         let mut saved: Stored<Saved> = Stored::load(paths.update());
         // A first launch has nothing new to show; an older build's user has not seen these notes.
-        let fresh = !settings.read(cx).prefs().disclaimer_seen;
+        let fresh = settings.read(cx).first_start();
         saved.edit(|saved| match &saved.shown {
             None if fresh => saved.shown = Some(current.clone()),
             Some(shown) if *shown > current => saved.shown = Some(current.clone()),

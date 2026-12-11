@@ -17,10 +17,10 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - Cheat values go one way: `Runs` → `Trainers`, one writer per run, in order, each answered before the next. One run at a time.
 - A hook handler only forwards to a channel: no GPUI call, no lock. `Hotkeys` never names the overlay (`Input::taken`).
 - Speed: what repaints often is its own entity; nothing `notify`s the page per frame or per record; rows are made on input, never in `render`; nothing loops while a run lasts; only lifecycle events (`changes_state`) rearm or republish. `Remote` publishes on the owners' events, never their notifies, once per burst.
-- Nothing reaches the account before the disclaimer's consent. The sign-in password lives only in its field. Only `http(s)` links open.
+- Nothing reaches an account before its source's consent: `agreements.rs` alone opens it, from `Prefs` (`Settings::agreed`); what is owed and its record are `Settings`' (`owed`, `agree`), asked by the first run on a first start and by the agreements' dialog after; the risk agreement (everyone's) gates the remote panel. The sign-in password lives only in its field. Only `http(s)` links open.
 - A tour's target is a `ui::anchor` const; the view names no tour. Its texts are `tour-{id}-{step}`, in the steps' order.
 - A map's data is deleted only when asked, through `Maps::erase`, never while it is on screen. An update's restart is refused while a run is active.
-- Startup notices wait for those before them (`ahead`): disclaimer, setup, signed out, update; a `--game` exe waits for all of them.
+- Startup notices wait for those before them (`ahead`): the first run and the agreements, setup, signed out, update; a `--game` exe and the tour wait for all of them. A first start is classified once, from the prefs `app` loads before the window (`PrefsFile`); its components' and sign-in's notices open only when asked.
 - A new known failure: a `model::Trouble`, reported where it is seen, worded there; its dialog opens over anything.
 
 ## Traps

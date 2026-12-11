@@ -12,10 +12,10 @@ use i18n::Arg;
 use model::Ref;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, note, text, toast},
+    widgets::{DialogHandle, checkbox, note, text, toast},
 };
 
-use super::{counts, say, tick};
+use super::{counts, say};
 use crate::{
     map::board::Board,
     ui::{
@@ -153,12 +153,12 @@ impl Render for PackImport {
                 holds.child(text(Text::Body, views, cx).text_color(tk.color.text_2))
             })
             .when(offer.has_progress() && self.takes(), |holds| {
-                holds.child(tick("map-pack-take-progress", t(cx, key::MAP_PACK_TAKE_PROGRESS), self.progress, cx).on_press(cx.listener(
-                    |import, _, _, cx| {
+                holds.child(checkbox("map-pack-take-progress", t(cx, key::MAP_PACK_TAKE_PROGRESS), self.progress, cx).labelled().on_press(
+                    cx.listener(|import, _, _, cx| {
                         import.progress ^= true;
                         cx.notify();
-                    },
-                )))
+                    }),
+                ))
             });
         let take = if self.fit == PackFit::Own { key::MAP_PACK_RESTORE } else { key::MAP_PACK_TAKE };
         body.child(head).child(holds).children(fit).child(form_buttons(

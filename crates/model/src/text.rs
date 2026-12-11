@@ -37,6 +37,11 @@ impl Text {
         Self::Key { domain: domain.clone(), key: key.into(), args: Vec::new() }
     }
 
+    /// One of the app's own messages.
+    pub fn app(key: &str) -> Self {
+        Self::key(&SourceId::app(), key)
+    }
+
     pub fn arg(mut self, name: &str, value: impl Into<Arg>) -> Self {
         if let Self::Key { args, .. } = &mut self {
             args.push((name.into(), value.into()));

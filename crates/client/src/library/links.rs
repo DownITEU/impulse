@@ -1,7 +1,6 @@
-//! A `Ref` the user linked a game to: `map-links.json`, the title for maps a source discovers; `trainer-links.json`, the
-//! catalog record whose trainer the game uses instead of its own.
+//! The title the user linked a game to for the maps a source discovers (`map-links.json`).
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::collections::BTreeMap;
 
 use model::Ref;
 use serde::{Deserialize, Serialize};
@@ -21,15 +20,12 @@ pub struct Links(Stored<File>);
 
 impl Links {
     pub fn maps(paths: &Paths) -> Self {
-        Self::load(paths.map_links())
+        Self(Stored::load(paths.map_links()))
     }
 
-    pub fn trainers(paths: &Paths) -> Self {
-        Self::load(paths.trainer_links())
-    }
-
-    fn load(path: PathBuf) -> Self {
-        Self(Stored::load(path))
+    /// An older build's trainer links (`trainer-links.json`, this file's shape), for `Selections` to take once.
+    pub(super) fn older_trainers(paths: &Paths) -> BTreeMap<GameId, String> {
+        Stored::<File>::load(paths.trainer_links()).links.clone()
     }
 
     pub fn get(&self, game: &GameId) -> Option<Ref> {
@@ -80,7 +76,6 @@ mod tests {
         let (game, title) = (GameId::record(&Ref::parse("wand:1").unwrap()), Ref::parse("plugin-maps:night").unwrap());
         Links::maps(&paths).set(&game, &title);
         assert_eq!(Links::maps(&paths).get(&game), Some(title.clone()));
-        assert_eq!(Links::trainers(&paths).get(&game), None, "each file its own links");
         let mut links = Links::maps(&paths);
         assert!(links.clear(&game) && !links.clear(&game));
         assert_eq!(Links::maps(&paths).get(&game), None);

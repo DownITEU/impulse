@@ -1,5 +1,5 @@
 //! What the sources need on this PC beyond the app (`model::Setup`): the parts, the downloads under way and the
-//! last check. `SetupNotice` (`page/setup_notice.rs`) draws it.
+//! last check. `SetupNotice` (`page/setup_notice.rs`) and the first run draw it (`rows`).
 
 use std::sync::Arc;
 
@@ -9,6 +9,10 @@ use gpui_kit::{Context, Entity, EventEmitter, Task};
 use model::{Failure, FailureKind, Part, Ref, Step};
 
 use crate::sources::{Sources, SourcesChanged};
+
+mod rows;
+
+pub use rows::rows;
 
 /// A progress shows in whole megabytes.
 const MB: u64 = 1_000_000;
@@ -72,6 +76,8 @@ pub struct Setup {
     /// Each part's last failed get.
     failures: Vec<(Ref, Failure)>,
     check: Check,
+    /// A read is under way: the rows shown may be the sources' before.
+    reading: bool,
     _read: Task<()>,
     _check: Task<()>,
 }
@@ -80,13 +86,21 @@ impl EventEmitter<SetupEvent> for Setup {}
 
 impl Setup {
     pub fn new(registry: Arc<Registry>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
-        cx.subscribe(sources, |setup, _, _: &SourcesChanged, cx| setup.read(cx)).detach();
+        cx.subscribe(sources, |setup, _, changed: &SourcesChanged, cx| {
+            // A check's verdict was the old sources'.
+            if changed.plays {
+                (setup.check, setup._check) = (Check::Idle, Task::ready(()));
+            }
+            setup.read(cx);
+        })
+        .detach();
         let mut setup = Self {
             registry,
             parts: None,
             gets: Vec::new(),
             failures: Vec::new(),
             check: Check::Idle,
+            reading: false,
             _read: Task::ready(()),
             _check: Task::ready(()),
         };
@@ -94,9 +108,9 @@ impl Setup {
         setup
     }
 
-    /// The parts are not read yet.
+    /// The parts are not read yet, or are read again.
     pub fn probing(&self) -> bool {
-        self.parts.is_none()
+        self.parts.is_none() || self.reading
     }
 
     pub fn parts(&self) -> &[Part] {
@@ -188,6 +202,7 @@ impl Setup {
             (self.check, self._check) = (Check::Idle, Task::ready(()));
         }
         let parts = self.registry.parts();
+        self.reading = true;
         self._read = cx.spawn(async move |setup, cx| {
             let mut parts = parts.await;
             setup
@@ -201,7 +216,11 @@ impl Setup {
                             cx.emit(SetupEvent::Got(part.id.clone()));
                         }
                     }
-                    setup.parts = Some(parts);
+                    // A source gone took its parts: their downloads stop, their failures go.
+                    let listed = |id: &Ref| parts.iter().any(|part| part.id == *id);
+                    setup.gets.retain(|get| listed(&get.part));
+                    setup.failures.retain(|(id, _)| listed(id));
+                    (setup.parts, setup.reading) = (Some(parts), false);
                     cx.notify();
                 })
                 .ok();

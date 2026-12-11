@@ -20,6 +20,7 @@ pub use blocked::Blocked;
 use blocking::unblock;
 use cheats::Write;
 use client::{
+    engines::{Engines, Held},
     library::{Game, GameId},
     run::{self, Stage},
 };
@@ -84,6 +85,8 @@ enum Play {
         rival: Option<Rival>,
         // The run's variables come from the shown cheat list.
         hold: Hold,
+        // No engine turns on or off while a run lasts, its stop included.
+        held: Held,
         _run: Task<()>,
     },
     Live {
@@ -96,6 +99,7 @@ enum Play {
         run: Run,
         clock: Entity<Clock>,
         _hold: Hold,
+        held: Held,
         _events: Task<()>,
         /// The values on their way to the trainer (`cheats::writer`).
         writes: UnboundedSender<Write>,
@@ -105,6 +109,7 @@ enum Play {
     Stopping {
         game: GameId,
         _stop: Task<()>,
+        _held: Held,
     },
     /// Stays until the next run, so the reason is still there when the user looks.
     Failed {
@@ -116,6 +121,7 @@ enum Play {
 pub struct Runs {
     library: Entity<Library>,
     trainers: Entity<Trainers>,
+    engines: Arc<Engines>,
     play: Play,
     // Counts starts: a late answer to an older one changes nothing.
     starts: u64,
@@ -140,6 +146,7 @@ impl Runs {
     pub fn new(
         library: Entity<Library>,
         trainers: Entity<Trainers>,
+        engines: Arc<Engines>,
         resume: Option<Pending>,
         restart: fn(&GameId) -> anyhow::Result<bool>,
         cx: &mut Context<Self>,
@@ -157,7 +164,8 @@ impl Runs {
         })
         .detach();
         cx.on_release(|runs, cx| runs.close(cx)).detach();
-        let mut runs = Self { library, trainers, play: Play::Idle, starts: 0, resume: None, restart, handing_over: false, hosted: None };
+        let mut runs =
+            Self { library, trainers, engines, play: Play::Idle, starts: 0, resume: None, restart, handing_over: false, hosted: None };
         if let Some(game) = resume {
             runs.resume(game, cx);
         }
@@ -251,6 +259,9 @@ impl Runs {
             Ok(request) => request,
             Err(e) => return self.fail(game, e, cx),
         };
+        let Some(held) = self.engines.hold() else {
+            return self.fail(game, Failure::new(FailureKind::Refused).saying(app_text(key::RUN_SWITCHING)), cx);
+        };
         let rival = plan.rival.clone();
         let hold = self.trainers.update(cx, |trainers, cx| trainers.hold(game.clone(), cx));
         let id = game.clone();
@@ -264,7 +275,7 @@ impl Runs {
             };
             runs.update(cx, |runs, cx| runs.attached(id, outcome, cx)).ok();
         });
-        self.play = Play::Busy { game, stage: Stage::Preparing, rival, hold, _run: task };
+        self.play = Play::Busy { game, stage: Stage::Preparing, rival, hold, held, _run: task };
         cx.emit(RunEvent::Starting);
         cx.notify();
     }
@@ -319,13 +330,13 @@ impl Runs {
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         self.close(cx);
         match mem::replace(&mut self.play, Play::Idle) {
-            Play::Live { game, run: Run { session, .. }, .. } => {
+            Play::Live { game, run: Run { session, .. }, held, .. } => {
                 self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
                 let stop = cx.spawn(async move |runs, cx| {
                     let done = session.stop().await;
                     runs.update(cx, |runs, cx| runs.stopped(done, cx)).ok();
                 });
-                self.play = Play::Stopping { game, _stop: stop };
+                self.play = Play::Stopping { game, _stop: stop, _held: held };
                 cx.emit(RunEvent::Stopping);
             }
             // Already on its way out.
@@ -364,7 +375,7 @@ impl Runs {
     }
 
     fn attached(&mut self, game: GameId, outcome: Result<(Process, Live), Failure>, cx: &mut Context<Self>) {
-        let Play::Busy { hold, .. } = mem::replace(&mut self.play, Play::Idle) else { return };
+        let Play::Busy { hold, held, .. } = mem::replace(&mut self.play, Play::Idle) else { return };
         let (process, Live { session, events }) = match outcome {
             Ok(attached) => attached,
             Err(e) => return self.fail(game, e, cx),
@@ -389,6 +400,7 @@ impl Runs {
             run: Run { session, tracker, teleport },
             clock,
             _hold: hold,
+            held,
             _events: watcher,
             writes,
             _writer: writer,

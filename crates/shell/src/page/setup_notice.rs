@@ -2,24 +2,22 @@
 //! opens unasked once a part is found missing, behind the disclaimer; the user's close keeps it shut until `open`.
 
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, Render, SharedString, Stateful, Window,
+    App, Context, Div, Entity, IntoElement, Render, SharedString, Window,
     component::{h_flex, v_flex},
     prelude::*,
 };
-use i18n::Arg;
-use model::{Part, Ref};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, Size, Variant, button, dialog, progress, text},
+    widgets::{DialogHandle, Press, Size, Variant, button, dialog, text},
 };
 
-use super::disclaimer::Disclaimer;
 use crate::{
-    setup::{Check, Getting, Setup},
+    agreements::Agreements,
+    setup::{Check, Setup, rows},
     ui::{
-        dialog::{Kept, headed, link, show},
+        dialog::{Kept, headed, show},
         key,
-        text::{self as words, failed, t, tf},
+        text::{failed, t},
     },
 };
 
@@ -27,21 +25,23 @@ const WIDTH: f32 = 520.;
 
 pub struct SetupNotice {
     setup: Entity<Setup>,
-    disclaimer: Entity<Disclaimer>,
+    agreements: Entity<Agreements>,
     /// The notice is due: its dialog is up, or is about to be.
     shown: bool,
     /// The user closed it: it stays closed until `open`.
     dismissed: bool,
+    /// A first start: it opens only when asked, the first run having shown the parts.
+    quiet: bool,
     /// How many dialogs were opened: a close tells which one it ends.
     opened: u32,
     dialog: Option<DialogHandle>,
 }
 
 impl SetupNotice {
-    pub fn new(setup: Entity<Setup>, disclaimer: Entity<Disclaimer>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(setup: Entity<Setup>, agreements: Entity<Agreements>, quiet: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&setup, window, |notice, _, window, cx| notice.sync(window, cx)).detach();
-        // The disclaimer comes first: this one shows when it is accepted.
-        cx.observe_in(&disclaimer, window, |notice, _, window, cx| notice.sync(window, cx)).detach();
+        // The agreements come first, and the first run: this one shows when they are done.
+        cx.observe_in(&agreements, window, |notice, _, window, cx| notice.sync(window, cx)).detach();
         // Back from installing a part by hand: it shows found without a restart.
         cx.observe_window_activation(window, |notice, window, cx| {
             if notice.shown && window.is_window_active() {
@@ -49,14 +49,14 @@ impl SetupNotice {
             }
         })
         .detach();
-        let mut notice = Self { setup, disclaimer, shown: false, dismissed: false, opened: 0, dialog: None };
+        let mut notice = Self { setup, agreements, shown: false, dismissed: false, quiet, opened: 0, dialog: None };
         notice.sync(window, cx);
         notice
     }
 
     /// Something at or before this notice is up, or may yet come: the notices after it wait.
     pub fn ahead(&self, cx: &App) -> bool {
-        self.shown || self.disclaimer.read(cx).is_open(cx) || self.setup.read(cx).probing()
+        self.shown || self.agreements.read(cx).ahead(cx) || self.setup.read(cx).probing()
     }
 
     /// Up again after the user closed it.
@@ -69,7 +69,7 @@ impl SetupNotice {
 
     /// Opens unasked once the parts are read and one is missing; the dialog follows `shown`.
     fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.shown && !self.dismissed && !self.disclaimer.read(cx).is_open(cx) {
+        if !self.shown && !self.dismissed && !self.quiet && !self.agreements.read(cx).ahead(cx) {
             let setup = self.setup.read(cx);
             self.shown = !setup.probing() && setup.missing();
         }
@@ -110,88 +110,6 @@ impl SetupNotice {
         t(cx, if self.setup.read(cx).missing() { key::SETUP_TITLE_MISSING } else { key::SETUP_TITLE })
     }
 
-    /// A button that runs `run` on `part`.
-    fn act(
-        &self,
-        id: (&'static str, usize),
-        label: SharedString,
-        solid: bool,
-        part: &Ref,
-        run: fn(&mut Setup, &Ref, &mut Context<Setup>),
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        let part = part.clone();
-        let (variant, role) = if solid { (Variant::Solid, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
-        button(id, label, variant, role, Size::Sm, cx)
-            .on_press(cx.listener(move |view, _, _, cx| view.setup.update(cx, |setup, cx| run(setup, &part, cx))))
-    }
-
-    fn row(&self, at: usize, part: &Part, cx: &Context<Self>) -> Div {
-        let tk = tokens(cx);
-        let setup = self.setup.read(cx);
-        let (getting, failure) = (setup.getting(&part.id), setup.failure(&part.id));
-        let state = match &part.found {
-            Some(found) => text(Text::Meta, words::text(cx, found), cx).text_color(tk.color.text_3),
-            None => text(Text::Meta, t(cx, key::SETUP_MISSING), cx).text_color(tk.color.warning.ink),
-        };
-        let label = match (&part.found, &part.newer) {
-            (None, _) if part.get => Some(t(cx, key::SETUP_DOWNLOAD)),
-            (Some(_), Some(newer)) if part.get => {
-                let version = words::text(cx, newer);
-                Some(tf(cx, key::SETUP_UPDATE, &[("version", Arg::Str(&version))]))
-            }
-            _ => None,
-        };
-        let action = label
-            .filter(|_| getting.is_none() && failure.is_none())
-            .map(|label| self.act(("setup-get", at), label, true, &part.id, Setup::get, cx));
-        let names = v_flex()
-            .flex_1()
-            .min_w_0()
-            .child(text(Text::Name, words::text(cx, &part.name), cx).text_color(tk.color.text_1))
-            .child(text(Text::Hint, words::text(cx, &part.about), cx).text_color(tk.color.text_3));
-        let head = h_flex().items_center().gap(tk.u(3.)).child(names).child(state).children(action);
-        let under = match (getting, failure) {
-            (Some(getting), _) => Some(self.progress_line(at, part, getting, cx)),
-            (None, Some(failure)) => Some(
-                h_flex()
-                    .items_center()
-                    .gap(tk.u(3.))
-                    .child(text(Text::Meta, failed(cx, key::SETUP_WHY, failure), cx).text_color(tk.color.warning.ink).flex_1().min_w_0())
-                    .child(self.act(("setup-retry", at), t(cx, key::SETUP_RETRY), false, &part.id, Setup::get, cx)),
-            ),
-            (None, None) => None,
-        };
-        // On a line of its own: a long text would not fit beside the button.
-        let elsewhere = part
-            .elsewhere
-            .as_ref()
-            .filter(|_| part.found.is_none() && getting.is_none())
-            .map(|page| h_flex().child(link(("setup-elsewhere", at), words::text(cx, &page.text), Role::Accent, &page.url, cx)));
-        v_flex().gap(tk.u(2.)).py(tk.u(2.5)).child(head).children(elsewhere).children(under)
-    }
-
-    /// The bar waits while the size is unknown and while installing; only a download not yet installing can be cancelled.
-    fn progress_line(&self, at: usize, part: &Part, getting: Getting, cx: &Context<Self>) -> Div {
-        let tk = tokens(cx);
-        let done = Arg::Num(getting.done_mb() as f64);
-        let caption = match (getting.installing, getting.total_mb()) {
-            (true, _) => t(cx, key::SETUP_INSTALLING),
-            (false, Some(total)) => tf(cx, key::SETUP_PROGRESS, &[("done", done), ("total", Arg::Num(total as f64))]),
-            (false, None) => tf(cx, key::SETUP_PROGRESS_OPEN, &[("done", done)]),
-        };
-        let bar = progress(("setup-progress", at), words::text(cx, &part.name), getting.fraction().unwrap_or_default());
-        let bar = if getting.installing || getting.fraction().is_none() { bar.indeterminate() } else { bar };
-        let cancel =
-            (!getting.installing).then(|| self.act(("setup-cancel", at), t(cx, key::SETUP_CANCEL), false, &part.id, Setup::cancel, cx));
-        h_flex()
-            .items_center()
-            .gap(tk.u(3.))
-            .child(bar.flex_1().min_w_0())
-            .child(text(Text::Meta, caption, cx).text_color(tk.color.text_3))
-            .children(cancel)
-    }
-
     /// CHECK FOR UPDATES and its answer, none while a part is missing: only what is there updates. The × closes.
     fn footer(&self, cx: &Context<Self>) -> Option<Div> {
         let tk = tokens(cx);
@@ -217,13 +135,11 @@ impl SetupNotice {
 impl Render for SetupNotice {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
-        let setup = self.setup.read(cx);
-        let rows: Vec<Div> = setup.parts().iter().enumerate().map(|(at, part)| self.row(at, part, cx)).collect();
         v_flex()
             .gap(tk.u(2.))
             .p(tk.u(5.))
             .child(text(Text::Body, t(cx, key::SETUP_BODY), cx).text_color(tk.color.text_3))
-            .children(rows)
+            .children(rows(&self.setup, |_| true, cx))
             .children(self.footer(cx))
     }
 }

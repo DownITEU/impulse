@@ -33,7 +33,7 @@ use crate::ui::{
     key,
     text::{t, tf},
 };
-use client::library::{Find, GameId, by_name, rank, store_of};
+use client::library::{self as listing, Find, GameId, by_name, rank, store_of};
 
 /// Rows shown at once: the filter narrows the rest.
 const SHOWN: usize = 50;
@@ -132,7 +132,7 @@ impl GamePicker {
     pub fn add_exe(&mut self, exe: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let found = self.library.update(cx, |library, cx| library.find(exe, cx));
         cx.spawn_in(window, async move |view, cx| {
-            let Some(found) = found.await else { return };
+            let found = found.await;
             view.update_in(cx, |view, window, cx| view.offer(found, window, cx)).ok();
         })
         .detach();
@@ -173,7 +173,11 @@ impl GamePicker {
     fn offer(&mut self, found: Found, window: &mut Window, cx: &mut Context<Self>) {
         let Found { exe, games, owners } = found;
         if let [at] = owners[..] {
-            return self.library.update(cx, |library, cx| library.add(exe, games, at, cx));
+            return self.library.update(cx, |library, cx| library.add(exe, games, Some(at), cx));
+        }
+        // Without a catalog the game is its own.
+        if games.is_empty() {
+            return self.library.update(cx, |library, cx| library.add(exe, games, None, cx));
         }
         let owned = !owners.is_empty();
         let shown = match owned {
@@ -250,10 +254,11 @@ impl GamePicker {
         let row = picker.choices[index].row.clone().filter(|id| self.library.read(cx).game(id).is_some());
         match (&picker.purpose, row, at) {
             (_, Some(id), _) => self.library.update(cx, |library, cx| library.open(id, cx)),
-            (Purpose::Add { exe, .. }, None, Some(at)) => self.library.update(cx, |library, cx| library.add(exe.clone(), games, at, cx)),
+            (Purpose::Add { exe, .. }, None, Some(at)) => {
+                self.library.update(cx, |library, cx| library.add(exe.clone(), games, Some(at), cx))
+            }
             (Purpose::Trainer { game, .. }, None, Some(at)) => {
-                let record = games[at].id.clone();
-                self.library.update(cx, |library, cx| library.set_trainer(game, Some(record), cx));
+                self.library.update(cx, |library, cx| library.set_trainer(game, listing::Choice::record(&games[at]), cx));
             }
             (Purpose::Find, None, Some(at)) => {
                 let record = games[at].id.clone();

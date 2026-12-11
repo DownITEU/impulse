@@ -1,7 +1,9 @@
-//! Text inputs whose placeholder follows the language, and the filter box built on one.
+//! Text inputs whose placeholder follows the language, the filter box built on one, and the folder picker.
+
+use std::path::PathBuf;
 
 use gpui_kit::{
-    App, Context, Div, Entity, FontWeight, Hsla, SharedString, Subscription, Window,
+    App, Context, Div, Entity, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
     base::input::{InputBaseState, InputModeKind},
     component::{
         h_flex,
@@ -16,7 +18,10 @@ use tweak_ui::{
     widgets::{TextField, input as bare, text, text_field},
 };
 
-use super::text::{Texts, t};
+use super::{
+    key,
+    text::{Texts, t},
+};
 
 /// How much of the kit's well a field is darkened by: the well itself is too dark for a field.
 const TINT: f32 = 0.4;
@@ -65,6 +70,27 @@ pub fn relabel<V: 'static, M: InputModeKind>(
     cx.observe_global_in::<Texts>(window, move |_, window, cx| {
         state.update(cx, |state, cx| state.set_placeholder(t(cx, placeholder), window, cx)).ok();
     })
+}
+
+/// Asks the system for one folder; `then` gets it, unless the user cancels.
+pub fn choose_folder<V: 'static>(
+    window: &mut Window,
+    cx: &mut Context<V>,
+    then: impl FnOnce(&mut V, PathBuf, &mut Window, &mut Context<V>) + 'static,
+) {
+    let options =
+        PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some(t(cx, key::FOLDER_SELECT)), filter: None };
+    let picked = cx.prompt_for_paths(options);
+    cx.spawn_in(window, async move |view, cx| match picked.await {
+        Ok(Ok(Some(paths))) => {
+            if let Some(path) = paths.into_iter().next() {
+                view.update_in(cx, |view, window, cx| then(view, path, window, cx)).ok();
+            }
+        }
+        Ok(Err(e)) => log::warn!("folder picker: {e:#}"),
+        _ => {}
+    })
+    .detach();
 }
 
 /// The "/" before a filter.

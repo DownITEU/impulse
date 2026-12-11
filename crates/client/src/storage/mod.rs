@@ -52,7 +52,10 @@ entries! {
     drive: "drive.dat",
     remote_devices: "remote.json",
     map_links: "map-links.json",
+    // Older builds' trainer links, taken over once by `selection`.
     trainer_links: "trainer-links.json",
+    selection: "selection.json",
+    engines: "engines.json",
     // Older builds' state per map, taken over by `map::state` into `map_data`.
     map_state: "map-state",
     map_data: "map-data",

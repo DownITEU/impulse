@@ -16,10 +16,10 @@ use i18n::Arg;
 use model::Ref;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, note, text, text_field, textarea, toast},
+    widgets::{DialogHandle, checkbox, note, text, text_field, textarea, toast},
 };
 
-use super::{counts, say, tick};
+use super::{counts, say};
 use crate::{
     map::board::Board,
     ui::{
@@ -177,15 +177,15 @@ impl Render for PackExport {
         let holds = captioned(key::MAP_PACK_HOLDS, cx)
             .child(text(Text::Body, counts(self.counts, cx), cx))
             .children(size.map(|size| text(Text::Meta, size, cx).text_color(tk.color.text_3)))
-            .child(tick("map-pack-progress", t(cx, key::MAP_PACK_WITH_PROGRESS), self.share.progress, cx).on_press(cx.listener(
-                |export, _, _, cx| {
+            .child(checkbox("map-pack-progress", t(cx, key::MAP_PACK_WITH_PROGRESS), self.share.progress, cx).labelled().on_press(
+                cx.listener(|export, _, _, cx| {
                     export.share.progress ^= true;
                     cx.notify();
-                },
-            )))
+                }),
+            ))
             .when(self.views > 0, |holds| {
                 let label = tf(cx, key::MAP_PACK_WITH_VIEWS, &[("count", Arg::Num(self.views as f64))]);
-                holds.child(tick("map-pack-views", label, self.share.views, cx).on_press(cx.listener(|export, _, _, cx| {
+                holds.child(checkbox("map-pack-views", label, self.share.views, cx).labelled().on_press(cx.listener(|export, _, _, cx| {
                     export.share.views ^= true;
                     cx.notify();
                 })))

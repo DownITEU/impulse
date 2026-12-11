@@ -30,9 +30,9 @@ use access::Access;
 pub use view::RemoteView;
 use views::{Dirty, Shown};
 
-/// On, and the disclaimer accepted: a paired device must not start a trainer before it.
+/// On, and the risk agreed to: a paired device must not start a trainer before it.
 fn serves(prefs: &Prefs) -> bool {
-    prefs.remote && prefs.disclaimer_seen
+    prefs.remote && prefs.risk_agreed
 }
 
 /// What `app` hands over to serve the panel: where it listens and the serving future, for the server's side of a

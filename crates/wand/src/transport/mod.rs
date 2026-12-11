@@ -4,6 +4,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
@@ -55,6 +56,8 @@ enum Cmd {
     /// The ask's waiter is gone: the challenge ends if it is still that one's, queued or shown.
     Left(u64),
     Ready,
+    /// Its owner is done (`Transport::close`).
+    Close,
 }
 
 /// Told once Cloudflare asks for a click, as the window shows.
@@ -74,39 +77,61 @@ impl Cmd {
         match self {
             Self::Fetch(_, tx) => drop(tx.send(Err(why))),
             Self::Challenge(_, tx, _) => drop(tx.send(Err(why))),
-            Self::Answer(_) | Self::Left(_) | Self::Ready => {}
+            Self::Answer(_) | Self::Left(_) | Self::Ready | Self::Close => {}
         }
     }
 }
+
+/// The bridge's thread, one per process once made: tao's `run` ends only with the process, and each event loop leaves
+/// a thread behind.
+static SHARED: Mutex<Option<EventLoopProxy<Cmd>>> = Mutex::new(None);
 
 #[derive(Clone)]
 pub struct Transport {
     proxy: EventLoopProxy<Cmd>,
+    /// Set by `close`; held while a request is sent, so none of this owner's follows its `Close`.
+    closed: Arc<Mutex<bool>>,
 }
 
 impl Transport {
+    /// A handle on the process's bridge, started by the first (blocking until it is up).
+    pub fn shared(data_dir: PathBuf) -> Result<Self> {
+        let mut shared = crate::lock(&SHARED);
+        let proxy = match &*shared {
+            Some(proxy) => proxy.clone(),
+            None => shared.insert(start(data_dir)?).clone(),
+        };
+        Ok(Self::of(proxy))
+    }
+
+    /// A bridge of its own, apart from the shared one.
+    #[cfg(test)]
     pub fn spawn(data_dir: PathBuf) -> Result<Self> {
-        fs::create_dir_all(&data_dir).context("create data dir")?;
-        if data_dir.join(CLEAR).exists() {
-            let profile = data_dir.join(PROFILE);
-            // The marker stays while the profile does: after a hard kill WebView2 can hold it a while.
-            match fs::remove_dir_all(&profile) {
-                Err(e) if profile.exists() => log::warn!("bridge profile not cleared, tried again next start: {e}"),
-                _ => drop(fs::remove_file(data_dir.join(CLEAR))),
-            }
+        Ok(Self::of(start(data_dir)?))
+    }
+
+    fn of(proxy: EventLoopProxy<Cmd>) -> Self {
+        Self { proxy, closed: Arc::default() }
+    }
+
+    /// Its owner is done: its requests fail from now on, and the bridge lets its browser go with what waits on it.
+    pub fn close(&self) {
+        let mut closed = crate::lock(&self.closed);
+        *closed = true;
+        let _ = self.proxy.send_event(Cmd::Close);
+    }
+
+    fn send(&self, cmd: Cmd) -> Result<()> {
+        let closed = crate::lock(&self.closed);
+        if *closed {
+            return Err(offline("transport is closed"));
         }
-        let (started, wait) = mpsc::sync_channel(0);
-        thread::Builder::new()
-            .name("impulse-transport".into())
-            .spawn(move || webview::run(&data_dir, started))
-            .context("start transport thread")?;
-        let proxy = wait.recv().context("transport thread exited")?;
-        Ok(Self { proxy })
+        self.proxy.send_event(cmd).map_err(|_| offline("transport is closed"))
     }
 
     pub async fn fetch(&self, request: Request) -> Result<Response> {
         let (tx, rx) = oneshot::channel();
-        self.proxy.send_event(Cmd::Fetch(request, tx)).map_err(|_| offline("transport is closed"))?;
+        self.send(Cmd::Fetch(request, tx))?;
         rx.await.map_err(|_| offline("transport dropped the request"))?
     }
 
@@ -116,10 +141,29 @@ impl Transport {
         static ASKS: AtomicU64 = AtomicU64::new(0);
         let id = ASKS.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
-        self.proxy.send_event(Cmd::Challenge(id, tx, Box::new(asked))).map_err(|_| offline("transport is closed"))?;
+        self.send(Cmd::Challenge(id, tx, Box::new(asked)))?;
         let _leave = Leave(self.proxy.clone(), id);
         rx.await.map_err(|_| offline("transport dropped the request"))?
     }
+}
+
+/// Starts the bridge's thread (blocking until it is up).
+fn start(data_dir: PathBuf) -> Result<EventLoopProxy<Cmd>> {
+    fs::create_dir_all(&data_dir).context("create data dir")?;
+    if data_dir.join(CLEAR).exists() {
+        let profile = data_dir.join(PROFILE);
+        // The marker stays while the profile does: after a hard kill WebView2 can hold it a while.
+        match fs::remove_dir_all(&profile) {
+            Err(e) if profile.exists() => log::warn!("bridge profile not cleared, tried again next start: {e}"),
+            _ => drop(fs::remove_file(data_dir.join(CLEAR))),
+        }
+    }
+    let (started, wait) = mpsc::sync_channel(0);
+    thread::Builder::new()
+        .name("impulse-transport".into())
+        .spawn(move || webview::run(&data_dir, started))
+        .context("start transport thread")?;
+    wait.recv().context("transport thread exited")
 }
 
 struct Leave(EventLoopProxy<Cmd>, u64);
