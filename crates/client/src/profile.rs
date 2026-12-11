@@ -180,6 +180,13 @@ impl Profiles {
         self.kept.trainers.get(trainer).unwrap_or(&BLANK_TRAINER)
     }
 
+    /// Forgets what the user kept of `trainer`: pins, collections, values.
+    pub fn forget_trainer(&mut self, trainer: &Ref) {
+        if self.kept.trainers.contains_key(trainer) {
+            self.kept.edit(|kept| kept.trainers.remove(trainer));
+        }
+    }
+
     /// The games the user starred, installed or not, in no order, each with the record it shows as while not listed.
     pub fn favorites(&self) -> impl Iterator<Item = (&GameId, Option<Ref>)> {
         let record = |id: &GameId, profile: &GameProfile| id.as_record().or_else(|| Ref::parse(profile.record.as_deref()?));

@@ -58,7 +58,10 @@ impl Page {
                 body.when(!wide, |body| body.flex_col()).when(wide, |body| body.items_start()).child(cheats).child(side)
             }
         };
-        let banner = banner(&game, self.trainers.read(cx), !self.settings.read(cx).prefs().no_banner, cx);
+        // An importing engine in use names its tables under the game's name.
+        let tables = game.engine.as_ref().and_then(|engine| self.library.read(cx).import_kind(engine)).is_some();
+        let meta = tables.then(|| self.table_select.clone().into_any_element());
+        let banner = banner(&game, self.trainers.read(cx), !self.settings.read(cx).prefs().no_banner, meta, cx);
         let pane = v_flex().id("pane").size_full().overflow_y_scroll().track_scroll(&self.scroll).child(banner).child(body.flex_none());
         div()
             .relative()

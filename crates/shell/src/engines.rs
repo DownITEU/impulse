@@ -34,6 +34,11 @@ impl Engines {
         &self.list
     }
 
+    /// Those on, in order.
+    pub fn enabled(&self) -> impl Iterator<Item = &Engine> {
+        self.list.iter().filter(|(_, on)| *on).map(|(engine, _)| engine)
+    }
+
     /// A switch runs, or one asked waits for it.
     pub fn switching(&self) -> bool {
         self.switching

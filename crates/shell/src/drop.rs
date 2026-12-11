@@ -74,7 +74,7 @@ impl Drops {
         if self.over && self.hover.as_ref().is_some_and(|hover| hover.paths == *paths) {
             return;
         }
-        let (paths, imports) = (paths.clone(), self.library.read(cx).import_kinds());
+        let (paths, imports) = (paths.clone(), self.library.read(cx).import_kinds().to_vec());
         let kind = kind(paths.paths(), &imports);
         if let Kind::Shortcut(link) = &kind {
             self.resolve(link.clone(), cx);
@@ -88,7 +88,7 @@ impl Drops {
     /// The words again for what is open now, while a file is over the window.
     fn reword(&mut self, cx: &mut Context<Self>) {
         let Some(hover) = self.hover.as_ref().filter(|_| self.over) else { return };
-        let look = self.look(&hover.kind, &self.library.read(cx).import_kinds(), cx);
+        let look = self.look(&hover.kind, self.library.read(cx).import_kinds(), cx);
         if let Some(hover) = &mut self.hover {
             hover.look = look;
         }
@@ -121,10 +121,10 @@ impl Drops {
         if (self.covered)(window, cx) {
             return;
         }
-        match kind(paths.paths(), &self.library.read(cx).import_kinds()) {
+        match kind(paths.paths(), self.library.read(cx).import_kinds()) {
             Kind::Import(source, file) => {
                 if let Ok(game) = self.target(cx) {
-                    import(&self.library, game.id.clone(), source, Some(file), window, cx);
+                    import(&self.library, Some(game.id.clone()), source, Some(file), cx);
                 }
             }
             Kind::Add(exe) => self.add(exe, window, cx),
@@ -233,7 +233,16 @@ mod tests {
     use super::*;
 
     fn tables() -> Vec<(SourceId, ImportKind)> {
-        vec![(SourceId::new("tables").unwrap(), ImportKind { name: Text::Plain("Table".into()), extensions: vec!["CT".into()] })]
+        vec![(
+            SourceId::new("tables").unwrap(),
+            ImportKind {
+                name: Text::Plain("Table".into()),
+                extensions: vec!["CT".into()],
+                engine: model::EngineId::new("ce").unwrap(),
+                about: None,
+                off: None,
+            },
+        )]
     }
 
     #[test]

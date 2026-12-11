@@ -1,7 +1,7 @@
 //! A game's name over its mods, version, store and play time.
 
 use client::library::{Game, Support};
-use gpui_kit::{App, Div, IntoElement, SharedString, component::h_flex, div, prelude::*, relative};
+use gpui_kit::{AnyElement, App, Div, IntoElement, SharedString, component::h_flex, div, prelude::*, relative};
 use i18n::Arg;
 use tweak_ui::{
     Text, tokens,
@@ -15,8 +15,8 @@ use crate::ui::{
     text::{digits, t, tf},
 };
 
-/// `role`: the name's text role (`Display`, `Headline`).
-pub fn title(trainers: &Trainers, game: &Game, role: Text, cx: &App) -> Div {
+/// `role`: the name's text role (`Display`, `Headline`). `meta`: drawn under the name instead of its own.
+pub fn title(trainers: &Trainers, game: &Game, role: Text, meta: Option<AnyElement>, cx: &App) -> Div {
     let tk = tokens(cx);
     let has_trainer = game.support != Support::NoTrainer;
     let title_size = tk.text(tk.character.of_text(role).size);
@@ -29,7 +29,7 @@ pub fn title(trainers: &Trainers, game: &Game, role: Text, cx: &App) -> Div {
         } else {
             tk.color.text_3
         }))
-        .child(meta(trainers, game, cx))
+        .child(meta.unwrap_or_else(|| self::meta(trainers, game, cx).into_any_element()))
 }
 
 fn meta(trainers: &Trainers, game: &Game, cx: &App) -> impl IntoElement {

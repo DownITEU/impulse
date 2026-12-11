@@ -101,10 +101,10 @@ impl Hotkeys {
             }
         })
         .detach();
-        cx.subscribe(library, |hotkeys, _, event: &LibraryEvent, cx| {
-            if matches!(event, LibraryEvent::Opened) {
-                hotkeys.cancel(cx);
-            }
+        cx.subscribe(library, |hotkeys, _, event: &LibraryEvent, cx| match event {
+            LibraryEvent::Opened => hotkeys.cancel(cx),
+            LibraryEvent::Deleted(trainer) => hotkeys.store.forget(trainer),
+            _ => {}
         })
         .detach();
         // A capture hides keys from every app: it must not outlive the user's attention.

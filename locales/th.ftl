@@ -9,6 +9,21 @@ previous = ก่อนหน้า
 next = ถัดไป
 close = ปิด
 cancel = ยกเลิก
+# done = Done
+# day ={ $day } { $month ->
+#     [1] Jan
+#     [2] Feb
+#     [3] Mar
+#     [4] Apr
+#     [5] May
+#     [6] Jun
+#     [7] Jul
+#     [8] Aug
+#     [9] Sep
+#     [10] Oct
+#     [11] Nov
+#    *[12] Dec
+# } { $year }
 # A number's marks: between thousands, before decimals.
 number-group = ,
 number-decimal = .
@@ -34,6 +49,7 @@ failure-game-not-found = ไม่พบเกม
 failure-launch-failed = ตัวเปิดเกมเริ่มเกมไม่ได้ ดูรายละเอียดในบันทึก
 failure-not-started = เกมไม่เริ่มทันเวลา ตรวจตัวเปิดเกมแล้วลองใหม่
 failure-not-running = เกมไม่ได้เริ่มทันเวลา เปิดเกมเองแล้วลองใหม่
+# outdated, English now: this trainer works only with a game you start yourself: start it, then press Attach
 failure-external-launch = เทรนเนอร์นี้ใช้ได้กับเกมที่เปิดเองเท่านั้น เปิดเกมก่อน แล้วกด เปิด + เชื่อม
 failure-game-exited = เกมปิดก่อนที่เทรนเนอร์จะเข้าได้
 failure-refused = ถูกปฏิเสธ
@@ -72,6 +88,23 @@ page-unstar = เอาออกจากรายการโปรด
 page-folder = เปิดโฟลเดอร์เกม
 page-launcher = เปิดใน { $launcher }
 page-source = ตัวเลือกเกม
+# page-menu-game = Game
+# page-engines = Engines
+# page-tab-none = None
+# page-tab-mods = { $count } mods
+# page-tabs-locked = Tabs lock while a run is live
+# page-tables = Tables
+# page-tables-yours = Your tables
+# page-table-import = + Import table…
+# page-table-all = All tables
+# page-table-settings = Settings
+# page-table-remove = Remove from this game
+# page-table-none = No table yet
+# page-table-yours = Your file
+# page-table-removed = { $name } removed from this game
+# page-undo = Undo
+# page-table-mods = { $count } mods
+# page-table-wait = { $count } wait
 page-overlay-default = โอเวอร์เลย์: ตามตั้งค่า
 page-overlay-in-game = โอเวอร์เลย์: ในเกม
 page-overlay-over = โอเวอร์เลย์: ทับเกม
@@ -179,12 +212,54 @@ library-source-remove = ลบ .exe
 library-source-trainer = เปลี่ยนเทรนเนอร์...
 library-source-own-trainer = เทรนเนอร์ของตัวเอง
 # library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
 # library-import-pick = Choose file
-# library-import-yes = Import
 # library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
+# library-held = A running game uses it
+# import-title = Importing { $name }
+# import-replace-title = Replace { $name }?
+# import-done = { $name } imported
+# import-failed = Not imported
+# import-replace-failed = The new file was not used
+# import-copied = { $done } of { $total }
+# import-holds = What it holds
+# import-wait-hint = settable once their script is on
+# import-hotkeys = { $count ->
+#     [one] 1 hotkey from the file
+#    *[other] { $count } hotkeys from the file
+# }
+# import-hotkeys-hint = rebind them like any trainer's
+# import-single = Single-player only: it writes into the game's memory.
+# import-checked = { $file } was checked.
+# import-mods = Mods
+# import-added = { $count } added
+# import-removed = { $count } removed
+# import-kept = { $count } kept
+# import-yours = Yours
+# import-yours-kept = Hotkeys, pins and collections of kept mods stay
+# import-serves = { $count ->
+#     [one] It serves 1 game
+#    *[other] It serves { $count } games
+# }
+# import-replace = Replace
+# import-replaced = { $name } replaced
+# import-stays = { $name } stays as it was.
+# import-another = Choose another file
+# import-more = { $names } and { $count } more
+# sources-tables-empty = No tables yet
+# sources-tables-empty-hint = Import one from a game's Cheat Engine tab, or drop a .CT file on the window.
+# sources-table-serves = serves { $games }
+# sources-table-serves-none = serves no game now
+# sources-table-replace = Replace with a newer file
+# sources-table-show = Show the file
+# sources-table-delete = Delete
+# sources-table-delete-title = Delete { $name }?
+# sources-table-delete-serves = { $count ->
+#     [one] It serves { $games }.
+#    *[other] It serves { $count } games: { $games }.
+# }
+# sources-table-delete-serves-none = It serves no game now.
+# sources-table-delete-goes = Its pins, hotkeys and collections go with it. The file on your disk stays.
+# sources-table-not-deleted = Not deleted: { $why }
 library-source-version = เวอร์ชัน
 library-version-row = { $date } · { $count } ม็อด
 library-version-latest = { $date } · { $count } ม็อด · ล่าสุด
@@ -230,8 +305,6 @@ cheats-no-trainer-body = เกมนี้ยังไม่มีเทรน�
 cheats-other-store = ร้านนี้ยังไม่มี แต่ฉบับ { $store } มี บิลด์อาจต่างกันในแต่ละร้าน จึงอาจใช้ไม่ได้
 cheats-use-trainer = ใช้เทรนเนอร์ { $store }
 cheats-other-trainer = เทรนเนอร์อื่น...
-# cheats-no-import = No { $kind } for { $game }
-# cheats-no-import-body = Import one, or drop its file on the window.
 cheats-not-installed = ยังไม่ได้ติดตั้ง · เพิ่มเกมเพื่อใช้ม็อด
 cheats-loading-tag = [ กำลังโหลด ]
 cheats-loading = กำลังโหลดรายการสูตรโกง
@@ -240,6 +313,13 @@ cheats-shown = { $shown } ม็อด
 cheats-no-match = ไม่มีม็อดที่ตรงกับตัวกรอง
 cheats-updated = เกมอัปเดตแล้ว
 cheats-updated-body = บิลด์นี้ใหม่กว่าที่เทรนเนอร์รองรับ ม็อดอาจใช้ไม่ได้จนกว่าจะอัปเดตเทรนเนอร์
+# cheats-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# cheats-refused-body = They are marked below for this session.
+# cheats-refused-show = Show them
+# cheats-refused-all = Show all
 cheats-set = ตั้งค่า
 cheats-set-done = OK
 # cheats-send = Send
@@ -272,6 +352,11 @@ cheats-unpin = เลิกปักหมุด
 # cheats-on = { $count } on
 # cheats-unsupported-fold = { $count } not supported: { $kinds }
 # cheats-unsupported-count = { $count } not supported
+# cheats-table-title = No table for { $game }
+# cheats-table-drop = or drop a file on the window
+# cheats-table-imported = imported { $day }
+# cheats-table-work = { $count } work
+# cheats-table-wait = { $count } wait for a script
 
 ## Hotkeys
 
@@ -318,6 +403,10 @@ run-attaching = กำลังโหลดเทรนเนอร์
 run-stopping = กำลังหยุดเทรนเนอร์
 run-stop = หยุด
 run-launch = เปิด + เชื่อม
+# run-attach = Attach
+# run-start-game = Start game
+# run-start-first = Start the game, then Attach
+# run-running = { $exe } is running
 run-enter = เข้าเกม
 run-session = เซสชัน
 run-last-session = เซสชันล่าสุด
@@ -331,9 +420,6 @@ run-ask-cancel = ยกเลิก
 run-unconfirmed-play = เล่นต่อ
 run-unconfirmed-ask = ถามเมื่อเกมอัปเดต
 run-unconfirmed-ask-hint = ถามก่อนเปิดเมื่อบิลด์ของเกมใหม่กว่าที่เทรนเนอร์รองรับ
-run-outside-title = เปิดเกมเอง
-run-outside-body = เทรนเนอร์นี้เชื่อมกับเกมที่เปิดนอก Impulse เท่านั้น และตอนนี้เกมไม่ได้รันอยู่ เปิดเกม รอจนโหลดเสร็จ แล้วกด เปิด + เชื่อม
-run-outside-start = เปิดเกม
 run-elevate-title = เกมรันด้วยสิทธิ์ผู้ดูแลระบบ
 run-elevate-body = Impulse ต้องรันด้วยสิทธิ์ผู้ดูแลระบบด้วยจึงจะเชื่อมเกมได้ รวมถึงปุ่มลัดและโอเวอร์เลย์
 run-elevate-restart = รีสตาร์ทด้วยสิทธิ์ผู้ดูแลระบบ
@@ -341,7 +427,7 @@ run-rival-wait = กำลังรอให้ { $app } ปิด
 run-rival-close = ปิด { $app }
 run-rival-elevated = { $app } รันด้วยสิทธิ์ผู้ดูแลระบบ: ปิดแอปนั้นเองแล้วเปิดใหม่อีกครั้ง
 # run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
+# run-ended = The run stopped: { $why }
 
 ## Map
 
@@ -921,6 +1007,7 @@ remote-note-full = เทรนเนอร์นี้มีชุดมาก�
 # remote-start-not-installed = Not installed on this PC.
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
+# remote-start-not-running = Start the game on the PC first.
 
 ## Plugins
 
@@ -1138,6 +1225,8 @@ wand-part-browser = WebView2 Runtime
 wand-part-browser-about = เบราว์เซอร์ของ Microsoft สำหรับลงชื่อเข้าใช้ ประมาณ 300 MB
 # tables-name = Cheat tables
 # tables-kind = Cheat Engine table
+# tables-kind-about = A table is a .CT file players share. Your own Cheat Engine runs it, hidden; it may not fit every game version.
+# tables-kind-off = Off restores the game's code, not values a mod wrote
 # tables-engine = Cheat Engine tables
 # tables-engine-hint = Tables you import or plugins bring, run by your own Cheat Engine, hidden. Needs Cheat Engine installed.
 # tables-engine-about = Tables players share (.CT files) for games no catalog covers, or better trainers. Your own Cheat Engine runs them, hidden.
@@ -1150,6 +1239,14 @@ wand-part-browser-about = เบราว์เซอร์ของ Microsoft �
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
+# tables-step-checked = File checked
+# tables-step-checked-detail = a Cheat Engine table, { $count } records
+# tables-step-copying = Copying Cheat Engine for Impulse
+# tables-step-copying-detail = once, the first time only
+# tables-step-reading = Reading the table
+# tables-step-reading-detail = about a second
+# tables-taken = This file is already the table { $name }
+# tables-changed = This table changed since the file was checked
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again

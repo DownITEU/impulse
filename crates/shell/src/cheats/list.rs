@@ -1,5 +1,7 @@
 //! The list: pinned first, then the trainer's sections with their groups, each foldable; a filter over them.
 
+use std::collections::HashMap;
+
 use client::{
     Load,
     library::{Choice, Game, Support},
@@ -13,7 +15,7 @@ use gpui_kit::{
 };
 
 use i18n::Arg;
-use model::SourceId;
+use model::Failure;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Row, Rows, Size, Variant, button, callout, keycap, rows, text},
@@ -21,13 +23,13 @@ use tweak_ui::{
 
 use super::{CheatList, Printed, heads::Counts, row::Draw};
 use crate::{
-    library::{catalog_failed, import},
-    run::{busy, run_note},
+    library::catalog_failed,
+    run::{busy, ended_callout, run_note},
     ui::{
         assets::Icon,
         input::filter,
         key, notice_card,
-        text::{failed, t, text as said, tf},
+        text::{failed, t, tf},
     },
 };
 
@@ -36,11 +38,15 @@ impl CheatList {
         let tk = tokens(cx);
         let (gap, docked) = (tk.u(3.), self.docked.is_some());
         let column = v_flex().flex_1().min_w_0().when(!docked, |column| column.gap(gap));
-        // A dock frames the list, which goes edge to edge there: what shows above it keeps off the dock's edges.
-        let head = v_flex().gap(gap).when(docked, |head| head.p(gap));
         let Some(game) = game else { return column };
+        // Until the next run, whatever the game's trainer is now.
+        let ended = ended_callout(self.runs.read(cx), &game.id, cx);
+        let has_ended = ended.is_some();
+        // A dock frames the list, which goes edge to edge there: what shows above it keeps off the dock's edges.
+        let head = v_flex().gap(gap).when(docked, |head| head.p(gap)).children(ended);
         if game.support == Support::NoTrainer {
-            return column.child(head.child(self.no_trainer(game, cx)));
+            let card = self.no_table(game, cx).unwrap_or_else(|| self.no_trainer(game, cx));
+            return column.child(head.child(card));
         }
         let running = self.is_running(cx);
         let trainers = self.trainers.read(cx);
@@ -51,15 +57,19 @@ impl CheatList {
                 return column.child(head.child(notice_card(t(cx, key::CHEATS_FAILED_TAG), t(cx, key::CHEATS_FAILED), body, cx)));
             }
             // The disk answers within a frame or two: a card would only flash.
-            None if trainers.is_loading(&game.id) => return column,
+            None if trainers.is_loading(&game.id) => return column.when(has_ended, |column| column.child(head)),
             _ => {
                 let card = notice_card(t(cx, key::CHEATS_LOADING_TAG), t(cx, key::CHEATS_LOADING), t(cx, key::CHEATS_KEPT), cx);
                 return column.child(head.child(card));
             }
         };
-        let Some(printed) = self.printed.as_ref().filter(|printed| printed.game == game.id) else { return column };
+        let Some(printed) = self.printed.as_ref().filter(|printed| printed.game == game.id) else {
+            return column.when(has_ended, |column| column.child(head));
+        };
         let above = [
+            self.table_header(game, sheet, cx).map(IntoElement::into_any_element),
             (game.support == Support::UpdatePending).then(|| update_callout(cx).into_any_element()),
+            self.refusals_callout(game, cx).map(IntoElement::into_any_element),
             (!running)
                 .then(|| match game.installed() {
                     true => run_note(self.runs.read(cx), &game.id, cx).map(IntoElement::into_any_element),
@@ -70,18 +80,13 @@ impl CheatList {
         ];
         let mut above = above.into_iter().flatten().peekable();
         column
-            .when(above.peek().is_some(), |column| column.child(head.children(above)))
+            .when(has_ended || above.peek().is_some(), |column| column.child(head.children(above)))
             .child(self.cheat_list(game, sheet, printed, running, cx))
     }
 
     /// Offers the trainers of the title's other releases and the picker for any other, to an installed game.
     fn no_trainer(&self, game: &Game, cx: &Context<Self>) -> Div {
         let library = self.library.read(cx);
-        if library.no_catalog()
-            && let Some((source, kind)) = library.import_kinds().into_iter().next()
-        {
-            return self.no_import(game, source, &kind.name, cx);
-        }
         // Not "none yet": the catalog that would say is missing, and with it every trainer to choose.
         if let Some(failure) = library.catalog_failure() {
             return catalog_failed(failure, cx);
@@ -92,21 +97,20 @@ impl CheatList {
             Some(other) => tf(cx, key::CHEATS_OTHER_STORE, &[("store", Arg::Str(&other.store))]),
             None => t(cx, key::CHEATS_NO_TRAINER_BODY),
         };
-        let uses =
-            game.others.iter().enumerate().map(|(at, other)| {
-                let (id, from) = (game.id.clone(), other.record.clone());
-                button(
-                    ("use-trainer", at),
-                    tf(cx, key::CHEATS_USE_TRAINER, &[("store", Arg::Str(&other.store))]),
-                    Variant::Outline,
-                    Role::Neutral,
-                    Size::Sm,
-                    cx,
-                )
-                .on_press(cx.listener(move |list, _, _, cx| {
-                    list.library.update(cx, |library, cx| library.set_trainer(&id, Choice::record(&from), cx))
-                }))
-            });
+        let uses = game.others.iter().enumerate().map(|(at, other)| {
+            let (id, from) = (game.id.clone(), other.record.clone());
+            button(
+                ("use-trainer", at),
+                tf(cx, key::CHEATS_USE_TRAINER, &[("store", Arg::Str(&other.store))]),
+                Variant::Outline,
+                Role::Neutral,
+                Size::Sm,
+                cx,
+            )
+            .on_press(cx.listener(move |list, _, _, cx| {
+                list.library.update(cx, |library, cx| library.set_trainer(&id, Choice::record(&from), cx));
+            }))
+        });
         let id = game.id.clone();
         let other = button("other-trainer", t(cx, key::CHEATS_OTHER_TRAINER), Variant::Outline, Role::Neutral, Size::Sm, cx)
             .on_press(cx.listener(move |list, _, window, cx| list.picker.update(cx, |picker, cx| picker.trainer(&id, window, cx))));
@@ -114,23 +118,17 @@ impl CheatList {
             .when(game.installed(), |card| card.child(h_flex().flex_wrap().justify_center().gap(tk.u(2.)).children(uses).child(other)))
     }
 
-    /// No source has a catalog: an imported file is the game's trainer.
-    fn no_import(&self, game: &Game, source: SourceId, kind: &model::Text, cx: &Context<Self>) -> Div {
-        let kind = said(cx, kind);
-        let heading = tf(cx, key::CHEATS_NO_IMPORT, &[("kind", Arg::Str(&kind)), ("game", Arg::Str(&game.name))]);
-        let (library, id) = (self.library.clone(), game.id.clone());
-        let label = tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&kind))]);
-        let import = button("import", label, Variant::Outline, Role::Neutral, Size::Sm, cx)
-            .on_press(move |_, window, cx| import(&library, id.clone(), source.clone(), None, window, cx));
-        notice_card(t(cx, key::CHEATS_NO_TRAINER_TAG), heading, t(cx, key::CHEATS_NO_IMPORT_BODY), cx).child(import)
-    }
-
     fn cheat_list(&self, game: &Game, sheet: &Sheet, printed: &Printed, running: bool, cx: &Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let query = self.filter.read(cx).value().trim().to_lowercase();
-        let matches = |index: usize| printed.rows[index].search.contains(&query);
+        let refused = self.runs.read(cx).refusals(&game.id).filter(|_| self.only_refused);
+        // As the row's mark: its own refusal or one of an action on it.
+        let marked = |refused: &HashMap<usize, Failure>, index| {
+            refused.contains_key(&index) || sheet.actions(index).any(|action| refused.contains_key(&action))
+        };
+        let matches = |index: usize| printed.rows[index].search.contains(&query) && refused.is_none_or(|refused| marked(refused, index));
         // While filtering, what matches stays open and no fold has anything to press (as the remote panel).
-        let filtering = !query.is_empty();
+        let filtering = !query.is_empty() || refused.is_some();
         let lines = sheet.lines(filtering.then_some(&matches as &dyn Fn(usize) -> bool), &self.opened);
         let busy = busy(self.runs.read(cx), &game.id, cx);
         let profile = self.trainers.read(cx).trainer_profile(&game.id);
@@ -187,6 +185,19 @@ impl CheatList {
             .when(shown == 0, |list| {
                 list.row(text(Text::Meta, t(cx, key::CHEATS_NO_MATCH), cx).px(tk.u(3.5)).py(tk.u(4.)).text_color(tk.color.text_4))
             })
+    }
+
+    /// One for the run's refusals, not a toast each: the rows are marked, and Show them keeps only those.
+    fn refusals_callout(&self, game: &Game, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let count = self.runs.read(cx).refusals(&game.id)?.len();
+        let title = tf(cx, key::CHEATS_REFUSED, &[("count", Arg::Num(count as f64))]);
+        let caption = t(cx, if self.only_refused { key::CHEATS_REFUSED_ALL } else { key::CHEATS_REFUSED_SHOW });
+        let show =
+            button("refused-show", caption, Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(|list, _, _, cx| {
+                list.only_refused = !list.only_refused;
+                cx.notify();
+            }));
+        Some(callout(Role::Warning, title).description(t(cx, key::CHEATS_REFUSED_BODY)).glyph(Icon::Warn.path()).action(show))
     }
 
     pub(super) fn toggle_fold(&mut self, section: &str, cx: &mut Context<Self>) {

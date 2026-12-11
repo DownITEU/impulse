@@ -31,8 +31,8 @@ const POLL: Duration = Duration::from_secs(1);
 
 /// What ranks a process; only its identity leaves this module.
 #[derive(Debug)]
-struct Candidate {
-    process: Process,
+pub(crate) struct Candidate {
+    pub(crate) process: Process,
     age: Duration,
     working_set: usize,
 }
@@ -54,7 +54,7 @@ async fn poll(rule: &Rule, within: Option<Duration>) -> Result<Option<Process>> 
     loop {
         let found = {
             let rule = rule.clone();
-            unblock(move || running().map(|candidates| pick(candidates, &rule, |process| takes(process, &rule.target)))).await?
+            unblock(move || find(&rule)).await?
         };
         // A scan takes time too: the deadline is the clock's, and the last look falls on it.
         let left = within.map(|within| within.saturating_sub(started.elapsed()));
@@ -68,6 +68,11 @@ async fn poll(rule: &Rule, within: Option<Duration>) -> Result<Option<Process>> 
         // A blocking-pool sleep: the caller's executor may have no timer.
         unblock(move || thread::sleep(sleep)).await;
     }
+}
+
+/// The matching process the rule's `Pick` names, at any age (blocking).
+pub(crate) fn find(rule: &Rule) -> Result<Option<Candidate>> {
+    Ok(pick(running()?, rule, |process| takes(process, &rule.target)))
 }
 
 // Ranked before the age is checked: a small old helper in the game's folder is not the game starting up.
@@ -229,6 +234,10 @@ fn opened(pid: u32) -> Option<(Handle, Process)> {
 
 fn candidate(pid: u32) -> Option<Candidate> {
     let (handle, process) = opened(pid)?;
+    // Exited, but listed while another program holds it open: not running.
+    if exited(&handle) {
+        return None;
+    }
     let age = Duration::from_nanos(now().saturating_sub(process.created) * 100);
 
     // SAFETY: zeroed counters of the declared size.

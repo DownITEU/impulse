@@ -13,6 +13,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow};
 use disk::Stored;
+use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use model::{Elsewhere, Failure, FailureKind, Folder, Part, Ref, Text};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -41,6 +42,24 @@ pub struct CheatEngine {
     calls: AtomicU64,
     /// One copy made at a time; whether the other installs' copies are gone.
     copying: Mutex<bool>,
+    /// Kept apart from `copying`, which a copy holds: a caller waiting on it can still follow the copy.
+    progress: Mutex<Progress>,
+}
+
+/// Bytes done of the total in the copy being made, and who wants to hear of it.
+#[derive(Default)]
+struct Progress {
+    last: Option<(u64, u64)>,
+    watchers: Vec<UnboundedSender<(u64, u64)>>,
+}
+
+/// Ends the copy's progress when the copy does, however it ends: the receivers close.
+struct Ending<'a>(&'a Mutex<Progress>);
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Progress::default();
+    }
 }
 
 #[derive(Clone)]
@@ -61,7 +80,7 @@ impl Install {
 impl CheatEngine {
     pub fn load(root: &Path) -> Self {
         let chosen = Mutex::new(Stored::load(root.join(FILE)));
-        Self { copies: root.join(COPIES), chosen, calls: AtomicU64::new(0), copying: Mutex::new(false) }
+        Self { copies: root.join(COPIES), chosen, calls: AtomicU64::new(0), copying: Mutex::new(false), progress: Mutex::default() }
     }
 
     /// The install in use (blocking): the saved choice, else the newest.
@@ -121,12 +140,36 @@ impl CheatEngine {
         }
     }
 
+    /// Whether the install in use has no copy of ours yet (blocking): `copy` would take a while.
+    pub fn needs_copy(&self) -> bool {
+        self.install().is_some_and(|install| !self.copies.join(&install.stamp).join(EXE).is_file())
+    }
+
+    /// Bytes done of the total, as a copy goes (the latest first, when one is under way); closed when it ends. Nothing
+    /// comes when no copy follows.
+    pub fn subscribe(&self) -> UnboundedReceiver<(u64, u64)> {
+        let (tx, rx) = mpsc::unbounded();
+        let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(last) = progress.last {
+            let _ = tx.unbounded_send(last);
+        }
+        progress.watchers.push(tx);
+        rx
+    }
+
+    fn report(&self, done: u64, total: u64) {
+        let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
+        progress.last = Some((done, total));
+        progress.watchers.retain(|tx| tx.unbounded_send((done, total)).is_ok());
+    }
+
     /// Our copy of the install in use, made first when that install is new to us (blocking). The first call removes
     /// the other copies: no CE of this session ran from them, and one of another keeps its files open.
     pub fn copy(&self) -> Result<PathBuf> {
         let install = self.install().ok_or_else(|| anyhow!("no Cheat Engine").context(missing()))?;
         let copy = self.copies.join(&install.stamp);
         let mut swept = self.copying.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ending = Ending(&self.progress);
         if !mem::replace(&mut *swept, true) {
             for entry in fs::read_dir(&self.copies).into_iter().flatten().flatten() {
                 if entry.file_name() != install.stamp.as_str() {
@@ -138,7 +181,14 @@ impl CheatEngine {
             let staged = self.copies.join(format!("{}{STAGED}", install.stamp));
             let _ = fs::remove_dir_all(&staged);
             // Without its scripts: they would ask what no one sees on CE's desktop, or reach the network.
-            copy_dir(&install.dir, &staged, Some("autorun")).with_context(|| format!("copy {}", install.dir.display()))?;
+            let total = measure(&install.dir, Some("autorun")).with_context(|| format!("measure {}", install.dir.display()))?;
+            let mut done = 0;
+            self.report(done, total);
+            let mut each = |bytes| {
+                done += bytes;
+                self.report(done, total);
+            };
+            copy_dir(&install.dir, &staged, Some("autorun"), &mut each).with_context(|| format!("copy {}", install.dir.display()))?;
             fs::create_dir_all(staged.join("autorun"))?;
             disk::rename(&staged, &copy)?;
         }
@@ -190,8 +240,24 @@ fn describe(path: Option<PathBuf>, found: Option<Install>, installs: &[Install])
     }
 }
 
-/// `leave`: a folder of `from`'s own not copied.
-fn copy_dir(from: &Path, to: &Path, leave: Option<&str>) -> io::Result<()> {
+/// The bytes `copy_dir` would copy. `leave` as there.
+fn measure(dir: &Path, leave: Option<&str>) -> io::Result<u64> {
+    let mut bytes = 0;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            if !leave.is_some_and(|leave| entry.file_name().eq_ignore_ascii_case(leave)) {
+                bytes += measure(&entry.path(), None)?;
+            }
+        } else {
+            bytes += entry.metadata()?.len();
+        }
+    }
+    Ok(bytes)
+}
+
+/// `leave`: a folder of `from`'s own not copied. `each` hears the bytes of every file as it is copied.
+fn copy_dir(from: &Path, to: &Path, leave: Option<&str>, each: &mut dyn FnMut(u64)) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
@@ -200,9 +266,9 @@ fn copy_dir(from: &Path, to: &Path, leave: Option<&str>) -> io::Result<()> {
             if leave.is_some_and(|leave| entry.file_name().eq_ignore_ascii_case(leave)) {
                 continue;
             }
-            copy_dir(&entry.path(), &target, None)?;
+            copy_dir(&entry.path(), &target, None, each)?;
         } else {
-            fs::copy(entry.path(), target)?;
+            each(fs::copy(entry.path(), target)?);
         }
     }
     Ok(())

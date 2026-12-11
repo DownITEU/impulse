@@ -9,6 +9,21 @@ previous = 上一個
 next = 下一個
 close = 關閉
 cancel = 取消
+# done = Done
+# day ={ $day } { $month ->
+#     [1] Jan
+#     [2] Feb
+#     [3] Mar
+#     [4] Apr
+#     [5] May
+#     [6] Jun
+#     [7] Jul
+#     [8] Aug
+#     [9] Sep
+#     [10] Oct
+#     [11] Nov
+#    *[12] Dec
+# } { $year }
 # A number's marks: between thousands, before decimals.
 number-group = ,
 number-decimal = .
@@ -34,6 +49,7 @@ failure-game-not-found = 找不到遊戲
 failure-launch-failed = 啟動器無法啟動遊戲：詳情請見日誌
 failure-not-started = 遊戲未在時限內啟動：請檢查啟動器後重試
 failure-not-running = 遊戲未在時限內啟動：請自行啟動後重試
+# outdated, English now: this trainer works only with a game you start yourself: start it, then press Attach
 failure-external-launch = 此修改器僅適用於您自行啟動的遊戲：請先啟動遊戲，再按下「啟動 + 附加」
 failure-game-exited = 遊戲在修改器載入前就已關閉
 failure-refused = 遭到拒絕
@@ -72,6 +88,23 @@ page-unstar = 移出最愛
 page-folder = 開啟遊戲資料夾
 page-launcher = 在 { $launcher } 中開啟
 page-source = 遊戲選項
+# page-menu-game = Game
+# page-engines = Engines
+# page-tab-none = None
+# page-tab-mods = { $count } mods
+# page-tabs-locked = Tabs lock while a run is live
+# page-tables = Tables
+# page-tables-yours = Your tables
+# page-table-import = + Import table…
+# page-table-all = All tables
+# page-table-settings = Settings
+# page-table-remove = Remove from this game
+# page-table-none = No table yet
+# page-table-yours = Your file
+# page-table-removed = { $name } removed from this game
+# page-undo = Undo
+# page-table-mods = { $count } mods
+# page-table-wait = { $count } wait
 page-overlay-default = 重疊介面：依照設定
 page-overlay-in-game = 重疊介面：遊戲內嵌
 page-overlay-over = 重疊介面：覆蓋於遊戲上方
@@ -179,12 +212,54 @@ library-source-remove = 移除 .exe
 library-source-trainer = 更換修改器…
 library-source-own-trainer = 專屬修改器
 # library-source-import = Import { $name }...
-# library-import-title = Import a trainer
-# library-import-warning = { $name } files write into the game's memory. Use them in single-player only.
 # library-import-pick = Choose file
-# library-import-yes = Import
 # library-imported = { $name } is this game's trainer now
-# library-import-failed = Not imported: { $why }
+# library-held = A running game uses it
+# import-title = Importing { $name }
+# import-replace-title = Replace { $name }?
+# import-done = { $name } imported
+# import-failed = Not imported
+# import-replace-failed = The new file was not used
+# import-copied = { $done } of { $total }
+# import-holds = What it holds
+# import-wait-hint = settable once their script is on
+# import-hotkeys = { $count ->
+#     [one] 1 hotkey from the file
+#    *[other] { $count } hotkeys from the file
+# }
+# import-hotkeys-hint = rebind them like any trainer's
+# import-single = Single-player only: it writes into the game's memory.
+# import-checked = { $file } was checked.
+# import-mods = Mods
+# import-added = { $count } added
+# import-removed = { $count } removed
+# import-kept = { $count } kept
+# import-yours = Yours
+# import-yours-kept = Hotkeys, pins and collections of kept mods stay
+# import-serves = { $count ->
+#     [one] It serves 1 game
+#    *[other] It serves { $count } games
+# }
+# import-replace = Replace
+# import-replaced = { $name } replaced
+# import-stays = { $name } stays as it was.
+# import-another = Choose another file
+# import-more = { $names } and { $count } more
+# sources-tables-empty = No tables yet
+# sources-tables-empty-hint = Import one from a game's Cheat Engine tab, or drop a .CT file on the window.
+# sources-table-serves = serves { $games }
+# sources-table-serves-none = serves no game now
+# sources-table-replace = Replace with a newer file
+# sources-table-show = Show the file
+# sources-table-delete = Delete
+# sources-table-delete-title = Delete { $name }?
+# sources-table-delete-serves = { $count ->
+#     [one] It serves { $games }.
+#    *[other] It serves { $count } games: { $games }.
+# }
+# sources-table-delete-serves-none = It serves no game now.
+# sources-table-delete-goes = Its pins, hotkeys and collections go with it. The file on your disk stays.
+# sources-table-not-deleted = Not deleted: { $why }
 library-source-version = 版本
 library-version-row = { $date } · { $count } 個修改項目
 library-version-latest = { $date } · { $count } 個修改項目 · 最新
@@ -230,8 +305,6 @@ cheats-no-trainer-body = 這款遊戲目前還沒有修改器。一旦推出，I
 cheats-other-store = 此商店版本尚未推出修改器，但 { $store } 版本已有。不同商店的遊戲版本可能有所差異，不一定相容。
 cheats-use-trainer = 使用 { $store } 版修改器
 cheats-other-trainer = 其他修改器…
-# cheats-no-import = No { $kind } for { $game }
-# cheats-no-import-body = Import one, or drop its file on the window.
 cheats-not-installed = 未安裝 · 新增遊戲後即可使用修改項目
 cheats-loading-tag = [ 載入中 ]
 cheats-loading = 正在載入修改項目清單
@@ -240,6 +313,13 @@ cheats-shown = { $shown } 個修改項目
 cheats-no-match = 沒有符合篩選條件的修改項目
 cheats-updated = 遊戲已更新
 cheats-updated-body = 此遊戲版本比修改器支援的版本更新。在修改器更新前，部分修改項目可能無法生效。
+# cheats-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# cheats-refused-body = They are marked below for this session.
+# cheats-refused-show = Show them
+# cheats-refused-all = Show all
 cheats-set = 設定
 cheats-set-done = 確定
 # cheats-send = Send
@@ -272,6 +352,11 @@ cheats-unpin = 取消釘選
 # cheats-on = { $count } on
 # cheats-unsupported-fold = { $count } not supported: { $kinds }
 # cheats-unsupported-count = { $count } not supported
+# cheats-table-title = No table for { $game }
+# cheats-table-drop = or drop a file on the window
+# cheats-table-imported = imported { $day }
+# cheats-table-work = { $count } work
+# cheats-table-wait = { $count } wait for a script
 
 ## Hotkeys
 
@@ -317,6 +402,10 @@ run-attaching = 正在載入修改器
 run-stopping = 正在停止修改器
 run-stop = 停止
 run-launch = 啟動 + 附加
+# run-attach = Attach
+# run-start-game = Start game
+# run-start-first = Start the game, then Attach
+# run-running = { $exe } is running
 run-enter = 進入
 run-session = 本次執行
 run-last-session = 上次執行
@@ -330,9 +419,6 @@ run-ask-cancel = 取消
 run-unconfirmed-play = 仍要遊玩
 run-unconfirmed-ask = 遊戲更新時詢問
 run-unconfirmed-ask-hint = 當遊戲版本比修改器支援的版本更新時，在啟動前先詢問
-run-outside-title = 請自行啟動遊戲
-run-outside-body = 此修改器只會附加到在 Impulse 之外啟動的遊戲，而遊戲目前未在執行。請先啟動遊戲，等待載入完成，再按下「啟動 + 附加」。
-run-outside-start = 啟動遊戲
 run-elevate-title = 遊戲正以系統管理員身分執行
 run-elevate-body = Impulse 也必須以系統管理員身分執行，才能附加至遊戲並使用快捷鍵與重疊介面。
 run-elevate-restart = 以系統管理員身分重新啟動
@@ -340,7 +426,7 @@ run-rival-wait = 正在等待 { $app } 關閉
 run-rival-close = 關閉 { $app }
 run-rival-elevated = { $app } 正以系統管理員身分執行：請自行關閉後再重新啟動
 # run-unstopped = Mods may stay on until the game restarts
-# run-refused = { $name } was not applied
+# run-ended = The run stopped: { $why }
 
 ## Map
 
@@ -920,6 +1006,7 @@ remote-note-full = 此修改器的組合數量已達上限。
 # remote-start-not-installed = Not installed on this PC.
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
+# remote-start-not-running = Start the game on the PC first.
 
 ## Plugins
 
@@ -1137,6 +1224,8 @@ wand-part-browser = WebView2 Runtime
 wand-part-browser-about = 用於登入的 Microsoft 瀏覽器元件，約 300 MB
 # tables-name = Cheat tables
 # tables-kind = Cheat Engine table
+# tables-kind-about = A table is a .CT file players share. Your own Cheat Engine runs it, hidden; it may not fit every game version.
+# tables-kind-off = Off restores the game's code, not values a mod wrote
 # tables-engine = Cheat Engine tables
 # tables-engine-hint = Tables you import or plugins bring, run by your own Cheat Engine, hidden. Needs Cheat Engine installed.
 # tables-engine-about = Tables players share (.CT files) for games no catalog covers, or better trainers. Your own Cheat Engine runs them, hidden.
@@ -1149,6 +1238,14 @@ wand-part-browser-about = 用於登入的 Microsoft 瀏覽器元件，約 300 MB
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table
 # tables-not-a-table = not a Cheat Engine table
+# tables-step-checked = File checked
+# tables-step-checked-detail = a Cheat Engine table, { $count } records
+# tables-step-copying = Copying Cheat Engine for Impulse
+# tables-step-copying-detail = once, the first time only
+# tables-step-reading = Reading the table
+# tables-step-reading-detail = about a second
+# tables-taken = This file is already the table { $name }
+# tables-changed = This table changed since the file was checked
 # tables-ce-closed = Cheat Engine closed
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again

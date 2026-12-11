@@ -1,0 +1,257 @@
+//! Whether the game's process runs, told on each change. A WinEvent hook on new windows and the match's exit wake
+//! the thread; nothing polls.
+
+use std::{
+    cell::RefCell,
+    io, mem, ptr,
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result, bail, ensure};
+use model::{FailureKind, Process, Rule};
+use windows_sys::Win32::{
+    Foundation::{HWND, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    System::Threading::{CreateEventW, INFINITE, PROCESS_SYNCHRONIZE, SetEvent, WaitForSingleObject},
+    UI::{
+        Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
+        WindowsAndMessaging::{
+            CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_SHOW, GA_ROOT, GetAncestor, GetWindowThreadProcessId, MSG, MWMO_INPUTAVAILABLE,
+            MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage, WINEVENT_OUTOFCONTEXT,
+            WINEVENT_SKIPOWNPROCESS,
+        },
+    },
+};
+
+use crate::{handle::Handle, process};
+
+/// A scan is due at most this long after the first window of a burst shows.
+const SETTLE: Duration = Duration::from_millis(400);
+
+/// The stop event, shared by `Watch` and its thread.
+struct Stop(Handle);
+
+// SAFETY: an event handle may be set and waited on from any thread.
+unsafe impl Send for Stop {}
+// SAFETY: as above; the handle is only read.
+unsafe impl Sync for Stop {}
+
+/// Ends the thread on drop, without waiting for it.
+pub struct Watch {
+    stop: Arc<Stop>,
+}
+
+/// The hook callback has no context pointer: the thread's state is found here.
+struct State {
+    rule: Rule,
+    current: Option<u32>,
+    pending: bool,
+}
+
+thread_local! {
+    static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+}
+
+struct Hook(HWINEVENTHOOK);
+
+impl Drop for Hook {
+    fn drop(&mut self) {
+        // SAFETY: a hook set by this thread, removed once.
+        unsafe { UnhookWinEvent(self.0) };
+    }
+}
+
+/// Watches for `rule`'s process: `seen` gets the one found now (or `None`), then each change, until it returns
+/// false or the `Watch` drops. Starts a thread of its own; nothing polls.
+pub fn watch(rule: Rule, seen: impl FnMut(Option<Process>) -> bool + Send + 'static) -> Result<Watch> {
+    // SAFETY: no security attributes and no name.
+    let event = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
+    ensure!(!event.is_null(), "cannot make the watch's stop event: {}", io::Error::last_os_error());
+    let stop = Arc::new(Stop(Handle(event)));
+    let theirs = stop.clone();
+    thread::Builder::new()
+        .name("watch".into())
+        .spawn(move || {
+            if let Err(e) = serve(rule, &theirs, seen) {
+                log::warn!("process watch stopped: {e:#}");
+            }
+        })
+        .context("cannot start the watch thread")?;
+    Ok(Watch { stop })
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        // SAFETY: a live event handle, kept open by this `Arc`.
+        unsafe { SetEvent(self.stop.0.0) };
+    }
+}
+
+fn serve(rule: Rule, stop: &Stop, mut seen: impl FnMut(Option<Process>) -> bool) -> Result<()> {
+    STATE.replace(Some(State { rule: rule.clone(), current: None, pending: false }));
+    // SAFETY: `shown` has the callback's signature; out of context, it runs on this thread while it pumps messages.
+    let hook = unsafe {
+        SetWinEventHook(
+            EVENT_OBJECT_SHOW,
+            EVENT_OBJECT_SHOW,
+            ptr::null_mut(),
+            Some(shown),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+    };
+    ensure!(!hook.is_null(), "cannot hook window events: {}", io::Error::last_os_error());
+    let _hook = Hook(hook);
+
+    let mut told: Option<Option<Process>> = None;
+    // Subscribed above, so a window shown during the first scan is not lost.
+    let mut due = Some(Instant::now());
+    let mut held: Option<Handle> = None;
+    loop {
+        if due.is_some_and(|at| at <= Instant::now()) {
+            due = None;
+            let process = match scan(&rule)? {
+                Found::Running(handle, process) => {
+                    held = Some(handle);
+                    Some(process)
+                }
+                Found::Absent => {
+                    held = None;
+                    None
+                }
+                // Told nothing yet: the next scan says whether another one runs.
+                Found::Vanished => {
+                    (held, due) = (None, Some(Instant::now() + SETTLE));
+                    continue;
+                }
+            };
+            STATE.with_borrow_mut(|state| state.as_mut().expect("set above").current = process.as_ref().map(|process| process.pid));
+            if told.as_ref() != Some(&process) {
+                told = Some(process.clone());
+                if !seen(process) {
+                    return Ok(());
+                }
+            }
+        }
+        let handles = [stop.0.0, held.as_ref().map_or(ptr::null_mut(), |handle| handle.0)];
+        let count = if held.is_some() { 2 } else { 1 };
+        let timeout = due.map_or(INFINITE, |at| {
+            u32::try_from(at.saturating_duration_since(Instant::now()).as_millis().saturating_add(1)).unwrap_or(INFINITE - 1)
+        });
+        // SAFETY: `handles` holds `count` live handles: the stop event and the match's process, both owned here.
+        let woken = unsafe { MsgWaitForMultipleObjectsEx(count, handles.as_ptr(), timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+        match woken {
+            WAIT_OBJECT_0 => return Ok(()),
+            w if count == 2 && w == WAIT_OBJECT_0 + 1 => due = Some(Instant::now()),
+            w if w == WAIT_OBJECT_0 + count => {
+                pump();
+                if STATE.with_borrow_mut(|state| mem::take(&mut state.as_mut().expect("set above").pending)) {
+                    due.get_or_insert(Instant::now() + SETTLE);
+                }
+            }
+            WAIT_TIMEOUT => {}
+            _ => bail!("cannot wait for windows or the process: {}", io::Error::last_os_error()),
+        }
+    }
+}
+
+enum Found {
+    /// The match, and a handle to wait for its exit.
+    Running(Handle, Process),
+    Absent,
+    /// The match exited between the list and its open.
+    Vanished,
+}
+
+/// The process the rule names; age is not asked, the run waits for that itself. A match whose exit cannot be waited
+/// for (an elevated or protected game) is an error: the watch cannot follow it, and Attach finds out on press.
+fn scan(rule: &Rule) -> Result<Found> {
+    let Some(found) = process::find(rule)? else { return Ok(Found::Absent) };
+    let handle = match process::open(&found.process, PROCESS_SYNCHRONIZE) {
+        Ok(handle) => handle,
+        Err(e) if process::marked(&e, FailureKind::Protected) => return Err(e),
+        Err(_) => return Ok(Found::Vanished),
+    };
+    // SAFETY: a live process handle.
+    let exited = unsafe { WaitForSingleObject(handle.0, 0) } == WAIT_OBJECT_0;
+    Ok(if exited { Found::Vanished } else { Found::Running(handle, found.process) })
+}
+
+fn pump() {
+    // SAFETY: an all-zero MSG is a valid output buffer.
+    let mut message: MSG = unsafe { mem::zeroed() };
+    // SAFETY: `message` outlives the call; no window filter.
+    while unsafe { PeekMessageW(&mut message, ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
+        // SAFETY: `message` was filled by `PeekMessageW`.
+        unsafe { TranslateMessage(&message) };
+        // SAFETY: as above; this dispatches the hook callbacks.
+        unsafe { DispatchMessageW(&message) };
+    }
+}
+
+/// Marks a scan pending when a top-level window of another matching process shows. Cheap: no scan here.
+unsafe extern "system" fn shown(_hook: HWINEVENTHOOK, _event: u32, window: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
+    if object != OBJID_WINDOW || child != CHILDID_SELF as i32 {
+        return;
+    }
+    // SAFETY: any window handle may be asked, even one destroyed since the event.
+    if unsafe { GetAncestor(window, GA_ROOT) } != window {
+        return;
+    }
+    let mut pid = 0;
+    // SAFETY: `pid` outlives the call.
+    if unsafe { GetWindowThreadProcessId(window, &mut pid) } == 0 {
+        return;
+    }
+    STATE.with_borrow_mut(|state| {
+        let Some(state) = state.as_mut().filter(|state| !state.pending && state.current != Some(pid)) else {
+            return;
+        };
+        state.pending = process::of(pid).is_some_and(|process| state.rule.matches(&process.path));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        path::PathBuf,
+        process::{Command, Stdio},
+        sync::mpsc::{self, RecvTimeoutError},
+    };
+
+    use model::{Pick, Target};
+
+    use super::*;
+
+    const WITHIN: Duration = Duration::from_secs(5);
+
+    /// An age no ping reaches in the test: the watch must ignore it.
+    fn rule(image: &str) -> Rule {
+        let target = Target { image: Some(image.into()), minimum_age: Duration::from_secs(8), pick: Pick::Biggest, arguments: None };
+        Rule { target, location: PathBuf::from(r"C:\Windows\System32"), alternates: Vec::new() }
+    }
+
+    /// A throwaway `ping`, never a game.
+    #[test]
+    fn a_running_process_is_seen_at_once_and_its_exit_told() {
+        let mut ping = Command::new(r"C:\Windows\System32\PING.EXE").args(["-n", "30", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap();
+        let target = crate::of(ping.id()).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let _watch = watch(rule("PING.EXE"), move |process| tx.send(process).is_ok()).unwrap();
+        assert_eq!(rx.recv_timeout(WITHIN).unwrap(), Some(target), "younger than minimum_age, still seen");
+        ping.kill().unwrap();
+        assert_eq!(rx.recv_timeout(WITHIN).unwrap(), None);
+        ping.wait().unwrap();
+    }
+
+    #[test]
+    fn nothing_matching_is_told_once_and_dropping_the_watch_ends_the_thread() {
+        let (tx, rx) = mpsc::channel();
+        let watching = watch(rule("no-such-impulse-proc-xyz.exe"), move |process| tx.send(process).is_ok()).unwrap();
+        assert_eq!(rx.recv_timeout(WITHIN).unwrap(), None);
+        drop(watching);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Err(RecvTimeoutError::Disconnected));
+    }
+}

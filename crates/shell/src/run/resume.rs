@@ -86,7 +86,7 @@ impl Runs {
     }
 
     /// Starts the game once, when it can. The user opening another game drops the request.
-    fn resume_start(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn resume_start(&mut self, cx: &mut Context<Self>) {
         let Some(Resume { game: Pending::Game(game), opened: true, .. }) = &self.resume else { return };
         let game = game.clone();
         let library = self.library.read(cx);

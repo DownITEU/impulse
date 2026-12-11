@@ -1,11 +1,14 @@
 //! The game list: the source's catalog joined with the installed games and the executables the user picked,
 //! and the game open in the page.
 
+mod importing;
 mod imports;
 mod picker;
 mod scan;
 mod sidebar;
 mod source_menu;
+mod tables;
+mod tables_list;
 
 use std::{
     path::{Path, PathBuf},
@@ -15,20 +18,24 @@ use std::{
 use blocking::unblock;
 use client::{
     Registry,
-    library::{self as listing, Choice, Forgotten, Game, GameId, Landing, Links, Picked, Selections, sources},
+    library::{self as listing, Choice, Forgotten, Game, GameId, Holds, Landing, Links, Picked, Selections, sources},
     storage::Paths,
 };
 use gpui_kit::{Context, Entity, EventEmitter, Task};
-use model::{Failure, FailureKind, Imported, Ref};
+use model::{Failure, FailureKind, ImportKind, Imported, Ref, SourceId};
 use scan::{catalog, listen, rescan};
 
 use crate::{
+    engines::Engines,
     settings::Settings,
     sources::{Sources, SourcesChanged},
 };
+pub use importing::{Changes, Doing, Done, Importing};
 pub use picker::GamePicker;
 pub use sidebar::{Marks, Sidebar, catalog_failed, edge as sidebar_edge, vacant};
-pub use source_menu::{import, pick_source, source_options, version_rows};
+pub use source_menu::{SourceMenu, import, pick_source, source_options, version_rows};
+pub use tables::{remove_from_game, replace_file};
+pub use tables_list::TablesList;
 
 pub enum LibraryEvent {
     Listed,
@@ -40,8 +47,10 @@ pub enum LibraryEvent {
     Linked,
     /// The user chose another record's trainer for the game, or its own again.
     Retrained(GameId),
-    /// A file the user imported as a game's trainer: its name, or why not.
-    Imported(Result<String, Failure>),
+    /// An import or a replace's check began: its dialog shows `importing`.
+    Importing,
+    /// An import deleted: what the user kept of it goes too.
+    Deleted(Ref),
 }
 
 /// What `+ ADD` found for an executable.
@@ -56,12 +65,19 @@ pub struct Found {
 pub struct Library {
     registry: Arc<Registry>,
     settings: Entity<Settings>,
+    /// Which engines are on: a game's choice of one off gives way.
+    engines: Entity<Engines>,
+    /// The games a run holds: their trainer is not changed under it.
+    holds: Holds,
     paths: Paths,
     picked: Picked,
     links: Links,
     selections: Selections,
     /// What the sources importing list now: a trainer link may name one.
     imports: Vec<Imported>,
+    /// What each importing source takes, as of its last list.
+    kinds: Vec<(SourceId, ImportKind)>,
+    importing: Option<Importing>,
     /// `None` until the first list: a list is made even without a catalog.
     list: Option<listing::Library>,
     /// Why there is no catalog, while there is none: the list holds the launchers' games without their records.
@@ -92,8 +108,11 @@ impl Library {
         paths: &Paths,
         settings: Entity<Settings>,
         sources: &Entity<Sources>,
+        engines: Entity<Engines>,
+        holds: Holds,
         cx: &mut Context<Self>,
     ) -> Self {
+        cx.observe(&engines, |library, _, cx| library.relink(cx)).detach();
         cx.subscribe(sources, |library, _, changed: &SourcesChanged, cx| {
             if changed.plays {
                 library.relist(cx);
@@ -107,11 +126,15 @@ impl Library {
             _imports: imports::listen(&registry, cx),
             registry,
             settings,
+            engines,
+            holds,
             paths: paths.clone(),
             picked: Picked::load(paths),
             links: Links::maps(paths),
             selections: Selections::load(paths),
             imports: Vec::new(),
+            kinds: Vec::new(),
+            importing: None,
             list: None,
             catalog_failure: None,
             open,
@@ -263,12 +286,20 @@ impl Library {
     }
 
     /// The user's choice of the trainer `id` uses: a catalog record's or an import's; `None` or its own is its own.
-    pub fn set_trainer(&mut self, id: &GameId, choice: Option<Choice>, cx: &mut Context<Self>) {
+    pub fn set_trainer(&mut self, id: &GameId, choice: Option<Choice>, cx: &mut Context<Self>) -> bool {
         // A list replaced meanwhile may have let the game go.
-        let Some(own) = self.game(id).map(|game| game.record_id().cloned()) else { return };
-        let choice = choice.filter(|choice| choice.instead_of(own.as_ref()));
-        self.selections.choose(id, choice.as_ref());
+        let Some(game) = self.game(id) else { return false };
+        let (own, engine) =
+            (game.record_id().cloned(), game.record.as_ref().and_then(|record| Some(record.trainer.as_ref()?.engine.clone())));
+        if self.holds.holds(id) {
+            return false;
+        }
+        match choice.filter(|choice| choice.instead_of(own.as_ref())) {
+            Some(choice) => self.selections.choose(id, &choice),
+            None => self.selections.own(id, engine.as_ref()),
+        }
         self.relink(cx);
+        true
     }
 
     /// Makes `exe` the source of a listed game, read as the catalog record `record` (its own when `None`).
@@ -370,7 +401,8 @@ impl Library {
         if let Some(row) = self.shown_as.as_ref().and_then(moved_to) {
             self.shown_as = Some(row);
         }
-        list.select(&mut self.selections, &self.imports);
+        let on = self.on(cx);
+        list.select(&mut self.selections, &self.imports, &on);
         // The browse under way, else the game shown.
         let browsed = self.wanted.clone().or_else(|| Some((self.browsed.as_ref()?.record_id()?.clone(), false)));
         let landing = list.land(self.list.as_ref(), self.open.as_ref(), browsed, self.shown_as.as_ref());

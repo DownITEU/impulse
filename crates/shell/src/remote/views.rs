@@ -171,6 +171,7 @@ fn blocked(reason: Blocked) -> Key {
         Blocked::NotInstalled => key::REMOTE_START_NOT_INSTALLED,
         Blocked::NotHosted => key::REMOTE_START_NOT_HOSTED,
         Blocked::NoTrainer => key::REMOTE_START_NO_TRAINER,
+        Blocked::NotRunning => key::REMOTE_START_NOT_RUNNING,
     }
 }
 

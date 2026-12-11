@@ -87,8 +87,13 @@ fn catalog() -> Vec<model::Game> {
 }
 
 /// The listed game's link.
-fn link(to: &'static str) -> impl Fn(&GameId) -> Option<Ref> {
-    move |_| Ref::parse(to)
+/// Every game chose `to`, of the engine `e`.
+fn link(to: &'static str) -> impl Fn(&GameId) -> Chosen {
+    move |_| Chosen { active: Some(engine()), engines: vec![(engine(), Ref::parse(to), Vec::new())] }
+}
+
+fn engine() -> model::EngineId {
+    model::EngineId::new("e").unwrap()
 }
 
 #[test]
@@ -119,7 +124,7 @@ fn an_executable_belongs_to_the_game_whose_install_folder_holds_it() {
 #[test]
 fn a_link_lends_another_records_trainer_and_the_game_keeps_its_own_install() {
     let mut list = listed(catalog(), Some(7));
-    list.relink(link("wand:2"), &[]);
+    list.relink(link("wand:2"), &[], &[engine()]);
     let game = &list.games[0];
     assert_eq!(game.offer().map(|offer| offer.id.to_string()).as_deref(), Some("wand:2"));
     assert_eq!((game.id.as_str(), game.store.as_deref(), game.mods), (r"store:gog:1@c:\games\echoes", Some("GOG"), 24));
@@ -127,9 +132,9 @@ fn a_link_lends_another_records_trainer_and_the_game_keeps_its_own_install() {
     assert_eq!(game.stamp.trainer.as_ref().map(Ref::to_string).as_deref(), Some("wand:2"));
 
     let mut fits = listed(catalog(), Some(5));
-    fits.relink(link("wand:2"), &[]);
+    fits.relink(link("wand:2"), &[], &[engine()]);
     assert!(fits.games[0].support == Support::Ready);
-    fits.relink(|_| None, &[]);
+    fits.relink(|_| Chosen::default(), &[], &[engine()]);
     assert!(fits.games[0].support == Support::NoTrainer && fits.games[0].trainer_from.is_none());
 }
 
@@ -139,9 +144,9 @@ fn a_link_to_a_record_gone_without_a_trainer_or_its_own_means_its_own() {
     all.push(record("wand:6", "t", "epic:6", Some(&[8])));
     for to in ["wand:9", "wand:4", "wand:2"] {
         let mut list = listed_at(all.clone(), 1, Some(5));
-        list.relink(link("wand:6"), &[]);
+        list.relink(link("wand:6"), &[], &[engine()]);
         assert_eq!(list.games[0].offer().map(|o| o.id.to_string()).as_deref(), Some("wand:6"));
-        list.relink(link(to), &[]);
+        list.relink(link(to), &[], &[engine()]);
         let game = &list.games[0];
         assert!(game.trainer_from.is_none(), "{to}");
         assert!(game.support == Support::Ready, "{to}");
@@ -152,8 +157,8 @@ fn a_link_to_a_record_gone_without_a_trainer_or_its_own_means_its_own() {
 #[test]
 fn another_record_of_the_same_trainer_is_its_link_but_no_new_copy() {
     let mut list = listed(catalog(), Some(5));
-    assert_eq!(list.relink(link("wand:2"), &[]).len(), 1);
-    assert!(list.relink(link("wand:5"), &[]).is_empty(), "the same trainer");
+    assert_eq!(list.relink(link("wand:2"), &[], &[engine()]).len(), 1);
+    assert!(list.relink(link("wand:5"), &[], &[engine()]).is_empty(), "the same trainer");
     assert_eq!(list.games[0].trainer_link().map(Ref::to_string).as_deref(), Some("wand:5"));
 }
 
@@ -168,16 +173,52 @@ fn a_link_to_an_import_uses_it_unchecked_and_follows_its_revision() {
             revision: Some(revision.into()),
         },
         name: "Echoes".into(),
+        file: None,
+        imported: None,
     };
     let mut list = listed(catalog(), Some(7));
-    list.relink(link("tables:a"), &[]);
+    list.relink(link("tables:a"), &[], &[engine()]);
     assert!(list.games[0].trainer_from.is_none(), "not imported (yet): its own");
-    list.relink(link("tables:a"), &[import("1")]);
+    list.relink(link("tables:a"), &[import("1")], &[engine()]);
     let game = &list.games[0];
     assert!(game.support == Support::NotChecked && game.mods == 9);
     assert_eq!(game.trainer_link().map(Ref::to_string).as_deref(), Some("tables:a"));
-    list.relink(link("tables:a"), &[import("2")]);
+    list.relink(link("tables:a"), &[import("2")], &[engine()]);
     assert_eq!(list.games[0].stamp.revision.as_deref(), Some("2"));
+}
+
+#[test]
+fn the_engine_in_use_shows_its_own_trainer_or_none_and_one_turned_off_gives_way_to_the_games_own() {
+    let ce = model::EngineId::new("ce").unwrap();
+    let table = Imported {
+        offer: Offer { id: Ref::parse("tables:a").unwrap(), engine: ce.clone(), cheats: 9, builds: None, revision: None },
+        name: "Echoes".into(),
+        file: None,
+        imported: None,
+    };
+    let chosen = |kept: Vec<Ref>| {
+        let ce = ce.clone();
+        move |_: &GameId| Chosen { active: Some(ce.clone()), engines: vec![(ce.clone(), None, kept.clone())] }
+    };
+    let mut list = listed_at(catalog(), 1, Some(5));
+    list.relink(chosen(vec![Ref::parse("tables:a").unwrap()]), std::slice::from_ref(&table), &[engine(), ce.clone()]);
+    let game = &list.games[0];
+    assert!(game.offer().is_none() && game.support == Support::NoTrainer, "none in use there, never the own engine's");
+    assert!(game.any_trainer() && game.trainer_link().is_none());
+    assert_eq!(
+        game.tabs.iter().map(|tab| (tab.engine.as_str(), tab.current.is_some(), tab.kept.len())).collect::<Vec<_>>(),
+        [("ce", false, 1), ("e", true, 0)]
+    );
+    assert_eq!(list.keeping(&table.offer.id).count(), 1);
+
+    list.relink(chosen(Vec::new()), &[], &[engine()]);
+    let game = &list.games[0];
+    assert_eq!((game.engine.as_ref().map(|e| e.as_str()), game.offer().map(|o| o.id.to_string())), (Some("e"), Some("wand:2".into())));
+
+    // Its own engine off and nothing chosen: the first on, with nothing in use.
+    list.relink(|_: &GameId| Chosen::default(), &[], std::slice::from_ref(&ce));
+    let game = &list.games[0];
+    assert_eq!((game.engine.as_ref().map(|e| e.as_str()), game.offer().is_none()), (Some("ce"), true));
 }
 
 #[test]
@@ -267,7 +308,7 @@ fn an_install_of_two_titles_is_one_row_holding_both_trainers_each_at_its_build()
     let others: Vec<_> = list.games[0].others.iter().map(|other| other.record.id.to_string()).collect();
     assert_eq!(others, ["wand:3"], "the held title's trainer; the shown one's other record has its trainer");
     assert!(list.games[0].support == Support::Ready && list.games[0].matched().unwrap().build == Some(5));
-    list.relink(link("wand:3"), &[]);
+    list.relink(link("wand:3"), &[], &[engine()]);
     let game = &list.games[0];
     assert_eq!((game.matched().unwrap().record.to_string(), game.stamp.build), ("wand:3".to_owned(), Some(6)));
     assert_eq!(game.target().unwrap().1.unwrap().build, Some(6), "a run reads the held record's build");

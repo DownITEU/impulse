@@ -26,6 +26,7 @@ updater.workspace = true
 video.workspace = true
 
 anyhow.workspace = true
+chrono = { workspace = true, features = ["clock"] }
 blocking.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true

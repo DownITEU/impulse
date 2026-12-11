@@ -1,22 +1,24 @@
 //! The open game's hero: its art and title (`banner`), and the bar of the run's button and the game's actions, which
 //! stays over the pane while the page scrolls (`pinned`).
 
+use client::library::sources::Entry;
 use client::{
     library::{Game, GameId, Support},
     profile::OverlayMode,
 };
 use gpui_kit::{
-    App, Context, Div, Entity, Hsla, IntoElement, ObjectFit, Render, ScrollHandle, SharedString, Stateful, Window, base::Align,
+    AnyElement, App, Context, Div, Entity, Hsla, IntoElement, ObjectFit, Render, ScrollHandle, SharedString, Stateful, Window, base::Align,
     component::h_flex, div, image_cache, img, linear_color_stop, linear_gradient, prelude::*, px, retain_all,
 };
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Dropdown, Edge, MenuEvent, Press, Size, Variant, WithTip, bar, icon, pressable, text, tip},
+    widgets::{Dropdown, Edge, MenuEvent, Press, Size, Variant, WithTip, bar, icon, pressable, tabs, text, tip},
 };
 
 use crate::{
-    library::{GamePicker, Library, pick_source, source_options, version_rows},
+    engines::Engines,
+    library::{GamePicker, Library, SourceMenu, pick_source, source_options, version_rows},
     overlay::{Layer, overlay_hotkey},
     run::{Ask, Runs, run_button},
     settings::Settings,
@@ -24,7 +26,7 @@ use crate::{
     ui::{
         assets::Icon,
         key,
-        text::{t, tf},
+        text::{t, text as said, tf},
     },
 };
 
@@ -37,6 +39,7 @@ pub struct Hero {
     layer: Entity<Layer>,
     picker: Entity<GamePicker>,
     settings: Entity<Settings>,
+    engines: Entity<Engines>,
     /// The sources menu is open.
     menu: bool,
 }
@@ -51,13 +54,15 @@ impl Hero {
         layer: Entity<Layer>,
         picker: Entity<GamePicker>,
         settings: Entity<Settings>,
+        engines: Entity<Engines>,
         cx: &mut Context<Self>,
     ) -> Self {
+        cx.observe(&engines, |_, _, cx| cx.notify()).detach();
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
         cx.observe(&layer, |_, _, cx| cx.notify()).detach();
-        Self { library, trainers, runs, ask, layer, picker, settings, menu: false }
+        Self { library, trainers, runs, ask, layer, picker, settings, engines, menu: false }
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
@@ -161,23 +166,22 @@ impl Hero {
             .child(self.more(game, covered, cx))
     }
 
-    /// `⋯`: the game's sources with their Version row, unless a run holds its install, and the game's overlay mode.
+    /// `⋯`: the game's group (its sources, its overlay mode) then the engine in use's, unless a run holds its install:
+    /// then the overlay modes alone.
     fn more(&self, game: &Game, covered: bool, cx: &Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let trainers = self.trainers.read(cx);
         let held = self.runs.read(cx).holds(&game.id);
         let modes: Vec<SharedString> = overlay_modes().map(|(_, caption)| t(cx, *caption)).collect();
         let mode = overlay_modes().position(|(choice, _)| *choice == trainers.game_profile(&game.id).overlay());
-        // A run holds the install: the modes alone; else the sources, the Version row, and the modes as a row of their own.
-        let (mut options, actions, current, version) = if held {
-            (modes.clone(), Vec::new(), mode.unwrap_or(usize::MAX), None)
-        } else {
-            source_options(self.library.read(cx), game, cx)
+        let menu = match held {
+            true => SourceMenu { options: modes.clone(), actions: Vec::new(), current: mode.unwrap_or(usize::MAX), engine: usize::MAX },
+            false => source_options(self.library.read(cx), game, cx),
         };
-        let overlay = options.len();
-        if !held {
-            options.push(t(cx, key::PAGE_OVERLAY));
-        }
+        let (overlay, version) = (menu.at(&Entry::Overlay), menu.at(&Entry::Version));
+        let SourceMenu { options, actions, current, engine } = menu;
+        let head = game.engine.as_ref().and_then(|engine| self.engines.read(cx).list().iter().find(|(on, _)| on.id == *engine));
+        let head = head.map(|(engine, _)| said(cx, &engine.name));
         let label = t(cx, key::PAGE_SOURCE);
         let more = action_icon("source", label.clone(), Icon::More, 15., tk.color.text_3, covered, cx);
         // The rows drawn are this game's, as they were then: a run may have started or another game opened since.
@@ -199,7 +203,7 @@ impl Hero {
                             pick_source(&hero.library, &hero.picker, id.clone(), entry.clone(), window, cx);
                         }
                     }
-                    MenuEvent::PickIn(row, at) if row == overlay => {
+                    MenuEvent::PickIn(row, at) if Some(row) == overlay => {
                         hero.menu = false;
                         hero.set_overlay(&id, at, cx);
                     }
@@ -223,6 +227,11 @@ impl Hero {
             .align(Align::End)
             .width(px(MENU))
             .open(self.menu);
+        let menu = if held { menu } else { menu.group(0, t(cx, key::PAGE_MENU_GAME), None) };
+        let menu = match head {
+            Some(head) if !held => menu.group(engine, head, None),
+            _ => menu,
+        };
         let menu = match version {
             Some(at) => {
                 let shown = trainers.sheet(&game.id).and_then(|sheet| sheet.version.as_deref());
@@ -231,7 +240,10 @@ impl Hero {
             }
             None => menu,
         };
-        let menu = if held { menu } else { menu.branch(overlay, modes, mode) };
+        let menu = match overlay {
+            Some(at) => menu.branch(at, modes, mode),
+            None => menu,
+        };
         menu.tip(tip(label))
     }
 
@@ -263,13 +275,54 @@ fn overlay_modes() -> impl Iterator<Item = &'static (Option<OverlayMode>, Key)> 
 impl Render for Hero {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(game) = self.library.read(cx).opened().cloned() else { return div() };
-        self.actions(&game, cx)
+        let tk = tokens(cx);
+        h_flex().w_full().items_center().gap(tk.u(4.)).children(self.tabs(&game, cx)).child(self.actions(&game, cx).flex_1())
+    }
+}
+
+impl Hero {
+    /// The engines on, as tabs, with two or more for an installed game: each with its trainer's mods, the live one
+    /// dotted, the others locked while a run holds the game.
+    fn tabs(&self, game: &Game, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let tk = tokens(cx);
+        let on: Vec<_> = self.engines.read(cx).enabled().collect();
+        if on.len() < 2 || !game.installed() {
+            return None;
+        }
+        let current = on.iter().position(|engine| Some(&engine.id) == game.engine.as_ref()).unwrap_or_default();
+        let runs = self.runs.read(cx);
+        let (held, live) = (runs.holds(&game.id), runs.is_live(&game.id));
+        let (library, id, ids) = (self.library.clone(), game.id.clone(), on.iter().map(|engine| engine.id.clone()).collect::<Vec<_>>());
+        let pick = move |at: usize, _: &mut Window, cx: &mut App| {
+            if let Some(engine) = ids.get(at) {
+                library.update(cx, |library, cx| library.activate(&id, engine, cx));
+            }
+        };
+        let mut strip = tabs("engines", t(cx, key::PAGE_ENGINES), on.iter().map(|engine| said(cx, &engine.name)), current, pick).boxed();
+        for (at, engine) in on.iter().enumerate() {
+            let mods = game
+                .tabs
+                .iter()
+                .find(|tab| tab.engine == engine.id)
+                .and_then(|tab| tab.current.as_ref())
+                .map(|current| current.offer.cheats);
+            let (badge, description) = match mods {
+                Some(count) => (SharedString::from(count.to_string()), tf(cx, key::PAGE_TAB_MODS, &[("count", Arg::Num(count.into()))])),
+                None => (t(cx, key::PAGE_TAB_NONE), t(cx, key::PAGE_TAB_NONE)),
+            };
+            strip = strip.badge(at, description, text(Text::Tag, badge, cx).text_color(tk.color.text_3));
+            if held && at != current {
+                strip = strip.locked(at, Icon::Lock.path(), t(cx, key::PAGE_TABS_LOCKED));
+            }
+        }
+        Some(if live { strip.live(current) } else { strip })
     }
 }
 
 /// The open game's art (with the `no_banner` pref on, the stage under an accent glow instead) and title, with room at
 /// the top for the bar the page pins over it.
-pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, cx: &App) -> Div {
+/// `meta`: the line under the title, instead of the trainer's own.
+pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, meta: Option<AnyElement>, cx: &App) -> Div {
     let tk = tokens(cx);
     let base = tk.stage.base;
     let has_trainer = game.support != Support::NoTrainer;
@@ -320,7 +373,7 @@ pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, cx: &App) -> Di
             )))
         })
         .child(div().h(px(tk.character.controls[Size::Lg as usize].height)))
-        .child(title(trainers, game, Text::Display, cx).relative())
+        .child(title(trainers, game, Text::Display, meta, cx).relative())
 }
 
 /// `hero`'s bar over the pane `scroll` scrolls, where the banner leaves it room; once the banner has gone from under it,

@@ -37,7 +37,7 @@ use client::{
 };
 pub(super) use folders::Folders;
 use folders::Shown;
-pub(super) use view::{Looked, SettingsView, Tabs, entry, entry_with, label, row};
+pub(super) use view::{Looked, SettingsView, Tab as SettingsTab, Tabs, entry, entry_with, label, row};
 
 use super::{
     sources::{Sources, SourcesChanged},

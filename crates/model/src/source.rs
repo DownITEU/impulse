@@ -8,7 +8,9 @@ use futures::{
     stream::{self, BoxStream},
 };
 
-use crate::{AccountMap, Failure, FailureKind, Game, Locale, Map, MapOffer, Offer, Ref, SourceId, StoreId, Text, Trainer, TrainerVersion};
+use crate::{
+    AccountMap, EngineId, Failure, FailureKind, Game, Locale, Map, MapOffer, Offer, Ref, SourceId, StoreId, Text, Trainer, TrainerVersion,
+};
 
 pub trait Source: Send + Sync {
     /// The source of every `Ref` it mints, and the domain of its texts.
@@ -77,14 +79,34 @@ pub trait Imports: Source {
     fn kind(&self) -> ImportKind;
     /// The trainers imported, then again after every change to them.
     fn imported(&self) -> BoxStream<'static, Vec<Imported>>;
-    /// Read through the source before it is kept: a file it cannot run is refused.
-    fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>>;
+    /// Read through the source before it is kept: a file it cannot run is refused. Its stages as they pass, then how it
+    /// ended.
+    fn import(&self, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>>;
+    /// `path` read as `import` reads it, to take `id`'s place: nothing changes until `replace` commits it.
+    fn check(&self, _id: &Ref, _path: PathBuf) -> BoxStream<'static, ImportStep<Draft>> {
+        stream::iter([ImportStep::Done(Err(Failure::new(FailureKind::Unsupported)))]).boxed()
+    }
+    /// `draft`'s file takes its import's place, under the same id; refused when the import changed since the check.
+    fn replace(&self, _draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
+        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
+    /// Forgets `id` and the copy of its file.
+    fn delete(&self, _id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
+        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
 }
 
+#[derive(Clone)]
 pub struct ImportKind {
     pub name: Text,
     /// Without the dot.
     pub extensions: Vec<String>,
+    /// What runs its imports.
+    pub engine: EngineId,
+    /// What an import is, in a line, where a game has none.
+    pub about: Option<Text>,
+    /// What turning a mod off restores, and what it does not.
+    pub off: Option<Text>,
 }
 
 #[derive(Clone)]
@@ -92,6 +114,34 @@ pub struct Imported {
     pub offer: Offer,
     /// The file's name as imported, without its extension.
     pub name: String,
+    /// Where the file was imported from.
+    pub file: Option<PathBuf>,
+    /// When, in Unix seconds.
+    pub imported: Option<u64>,
+}
+
+/// How an import or a check goes: the source's stages in its own words, then how it ended.
+pub enum ImportStep<T> {
+    Stage(ImportStage),
+    Done(Result<T, Failure>),
+}
+
+pub struct ImportStage {
+    pub name: Text,
+    pub detail: Option<Text>,
+    /// Bytes done of a total, while it copies.
+    pub bytes: Option<(u64, u64)>,
+}
+
+/// A file checked to take an import's place (`Imports::check`), not kept yet.
+#[derive(Clone)]
+pub struct Draft {
+    pub id: Ref,
+    /// What the source commits; no one else reads it.
+    pub token: String,
+    /// The cheats that set something, by id and name: the import's now, then the file's.
+    pub before: Vec<(String, String)>,
+    pub after: Vec<(String, String)>,
 }
 
 pub trait Maps: Source {

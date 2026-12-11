@@ -25,7 +25,7 @@ use crate::{
 
 impl FirstRunView {
     pub(super) fn set_up_step(&self, cx: &mut Context<Self>) -> Div {
-        let on: Vec<Engine> = self.engines.read(cx).list().iter().filter(|(_, on)| *on).map(|(engine, _)| engine.clone()).collect();
+        let on: Vec<Engine> = self.engines.read(cx).enabled().cloned().collect();
         let cards: Vec<Div> = on.iter().map(|engine| self.card(engine, cx)).collect();
         let tk = tokens(cx);
         h_flex().gap(tk.u(4.)).items_start().children(cards)
@@ -33,8 +33,7 @@ impl FirstRunView {
 
     /// A part of an engine on is not on this PC.
     pub(super) fn missing(&self, cx: &App) -> bool {
-        let on: Vec<SourceId> =
-            self.engines.read(cx).list().iter().filter(|(_, on)| *on).map(|(engine, _)| engine.source.clone()).collect();
+        let on: Vec<SourceId> = self.engines.read(cx).enabled().map(|engine| engine.source.clone()).collect();
         self.setup.read(cx).parts().iter().any(|part| part.found.is_none() && on.contains(part.id.source()))
     }
 

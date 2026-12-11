@@ -21,6 +21,14 @@ pub const PINNED: &str = "app:pinned";
 /// The notes card's fold id.
 pub const NOTES: &str = "app:notes";
 
+/// A sheet's cheats by what they do (`Sheet::counts`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Counts {
+    pub work: usize,
+    pub wait: usize,
+    pub unsupported: usize,
+}
+
 pub struct Sheet {
     /// Its profile's key.
     pub trainer: Ref,
@@ -190,6 +198,14 @@ impl Sheet {
 
     pub fn cheats(&self) -> &[Cheat] {
         &self.cheats
+    }
+
+    /// Its cheats by what they do: set at once, set once their parent is on, cannot be set (nested under one that
+    /// cannot too, as the list folds them).
+    pub fn counts(&self) -> Counts {
+        let unsupported = (0..self.cheats.len()).filter(|&at| self.outline.unsupported(at)).count();
+        let wait = self.cheats.iter().enumerate().filter(|(at, cheat)| !self.outline.unsupported(*at) && cheat.parent.is_some()).count();
+        Counts { work: self.cheats.len() - unsupported - wait, wait, unsupported }
     }
 
     pub fn parent(&self, index: usize) -> Option<usize> {

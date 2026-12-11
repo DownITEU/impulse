@@ -14,12 +14,13 @@ use gpui_kit::{
     px, relative,
 };
 use i18n::Arg;
+use model::FailureKind;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, capped, icon, panel, pressable, styled, text},
+    widgets::{Callout, Press, Size, Variant, callout, capped, icon, panel, pressable, styled, text},
 };
 
-use super::{Ask, Runs, State, clock::print};
+use super::{Ask, Blocked, Runs, State, clock::print};
 use crate::{
     trainer::Trainers,
     ui::{
@@ -65,14 +66,18 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
     };
     let stoppable = starting.is_some() || matches!(state, State::Live);
     let stopping = matches!(state, State::Stopping);
-    let launchable = run.can_start(game, cx);
+    let blocked = run.blocked(game, cx);
+    // A trainer the user starts: Attach, off while the game is seen not to run, Start game beside it until it is seen.
+    let (user, absent) = (run.user_starts(&game.id, cx), blocked == Some(Blocked::NotRunning));
+    let launchable = blocked.is_none() || absent;
+    let offer_start = user && launchable && !matches!(run.seen(&game.id), Some(Some(_)));
     let stopping_text = t(cx, key::RUN_STOPPING);
     let stop_text = t(cx, key::RUN_STOP);
-    let launch_text = t(cx, key::RUN_LAUNCH);
+    let launch_text = t(cx, if user { key::RUN_ATTACH } else { key::RUN_LAUNCH });
     let enter_text = t(cx, key::RUN_ENTER);
     let close = (starting == Some(Stage::WaitingForApp)).then(|| tf(cx, key::RUN_RIVAL_CLOSE, &[("app", Arg::Str(&rival_name(run, cx)))]));
     let (stop, start, id, support) = (runs.clone(), ask.clone(), game.id.clone(), game.support);
-    let rival = runs.clone();
+    let (rival, starts_game, game_id) = (runs.clone(), runs.clone(), game.id.clone());
     h_flex()
         .gap(tk.u(2.))
         .when_some(starting, |bar, stage| bar.child(text(Text::Label, label(stage, run, cx), cx).text_color(tk.color.accent.ink)))
@@ -93,14 +98,24 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
                     .child(stop_text),
             )
         })
+        .when(offer_start, |bar| {
+            let caption = t(cx, key::RUN_START_GAME);
+            bar.child(
+                pressable("start-game", caption.clone(), Variant::Outline, Role::Neutral, Size::Lg, cx)
+                    .when(covered, |button| button.bg(tk.color.scrim))
+                    .on_press(move |_, _, cx| starts_game.update(cx, |runs, cx| runs.start_game(game_id.clone(), cx)))
+                    .child(caption),
+            )
+        })
         .when(launchable, |bar| {
             let face = pressable("launch", launch_text.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
-                .pl(tk.u(4.))
-                .gap(tk.u(3.))
-                .on_press(move |_, window, cx| start.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx)))
-                .child(icon(Icon::Play.path(), 13., tk.color.accent.fg))
+                .on_press_unless(absent, move |_, window, cx| start.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx)))
+                .when(!user, |face| face.pl(tk.u(4.)).gap(tk.u(3.)).child(icon(Icon::Play.path(), 13., tk.color.accent.fg)))
                 .child(launch_text);
-            bar.child(capped(face, "launch-key", enter_text, Variant::Solid, Role::Accent, Size::Lg, cx))
+            match absent {
+                true => bar.child(face),
+                false => bar.child(capped(face, "launch-key", enter_text, Variant::Solid, Role::Accent, Size::Lg, cx)),
+            }
         })
 }
 
@@ -154,14 +169,30 @@ pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, strip: bool,
 }
 
 /// The line above the cheat list while the trainer is not live; none while it starts or stops, which the list's first
-/// section says (`busy`).
+/// section says (`busy`). A game the user starts: whether it runs, which a press finding none says again.
 pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
     let tk = tokens(cx);
-    match runs.state(game) {
-        State::Failed(error) => Some(text(Text::Meta, why(cx, error), cx).text_color(tk.color.warning.ink)),
-        State::Idle | State::Live => Some(text(Text::Meta, t(cx, key::RUN_IDLE), cx).text_color(tk.color.text_3)),
-        State::Starting(_) | State::Stopping => None,
+    let line = |words: SharedString, color| text(Text::Meta, words, cx).text_color(color);
+    let dotted =
+        |words, color| h_flex().items_center().gap(tk.u(2.)).child(div().size(px(7.)).flex_none().bg(color)).child(line(words, color));
+    match (runs.state(game), runs.seen(game)) {
+        (State::Failed(error), _) if runs.ended_by_itself(game).is_some() => Some(dotted(why(cx, error), tk.color.danger.ink)),
+        (State::Failed(error), _) if error.kind != FailureKind::ExternalLaunch => Some(line(why(cx, error), tk.color.warning.ink)),
+        (_, Some(Some(process))) => {
+            let exe = process.path.file_name().unwrap_or_default().to_string_lossy();
+            Some(dotted(tf(cx, key::RUN_RUNNING, &[("exe", Arg::Str(&exe))]), tk.color.success.ink))
+        }
+        (State::Starting(_) | State::Stopping, _) => None,
+        (State::Failed(_) | State::Idle, _) if runs.user_starts(game, cx) => Some(line(t(cx, key::RUN_START_FIRST), tk.color.text_2)),
+        _ => Some(line(t(cx, key::RUN_IDLE), tk.color.text_3)),
     }
+}
+
+/// Over the cheat list, until the next run: a live run that ended by itself, and that its mods may stay on.
+pub fn ended_callout(runs: &Runs, game: &GameId, cx: &App) -> Option<Callout> {
+    let error = runs.ended_by_itself(game)?;
+    let title = tf(cx, key::RUN_ENDED, &[("why", Arg::Str(&why(cx, error)))]);
+    Some(callout(Role::Danger, title).description(t(cx, key::RUN_UNSTOPPED)).glyph(Icon::Warn.path()))
 }
 
 fn caption(label: SharedString, cx: &App) -> Div {

@@ -13,7 +13,7 @@ use crate::{
     cheat_engine::CheatEngine,
     engine::{Engine, Record},
     failed,
-    index::{Entry, Index},
+    index::Index,
     mapping::{Mapped, map},
     run::Runner,
     table::{self, ForCe},
@@ -23,46 +23,50 @@ use crate::{
 /// What a run of a table waits for after its process shows, as for a trainer that says nothing.
 const MINIMUM_AGE: Duration = Duration::from_secs(8);
 
-pub fn trainer(index: Arc<Index>, ce: Arc<CheatEngine>, id: String) -> BoxStream<'static, Snapshot<Trainer>> {
+/// The sheet of `revision`, the one the offer was made of; the entry's latest when none is named.
+pub fn trainer(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: Option<String>) -> BoxStream<'static, Snapshot<Trainer>> {
     let kept = {
         let index = index.clone();
         blocking::unblock(move || {
             let entry = index.get(&id)?;
-            let mapped = index.records(&entry.revision).map(|records| map(&records));
-            // The count listed follows the mapping in use.
-            mapped.iter().for_each(|mapped| index.set_cheats(&entry.id, cheats(mapped)));
-            Some((mapped, entry))
+            let revision = revision.unwrap_or(entry.revision);
+            // A replaced revision's files are gone: an offer made of it is out of date.
+            index.has(&revision).then_some(())?;
+            let mapped = index.records(&revision).map(|records| map(&records));
+            // The count listed follows the mapping in use, while the entry still has that revision.
+            mapped.iter().for_each(|mapped| index.set_cheats(&entry.id, &revision, cheats(mapped)));
+            Some((mapped, entry.id, revision))
         })
     };
     stream::once(kept)
         .flat_map(move |found| -> BoxStream<'static, Snapshot<Trainer>> {
-            let Some((mapped, entry)) = found else {
+            let Some((mapped, id, revision)) = found else {
                 let gone = anyhow!("no such table").context(Failure::new(FailureKind::NotFound));
                 return stream::iter([Snapshot::Cached(None), Snapshot::Fresh(Err(failed("table", gone)))]).boxed();
             };
             if let Some(mapped) = mapped {
-                return stream::iter([Snapshot::Cached(Some(sheet(mapped, index.clone(), ce.clone(), entry.revision)))]).boxed();
+                return stream::iter([Snapshot::Cached(Some(sheet(mapped, index.clone(), ce.clone(), revision)))]).boxed();
             }
-            let fresh = fresh(index.clone(), ce.clone(), entry).map(|fresh| Snapshot::Fresh(fresh.map_err(|e| failed("table", e))));
+            let fresh = fresh(index.clone(), ce.clone(), id, revision).map(|fresh| Snapshot::Fresh(fresh.map_err(|e| failed("table", e))));
             stream::iter([Snapshot::Cached(None)]).chain(stream::once(fresh)).boxed()
         })
         .boxed()
 }
 
 /// Reads the table again and keeps what CE answered.
-async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, entry: Entry) -> Result<Trainer> {
+async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: String) -> Result<Trainer> {
     let table = {
-        let (index, revision) = (index.clone(), entry.revision.clone());
+        let (index, revision) = (index.clone(), revision.clone());
         blocking::unblock(move || table::for_ce(&index.text(&revision)?).with_context(unread)).await?
     };
     let records = read(ce.clone(), table).await?;
     let mapped = map(&records);
     blocking::unblock(move || {
-        index.set_cheats(&entry.id, cheats(&mapped));
-        if let Err(e) = index.keep_records(&entry.revision, records) {
-            log::warn!("table {}: records not kept: {e:#}", entry.id);
+        index.set_cheats(&id, &revision, cheats(&mapped));
+        if let Err(e) = index.keep_records(&revision, records) {
+            log::warn!("table {id}: records not kept: {e:#}");
         }
-        Ok(sheet(mapped, index, ce, entry.revision))
+        Ok(sheet(mapped, index, ce, revision))
     })
     .await
 }
@@ -74,13 +78,18 @@ pub async fn read(ce: Arc<CheatEngine>, table: ForCe) -> Result<Vec<Record>> {
     engine.load(table).await.with_context(unread)
 }
 
-fn unread() -> Failure {
+pub fn unread() -> Failure {
     Failure::new(FailureKind::Internal).saying(texts::text(READ_FAILED))
 }
 
 /// The cheats that set something.
 pub fn cheats(mapped: &Mapped) -> u32 {
-    mapped.cheats.iter().filter(|cheat| cheat.key.is_some()).count() as u32
+    mapped.cheats.iter().filter(|cheat| sets(cheat)).count() as u32
+}
+
+/// Whether a cheat sets something: one without a key is shown only.
+pub fn sets(cheat: &model::Cheat) -> bool {
+    cheat.key.is_some()
 }
 
 /// Run on the install's biggest process: a table names no executable.

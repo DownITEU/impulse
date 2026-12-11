@@ -1,0 +1,106 @@
+//! What the user does with a game's trainers by engine and with an import: the engine a game uses, an import taken off
+//! a game and put back, a newer file in its place, an import deleted. Nothing changes for a game a run holds.
+
+use std::cell::Cell;
+
+use client::library::{GameId, Removed};
+use futures::{
+    FutureExt,
+    future::{self, BoxFuture},
+};
+use gpui_kit::{App, Context, Entity, Task, Window};
+use i18n::Arg;
+use model::{Draft, EngineId, Failure, FailureKind, Imported, Ref};
+use tweak_ui::widgets::{Toasts, toast};
+
+use super::{Library, LibraryEvent, source_menu::pick_file};
+use crate::ui::{
+    key,
+    text::{app_text, t, tf},
+};
+
+/// Asks for a newer file of `trainer`, an import, checks it and asks before it takes the import's place.
+pub fn replace_file(library: &Entity<Library>, trainer: Ref, cx: &mut App) {
+    pick_file(library, &trainer.source().clone(), move |library, file, cx| library.check_file(trainer, file, cx), cx);
+}
+
+/// Takes `trainer`, an import, off `game`'s engine in use, with no question: the toast's Undo puts it back.
+pub fn remove_from_game(library: &Entity<Library>, game: &GameId, trainer: &Ref, window: &mut Window, cx: &mut App) {
+    let Some(opened) = library.read(cx).game(game).cloned() else { return };
+    let Some(engine) = opened.engine.clone() else { return };
+    let tab = opened.tabs.iter().find(|tab| tab.engine == engine);
+    let name = tab.and_then(|tab| tab.choices().find(|choice| choice.offer.id == *trainer)).map(|choice| choice.name.clone());
+    let Some(removed) = library.update(cx, |library, cx| library.remove(game, &engine, trainer, cx)) else { return };
+    let (Some(name), Some(toasts)) = (name, Toasts::of(window, cx)) else { return };
+    let (library, removed, trainer) = (library.clone(), Cell::new(Some(removed)), trainer.clone());
+    let note = toast(tf(cx, key::PAGE_TABLE_REMOVED, &[("name", Arg::Str(&name))])).action(t(cx, key::PAGE_UNDO), move |_, cx| {
+        // One deleted meanwhile stays gone.
+        let Some(removed) = removed.take().filter(|_| library.read(cx).imported(&trainer).is_some()) else { return };
+        library.update(cx, |library, cx| library.restore(removed, cx));
+    });
+    toasts.push(note, cx);
+}
+
+impl Library {
+    /// Uses `engine`'s trainer for `game`.
+    pub fn activate(&mut self, game: &GameId, engine: &EngineId, cx: &mut Context<Self>) {
+        if !self.holds.holds(game) {
+            self.selections.activate(game, engine);
+            self.relink(cx);
+        }
+    }
+
+    /// Takes `trainer` off `game`'s `engine`: in use, the one used before takes its place. What puts it back.
+    pub fn remove(&mut self, game: &GameId, engine: &EngineId, trainer: &Ref, cx: &mut Context<Self>) -> Option<Removed> {
+        if self.holds.holds(game) {
+            return None;
+        }
+        let removed = self.selections.remove(game, engine, trainer)?;
+        self.relink(cx);
+        Some(removed)
+    }
+
+    pub fn restore(&mut self, removed: Removed, cx: &mut Context<Self>) {
+        if !self.holds.holds(removed.game()) {
+            self.selections.restore(removed);
+            self.relink(cx);
+        }
+    }
+
+    /// Commits a checked file: the import keeps its id, so the games keeping it keep their pins, collections and keys.
+    /// The import's new list brings the new revision to them.
+    pub fn replace(&self, draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
+        if self.in_a_run(&draft.id) {
+            return future::ready(Err(held())).boxed();
+        }
+        self.registry.replace(draft)
+    }
+
+    /// Deletes `trainer` and the copy of its file: every game keeping it lets it go, and what the user kept of it goes.
+    pub fn delete(&mut self, trainer: Ref, cx: &mut Context<Self>) -> Task<Result<(), Failure>> {
+        if self.in_a_run(&trainer) {
+            return Task::ready(Err(held()));
+        }
+        let deleted = self.registry.delete(&trainer);
+        cx.spawn(async move |library, cx| {
+            deleted.await?;
+            library
+                .update(cx, |library, cx| {
+                    library.selections.purge(&trainer);
+                    library.relink(cx);
+                    cx.emit(LibraryEvent::Deleted(trainer));
+                })
+                .ok();
+            Ok(())
+        })
+    }
+
+    /// A run holds a game keeping `trainer`.
+    fn in_a_run(&self, trainer: &Ref) -> bool {
+        self.list.as_ref().is_some_and(|list| list.keeping(trainer).any(|game| self.holds.holds(&game.id)))
+    }
+}
+
+fn held() -> Failure {
+    Failure::new(FailureKind::Refused).saying(app_text(key::LIBRARY_HELD))
+}

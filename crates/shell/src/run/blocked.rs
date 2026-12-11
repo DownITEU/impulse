@@ -14,6 +14,8 @@ pub enum Blocked {
     NotHosted,
     /// Its cheat list is not there yet.
     NoTrainer,
+    /// Its trainer attaches only to a game the user started, and the game does not run.
+    NotRunning,
 }
 
 impl Runs {
@@ -26,6 +28,8 @@ impl Runs {
             Some(Blocked::NotHosted)
         } else if self.trainers.read(cx).sheet(&game.id).is_none() {
             Some(Blocked::NoTrainer)
+        } else if self.seen(&game.id) == Some(None) {
+            Some(Blocked::NotRunning)
         } else {
             None
         }

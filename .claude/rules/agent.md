@@ -28,3 +28,4 @@ The game's process: find it, check what may enter it, load a DLL into it, start 
 ## Decisions
 - Revocation is not checked: it needs the network, and a trainer must start offline.
 - Protected processes that cannot be opened are skipped by the search, not errors.
+- `watch` wakes on a top-level window shown by a matching process and on the match's exit, never on a timer: a program that never shows a window is not seen (games do).

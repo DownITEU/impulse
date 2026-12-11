@@ -120,6 +120,13 @@ impl Store {
         !self.saved.trainers.is_empty()
     }
 
+    /// Forgets the keys the user chose for `trainer`.
+    pub fn forget(&mut self, trainer: &Ref) {
+        if self.saved.trainers.contains_key(trainer) {
+            self.saved.edit(|saved| saved.trainers.remove(trainer));
+        }
+    }
+
     /// Every slot goes back to its source's key; the switches stay.
     pub fn reset(&mut self) {
         self.saved.edit(|saved| saved.trainers.clear());

@@ -15,9 +15,9 @@ use futures::{
     stream::{self, BoxStream},
 };
 use model::{
-    AccountMap, AccountMaps, Accounts, Caches, Canvas, Downloads, Failure, FailureKind, Files, Folder, Folders, Form, Game, Games,
-    ImportKind, Imported, Imports, Locale, Map, MapOffer, Maps, Offer, Overlays, Part, Process, Ref, Setup, SignIn, Snapshot, Source,
-    SourceId, Step, Store, Text, Title, Titles, Trainer, TrainerVersion, Trainers,
+    AccountMap, AccountMaps, Accounts, Caches, Canvas, Downloads, Draft, Failure, FailureKind, Files, Folder, Folders, Form, Game, Games,
+    ImportKind, ImportStep, Imported, Imports, Locale, Map, MapOffer, Maps, Offer, Overlays, Part, Process, Ref, Setup, SignIn, Snapshot,
+    Source, SourceId, Step, Store, Text, Title, Titles, Trainer, TrainerVersion, Trainers,
 };
 use scope::{Consents, Scope};
 
@@ -342,9 +342,37 @@ impl Registry {
             .boxed()
     }
 
-    pub fn import(&self, source: &SourceId, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
-        let routed = self.route(source, |c| c.imports.as_ref());
-        routed.map_or_else(|| future::ready(Err(unserved(source.as_str()))).boxed(), |(source, _)| source.import(path))
+    /// Ends early, with no `Done`, when its source is turned off.
+    pub fn import(&self, source: &SourceId, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>> {
+        self.imports(source, |source| source.import(path))
+    }
+
+    /// Ends early, with no `Done`, when its source is turned off.
+    pub fn check_import(&self, id: &Ref, path: PathBuf) -> BoxStream<'static, ImportStep<Draft>> {
+        self.imports(id.source(), |source| source.check(id, path))
+    }
+
+    pub fn replace(&self, draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
+        match self.route(draft.id.source(), |c| c.imports.as_ref()) {
+            Some((source, _)) => source.replace(draft),
+            None => future::ready(Err(unserved(&draft.id))).boxed(),
+        }
+    }
+
+    pub fn delete(&self, id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
+        let routed = self.route(id.source(), |c| c.imports.as_ref());
+        routed.map_or_else(|| future::ready(Err(unserved(id))).boxed(), |(source, _)| source.delete(id))
+    }
+
+    fn imports<T: Send + 'static>(
+        &self,
+        source: &SourceId,
+        ask: impl FnOnce(&dyn Imports) -> BoxStream<'static, ImportStep<T>>,
+    ) -> BoxStream<'static, ImportStep<T>> {
+        match self.route(source, |c| c.imports.as_ref()) {
+            Some((source, scope)) => scope.cut(ask(&*source)),
+            None => stream::iter([ImportStep::Done(Err(unserved(source.as_str())))]).boxed(),
+        }
     }
 
     fn entries(&self) -> std::sync::RwLockReadGuard<'_, Vec<Entry>> {

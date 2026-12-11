@@ -19,8 +19,12 @@ pub enum Entry {
     OwnTrainer,
     /// A trainer from a file this source imports, as the game's.
     Import(SourceId),
+    /// Takes the import in use off the game.
+    Unimport,
     /// A list of the trainer's releases beside it, never picked itself.
     Version,
+    /// The game's overlay modes beside it, never picked itself.
+    Overlay,
 }
 
 /// What an entry of the menu says; the shell words it.
@@ -37,12 +41,16 @@ pub enum Label {
     OwnTrainer,
     /// The import kind's name.
     Import(Text),
+    Unimport,
     Version,
+    Overlay,
 }
 
-/// The menu: the launcher's install first, then the picked executable, then what to do with one, then the trainer's
-/// choice, one import per importing source (`imports`, with its kind's name) and its release; and the entry in use.
-pub fn entries(game: &Game, imports: &[(SourceId, Text)]) -> (Vec<(Entry, Label)>, usize) {
+/// The menu in two groups: the game's (the launcher's install first, then the picked executable, what to do with one,
+/// its overlay), then the engine in use's: an importing engine's (`import`: its source and its kind's name) import and
+/// removal of the one in use, else the trainer's choice and its release. The entry in use, and where the engine's
+/// group starts.
+pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, Label)>, usize, usize) {
     let mut sources: Vec<(bool, &Install)> = [(false, game.install.as_ref()), (true, game.other.as_ref())]
         .into_iter()
         .filter_map(|(other, found)| Some((other, &found?.install)))
@@ -64,17 +72,27 @@ pub fn entries(game: &Game, imports: &[(SourceId, Text)]) -> (Vec<(Entry, Label)
     if picked {
         entries.push((Entry::Forget, Label::Remove));
     }
-    entries.push((Entry::Trainer, Label::Trainer));
-    if game.trainer_from.is_some() {
-        entries.push((Entry::OwnTrainer, Label::OwnTrainer));
-    }
-    entries.extend(imports.iter().map(|(source, name)| (Entry::Import(source.clone()), Label::Import(name.clone()))));
-    // An imported file has no releases.
+    entries.push((Entry::Overlay, Label::Overlay));
+    let engine = entries.len();
     let imported = game.trainer_from.as_ref().is_some_and(|from| from.record.is_none());
-    if game.support != Support::NoTrainer && !imported {
-        entries.push((Entry::Version, Label::Version));
+    match import {
+        Some((source, name)) => {
+            entries.push((Entry::Import(source.clone()), Label::Import(name.clone())));
+            if imported {
+                entries.push((Entry::Unimport, Label::Unimport));
+            }
+        }
+        None => {
+            entries.push((Entry::Trainer, Label::Trainer));
+            if game.trainer_from.is_some() {
+                entries.push((Entry::OwnTrainer, Label::OwnTrainer));
+            }
+            if game.support != Support::NoTrainer {
+                entries.push((Entry::Version, Label::Version));
+            }
+        }
     }
-    (entries, current)
+    (entries, current, engine)
 }
 
 pub fn exe(install: &Install) -> Option<&Path> {
@@ -140,7 +158,9 @@ mod tests {
             hero: None,
             thumbnail: None,
             record: Some(Arc::new(record())),
+            engine: None,
             trainer_from: None,
+            tabs: Vec::new(),
             others: Vec::new(),
             install: Some(install),
             other,
@@ -153,10 +173,11 @@ mod tests {
     fn the_launcher_comes_first_and_a_picked_exe_can_be_changed_or_removed() {
         let steam = install(Origin::Launcher(StoreId::parse("steam:1").unwrap()));
         let exe = install(Origin::Picked(r"C:\g\game.exe".into()));
-        let (only, current) = entries(&game(steam.clone(), None), &[]);
+        let (only, current, engine) = entries(&game(steam.clone(), None), None);
         let store = (Entry::Use(false), Label::Store("STEAM".into()));
-        assert_eq!((only, current), (vec![store, (Entry::Pick, Label::Add), (Entry::Trainer, Label::Trainer)], 0));
-        let (both, current) = entries(&game(exe, Some(steam)), &[]);
+        let overlay = (Entry::Overlay, Label::Overlay);
+        assert_eq!((only, current, engine), (vec![store, (Entry::Pick, Label::Add), overlay, (Entry::Trainer, Label::Trainer)], 0, 3));
+        let (both, current, _) = entries(&game(exe, Some(steam)), None);
         assert_eq!(current, 1);
         assert_eq!(
             both,
@@ -165,6 +186,7 @@ mod tests {
                 (Entry::Use(false), Label::Exe("game.exe".into())),
                 (Entry::Pick, Label::Change),
                 (Entry::Forget, Label::Remove),
+                (Entry::Overlay, Label::Overlay),
                 (Entry::Trainer, Label::Trainer)
             ]
         );
@@ -181,11 +203,11 @@ mod tests {
             revision: None,
         };
         linked.trainer_from = Some(crate::library::Choice { offer, name: "T".into(), record: Some(Ref::parse("t:2").unwrap()) });
-        assert_eq!(entries(&linked, &[]).0.last(), Some(&(Entry::OwnTrainer, Label::OwnTrainer)));
+        assert_eq!(entries(&linked, None).0.last(), Some(&(Entry::OwnTrainer, Label::OwnTrainer)));
     }
 
     #[test]
-    fn a_game_on_an_imported_trainer_offers_imports_and_no_releases() {
+    fn an_importing_engine_offers_its_import_and_the_removal_of_the_one_in_use_and_no_releases() {
         let mut imported = game(install(Origin::Launcher(StoreId::parse("gog:1").unwrap())), None);
         let offer = model::Offer {
             id: Ref::parse("t:1").unwrap(),
@@ -197,16 +219,17 @@ mod tests {
         imported.trainer_from = Some(crate::library::Choice { offer, name: "T".into(), record: None });
         imported.support = Support::NotChecked;
         let tables = SourceId::new("tables").unwrap();
-        let kinds = [(tables.clone(), model::Text::Plain("Table".into()))];
-        let tail: Vec<Entry> = entries(&imported, &kinds).0.into_iter().map(|(entry, _)| entry).collect();
-        assert_eq!(tail[tail.len() - 3..], [Entry::Trainer, Entry::OwnTrainer, Entry::Import(tables)]);
+        let kind = (tables.clone(), model::Text::Plain("Table".into()));
+        let (all, _, engine) = entries(&imported, Some(&kind));
+        let tail: Vec<Entry> = all.into_iter().skip(engine).map(|(entry, _)| entry).collect();
+        assert_eq!(tail, [Entry::Import(tables), Entry::Unimport]);
     }
 
     #[test]
     fn a_game_with_a_trainer_ends_the_menu_with_its_releases() {
         let mut ready = game(install(Origin::Launcher(StoreId::parse("gog:1").unwrap())), None);
-        assert!(entries(&ready, &[]).0.iter().all(|(entry, _)| *entry != Entry::Version));
+        assert!(entries(&ready, None).0.iter().all(|(entry, _)| *entry != Entry::Version));
         ready.support = Support::Ready;
-        assert_eq!(entries(&ready, &[]).0.last(), Some(&(Entry::Version, Label::Version)));
+        assert_eq!(entries(&ready, None).0.last(), Some(&(Entry::Version, Label::Version)));
     }
 }

@@ -58,7 +58,7 @@ pub struct Trainers {
     profiles: Profiles,
     shelf: Shelf,
     /// The games' loads, by the trainer and release each asks for.
-    loading: HashSet<(GameId, Ref, Option<String>)>,
+    loading: HashSet<(GameId, Stamp)>,
     /// The release the user chose, by trainer: a release is its trainer's, so a change of trainer needs no cleanup.
     chosen: HashMap<Ref, String>,
     /// A trainer's releases, asked when the hero's menu opens; again after a failure.
@@ -91,7 +91,8 @@ impl Trainers {
         .detach();
         cx.subscribe(&library, |trainers, _, event: &LibraryEvent, cx| match event {
             // A map link is not the trainer's; an import's trainer comes as `Retrained`.
-            LibraryEvent::Linked | LibraryEvent::Imported(_) => {}
+            LibraryEvent::Linked | LibraryEvent::Importing => {}
+            LibraryEvent::Deleted(trainer) => trainers.profiles.forget_trainer(trainer),
             LibraryEvent::Retrained(game) => {
                 trainers.shelf.forget(game);
                 trainers.open(cx);
@@ -390,8 +391,8 @@ impl Trainers {
         if game.support == Support::NoTrainer || self.shelf.is_current(&game.id, &stamp) {
             return;
         }
-        // One task per game, trainer and release: a second open while it runs changes nothing.
-        let key = (game.id.clone(), offer.id.clone(), stamp.version.clone());
+        // One task per game and stamp: a second open while it runs changes nothing.
+        let key = (game.id.clone(), stamp.clone());
         if !self.loading.insert(key.clone()) {
             return;
         }
@@ -459,14 +460,19 @@ impl Trainers {
 
     /// Another trainer than `trainer`, or another release than `stamp`'s, is in use for `game` now.
     fn replaced(&self, game: &GameId, trainer: &Ref, stamp: &Stamp, cx: &App) -> bool {
-        self.superseded(game, trainer, cx) || self.chosen.get(trainer) != stamp.version.as_ref()
+        // A replaced file is another revision, a switched install another build.
+        let asked = |now: &Stamp| (&now.trainer, &now.revision, now.build) != (&stamp.trainer, &stamp.revision, stamp.build);
+        self.listed(game, cx).is_some_and(|game| asked(&game.stamp)) || self.chosen.get(trainer) != stamp.version.as_ref()
     }
 
     /// Another trainer than `trainer` is in use for `game` now.
     fn superseded(&self, game: &GameId, trainer: &Ref, cx: &App) -> bool {
+        self.listed(game, cx).is_some_and(|game| game.stamp.trainer.as_ref() != Some(trainer))
+    }
+
+    fn listed<'a>(&self, game: &GameId, cx: &'a App) -> Option<&'a Game> {
         let library = self.library.read(cx);
-        let current = library.opened().filter(|open| open.id == *game).or_else(|| library.game(game));
-        current.is_some_and(|game| game.stamp.trainer.as_ref() != Some(trainer))
+        library.opened().filter(|open| open.id == *game).or_else(|| library.game(game)).map(|game| &**game)
     }
 
     /// Drops `game`'s copy of a trainer it no longer uses, unless a run holds it; whether a shown one went.

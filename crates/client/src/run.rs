@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use blocking::unblock;
-use model::{Failure, FailureKind, Install, Launch, Live, Match, Plan, Process, Rival, Rule};
+use futures::{StreamExt, channel::mpsc, stream::BoxStream};
+use model::{Failure, FailureKind, Install, Launch, Live, Match, Plan, Process, Rival, Rule, Target};
 
 use crate::profile::{GameProfile, TrainerProfile, Values};
 
@@ -44,7 +45,7 @@ pub async fn start(install: Install, matched: Option<Match>, plan: Plan, mut sta
     }
 
     let required = plan.launch == Launch::Required;
-    let rule = Rule { target: plan.target, location: install.location, alternates: install.alternates };
+    let rule = rule(&plan.target, &install);
     let mut running_now = rule.clone();
     // A game the run must start counts at any age: one started a moment ago runs all the same.
     if required {
@@ -92,6 +93,25 @@ pub fn start_game(install: &Install, matched: Option<&Match>) -> Result<()> {
     let started = launchers::start(&install.origin, &install.location, app, None)?;
     let none = || Failure { detail: "no launcher here starts the game".into(), ..Failure::new(FailureKind::LaunchFailed) };
     started.then_some(()).ok_or_else(none)
+}
+
+/// The process `target` names in `install`.
+pub fn rule(target: &Target, install: &Install) -> Rule {
+    Rule { target: target.clone(), location: install.location.clone(), alternates: install.alternates.clone() }
+}
+
+/// Whether `rule`'s process runs now, then each change, at any age; dropping the stream stops the watch. For a
+/// trainer that attaches only to a game the user started: Attach waits for it.
+pub fn seen(rule: Rule) -> Result<BoxStream<'static, Option<Process>>> {
+    let (sender, receiver) = mpsc::unbounded();
+    let watch = agent::watch(rule, move |process| sender.unbounded_send(process).is_ok())?;
+    Ok(receiver
+        .map(move |process| {
+            // The stream holds the watch: it ends with it.
+            let _held = &watch;
+            process
+        })
+        .boxed())
 }
 
 /// Ends the processes of `rival` (blocking), as the user asked while a run waits for them to close.

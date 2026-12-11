@@ -265,7 +265,7 @@ impl Sidebar {
         let warn = tokens(cx).color.warning.ink;
         let (id, name) = (game.id.clone(), SharedString::from(&game.name));
         let row = self
-            .row(number, &game.id, name.clone(), game.thumbnail.clone(), game.support == Support::NoTrainer, rail, cx)
+            .row(number, &game.id, name.clone(), game.thumbnail.clone(), !game.any_trainer(), rail, cx)
             .on_press(cx.listener(move |view, _, _, cx| view.library.update(cx, |library, cx| library.open(id.clone(), cx))));
         if rail {
             return row.tip(tip(name).side(Side::Right)).into_any_element();

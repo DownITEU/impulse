@@ -1,23 +1,32 @@
 //! The tables the user imported. `imports.json` commits each; a table's file and CE's records of it are kept under its
-//! revision, the file's SHA-256, so a crash between writes never pairs one revision's file with another's.
+//! revision, the file's SHA-256, so a crash between writes never pairs one revision's file with another's. A file
+//! checked to replace a table waits in `drafts`, apart from the live ones, until `commit`.
 
 use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use disk::Stored;
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use model::{Failure, FailureKind};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{ANSWERS, Record};
+use crate::{
+    engine::{ANSWERS, Record},
+    mapping::map,
+    sheet,
+    texts::{CHANGED, TAKEN, app_text},
+};
 
 const FILE: &str = "imports.json";
 const FILES: &str = "files";
 const RECORDS: &str = "records";
+const DRAFTS: &str = "drafts";
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -32,6 +41,12 @@ pub struct Entry {
     pub revision: String,
     /// The cheats it sets, as last mapped.
     pub cheats: u32,
+    /// Where the file was imported from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
+    /// When, in Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<u64>,
 }
 
 /// CE's records of one revision, as `rpc.lua` answered.
@@ -50,12 +65,17 @@ pub struct Index {
 struct State {
     saved: Stored<Saved>,
     watchers: Vec<UnboundedSender<Vec<Entry>>>,
+    /// The revisions of the checked files waiting in `drafts`; a restart loses them.
+    drafts: HashSet<String>,
 }
 
 impl Index {
     /// Reads `imports.json` and removes the files no entry names (blocking): before anyone reads or writes them.
     pub fn load(root: &Path) -> Self {
-        let state = Mutex::new(State { saved: Stored::load(root.join(FILE)), watchers: Vec::new() });
+        // A draft never outlives the run that checked it.
+        let _ = fs::remove_dir_all(root.join(DRAFTS));
+        let saved = Stored::load(root.join(FILE));
+        let state = Mutex::new(State { saved, watchers: Vec::new(), drafts: HashSet::new() });
         let index = Self { root: root.to_owned(), state };
         index.sweep();
         index
@@ -78,6 +98,11 @@ impl Index {
         self.state().saved.tables.iter().find(|entry| entry.revision == revision).cloned()
     }
 
+    /// Whether the files of `revision` are kept (blocking).
+    pub fn has(&self, revision: &str) -> bool {
+        self.file(revision).is_file()
+    }
+
     /// The table's text (blocking).
     pub fn text(&self, revision: &str) -> Result<String> {
         Ok(fs::read_to_string(self.file(revision))?)
@@ -94,24 +119,82 @@ impl Index {
     }
 
     /// Keeps `text` and its records, then commits the entry (blocking). A table of that revision listed meanwhile is
-    /// the one answered: one file imported twice at once is one table.
+    /// the one answered: one file imported twice at once is one table. Under the lock: a removal meanwhile would take
+    /// the files written.
     pub fn add(&self, entry: Entry, text: &[u8], records: Vec<Record>) -> Result<Entry> {
-        disk::replace(&self.file(&entry.revision), text)?;
-        self.keep_records(&entry.revision, records)?;
         let mut state = self.state();
         if let Some(listed) = state.saved.tables.iter().find(|listed| listed.revision == entry.revision) {
             return Ok(listed.clone());
         }
+        disk::replace(&self.file(&entry.revision), text)?;
+        self.keep_records(&entry.revision, records)?;
         state.saved.try_edit(|saved| saved.tables.push(entry.clone()))?;
         state.tell();
         Ok(entry)
     }
 
-    /// A count mapped anew; a failed save holds until the app closes.
-    pub fn set_cheats(&self, id: &str, cheats: u32) {
+    /// Keeps a checked file and its records apart from the live ones (blocking).
+    pub fn stage(&self, revision: &str, text: &[u8], records: Vec<Record>) -> Result<()> {
+        disk::replace(&self.draft_file(revision), text)?;
+        disk::write_json(&self.draft_records(revision), &Kept { answers: ANSWERS, records })?;
+        self.state().drafts.insert(revision.to_owned());
+        Ok(())
+    }
+
+    /// Makes the staged file of `revision` the one of entry `id`, if that entry still has `base` (blocking). The files move
+    /// and the entry changes under one lock, so a second commit over the same base finds the first one's.
+    /// `file`: where the checked file came from.
+    pub fn commit(&self, id: &str, base: &str, revision: &str, file: Option<PathBuf>) -> Result<Entry> {
         let mut state = self.state();
-        if state.saved.tables.iter().any(|entry| entry.id == id && entry.cheats != cheats) {
-            state.saved.edit(|saved| saved.tables.iter_mut().filter(|entry| entry.id == id).for_each(|entry| entry.cheats = cheats));
+        let entry = state.saved.tables.iter().find(|entry| entry.id == id).cloned();
+        let entry = entry.ok_or_else(|| anyhow!("no such table").context(Failure::new(FailureKind::NotFound)))?;
+        if entry.revision != base {
+            let changed = Failure::new(FailureKind::Refused).saying(app_text(CHANGED));
+            return Err(anyhow!("table {id} changed since the check").context(changed));
+        }
+        if revision == base {
+            return Ok(entry);
+        }
+        if let Some(other) = state.saved.tables.iter().find(|entry| entry.revision == revision) {
+            let taken = Failure::new(FailureKind::Refused).saying(app_text(TAKEN).arg("name", other.name.clone()));
+            return Err(anyhow!("revision is table {}", other.id).context(taken));
+        }
+        let gone = || Failure::new(FailureKind::NotFound);
+        if !state.drafts.contains(revision) {
+            return Err(anyhow!("no checked file").context(gone()));
+        }
+        let kept: Kept = disk::read(&self.draft_records(revision)).ok_or_else(|| anyhow!("checked records not read").context(gone()))?;
+        for dir in [FILES, RECORDS] {
+            fs::create_dir_all(self.root.join(dir))?;
+        }
+        disk::rename(&self.draft_file(revision), &self.file(revision))?;
+        disk::rename(&self.draft_records(revision), &self.records_file(revision))?;
+        let updated =
+            Entry { revision: revision.to_owned(), cheats: sheet::cheats(&map(&kept.records)), file, imported: Some(now()), ..entry };
+        state.saved.try_edit(|saved| saved.tables.iter_mut().filter(|entry| entry.id == id).for_each(|entry| *entry = updated.clone()))?;
+        state.drafts.remove(revision);
+        self.drop_files(&state, base);
+        state.tell();
+        Ok(updated)
+    }
+
+    /// Forgets the table and, when no other has its revision, its files (blocking). One already gone is no error.
+    pub fn remove(&self, id: &str) -> Result<()> {
+        let mut state = self.state();
+        let Some(entry) = state.saved.tables.iter().find(|entry| entry.id == id).cloned() else { return Ok(()) };
+        state.saved.try_edit(|saved| saved.tables.retain(|entry| entry.id != id))?;
+        self.drop_files(&state, &entry.revision);
+        state.tell();
+        Ok(())
+    }
+
+    /// A count mapped anew from `revision`'s records; held only while that is still the entry's, and a failed save holds
+    /// until the app closes.
+    pub fn set_cheats(&self, id: &str, revision: &str, cheats: u32) {
+        let mut state = self.state();
+        let current = |entry: &Entry| entry.id == id && entry.revision == revision;
+        if state.saved.tables.iter().any(|entry| current(entry) && entry.cheats != cheats) {
+            state.saved.edit(|saved| saved.tables.iter_mut().filter(|entry| current(entry)).for_each(|entry| entry.cheats = cheats));
             state.tell();
         }
     }
@@ -134,6 +217,22 @@ impl Index {
         }
     }
 
+    /// The files of `revision`, unless an entry has it.
+    fn drop_files(&self, state: &State, revision: &str) {
+        if state.saved.tables.iter().all(|entry| entry.revision != revision) {
+            let _ = fs::remove_file(self.file(revision));
+            let _ = fs::remove_file(self.records_file(revision));
+        }
+    }
+
+    fn draft_file(&self, revision: &str) -> PathBuf {
+        self.root.join(DRAFTS).join(format!("{revision}.CT"))
+    }
+
+    fn draft_records(&self, revision: &str) -> PathBuf {
+        self.root.join(DRAFTS).join(format!("{revision}.json"))
+    }
+
     fn file(&self, revision: &str) -> PathBuf {
         self.root.join(FILES).join(format!("{revision}.CT"))
     }
@@ -147,55 +246,17 @@ impl Index {
     }
 }
 
+/// Unix seconds.
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
+}
+
 impl State {
     fn tell(&mut self) {
-        let Self { saved, watchers } = self;
+        let Self { saved, watchers, .. } = self;
         watchers.retain(|tx| tx.unbounded_send(saved.tables.clone()).is_ok());
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{collections::BTreeSet, env, process};
-
-    use futures::{StreamExt, executor::block_on_stream};
-
-    use super::*;
-
-    #[test]
-    fn the_index_commits_tables_tells_its_watchers_and_sweeps_what_none_names_at_load() {
-        let root = env::temp_dir().join(format!("impulse-tables-index-{}", process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let index = Index::load(&root);
-        let ids = |tables: Vec<Entry>| tables.into_iter().map(|entry| entry.id).collect::<Vec<_>>();
-        let mut told = block_on_stream(index.watch().map(ids));
-        let entry = |id: &str, revision: &str| Entry { id: id.into(), name: String::new(), revision: revision.into(), cheats: 1 };
-        index.add(entry("a", "r1"), b"one", Vec::new()).unwrap();
-        index.add(entry("b", "r2"), b"two", Vec::new()).unwrap();
-        assert_eq!(index.add(entry("c", "r2"), b"two", Vec::new()).unwrap().id, "b", "one revision is one table");
-        let lists: Vec<Vec<String>> = told.by_ref().take(3).collect();
-        assert_eq!(lists, [vec![], vec!["a".to_owned()], vec!["a".into(), "b".into()]]);
-
-        fs::write(index.file("r9"), b"").unwrap();
-        index.keep_records("r9", Vec::new()).unwrap();
-        fs::write(root.join(FILES).join(format!("{}x", disk::TEMP)), b"").unwrap();
-        let again = Index::load(&root);
-        let left = |dir: &str| -> BTreeSet<String> {
-            fs::read_dir(root.join(dir)).unwrap().map(|file| file.unwrap().file_name().into_string().unwrap()).collect()
-        };
-        let named = |names: [&str; 2]| names.map(String::from).into();
-        assert_eq!((left(FILES), left(RECORDS)), (named(["r1.CT", "r2.CT"]), named(["r1.json", "r2.json"])));
-        assert_eq!(
-            (again.text("r2").unwrap().as_str(), ids(block_on_stream(again.watch()).next().unwrap())),
-            ("two", vec!["a".to_owned(), "b".into()])
-        );
-
-        disk::write_json(&index.records_file("r2"), &Kept { answers: ANSWERS + 1, records: Vec::new() }).unwrap();
-        assert!(index.records("r2").is_none(), "read again under another rpc.lua");
-
-        fs::write(root.join(FILE), r#"{"version":999}"#).unwrap();
-        drop(Index::load(&root));
-        assert!(root.join(FILES).join("r2.CT").is_file(), "an index this build cannot read names nothing gone");
-        fs::remove_dir_all(root).unwrap();
-    }
-}
+mod tests;

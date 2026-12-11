@@ -393,7 +393,7 @@ impl Hud {
         let close = docks::bar_slot(false, cx)
             .child(docks::bar_button("hud-close", t(cx, key::CLOSE), Icon::Close, cx).on_press(move |_, _, cx| layer.read(cx).leave()));
         let title = game.map(|game| {
-            title(self.trainers.read(cx), game, Text::Headline, cx)
+            title(self.trainers.read(cx), game, Text::Headline, None, cx)
                 .max_w_full()
                 .px(tk.u(3.5))
                 .py(tk.u(2.))

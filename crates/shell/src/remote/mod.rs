@@ -108,6 +108,9 @@ impl Remote {
         cx.subscribe(&runs, |remote, _, event: &RunEvent, cx| {
             if event.changes_state() {
                 remote.touch(Dirty::LIBRARY | Dirty::RUN, cx);
+            } else if matches!(event, RunEvent::Seen) {
+                // Whether the panel may start the game.
+                remote.touch(Dirty::LIBRARY, cx);
             }
         })
         .detach();

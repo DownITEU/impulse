@@ -6,6 +6,7 @@ mod cheats;
 mod clock;
 mod elevation;
 mod resume;
+mod seen;
 mod tracker;
 mod view;
 
@@ -20,8 +21,8 @@ pub use blocked::Blocked;
 use blocking::unblock;
 use cheats::Write;
 use client::{
-    engines::{Engines, Held},
-    library::{Game, GameId},
+    engines::{self, Engines},
+    library::{self, Game, GameId, Holds},
     run::{self, Stage},
 };
 use clock::Clock;
@@ -31,11 +32,11 @@ use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 use model::{Event, Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
 use resume::Resume;
 pub use tracker::{Fix, Lease, Tracked, Tracker};
-pub use view::{busy, run_button, run_note, session_panel};
+pub use view::{busy, ended_callout, run_button, run_note, session_panel};
 
 use crate::{
     library::{Library, LibraryEvent},
-    trainer::{Hold, Trainers},
+    trainer::{Hold, TrainerEvent, Trainers},
 };
 
 pub enum RunEvent {
@@ -50,11 +51,8 @@ pub enum RunEvent {
     Ended,
     /// A hotkey pressed a button cheat.
     Pressed(usize),
-    /// The trainer refused a cheat's value: it went back.
-    Refused {
-        index: usize,
-        failure: Failure,
-    },
+    /// The open game's program came or went, for a trainer the user starts (`Runs::seen`).
+    Seen,
 }
 
 /// A live run as the map follows it.
@@ -117,13 +115,22 @@ enum Play {
     Failed {
         game: GameId,
         error: Failure,
+        /// A live run ended by itself: its trainer may have left mods on.
+        live: bool,
     },
+}
+
+/// While a run lasts, its stop included: no engine turns on or off, and its game's trainer stays.
+struct Held {
+    _engines: engines::Held,
+    _game: library::Hold,
 }
 
 pub struct Runs {
     library: Entity<Library>,
     trainers: Entity<Trainers>,
     engines: Arc<Engines>,
+    holds: Holds,
     play: Play,
     // Counts starts: a late answer to an older one changes nothing.
     starts: u64,
@@ -133,12 +140,13 @@ pub struct Runs {
     handing_over: bool,
     /// The game Steam handed to Impulse (`Pending::Exe`), once listed: under Wine only it starts in this prefix.
     hosted: Option<GameId>,
+    seen: Option<seen::Seen>,
 }
 
 impl RunEvent {
-    /// The run's state changed: not a press or a refusal.
+    /// The run's state changed: not a press or the program seen.
     pub fn changes_state(&self) -> bool {
-        !matches!(self, Self::Pressed(_) | Self::Refused { .. })
+        !matches!(self, Self::Pressed(_) | Self::Seen)
     }
 }
 
@@ -149,6 +157,7 @@ impl Runs {
         library: Entity<Library>,
         trainers: Entity<Trainers>,
         engines: Arc<Engines>,
+        holds: Holds,
         resume: Option<Pending>,
         restart: fn(&GameId) -> anyhow::Result<bool>,
         cx: &mut Context<Self>,
@@ -156,6 +165,13 @@ impl Runs {
         cx.subscribe(&library, |runs, library, event: &LibraryEvent, cx| {
             if matches!(event, LibraryEvent::Listed) && runs.game().is_some_and(|game| library.read(cx).game(game).is_none()) {
                 runs.stop(cx);
+            }
+            runs.follow_seen(cx);
+        })
+        .detach();
+        cx.subscribe(&trainers, |runs, _, event: &TrainerEvent, cx| {
+            if matches!(event, TrainerEvent::Installed(_) | TrainerEvent::Changed(_)) {
+                runs.follow_seen(cx);
             }
         })
         .detach();
@@ -166,8 +182,19 @@ impl Runs {
         })
         .detach();
         cx.on_release(|runs, cx| runs.close(cx)).detach();
-        let mut runs =
-            Self { library, trainers, engines, play: Play::Idle, starts: 0, resume: None, restart, handing_over: false, hosted: None };
+        let mut runs = Self {
+            library,
+            trainers,
+            engines,
+            holds,
+            play: Play::Idle,
+            starts: 0,
+            resume: None,
+            restart,
+            handing_over: false,
+            hosted: None,
+            seen: None,
+        };
         if let Some(game) = resume {
             runs.resume(game, cx);
         }
@@ -261,7 +288,7 @@ impl Runs {
             Ok(request) => request,
             Err(e) => return self.fail(game, e, cx),
         };
-        let Some(held) = self.engines.hold() else {
+        let Some(held) = self.engines.hold().map(|engines| Held { _engines: engines, _game: self.holds.hold(game.clone()) }) else {
             return self.fail(game, Failure::new(FailureKind::Refused).saying(app_text(key::RUN_SWITCHING)), cx);
         };
         let rival = plan.rival.clone();
@@ -279,6 +306,7 @@ impl Runs {
         });
         self.play = Play::Busy { game, stage: Stage::Preparing, rival, hold, held, _run: task };
         cx.emit(RunEvent::Starting);
+        self.follow_seen(cx);
         cx.notify();
     }
 
@@ -310,24 +338,6 @@ impl Runs {
         .detach();
     }
 
-    /// The game alone through its launcher, for a trainer that attaches only to a game the user started: LAUNCH then
-    /// attaches. A failure shows in place of that run's, unless another run came since.
-    pub fn start_game(&mut self, game: GameId, cx: &mut Context<Self>) {
-        let Some((install, matched)) = self.library.read(cx).game(&game).and_then(|listed| listed.target()) else { return };
-        let starts = self.starts;
-        cx.spawn(async move |runs, cx| {
-            if let Err(e) = unblock(move || run::start_game(&install, matched.as_ref())).await {
-                runs.update(cx, |runs, cx| {
-                    if runs.starts == starts && matches!(runs.state(&game), State::Failed(_)) {
-                        runs.fail(game, e, cx)
-                    }
-                })
-                .ok();
-            }
-        })
-        .detach();
-    }
-
     /// A live run stays active until the session stops. Cancelling startup drops the session.
     pub fn stop(&mut self, cx: &mut Context<Self>) {
         self.close(cx);
@@ -350,6 +360,7 @@ impl Runs {
             Play::Failed { .. } => cx.emit(RunEvent::Ended),
             Play::Idle => {}
         }
+        self.follow_seen(cx);
         cx.notify();
     }
 
@@ -421,13 +432,14 @@ impl Runs {
         log::info!("trainer session ended");
         self.close(cx);
         self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
-        self.over(game, failure, cx);
+        self.over(game, failure, true, cx);
     }
 
     fn fail(&mut self, game: GameId, error: Failure, cx: &mut Context<Self>) {
         log::warn!("run failed: {error}");
-        self.play = Play::Failed { game, error };
+        self.play = Play::Failed { game, error, live: false };
         cx.emit(RunEvent::Failed);
+        self.follow_seen(cx);
         cx.notify();
     }
 
@@ -435,19 +447,20 @@ impl Runs {
     fn stopped(&mut self, done: Result<(), Failure>, cx: &mut Context<Self>) {
         let Play::Stopping { game, .. } = &self.play else { return };
         let failure = done.err().map(|e| e.saying(app_text(key::RUN_UNSTOPPED)));
-        self.over(game.clone(), failure, cx);
+        self.over(game.clone(), failure, false, cx);
     }
 
-    /// No run any more; a `failure` stays in its place until the next one.
-    fn over(&mut self, game: GameId, failure: Option<Failure>, cx: &mut Context<Self>) {
+    /// No run any more; a `failure` stays in its place until the next one. `live`: the run ended by itself.
+    fn over(&mut self, game: GameId, failure: Option<Failure>, live: bool, cx: &mut Context<Self>) {
         self.play = match failure {
             Some(error) => {
                 log::warn!("run ended: {error}");
-                Play::Failed { game, error }
+                Play::Failed { game, error, live }
             }
             None => Play::Idle,
         };
         cx.emit(RunEvent::Ended);
+        self.follow_seen(cx);
         cx.notify();
     }
 

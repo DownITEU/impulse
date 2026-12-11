@@ -87,15 +87,21 @@ impl Caches for Fake {
 /// One trainer named after the source, which a stream keeps listing.
 impl Imports for Fake {
     fn kind(&self) -> ImportKind {
-        ImportKind { name: Text::Plain(String::new()), extensions: vec![self.id.as_str().to_owned()] }
+        ImportKind {
+            name: Text::Plain(String::new()),
+            extensions: vec![self.id.as_str().to_owned()],
+            engine: model::EngineId::new("e").unwrap(),
+            about: None,
+            off: None,
+        }
     }
 
     fn imported(&self) -> BoxStream<'static, Vec<Imported>> {
         stream::once(future::ready(vec![self.trainer(self.id.as_str())])).chain(stream::pending()).boxed()
     }
 
-    fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
-        future::ready(Ok(self.trainer(&path.to_string_lossy()))).boxed()
+    fn import(&self, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>> {
+        stream::iter([ImportStep::Done(Ok(self.trainer(&path.to_string_lossy())))]).boxed()
     }
 }
 
@@ -116,7 +122,7 @@ impl Fake {
     fn trainer(&self, name: &str) -> Imported {
         let offer =
             Offer { id: Ref::new(&self.id, "t"), engine: model::EngineId::new("e").unwrap(), cheats: 0, builds: None, revision: None };
-        Imported { offer, name: name.to_owned() }
+        Imported { offer, name: name.to_owned(), file: None, imported: None }
     }
 }
 
@@ -199,12 +205,17 @@ fn imports_list_every_source_and_go_to_the_one_named() {
     let kinds: Vec<Vec<String>> = registry.import_kinds().into_iter().map(|(_, kind)| kind.extensions).collect();
     assert_eq!(kinds, [["a"], ["b"]]);
 
-    let imported = block_on(registry.import(&SourceId::new("b").unwrap(), PathBuf::from("file"))).ok().unwrap();
+    let done = |source: &str, path: &str| match block_on(
+        registry.import(&SourceId::new(source).unwrap(), PathBuf::from(path)).collect::<Vec<_>>(),
+    )
+    .pop()
+    {
+        Some(ImportStep::Done(done)) => done,
+        _ => panic!("no end"),
+    };
+    let imported = done("b", "file").ok().unwrap();
     assert_eq!((imported.offer.id.to_string(), imported.name), ("b:t".into(), "file".into()));
-    assert_eq!(
-        block_on(registry.import(&SourceId::new("c").unwrap(), PathBuf::new())).err().map(|e| e.kind),
-        Some(FailureKind::Unsupported)
-    );
+    assert_eq!(done("c", "").err().map(|e| e.kind), Some(FailureKind::Unsupported));
 }
 
 #[test]

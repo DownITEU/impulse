@@ -6,11 +6,19 @@ use anyhow::{Context, Result, bail};
 const OLD: u32 = 30;
 
 /// A table CE may load: made only by `for_ce`.
-pub struct ForCe(String);
+pub struct ForCe {
+    text: String,
+    entries: usize,
+}
 
 impl ForCe {
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.text
+    }
+
+    /// The `CheatEntry` elements in it, groups and children too.
+    pub fn entries(&self) -> usize {
+        self.entries
     }
 }
 
@@ -23,6 +31,7 @@ pub fn for_ce(xml: &str) -> Result<ForCe> {
     if !root.has_tag_name("CheatTable") {
         bail!("not a Cheat Engine table");
     }
+    let entries = root.descendants().filter(|node| node.has_tag_name("CheatEntry")).count();
     let version = root.attributes().filter(|attribute| {
         attribute.name() == "CheatEngineTableVersion" && !attribute.value().parse::<u32>().is_ok_and(|version| version <= OLD)
     });
@@ -33,7 +42,7 @@ pub fn for_ce(xml: &str) -> Result<ForCe> {
     for range in cuts.into_iter().rev() {
         staged.replace_range(range, "");
     }
-    Ok(ForCe(staged))
+    Ok(ForCe { text: staged, entries })
 }
 
 #[cfg(test)]
@@ -46,22 +55,28 @@ mod tests {
                      </CheatEntry></CheatEntries><LuaScript>os.execute('x')</LuaScript></CheatTable>";
         let expected = "<CheatTable CheatEngineTableVersion=\"30\"><CheatEntries><CheatEntry><LuaScript>kept</LuaScript></CheatEntry>\
                         </CheatEntries></CheatTable>";
-        assert_eq!(for_ce(table).unwrap().0, expected);
+        assert_eq!(for_ce(table).unwrap().text, expected);
     }
 
     #[test]
     fn a_table_without_a_script_is_unchanged() {
         let table = r#"<?xml version="1.0" encoding="utf-8"?>
 <CheatTable CheatEngineTableVersion="12"><CheatEntries/></CheatTable>"#;
-        assert_eq!(for_ce(table).unwrap().0, table);
-        assert_eq!(for_ce("<CheatTable/>").unwrap().0, "<CheatTable/>");
+        assert_eq!(for_ce(table).unwrap().text, table);
+        assert_eq!(for_ce("<CheatTable/>").unwrap().text, "<CheatTable/>");
     }
 
     #[test]
     fn a_version_ce_would_answer_with_a_message_box_goes() {
         let table = |version| format!("<CheatTable Other=\"1\" CheatEngineTableVersion=\"{version}\"><CheatEntries/></CheatTable>");
         let expected = "<CheatTable Other=\"1\" ><CheatEntries/></CheatTable>";
-        assert_eq!([for_ce(&table("46")).unwrap().0, for_ce(&table("x")).unwrap().0], [expected; 2]);
+        assert_eq!([for_ce(&table("46")).unwrap().text, for_ce(&table("x")).unwrap().text], [expected; 2]);
+    }
+
+    #[test]
+    fn the_entries_of_groups_and_children_are_counted() {
+        let table = "<CheatTable><CheatEntries><CheatEntry><CheatEntries><CheatEntry/><CheatEntry/></CheatEntries></CheatEntry>                     </CheatEntries></CheatTable>";
+        assert_eq!(for_ce(table).unwrap().entries(), 3);
     }
 
     #[test]

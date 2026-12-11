@@ -9,27 +9,40 @@ use client::{
         sources::{Entry, Label, entries},
     },
 };
-use gpui_kit::{App, Entity, FileFilter, PathPromptOptions, SharedString, Window};
+use gpui_kit::{App, Context, Entity, FileFilter, PathPromptOptions, SharedString, Window};
 use i18n::Arg;
-use model::{SourceId, Text, TrainerVersion};
+use model::{SourceId, TrainerVersion};
 
 use super::{
     GamePicker, Library,
     picker::{picked_file, prompt},
+    tables::remove_from_game,
 };
 use crate::ui::{
-    dialog::ask,
     key,
     text::{t, text, tf},
 };
 
-/// The menu's options, each row's action, the one in use and the Version row, if it has one.
-pub fn source_options(library: &Library, game: &Game, cx: &App) -> (Vec<SharedString>, Vec<Entry>, usize, Option<usize>) {
-    let kinds: Vec<(SourceId, Text)> = library.import_kinds().into_iter().map(|(source, kind)| (source, kind.name)).collect();
-    let (entries, current) = entries(game, &kinds);
-    let version = entries.iter().position(|(entry, _)| *entry == Entry::Version);
+/// The `⋯` menu of a game: its options, each row's action, the source in use and where the engine's group starts.
+pub struct SourceMenu {
+    pub options: Vec<SharedString>,
+    pub actions: Vec<Entry>,
+    pub current: usize,
+    pub engine: usize,
+}
+
+impl SourceMenu {
+    pub fn at(&self, entry: &Entry) -> Option<usize> {
+        self.actions.iter().position(|action| action == entry)
+    }
+}
+
+pub fn source_options(library: &Library, game: &Game, cx: &App) -> SourceMenu {
+    let import =
+        game.engine.as_ref().and_then(|engine| library.import_kind(engine)).map(|(source, kind)| (source.clone(), kind.name.clone()));
+    let (entries, current, engine) = entries(game, import.as_ref());
     let (actions, labels): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
-    (labels.iter().map(|label| caption(label, cx)).collect(), actions, current, version)
+    SourceMenu { options: labels.iter().map(|label| caption(label, cx)).collect(), actions, current, engine }
 }
 
 fn caption(label: &Label, cx: &App) -> SharedString {
@@ -42,7 +55,9 @@ fn caption(label: &Label, cx: &App) -> SharedString {
         Label::Trainer => t(cx, key::LIBRARY_SOURCE_TRAINER),
         Label::OwnTrainer => t(cx, key::LIBRARY_SOURCE_OWN_TRAINER),
         Label::Import(name) => tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, name)))]),
+        Label::Unimport => t(cx, key::PAGE_TABLE_REMOVE),
         Label::Version => t(cx, key::LIBRARY_SOURCE_VERSION),
+        Label::Overlay => t(cx, key::PAGE_OVERLAY),
     }
 }
 
@@ -79,38 +94,55 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
         }
         Entry::Forget => library.update(cx, |library, cx| library.forget(&id, cx)),
         Entry::Trainer => picker.update(cx, |picker, cx| picker.trainer(&id, window, cx)),
-        Entry::OwnTrainer => library.update(cx, |library, cx| library.set_trainer(&id, None, cx)),
-        Entry::Import(source) => import(library, id, source, None, window, cx),
-        Entry::Use(false) | Entry::Version => {}
+        Entry::OwnTrainer => {
+            library.update(cx, |library, cx| library.set_trainer(&id, None, cx));
+        }
+        Entry::Import(source) => import(library, Some(id), source, None, cx),
+        Entry::Unimport => {
+            let trainer = library.read(cx).game(&id).and_then(|game| Some(game.trainer_from.as_ref()?.offer.id.clone()));
+            if let Some(trainer) = trainer {
+                remove_from_game(library, &id, &trainer, window, cx);
+            }
+        }
+        Entry::Use(false) | Entry::Version | Entry::Overlay => {}
     }
 }
 
-/// Warns what an import does, then imports `file` (asked for when `None`) through `source` as `id`'s trainer; nothing
-/// once `source` is gone.
-pub fn import(library: &Entity<Library>, id: GameId, source: SourceId, file: Option<PathBuf>, window: &mut Window, cx: &mut App) {
-    let Some((_, kind)) = library.read(cx).import_kinds().into_iter().find(|(kind, _)| *kind == source) else { return };
-    let (name, library) = (text(cx, &kind.name), library.downgrade());
-    let yes = if file.is_some() { key::LIBRARY_IMPORT_YES } else { key::LIBRARY_IMPORT_PICK };
-    let words = (key::LIBRARY_IMPORT_TITLE, key::LIBRARY_IMPORT_WARNING, yes);
-    let on_yes = {
-        let name = name.clone();
-        move |_: &mut Window, cx: &mut App| {
-            if let Some(file) = file.clone() {
-                library.update(cx, |library, cx| library.import(id.clone(), &source, file, cx)).ok();
-                return;
+/// Imports `file` (asked for when `None`) through `source` as `id`'s trainer (as no game's for `None`); its dialog
+/// tells how it goes. Nothing once `source` is gone.
+pub fn import(library: &Entity<Library>, id: Option<GameId>, source: SourceId, file: Option<PathBuf>, cx: &mut App) {
+    if let Some(file) = file {
+        library.update(cx, |library, cx| library.import(id, &source, file, cx));
+        return;
+    }
+    pick_file(library, &source.clone(), move |library, file, cx| library.import(id, &source, file, cx), cx);
+}
+
+/// The file picker on `source`'s kind of file, then `then` with the one picked; nothing when cancelled or the kind is
+/// gone.
+pub(super) fn pick_file(
+    library: &Entity<Library>,
+    source: &SourceId,
+    then: impl FnOnce(&mut Library, PathBuf, &mut Context<Library>) + 'static,
+    cx: &mut App,
+) {
+    let Some((_, kind)) = library.read(cx).import_kinds().iter().find(|(kind, _)| kind == source) else { return };
+    let filter = FileFilter { name: text(cx, &kind.name), extensions: kind.extensions.iter().cloned().map(SharedString::from).collect() };
+    let prompt = Some(t(cx, key::LIBRARY_IMPORT_PICK));
+    let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter: Some(filter) });
+    let library = library.downgrade();
+    cx.spawn(async move |cx| {
+        let file = match picked.await {
+            Ok(Ok(Some(mut files))) => files.pop(),
+            Ok(Err(e)) => {
+                log::warn!("file picker: {e:#}");
+                None
             }
-            let extensions = kind.extensions.iter().cloned().map(SharedString::from).collect();
-            let filter = Some(FileFilter { name: name.clone(), extensions });
-            let prompt = Some(t(cx, key::LIBRARY_IMPORT_PICK));
-            let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter });
-            let (library, source, id) = (library.clone(), source.clone(), id.clone());
-            cx.spawn(async move |cx| {
-                let Ok(Ok(Some(mut files))) = picked.await else { return };
-                let Some(file) = files.pop() else { return };
-                library.update(cx, |library, cx| library.import(id, &source, file, cx)).ok();
-            })
-            .detach();
+            _ => None,
+        };
+        if let Some(file) = file {
+            library.update(cx, |library, cx| then(library, file, cx)).ok();
         }
-    };
-    ask(words, &name, on_yes, window, cx);
+    })
+    .detach();
 }

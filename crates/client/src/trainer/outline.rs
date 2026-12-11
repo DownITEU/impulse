@@ -51,6 +51,10 @@ impl Outline {
         }
         Self { depth, root, host, actions, unsupported }
     }
+
+    pub(super) fn unsupported(&self, index: usize) -> bool {
+        self.unsupported[index]
+    }
 }
 
 /// A line of the list, in the order drawn.

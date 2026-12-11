@@ -1,7 +1,7 @@
 //! What a live run sends its trainer: a control's value, a hotkey's, a collection's, one at a time in order; a value
 //! refused goes back.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use client::{library::GameId, profile::Values, trainer::Step};
 use futures::{
@@ -135,10 +135,10 @@ impl Runs {
             self.trainers.update(cx, |trainers, cx| trainers.answered(&game, index, write, sent, taken, cx));
         }
         let Play::Live { refused, .. } = &mut self.play else { return };
-        let changed = match &answer {
+        let changed = match answer {
             Answer::Taken => refused.remove(&index).is_some(),
             Answer::Refused(failure) => {
-                refused.insert(index, failure.clone());
+                refused.insert(index, failure);
                 true
             }
             Answer::Dropped => false,
@@ -146,15 +146,25 @@ impl Runs {
         if changed {
             cx.notify();
         }
-        if let Answer::Refused(failure) = answer {
-            cx.emit(RunEvent::Refused { index, failure });
-        }
     }
 
     /// Why the live run's session refused `index`'s last write, until one is taken.
     pub fn refusal(&self, game: &GameId, index: usize) -> Option<&Failure> {
+        self.refusals(game)?.get(&index)
+    }
+
+    /// The live run's refused cheats, each until a write of it is taken; `None` while there is none.
+    pub fn refusals(&self, game: &GameId) -> Option<&HashMap<usize, Failure>> {
         match &self.play {
-            Play::Live { game: live, refused, .. } if live == game => refused.get(&index),
+            Play::Live { game: live, refused, .. } if live == game && !refused.is_empty() => Some(refused),
+            _ => None,
+        }
+    }
+
+    /// Why `game`'s live run ended by itself, until the next run: its trainer may have left mods on.
+    pub fn ended_by_itself(&self, game: &GameId) -> Option<&Failure> {
+        match &self.play {
+            Play::Failed { game: failed, error, live: true } if failed == game => Some(error),
             _ => None,
         }
     }

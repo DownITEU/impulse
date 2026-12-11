@@ -26,7 +26,7 @@ use crate::ui::{
 use client::looks::Refused;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Tab {
+pub enum Tab {
     Appearance,
     Sources,
     Overlay,
@@ -81,6 +81,8 @@ pub struct Tabs {
     pub sync: AnyView,
     pub plugins: AnyView,
     pub about: AnyView,
+    /// Under Sources: the tables imported.
+    pub tables: AnyView,
 }
 
 /// The dialog at most, a narrower or shorter window shrinks it.
@@ -169,9 +171,8 @@ impl SettingsView {
         cx.notify();
     }
 
-    /// Opens Settings on the SYNC tab.
-    pub fn open_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.tab = Tab::Sync;
+    pub fn open_at(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab = tab;
         self.open(window, cx);
         cx.notify();
     }
@@ -203,7 +204,13 @@ impl SettingsView {
 
     /// Where each source's files are, and the components the catalog's trainers need.
     fn sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div().flex().flex_col().child(self.engine_rows(cx)).children(self.folder_rows(cx)).child(self.setup_row(cx).border_b_0())
+        div()
+            .flex()
+            .flex_col()
+            .child(self.engine_rows(cx))
+            .children(self.folder_rows(cx))
+            .child(self.setup_row(cx).border_b_0())
+            .child(self.tabs.tables.clone())
     }
 
     fn app(&self, cx: &mut Context<Self>) -> impl IntoElement {

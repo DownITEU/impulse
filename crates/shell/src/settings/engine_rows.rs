@@ -20,7 +20,7 @@ impl SettingsView {
     pub(super) fn engine_rows(&self, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
         let engines = self.engines.read(cx);
-        let on = engines.list().iter().filter(|(_, on)| *on).count();
+        let on = engines.enabled().count();
         let rows: Vec<Div> = engines
             .list()
             .iter()

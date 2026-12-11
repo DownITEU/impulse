@@ -146,3 +146,10 @@ fn a_big_trainer_opens_with_its_first_section_until_the_user_folds_one() {
     sheet.restore(&profile);
     assert_eq!(sheet.folded, [NOTES.to_owned()].into(), "all open is a choice too");
 }
+
+#[test]
+fn counts_fold_a_row_under_an_unsupported_one_into_unsupported() {
+    let sheet = sheet(vec![row("a", &["s"]), unsupported(row("b", &["s"])), under("b", row("c", &["s"])), under("a", row("d", &["s"]))]);
+    let counts = sheet.counts();
+    assert_eq!((counts.work, counts.wait, counts.unsupported), (1, 1, 2));
+}

@@ -8,17 +8,12 @@ mod list;
 mod notes;
 mod printed;
 mod row;
+mod table;
 
 use std::{collections::HashSet, sync::Arc};
 
 use client::library::{Game, GameId};
 use gpui_kit::{App, Context, Entity, EventEmitter, IntoElement, Render, Task, Window, component::input::InputState};
-use i18n::Arg;
-use model::Failure;
-use tweak_ui::{
-    Role,
-    widgets::{Toasts, toast},
-};
 
 use crate::{
     hotkeys::Hotkeys,
@@ -26,12 +21,7 @@ use crate::{
     run::{RunEvent, Runs},
     settings::ModsChoices,
     trainer::{TrainerEvent, Trainers},
-    ui::{
-        flash::flash,
-        input::filter_input,
-        key,
-        text::{Texts, tf, why},
-    },
+    ui::{flash::flash, input::filter_input, key, text::Texts},
 };
 use collections::CollectionEditor;
 pub use collections::DEFAULT_ICON;
@@ -64,6 +54,8 @@ pub struct CheatList {
     docked: Option<ModsChoices>,
     // The lines of what cannot be set opened this session.
     opened: HashSet<String>,
+    /// Show them: only the live run's refused rows, until cleared.
+    only_refused: bool,
 }
 
 impl EventEmitter<EditorClosed> for CheatList {}
@@ -80,7 +72,13 @@ impl CheatList {
     ) -> Self {
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
-        cx.observe(&runs, |_, _, cx| cx.notify()).detach();
+        cx.observe(&runs, |list, runs, cx| {
+            // Show them lasts while the run has a refusal: a later one, or the next run's, does not filter the list unasked.
+            let runs = runs.read(cx);
+            list.only_refused &= runs.live().and_then(|game| runs.refusals(game)).is_some();
+            cx.notify();
+        })
+        .detach();
         cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&library, window, |list, _, event: &LibraryEvent, window, cx| {
             if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
@@ -94,10 +92,12 @@ impl CheatList {
         cx.subscribe_in(&trainers, window, Self::trainer_changed).detach();
         // Categories are worded in the user's language.
         cx.observe_global_in::<Texts>(window, |list, window, cx| list.print(window, cx)).detach();
-        cx.subscribe_in(&runs, window, |list, _, event: &RunEvent, window, cx| match event {
-            RunEvent::Pressed(index) if list.is_running(cx) => list.flash(*index, cx),
-            RunEvent::Refused { index, failure } => list.refused(*index, failure, window, cx),
-            _ => {}
+        cx.subscribe(&runs, |list, _, event: &RunEvent, cx| {
+            if let RunEvent::Pressed(index) = event
+                && list.is_running(cx)
+            {
+                list.flash(*index, cx);
+            }
         })
         .detach();
         let (filter, typed) = filter_input(key::CHEATS_FILTER, window, cx);
@@ -115,6 +115,7 @@ impl CheatList {
             editor: None,
             docked: None,
             opened: HashSet::new(),
+            only_refused: false,
         }
     }
 
@@ -217,19 +218,6 @@ impl CheatList {
         self.opened.clear();
         if let Some(editor) = self.editor.take() {
             editor.update(cx, |editor, cx| editor.close(window, cx));
-        }
-    }
-
-    /// The live trainer refused the cheat `index`'s value: a toast says why.
-    fn refused(&self, index: usize, failure: &Failure, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(game) = self.runs.read(cx).live() else { return };
-        let Some(name) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats().get(index)).map(|cheat| cheat.name.clone())
-        else {
-            return;
-        };
-        let note = toast(tf(cx, key::RUN_REFUSED, &[("name", Arg::Str(&name))])).description(why(cx, failure)).role(Role::Warning);
-        if let Some(toasts) = Toasts::of(window, cx) {
-            toasts.push(note, cx);
         }
     }
 

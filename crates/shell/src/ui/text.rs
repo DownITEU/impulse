@@ -10,6 +10,7 @@ use std::{
     },
 };
 
+use chrono::Datelike;
 use gpui_kit::{App, Global, SharedString};
 use i18n::{Arg, Catalog, Key, Language};
 use model::{Failure, FailureKind, Files, Locale, SourceId, Text};
@@ -155,6 +156,15 @@ pub fn t(cx: &App, key: Key) -> SharedString {
 /// A message with arguments, formatted once per distinct arguments.
 pub fn tf(cx: &App, key: Key, args: &[(&str, Arg)]) -> SharedString {
     cx.global::<Texts>().formatted(key, args)
+}
+
+/// A Unix time's day in the local calendar.
+pub fn day(cx: &App, secs: u64) -> Option<SharedString> {
+    let day = chrono::DateTime::from_timestamp(secs.try_into().ok()?, 0)?.with_timezone(&chrono::Local);
+    // The year as text: a number would take the language's thousands mark.
+    let year = day.year().to_string();
+    let args = [("day", Arg::Num(day.day().into())), ("month", Arg::Num(day.month().into())), ("year", Arg::Str(&year))];
+    Some(tf(cx, key::DAY, &args))
 }
 
 /// A number as Rust prints it (`,` between thousands, `.` before decimals) with the language's marks.

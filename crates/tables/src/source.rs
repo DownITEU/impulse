@@ -1,29 +1,30 @@
 //! The source: tables the user imports, their sheets, and the Cheat Engine they need.
 
+mod import;
 #[cfg(test)]
 mod tests;
 
 use std::{
-    fs,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use anyhow::{Context, Result};
 use blocking::unblock;
 use futures::{
     FutureExt, StreamExt,
     future::BoxFuture,
     stream::{self, BoxStream},
 };
-use model::{Failure, FailureKind, Folder, ImportKind, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text, Trainer};
-use sha2::{Digest, Sha256};
+use model::{
+    Draft, Failure, FailureKind, Folder, ImportKind, ImportStep, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text,
+    Trainer,
+};
 
 use crate::{
     cheat_engine::CheatEngine,
     index::{Entry, Index},
-    mapping, sheet, table,
-    texts::{ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, KIND, NAME, NOT_A_TABLE, app_text, text},
+    sheet,
+    texts::{ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, KIND, KIND_ABOUT, KIND_OFF, NAME, app_text, text},
 };
 
 pub struct Tables {
@@ -63,22 +64,42 @@ impl model::Source for Tables {
 
 impl model::Trainers for Tables {
     fn trainer(&self, offer: &Offer, _: Option<u32>, _: &Locale, _: Option<&str>) -> BoxStream<'static, Snapshot<Trainer>> {
-        sheet::trainer(self.index.clone(), self.ce.clone(), offer.id.id().to_owned())
+        sheet::trainer(self.index.clone(), self.ce.clone(), offer.id.id().to_owned(), offer.revision.clone())
     }
 }
 
 impl model::Imports for Tables {
     fn kind(&self) -> ImportKind {
-        ImportKind { name: text(KIND), extensions: vec!["CT".into()] }
+        ImportKind {
+            name: text(KIND),
+            extensions: vec!["CT".into()],
+            engine: crate::engine(),
+            about: Some(app_text(KIND_ABOUT)),
+            off: Some(app_text(KIND_OFF)),
+        }
     }
 
     fn imported(&self) -> BoxStream<'static, Vec<Imported>> {
         self.index.watch().map(|entries| entries.iter().map(imported).collect()).boxed()
     }
 
-    fn import(&self, path: PathBuf) -> BoxFuture<'static, Result<Imported, Failure>> {
-        let (index, ce) = (self.index.clone(), self.ce.clone());
-        async move { import(index, ce, &path).await.map(|entry| imported(&entry)).map_err(|e| crate::failed("table import", e)) }.boxed()
+    fn import(&self, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>> {
+        import::import(self.index.clone(), self.ce.clone(), path)
+    }
+
+    fn check(&self, id: &Ref, path: PathBuf) -> BoxStream<'static, ImportStep<Draft>> {
+        import::check(self.index.clone(), self.ce.clone(), id.id().to_owned(), path)
+    }
+
+    fn replace(&self, draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
+        let index = self.index.clone();
+        async move { import::replace(index, draft).await.map(|entry| imported(&entry)).map_err(|e| crate::failed("table replace", e)) }
+            .boxed()
+    }
+
+    fn delete(&self, id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
+        let (index, id) = (self.index.clone(), id.id().to_owned());
+        async move { unblock(move || index.remove(&id)).await.map_err(|e| crate::failed("table delete", e)) }.boxed()
     }
 }
 
@@ -111,31 +132,8 @@ impl model::Folders for Tables {
     }
 }
 
-/// Kept only once CE read it; the same file twice is one table.
-async fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: &Path) -> Result<Entry> {
-    let (revision, xml, table, listed) = {
-        let (index, file) = (index.clone(), path.to_owned());
-        unblock(move || -> Result<_> {
-            let bytes = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
-            let revision = format!("{:x}", Sha256::digest(&bytes));
-            let not_a_table = || Failure::new(FailureKind::Unsupported).saying(text(NOT_A_TABLE));
-            let xml = String::from_utf8(bytes).with_context(not_a_table)?;
-            let table = table::for_ce(&xml).with_context(not_a_table)?;
-            Ok((revision.clone(), xml, table, index.with_revision(&revision)))
-        })
-        .await?
-    };
-    if let Some(listed) = listed {
-        return Ok(listed);
-    }
-    let records = sheet::read(ce, table).await?;
-    let name = path.file_stem().map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-    let entry = Entry { id: crate::random(), name, revision, cheats: sheet::cheats(&mapping::map(&records)) };
-    unblock(move || index.add(entry, xml.as_bytes(), records)).await
-}
-
 fn imported(entry: &Entry) -> Imported {
     let id = Ref::new(&crate::source(), &entry.id);
     let offer = Offer { id, engine: crate::engine(), cheats: entry.cheats, builds: None, revision: Some(entry.revision.clone()) };
-    Imported { offer, name: entry.name.clone() }
+    Imported { offer, name: entry.name.clone(), file: entry.file.clone(), imported: entry.imported }
 }
