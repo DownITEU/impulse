@@ -14,7 +14,7 @@ fn records(list: Value) -> Vec<Record> {
 }
 
 fn mapped(list: Value) -> Mapped {
-    map(&records(list))
+    map(&records(list), false)
 }
 
 fn cheat<'a>(mapped: &'a Mapped, id: &str) -> &'a Cheat {
@@ -297,4 +297,23 @@ fn an_unsupported_cheat_says_what_it_is() {
     assert_eq!(word("4"), Some(text(UNSUPPORTED_BYTES)));
     assert_eq!([word("5"), word("6")], [Some(text(UNSUPPORTED_OTHER)), Some(text(UNSUPPORTED_OTHER))]);
     assert_eq!(word("7"), None, "a number is set");
+}
+
+#[test]
+fn a_trusted_tables_lua_records_map_as_the_rest_and_are_named_either_way() {
+    let list = json!([
+        { "id": 1, "name": "Compact view", "kind": "vtAutoAssembler", "hook": true, "lua": true,
+          "hotkeys": [{ "id": 0, "action": "mrhToggleActivation", "keys": [16, 49] }] },
+        { "id": 2, "name": "Its value", "parent": 1, "kind": "vtDword" },
+        { "id": 3, "name": "Player name", "kind": "vtString" },
+    ]);
+    let kept = mapped(list.clone());
+    assert_eq!((cheat(&kept, "1").kind, kept.lua.clone()), (Kind::Unknown, vec!["Compact view".to_owned()]));
+    let trusted = map(&records(list), true);
+    let hook = cheat(&trusted, "1");
+    assert_eq!((hook.kind, hook.key.as_deref(), hook.hotkeys.clone()), (Kind::Toggle, Some("1"), vec![shift(49)]));
+    assert_eq!(trusted.bindings["1"], Binding::Active(1));
+    assert_eq!(cheat(&trusted, "2").kind, Kind::Number);
+    assert_eq!(cheat(&trusted, "3").kind, Kind::Unknown, "what no trust maps stays listed");
+    assert_eq!(trusted.lua, kept.lua);
 }

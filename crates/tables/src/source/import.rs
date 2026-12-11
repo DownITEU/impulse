@@ -134,16 +134,17 @@ pub fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: PathBuf) -> BoxStre
         let mut reader = Reader { steps, ce, told: false };
         let records = reader.read(table).await?;
         let name = path.file_stem().map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
-        let cheats = sheet::cheats(&map(&records));
-        let entry = Entry { id: crate::random(), name, revision, cheats, file: Some(path), imported: Some(now()) };
+        let mapped = map(&records, false);
+        let (cheats, lua) = (sheet::cheats(&mapped), mapped.lua);
+        let entry = Entry { id: crate::random(), name, revision, cheats, lua, trusted: None, file: Some(path), imported: Some(now()) };
         let entry = unblock(move || index.add(entry, xml.as_bytes(), records)).await?;
         Ok(super::imported(&entry))
     })
 }
 
-/// The cheats that set something, by id and name.
-fn listed(records: &[Record]) -> Vec<(String, String)> {
-    let cheats = map(records).cheats;
+/// The cheats that set something, by id and name, as mapped with or without the table's Lua trusted.
+fn listed(records: &[Record], trusted: bool) -> Vec<(String, String)> {
+    let cheats = map(records, trusted).cheats;
     cheats.into_iter().filter(sheet::sets).map(|cheat| (cheat.id, cheat.name)).collect()
 }
 
@@ -160,18 +161,19 @@ pub fn check(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, path: PathBuf)
                 let entry = index.get(&id).ok_or_else(|| anyhow!("no such table").context(Failure::new(FailureKind::NotFound)))?;
                 let read = read_file(&path)?;
                 let known = index.records(&read.revision);
-                anyhow::Ok((entry.revision, read, known))
+                anyhow::Ok((entry.revision.clone(), entry.allows_lua(), read, known))
             })
             .await?
         };
-        let (base, Read { revision, xml, table }, known) = found;
+        let (base, trusted, Read { revision, xml, table }, known) = found;
         checked(&steps, &table);
         let mut reader = Reader { steps, ce, told: false };
         let after = match known {
             Some(records) => records,
             None => reader.read(table).await?,
         };
-        let now_listed = listed(&after);
+        // The same file keeps its answer; another is asked again.
+        let now_listed = listed(&after, trusted && revision == base);
         let before = if revision == base {
             now_listed.clone()
         } else {
@@ -181,10 +183,10 @@ pub fn check(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, path: PathBuf)
                 unblock(move || index.records(&base)).await
             };
             match kept {
-                Some(records) => listed(&records),
+                Some(records) => listed(&records, trusted),
                 None => {
                     let table = unblock(move || table::for_ce(&index.text(&base)?).with_context(sheet::unread)).await?;
-                    listed(&reader.read(table).await?)
+                    listed(&reader.read(table).await?, trusted)
                 }
             }
         };

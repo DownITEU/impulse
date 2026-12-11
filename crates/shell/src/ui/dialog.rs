@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    App, Context, Div, ElementId, Entity, IntoElement, Render, SharedString, Stateful, Window,
+    AnyElement, App, Context, Div, ElementId, Entity, IntoElement, Render, SharedString, Stateful, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -12,7 +12,7 @@ use gpui_kit::{
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Dialog, DialogCard, DialogHandle, Dialogs, Press, Size, Variant, button, dialog, dialog_card, eyebrow, styled},
+    widgets::{Dialog, DialogCard, DialogHandle, Dialogs, Press, Size, Variant, button, dialog, dialog_card, eyebrow, styled, text},
 };
 
 use super::{
@@ -138,6 +138,26 @@ pub fn message(words: impl IntoElement, buttons: impl IntoIterator<Item = Statef
         .gap(t.u(4.))
         .child(styled(div(), Text::Body, t).text_color(t.color.text_2).child(words))
         .child(h_flex().justify_end().gap(t.u(2.)).pt(t.u(1.)).children(buttons))
+}
+
+/// Rows under a caption over a rule.
+pub fn group(head: SharedString, rows: impl IntoIterator<Item = Div>, cx: &App) -> Div {
+    let tk = tokens(cx);
+    let head = eyebrow(head, cx).pb(tk.u(1.5)).border_b_1().border_color(tk.color.stroke_1);
+    v_flex().child(head).children(rows)
+}
+
+/// A line of a dialog's lists: what leads it, its name, a line under, and what goes under that.
+pub fn row(lead: AnyElement, name: SharedString, meta: Option<SharedString>, below: Option<AnyElement>, cx: &App) -> Div {
+    let tk = tokens(cx);
+    let words = v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(px(2.))
+        .child(text(Text::Name, name, cx))
+        .children(meta.map(|meta| text(Text::Hint, meta, cx).text_color(tk.color.text_3)))
+        .children(below.map(|below| div().pt(tk.u(1.5)).child(below)));
+    h_flex().items_center().gap(tk.u(3.)).min_h(px(48.)).py(tk.u(2.)).border_b_1().border_color(tk.color.stroke_1).child(lead).child(words)
 }
 
 /// A source's page: only a web address opens.

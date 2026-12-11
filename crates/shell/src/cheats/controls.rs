@@ -221,9 +221,11 @@ impl CheatList {
         let game = printed.game.clone();
         h_flex()
             .gap(tk.u(2.))
-            .when_some(draw.sheet.sent(index), |control, sent| {
+            .map(|control| match (draw.sheet.sent(index), draw.game.and_then(|game| game.value(index))) {
                 // Whole: a small float rounds to zero in a field's print.
-                control.child(readout(t(cx, key::CHEATS_SENT), sent.to_string(), Role::Neutral, cx))
+                (Some(sent), _) => control.child(readout(t(cx, key::CHEATS_SENT), sent.to_string(), Role::Neutral, cx)),
+                (None, Some(game)) => control.child(readout(t(cx, key::CHEATS_GAME), number(game), Role::Accent, cx)),
+                (None, None) => control,
             })
             .when_some(printed.writes.get(&index), |control, input| {
                 let field = field(input, printed.rows[index].name.clone(), FIELD, running, None, cx);

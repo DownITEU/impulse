@@ -175,6 +175,7 @@ fn a_link_to_an_import_uses_it_unchecked_and_follows_its_revision() {
         name: "Echoes".into(),
         file: None,
         imported: None,
+        code: None,
     };
     let mut list = listed(catalog(), Some(7));
     list.relink(link("tables:a"), &[], &[engine()]);
@@ -195,6 +196,7 @@ fn the_engine_in_use_shows_its_own_trainer_or_none_and_one_turned_off_gives_way_
         name: "Echoes".into(),
         file: None,
         imported: None,
+        code: None,
     };
     let chosen = |kept: Vec<Ref>| {
         let ce = ce.clone();

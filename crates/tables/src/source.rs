@@ -16,15 +16,15 @@ use futures::{
     stream::{self, BoxStream},
 };
 use model::{
-    Draft, Failure, FailureKind, Folder, ImportKind, ImportStep, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text,
-    Trainer,
+    Code, Draft, Failure, FailureKind, Folder, ImportKind, ImportStep, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text,
+    Trainer, Trust,
 };
 
 use crate::{
     cheat_engine::CheatEngine,
     index::{Entry, Index},
     sheet,
-    texts::{ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, KIND, KIND_ABOUT, KIND_OFF, NAME, app_text, text},
+    texts::{ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, KIND, KIND_ABOUT, KIND_OFF, LUA_ABOUT, NAME, app_text, text},
 };
 
 pub struct Tables {
@@ -101,6 +101,12 @@ impl model::Imports for Tables {
         let (index, id) = (self.index.clone(), id.id().to_owned());
         async move { unblock(move || index.remove(&id)).await.map_err(|e| crate::failed("table delete", e)) }.boxed()
     }
+
+    fn trust(&self, id: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {
+        let (index, id, revision) = (self.index.clone(), id.id().to_owned(), revision.to_owned());
+        async move { unblock(move || index.trust(&id, &revision, trusted)).await.map(drop).map_err(|e| crate::failed("table trust", e)) }
+            .boxed()
+    }
 }
 
 /// One part, Cheat Engine: the source exists only while its engine is on, so whoever turned it on is told where CE is.
@@ -134,6 +140,15 @@ impl model::Folders for Tables {
 
 fn imported(entry: &Entry) -> Imported {
     let id = Ref::new(&crate::source(), &entry.id);
-    let offer = Offer { id, engine: crate::engine(), cheats: entry.cheats, builds: None, revision: Some(entry.revision.clone()) };
-    Imported { offer, name: entry.name.clone(), file: entry.file.clone(), imported: entry.imported }
+    let offer = Offer { id, engine: crate::engine(), cheats: entry.cheats, builds: None, revision: Some(entry.offered()) };
+    let code = (!entry.lua.is_empty()).then(|| Code {
+        cheats: entry.lua.clone(),
+        trust: match entry.trusted {
+            None => Trust::Unasked,
+            Some(true) => Trust::Trusted,
+            Some(false) => Trust::KeptOff,
+        },
+        about: text(LUA_ABOUT).arg("count", entry.lua.len() as f64).arg("name", entry.name.clone()),
+    });
+    Imported { offer, name: entry.name.clone(), file: entry.file.clone(), imported: entry.imported, code }
 }

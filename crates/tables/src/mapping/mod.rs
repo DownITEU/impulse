@@ -21,6 +21,8 @@ pub struct Mapped {
     pub cheats: Vec<Cheat>,
     /// By `Cheat::key`.
     pub bindings: HashMap<String, Binding>,
+    /// The names of the listed records that run Lua, whether or not the table is trusted.
+    pub lua: Vec<String>,
 }
 
 /// What setting a cheat does to its record.
@@ -46,16 +48,21 @@ struct Place {
     groups: Vec<(String, String)>,
 }
 
-pub fn map(records: &[Record]) -> Mapped {
+/// `trusted`: the user let the table's Lua run, so its Lua records map as the rest.
+pub fn map(records: &[Record], trusted: bool) -> Mapped {
     // The first of a repeated id stands for it everywhere.
     let mut seen = HashSet::new();
     let unique: Vec<&Record> = records.iter().filter(|record| seen.insert(record.id)).collect();
     let by_id: HashMap<i64, &Record> = unique.iter().map(|&record| (record.id, record)).collect();
-    let lua = lua(&unique, &by_id);
-    let mut mapped = Mapped { cheats: Vec::new(), bindings: HashMap::new() };
+    let runs = lua(&unique, &by_id);
+    let mut mapped = Mapped { cheats: Vec::new(), bindings: HashMap::new(), lua: Vec::new() };
     for &record in &unique {
         let Some(place) = place(record, &by_id) else { continue };
-        let runs_lua = lua.contains(&record.id);
+        let runs_lua = runs.contains(&record.id);
+        if runs_lua {
+            mapped.lua.push(name(record));
+        }
+        let runs_lua = runs_lua && !trusted;
         // A category: its name is on its records.
         if record.group && !record.hook && !runs_lua {
             continue;

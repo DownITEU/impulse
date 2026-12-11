@@ -3,7 +3,7 @@
 
 use client::trainer::Counts;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Window,
+    App, Context, Div, Entity, IntoElement, Render, SharedString, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -13,7 +13,7 @@ use i18n::{Arg, Key};
 use model::{Draft, Failure, FailureKind, Imported};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogCard, DialogHandle, Press, Size, Toasts, Variant, button, dialog, eyebrow, icon, progress, spinner, text, toast},
+    widgets::{DialogCard, DialogHandle, Press, Size, Toasts, Variant, button, dialog, icon, progress, spinner, text, toast},
 };
 
 use super::setup_notice::SetupNotice;
@@ -22,7 +22,7 @@ use crate::{
     trainer::Trainers,
     ui::{
         assets::Icon,
-        dialog::{Kept, card, show},
+        dialog::{Kept, card, group, row, show},
         key,
         text::{sized, t, text as said, tf, why},
     },
@@ -315,24 +315,4 @@ fn names(names: &[String], cx: &App) -> Option<SharedString> {
         Some(more) => tf(cx, key::IMPORT_MORE, &[("names", Arg::Str(&shown)), ("count", Arg::Num(more as f64))]),
         None => shown.into(),
     })
-}
-
-/// Rows under a caption over a rule.
-fn group(head: SharedString, rows: impl IntoIterator<Item = Div>, cx: &App) -> Div {
-    let tk = tokens(cx);
-    let head = eyebrow(head, cx).pb(tk.u(1.5)).border_b_1().border_color(tk.color.stroke_1);
-    v_flex().child(head).children(rows)
-}
-
-/// A line of the dialog's lists: what leads it, its name, a line under, and what goes under that.
-fn row(lead: AnyElement, name: SharedString, meta: Option<SharedString>, below: Option<AnyElement>, cx: &App) -> Div {
-    let tk = tokens(cx);
-    let words = v_flex()
-        .flex_1()
-        .min_w_0()
-        .gap(px(2.))
-        .child(text(Text::Name, name, cx))
-        .children(meta.map(|meta| text(Text::Hint, meta, cx).text_color(tk.color.text_3)))
-        .children(below.map(|below| div().pt(tk.u(1.5)).child(below)));
-    h_flex().items_center().gap(tk.u(3.)).min_h(px(48.)).py(tk.u(2.)).border_b_1().border_color(tk.color.stroke_1).child(lead).child(words)
 }

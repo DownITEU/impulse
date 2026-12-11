@@ -4,6 +4,12 @@ local json = require("json")
 local port, token = tonumber(os.getenv("IMPULSE_CE_PORT")), os.getenv("IMPULSE_CE_TOKEN")
 if not (port and token) then return end
 
+-- A dialog CE shows stops it, since no one sees it: a compatibility aid for trusted scripts, not a guarantee.
+showMessage = function() end
+messageDialog = function() return mrCancel end
+inputQuery = function() return nil end
+showSelectionList = function() return -1, "" end
+
 -- json writes an empty table as an object: an empty list is left out.
 local function list(items)
   if #items > 0 then return items end
@@ -134,6 +140,29 @@ local ops = {
     local m, value = memrec(request.id), request.value
     if type(value) == "string" then m.Value = value else m.NumericalValue = value end
     return written(m)
+  end,
+  -- The game's values by id, one CE cannot read left out: a float through NumericalValue, an integer from its text,
+  -- which CE shows in hex for a hex record.
+  values = function(request)
+    local wanted, out = {}, {}
+    for _, id in ipairs(request.ids or {}) do wanted[id] = true end
+    -- One walk: getMemoryRecordByID scans the list from its start each time.
+    local al = getAddressList()
+    for i = 0, al.Count - 1 do
+      local m = al.getMemoryRecord(i)
+      local text = wanted[m.ID] and m.Value
+      if text and text ~= "??" then
+        local float = m.VarType == "vtSingle" or m.VarType == "vtDouble"
+        local n = float and m.NumericalValue or tonumber(text, m.ShowAsHex and 16 or 10)
+        -- CE prints a hex record's bits unsigned, signed or not; Lua reads past 2^63 as negative.
+        local bits = m.ShowAsHex and m.ShowAsSigned and ({ vtByte = 8, vtWord = 16, vtDword = 32 })[m.VarType]
+        if n and bits and n >= 1 << (bits - 1) then n = n - (1 << bits) end
+        if n and n < 0 and m.VarType == "vtQword" and not m.ShowAsSigned then n = n + 2.0 ^ 64 end
+        -- JSON has no NaN or infinity.
+        if n and n == n and n ~= math.huge and n ~= -math.huge then out[tostring(m.ID)] = n end
+      end
+    end
+    return { values = out }
   end,
   hotkey = function(request)
     local m = memrec(request.id)

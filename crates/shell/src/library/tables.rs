@@ -9,15 +9,33 @@ use futures::{
     future::{self, BoxFuture},
 };
 use gpui_kit::{App, Context, Entity, Task, Window};
-use i18n::Arg;
+use i18n::{Arg, Key};
 use model::{Draft, EngineId, Failure, FailureKind, Imported, Ref};
-use tweak_ui::widgets::{Toasts, toast};
+use tweak_ui::{
+    Role,
+    widgets::{Toasts, note, toast},
+};
 
 use super::{Library, LibraryEvent, source_menu::pick_file};
 use crate::ui::{
     key,
-    text::{app_text, t, tf},
+    text::{app_text, failed, t, tf},
 };
+
+/// Waits for `done`; a failure shows as a toast, `key` saying why.
+pub(super) fn toast_failure(done: impl Future<Output = Result<(), Failure>> + 'static, key: Key, window: &mut Window, cx: &mut App) {
+    window
+        .spawn(cx, async move |cx| {
+            let Err(failure) = done.await else { return };
+            cx.update(|window, cx| {
+                if let Some(toasts) = Toasts::of(window, cx) {
+                    toasts.push(note(failed(cx, key, &failure)).role(Role::Danger), cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+}
 
 /// Asks for a newer file of `trainer`, an import, checks it and asks before it takes the import's place.
 pub fn replace_file(library: &Entity<Library>, trainer: Ref, cx: &mut App) {
@@ -74,6 +92,15 @@ impl Library {
             return future::ready(Err(held())).boxed();
         }
         self.registry.replace(draft)
+    }
+
+    /// The user's answer to `trainer`'s code, as of the offer's `revision` they saw. The import's new revision reloads
+    /// the games keeping it (`relink`).
+    pub fn trust(&self, trainer: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {
+        if self.in_a_run(trainer) {
+            return future::ready(Err(held())).boxed();
+        }
+        self.registry.trust(trainer, revision, trusted)
     }
 
     /// Deletes `trainer` and the copy of its file: every game keeping it lets it go, and what the user kept of it goes.

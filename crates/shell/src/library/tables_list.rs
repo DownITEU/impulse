@@ -7,20 +7,20 @@ use gpui_kit::{
     prelude::*,
 };
 use i18n::Arg;
-use model::Imported;
+use model::{Imported, Trust};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, Size, Toasts, Variant, WithTip, button, dialog, hint, icon, icon_button, note, text, tip},
+    widgets::{DialogHandle, Press, Size, Variant, WithTip, button, dialog, hint, icon, icon_button, text, tip},
 };
 
-use super::Library;
+use super::{Library, ask_trust, save_trust, tables::toast_failure};
 use crate::{
     settings::row,
     ui::{
         assets::Icon,
         dialog::{Kept, card, message, show},
         key,
-        text::{day, failed, t, tf},
+        text::{day, t, tf},
     },
 };
 
@@ -54,7 +54,11 @@ impl TablesList {
             imported.imported.and_then(|secs| day(cx, secs)).map(|day| tf(cx, key::CHEATS_TABLE_IMPORTED, &[("day", Arg::Str(&day))]));
         let file =
             imported.file.as_ref().and_then(|file| file.file_name()).map(|name| SharedString::from(name.to_string_lossy().into_owned()));
-        let parts: Vec<SharedString> = [Some(serves), when, file].into_iter().flatten().collect();
+        let code = imported.code.as_ref().map(|code| match code.trust {
+            Trust::Trusted => t(cx, key::SOURCES_TABLE_CODE_TRUSTED),
+            Trust::Unasked | Trust::KeptOff => t(cx, key::SOURCES_TABLE_CODE_OFF),
+        });
+        let parts: Vec<SharedString> = [Some(serves), when, file, code].into_iter().flatten().collect();
         parts.join(" · ").into()
     }
 
@@ -65,6 +69,22 @@ impl TablesList {
         };
         let trainer = imported.offer.id.clone();
         let mut actions = Vec::new();
+
+        // Trusting asks with what the code can do; keeping it off needs no question.
+        if let (Some(code), Some(revision)) = (&imported.code, imported.offer.revision.clone()) {
+            let trusted = code.trust == Trust::Trusted;
+            let caption = t(cx, if trusted { key::SOURCES_TABLE_CODE_KEEP_OFF } else { key::SOURCES_TABLE_CODE_TRUST });
+            let (library, imported, trainer) = (self.library.clone(), imported.clone(), trainer.clone());
+            actions.push(
+                button(("sources-table-code", index), caption, Variant::Outline, Role::Neutral, Size::Sm, cx)
+                    .on_press(cx.listener(move |view, _, window, cx| match trusted {
+                        true => save_trust(&library, &trainer, &revision, false, window, cx),
+                        false if !view.dialog.is_open(cx) => view.dialog = ask_trust(&library, &imported, window, cx),
+                        false => {}
+                    }))
+                    .into_any_element(),
+            );
+        }
 
         let label = t(cx, key::SOURCES_TABLE_REPLACE);
         let library = self.library.clone();
@@ -114,17 +134,7 @@ impl TablesList {
                     move |_, window, cx| {
                         sure.close(window, cx);
                         let deleted = library.update(cx, |library, cx| library.delete(trainer.clone(), cx));
-                        window
-                            .spawn(cx, async move |cx| {
-                                let Err(failure) = deleted.await else { return };
-                                cx.update(|window, cx| {
-                                    if let Some(toasts) = Toasts::of(window, cx) {
-                                        toasts.push(note(failed(cx, key::SOURCES_TABLE_NOT_DELETED, &failure)).role(Role::Danger), cx);
-                                    }
-                                })
-                                .ok();
-                            })
-                            .detach();
+                        toast_failure(deleted, key::SOURCES_TABLE_NOT_DELETED, window, cx);
                     },
                 ),
             ];

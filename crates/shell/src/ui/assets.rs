@@ -35,6 +35,7 @@ icons! {
     EyeOff = "eye-off",
     Info = "info",
     Lock = "lock",
+    Code = "code",
     Help = "help",
     Expand = "expand",
     Play = "play",

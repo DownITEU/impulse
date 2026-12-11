@@ -219,6 +219,17 @@ sources-table-delete-serves 40d928392372e4a2
 sources-table-delete-serves-none 1ca9fbee8e4bf6f3
 sources-table-delete-goes 84611010f6f02466
 sources-table-not-deleted b22c854c2dd7d177
+sources-table-code-trusted e1fd62ddc6a73543
+sources-table-code-off ffda95d2189a907b
+sources-table-code-trust 4c6073c0cf18f1bf
+sources-table-code-keep-off 2835e2c25cddba74
+sources-table-code-failed c232bb3c1653c120
+code-title 1f43aecb5647d6c1
+code-cheats b99c1434c5dc375f
+code-more 7dcfc33883619c8a
+code-hint 7978666e44cb2792
+code-keep-off ed78f008f0c71c05
+code-trust e1d48c68c56ee314
 library-source-version 30fb66f957ba03e2
 library-version-row 01a4ccb5ce54efde
 library-version-latest 48dc7196b5e630af
@@ -270,6 +281,7 @@ cheats-set 3f554aa856db603b
 cheats-set-done 28e2d867d79d99fc
 cheats-send 96f2b27da4c97119
 cheats-sent 4f70825d0a410439
+cheats-game af04d260dbab6671
 cheats-value d146577b8287153f
 cheats-not-applied ddbc412905db4dec
 cheats-execute 52de983fe9e49aff
@@ -1149,6 +1161,8 @@ tables-unsupported-lua 2d3deb675bd1cbfe
 tables-unsupported-text 07b3721cc32e505e
 tables-unsupported-bytes 03b9f7949e744a30
 tables-unsupported-other 110dc5d3b0e24c35
+tables-lua-about 4dd378a339b6efca
+tables-trust-changed ed36d88dacd99fd1
 wand-files-unsigned 519da1aca8e26e04
 wand-browser-unfinished c6495d83b0aaae80
 wand-category-challenge af8212f35a437be9

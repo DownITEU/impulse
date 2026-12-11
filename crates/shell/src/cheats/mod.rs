@@ -13,12 +13,12 @@ mod table;
 use std::{collections::HashSet, sync::Arc};
 
 use client::library::{Game, GameId};
-use gpui_kit::{App, Context, Entity, EventEmitter, IntoElement, Render, Task, Window, component::input::InputState};
+use gpui_kit::{App, Context, Entity, EventEmitter, IntoElement, Render, Subscription, Task, Window, component::input::InputState};
 
 use crate::{
     hotkeys::Hotkeys,
     library::{GamePicker, Library, LibraryEvent},
-    run::{RunEvent, Runs},
+    run::{ReadLease, Readout, RunEvent, Runs},
     settings::ModsChoices,
     trainer::{TrainerEvent, Trainers},
     ui::{flash::flash, input::filter_input, key, text::Texts},
@@ -56,6 +56,8 @@ pub struct CheatList {
     opened: HashSet<String>,
     /// Show them: only the live run's refused rows, until cleared.
     only_refused: bool,
+    /// The game's values, asked while the page shows the live game's list (not the HUD).
+    reading: Option<(Entity<Readout>, ReadLease, Subscription)>,
 }
 
 impl EventEmitter<EditorClosed> for CheatList {}
@@ -76,6 +78,7 @@ impl CheatList {
             // Show them lasts while the run has a refusal: a later one, or the next run's, does not filter the list unasked.
             let runs = runs.read(cx);
             list.only_refused &= runs.live().and_then(|game| runs.refusals(game)).is_some();
+            list.follow_readout(cx);
             cx.notify();
         })
         .detach();
@@ -86,6 +89,7 @@ impl CheatList {
                 list.filter.update(cx, |filter, cx| filter.set_value("", window, cx));
                 list.drop_state(window, cx);
                 list.print(window, cx);
+                list.follow_readout(cx);
             }
         })
         .detach();
@@ -116,12 +120,14 @@ impl CheatList {
             docked: None,
             opened: HashSet::new(),
             only_refused: false,
+            reading: None,
         }
     }
 
     pub fn set_docked(&mut self, docked: Option<ModsChoices>, cx: &mut Context<Self>) {
         if self.docked != docked {
             self.docked = docked;
+            self.follow_readout(cx);
             cx.notify();
         }
     }
@@ -154,6 +160,20 @@ impl CheatList {
 
     fn game(&self, cx: &App) -> Option<Arc<Game>> {
         self.library.read(cx).opened().cloned()
+    }
+
+    /// Holds the live run's readout while this is the page's list of its game; a value read redraws the rows.
+    fn follow_readout(&mut self, cx: &mut Context<Self>) {
+        let game = self.library.read(cx).open_id();
+        let readout = game.filter(|_| self.docked.is_none()).and_then(|game| self.runs.read(cx).readout(game)).cloned();
+        if readout.as_ref() == self.reading.as_ref().map(|(held, ..)| held) {
+            return;
+        }
+        self.reading = readout.map(|readout| {
+            let lease = readout.update(cx, |readout, cx| readout.lease(cx));
+            let redraw = cx.observe(&readout, |_, _, cx| cx.notify());
+            (readout, lease, redraw)
+        });
     }
 
     fn selected(&self, cx: &App) -> Option<GameId> {

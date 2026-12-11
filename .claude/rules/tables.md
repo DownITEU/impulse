@@ -14,7 +14,7 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - A request given up leaves its answer owed, read before the next request goes: a STOP during a write still reaches CE. After `stop`, nothing is sent.
 - CE opens the game only while it is still the process found. A stop or a drop switches every record off, children first, before CE ends.
 - Cheats and bindings come from one `mapping::map` call: a run sets exactly what the sheet shows.
-- A value CE would run as Lua (math, brackets) is never sent: a list or set-value hotkey's value must be a plain number of the record's type. A record whose activation runs Lua in CE (its own or a child's) and a type we cannot set are `Unknown`, with no key.
+- A value CE would run as Lua (math, brackets) is never sent: a list or set-value hotkey's value must be a plain number of the record's type. A record whose activation runs Lua in CE (its own or a child's), unless the user trusted that file, and a type we cannot set are `Unknown`, with no key. A trust is one revision's: a commit of another clears it; the root `<LuaScript>` is stripped all the same.
 - `imports.json` commits a table; its file and CE's records of it are kept by revision (SHA-256), so a crash never pairs another's. A file is refused before CE starts unless UTF-8 and a `CheatTable`.
 - The CE part is optional: listed while the tables engine is on, its absence opens no notice by itself.
 
@@ -34,8 +34,10 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - `NumericalValue` writes 0 to an integer record (7.7): integers and list values go as text, floats as a number (text is read in the user's locale).
 - A script switches async unless `Async = false`, even switched along by a group: the load sets it off for every script. Its failure text comes only through `OnActivationFailure`.
 - A hotkey with `Active = false` still runs by `doHotkey()`. CE runs only the first hotkey of an id.
+- A trusted script that never returns holds CE's one Lua thread: every later request times out and a stop stays unconfirmed. `rpc.lua`'s stubs of CE's dialogs only spare the common case.
 
 ## Decisions
 - The user starts a table's game (`Launch::User`): its scripts expect a loaded game, and mods switched on during the load would fail.
 - A hook that switches others along is one toggle; what it switches has no toggle of its own. A number or a list is `Args::once`: each value a write the game then owns.
 - Records outside any group are one category, `General`.
+- The trust is in the offer's revision (`+lua`): the sheet reloads by its stamp, and a late load of the other mapping is dropped.

@@ -135,7 +135,8 @@ impl CheatList {
         let kept = profile.save_mods.then_some(&profile.values);
         // The dock may hide the caps; the page shows them.
         let caps = busy.is_none() && self.docked.is_none_or(|docked| docked.hotkeys);
-        let draw = Draw { sheet, printed, live: running, caps, kept };
+        let game_values = self.reading.as_ref().map(|(readout, ..)| readout.read(cx));
+        let draw = Draw { sheet, printed, live: running, caps, kept, game: game_values };
         let mut why = busy;
         let mut shown = 0;
         // The tours point at the first caps drawn.

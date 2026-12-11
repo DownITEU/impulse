@@ -1,6 +1,7 @@
 //! The game list: the source's catalog joined with the installed games and the executables the user picked,
 //! and the game open in the page.
 
+mod code;
 mod importing;
 mod imports;
 mod picker;
@@ -30,6 +31,7 @@ use crate::{
     settings::Settings,
     sources::{Sources, SourcesChanged},
 };
+pub use code::{ask_trust, save_trust};
 pub use importing::{Changes, Doing, Done, Importing};
 pub use picker::GamePicker;
 pub use sidebar::{Marks, Sidebar, catalog_failed, edge as sidebar_edge, vacant};

@@ -155,6 +155,21 @@ impl model::Session for Session {
     fn teleport(&self, _: [f64; 3]) -> BoxFuture<'_, Answer<()>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
+
+    /// A value's record only; refused while a write or a stop holds CE.
+    fn read<'a>(&'a self, keys: &'a [String]) -> BoxFuture<'a, Answer<Vec<Option<f64>>>> {
+        async move {
+            let record = |key: &String| match self.bindings.get(key) {
+                Some(Binding::Value { record, .. }) => Some(*record),
+                _ => None,
+            };
+            let records: Vec<i64> = keys.iter().filter_map(record).collect();
+            let values = self.engine.values(&records).await.map_err(Failure::from)?;
+            let values = values.ok_or_else(|| Failure::new(FailureKind::Refused))?;
+            Ok(keys.iter().map(|key| record(key).and_then(|record| values.get(&record).copied())).collect())
+        }
+        .boxed()
+    }
 }
 
 /// The stop, off the dropping thread; after one it ends at once. CE ends with the last `Engine`.

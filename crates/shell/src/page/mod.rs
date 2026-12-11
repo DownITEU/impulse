@@ -1,6 +1,7 @@
 //! The combined page: the title bar, the installed games, the open game's pane and the status
 //! bar. It makes the slices' entities and lays out their views; over a game the overlay's `Hud` takes its place.
 
+mod code_notice;
 mod header;
 mod hero;
 mod hosted;
@@ -60,6 +61,7 @@ use crate::{
     trainer::{TrainerEvent, Trainers},
     update::{UpdatePanel, Updates},
 };
+use code_notice::CodeNotice;
 use header::{bare_header, header, pulse, search_box};
 use hero::Hero;
 use hosted::HostedGame;
@@ -289,8 +291,11 @@ impl Page {
             cx.observe(&help, |_, _, cx| cx.notify()).detach();
             Sidebar::new(library.clone(), settings.clone(), picker.clone(), marks, touring, window, cx)
         });
-        cx.subscribe_in(&update_notice, window, |page, _, _: &Settled, window, cx| {
+        // Held by the subscription: nothing else calls it.
+        let code_notice = cx.new(|cx| CodeNotice::new(library.clone(), runs.clone(), window, cx));
+        cx.subscribe_in(&update_notice, window, move |page, _, _: &Settled, window, cx| {
             page.help.update(cx, |help, cx| help.onboard(window, cx));
+            code_notice.update(cx, |notice, cx| notice.settle(window, cx));
         })
         .detach();
         cx.subscribe(&settings_view, move |page, _, _: &Looked, cx| {

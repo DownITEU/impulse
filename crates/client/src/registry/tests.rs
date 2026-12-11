@@ -122,7 +122,7 @@ impl Fake {
     fn trainer(&self, name: &str) -> Imported {
         let offer =
             Offer { id: Ref::new(&self.id, "t"), engine: model::EngineId::new("e").unwrap(), cheats: 0, builds: None, revision: None };
-        Imported { offer, name: name.to_owned(), file: None, imported: None }
+        Imported { offer, name: name.to_owned(), file: None, imported: None, code: None }
     }
 }
 

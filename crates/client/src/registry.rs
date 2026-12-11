@@ -364,6 +364,11 @@ impl Registry {
         routed.map_or_else(|| future::ready(Err(unserved(id))).boxed(), |(source, _)| source.delete(id))
     }
 
+    pub fn trust(&self, id: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {
+        let routed = self.route(id.source(), |c| c.imports.as_ref());
+        routed.map_or_else(|| future::ready(Err(unserved(id))).boxed(), |(source, _)| source.trust(id, revision, trusted))
+    }
+
     fn imports<T: Send + 'static>(
         &self,
         source: &SourceId,

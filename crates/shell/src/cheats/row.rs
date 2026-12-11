@@ -17,6 +17,7 @@ use super::{
 };
 use crate::{
     hotkeys::{caps, slot},
+    run::Readout,
     ui::{
         anchor,
         assets::Icon,
@@ -35,6 +36,8 @@ pub(super) struct Draw<'a> {
     pub caps: bool,
     /// What the last run left on, shown at rest when the game keeps it.
     pub kept: Option<&'a Values>,
+    /// The game's own values, on the page while live.
+    pub game: Option<&'a Readout>,
 }
 
 impl Draw<'_> {

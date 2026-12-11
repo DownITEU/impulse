@@ -13,7 +13,7 @@ use crate::{
     cheat_engine::CheatEngine,
     engine::{Engine, Record},
     failed,
-    index::Index,
+    index::{Index, offered_parts},
     mapping::{Mapped, map},
     run::Runner,
     table::{self, ForCe},
@@ -29,40 +29,42 @@ pub fn trainer(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: Op
         let index = index.clone();
         blocking::unblock(move || {
             let entry = index.get(&id)?;
-            let revision = revision.unwrap_or(entry.revision);
-            // A replaced revision's files are gone: an offer made of it is out of date.
-            index.has(&revision).then_some(())?;
-            let mapped = index.records(&revision).map(|records| map(&records));
-            // The count listed follows the mapping in use, while the entry still has that revision.
-            mapped.iter().for_each(|mapped| index.set_cheats(&entry.id, &revision, cheats(mapped)));
-            Some((mapped, entry.id, revision))
+            let offered = revision.unwrap_or_else(|| entry.offered());
+            let (file, trusted) = offered_parts(&offered);
+            // A replaced revision's files are gone, and an answer given since changes what was offered: out of date.
+            (index.has(file) && trusted == entry.allows_lua()).then_some(())?;
+            let mapped = index.records(file).map(|records| map(&records, trusted));
+            // The count listed follows the mapping in use, while the entry still has that revision and answer.
+            mapped.iter().for_each(|mapped| index.set_mapped(&entry.id, file, trusted, cheats(mapped), &mapped.lua));
+            Some((mapped, entry.id, file.to_owned(), trusted))
         })
     };
     stream::once(kept)
         .flat_map(move |found| -> BoxStream<'static, Snapshot<Trainer>> {
-            let Some((mapped, id, revision)) = found else {
+            let Some((mapped, id, revision, trusted)) = found else {
                 let gone = anyhow!("no such table").context(Failure::new(FailureKind::NotFound));
                 return stream::iter([Snapshot::Cached(None), Snapshot::Fresh(Err(failed("table", gone)))]).boxed();
             };
             if let Some(mapped) = mapped {
                 return stream::iter([Snapshot::Cached(Some(sheet(mapped, index.clone(), ce.clone(), revision)))]).boxed();
             }
-            let fresh = fresh(index.clone(), ce.clone(), id, revision).map(|fresh| Snapshot::Fresh(fresh.map_err(|e| failed("table", e))));
+            let fresh =
+                fresh(index.clone(), ce.clone(), id, revision, trusted).map(|fresh| Snapshot::Fresh(fresh.map_err(|e| failed("table", e))));
             stream::iter([Snapshot::Cached(None)]).chain(stream::once(fresh)).boxed()
         })
         .boxed()
 }
 
 /// Reads the table again and keeps what CE answered.
-async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: String) -> Result<Trainer> {
+async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: String, trusted: bool) -> Result<Trainer> {
     let table = {
         let (index, revision) = (index.clone(), revision.clone());
         blocking::unblock(move || table::for_ce(&index.text(&revision)?).with_context(unread)).await?
     };
     let records = read(ce.clone(), table).await?;
-    let mapped = map(&records);
+    let mapped = map(&records, trusted);
     blocking::unblock(move || {
-        index.set_cheats(&id, &revision, cheats(&mapped));
+        index.set_mapped(&id, &revision, trusted, cheats(&mapped), &mapped.lua);
         if let Err(e) = index.keep_records(&revision, records) {
             log::warn!("table {id}: records not kept: {e:#}");
         }

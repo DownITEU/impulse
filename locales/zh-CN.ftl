@@ -260,6 +260,17 @@ library-source-own-trainer = 它自带的修改器
 # sources-table-delete-serves-none = It serves no game now.
 # sources-table-delete-goes = Its pins, hotkeys and collections go with it. The file on your disk stays.
 # sources-table-not-deleted = Not deleted: { $why }
+# sources-table-code-trusted = Runs its own code: trusted
+# sources-table-code-off = Runs its own code: off
+# sources-table-code-trust = Trust its code
+# sources-table-code-keep-off = Keep its code off
+# sources-table-code-failed = Not changed: { $why }
+# code-title = This table runs its own code
+# code-cheats = Records that run it
+# code-more = and { $count } more
+# code-hint = Asked once per table. Kept off, they stay listed as not supported. Change it in Settings, Sources.
+# code-keep-off = Keep them off
+# code-trust = Trust this table
 library-source-version = 版本
 library-version-row = { $date } · { $count } 个修改项
 library-version-latest = { $date } · { $count } 个修改项 · 最新
@@ -324,6 +335,7 @@ cheats-set = 设置
 cheats-set-done = 确定
 # cheats-send = Send
 # cheats-sent = Sent
+# cheats-game = Game
 # cheats-value = value
 # cheats-not-applied = Not applied
 cheats-execute = 执行
@@ -1256,6 +1268,11 @@ wand-part-browser-about = 用于登录的 Microsoft 浏览器组件，约 300 MB
 # tables-unsupported-text = text
 # tables-unsupported-bytes = byte array
 # tables-unsupported-other = another kind
+# tables-lua-about = { $count ->
+#     [one] One record of { $name } runs Lua
+#    *[other] { $count } records of { $name } run Lua
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
+# tables-trust-changed = This table changed meanwhile
 wand-files-unsigned = 下载的文件没有 WeMod 签名
 wand-browser-unfinished = WebView2 安装程序未能完成
 wand-category-challenge = 挑战修改

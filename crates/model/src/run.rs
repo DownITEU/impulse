@@ -35,6 +35,11 @@ pub trait Session: Send + Sync {
     /// Where the player is, in the game's own coordinates; an axis the trainer does not tell is NaN.
     fn position(&self) -> BoxFuture<'_, Result<[f64; 3]>>;
     fn teleport(&self, to: [f64; 3]) -> BoxFuture<'_, Result<()>>;
+    /// The game's own values of the variables `keys` name, one per key: `None` where it cannot be read now. Shown only,
+    /// never set back.
+    fn read<'a>(&'a self, _keys: &'a [String]) -> BoxFuture<'a, Result<Vec<Option<f64>>>> {
+        async { Err(Failure::new(crate::FailureKind::Unsupported)) }.boxed()
+    }
 }
 
 pub struct Live {

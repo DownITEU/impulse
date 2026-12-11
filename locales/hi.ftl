@@ -260,6 +260,17 @@ library-source-own-trainer = इसका अपना ट्रेनर
 # sources-table-delete-serves-none = It serves no game now.
 # sources-table-delete-goes = Its pins, hotkeys and collections go with it. The file on your disk stays.
 # sources-table-not-deleted = Not deleted: { $why }
+# sources-table-code-trusted = Runs its own code: trusted
+# sources-table-code-off = Runs its own code: off
+# sources-table-code-trust = Trust its code
+# sources-table-code-keep-off = Keep its code off
+# sources-table-code-failed = Not changed: { $why }
+# code-title = This table runs its own code
+# code-cheats = Records that run it
+# code-more = and { $count } more
+# code-hint = Asked once per table. Kept off, they stay listed as not supported. Change it in Settings, Sources.
+# code-keep-off = Keep them off
+# code-trust = Trust this table
 library-source-version = वर्शन
 library-version-row = { $date } · { $count } मॉड
 library-version-latest = { $date } · { $count } मॉड · नवीनतम
@@ -324,6 +335,7 @@ cheats-set = सेट करें
 cheats-set-done = ठीक
 # cheats-send = Send
 # cheats-sent = Sent
+# cheats-game = Game
 # cheats-value = value
 # cheats-not-applied = Not applied
 cheats-execute = लागू करें
@@ -1276,6 +1288,11 @@ wand-part-browser-about = साइन इन करने के लिए Micr
 # tables-unsupported-text = text
 # tables-unsupported-bytes = byte array
 # tables-unsupported-other = another kind
+# tables-lua-about = { $count ->
+#     [one] One record of { $name } runs Lua
+#    *[other] { $count } records of { $name } run Lua
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
+# tables-trust-changed = This table changed meanwhile
 wand-files-unsigned = डाउनलोड की गई कोई फ़ाइल WeMod द्वारा हस्ताक्षरित नहीं है
 wand-browser-unfinished = WebView2 इंस्टॉलर पूरा नहीं हुआ
 wand-category-challenge = चैलेंज मॉड

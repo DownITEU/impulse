@@ -94,6 +94,11 @@ pub trait Imports: Source {
     fn delete(&self, _id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
+    /// The user's answer to `id`'s code (`Imported::code`) as of `revision`, the offer's they saw: refused once the
+    /// import changed. The offer's revision changes with it.
+    fn trust(&self, _id: &Ref, _revision: &str, _trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {
+        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
 }
 
 #[derive(Clone)]
@@ -118,6 +123,25 @@ pub struct Imported {
     pub file: Option<PathBuf>,
     /// When, in Unix seconds.
     pub imported: Option<u64>,
+    /// What of it would run its own code on this PC, as last read; `None`: nothing.
+    pub code: Option<Code>,
+}
+
+/// Cheats that run a trainer's own code on this PC: listed, never set, until the user trusts that file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Code {
+    /// Their names, in the sheet's order.
+    pub cheats: Vec<String>,
+    pub trust: Trust,
+    /// What the code can do, in the source's words.
+    pub about: Text,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trust {
+    Unasked,
+    Trusted,
+    KeptOff,
 }
 
 /// How an import or a check goes: the source's stages in its own words, then how it ended.

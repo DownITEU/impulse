@@ -42,7 +42,16 @@ fn the_index_commits_tables_tells_its_watchers_and_sweeps_what_none_names_at_loa
 }
 
 fn plain(id: &str, revision: &str) -> Entry {
-    Entry { id: id.into(), name: format!("table {id}"), revision: revision.into(), cheats: 1, file: None, imported: None }
+    Entry {
+        id: id.into(),
+        name: format!("table {id}"),
+        revision: revision.into(),
+        cheats: 1,
+        lua: Vec::new(),
+        trusted: None,
+        file: None,
+        imported: None,
+    }
 }
 
 fn temp(name: &str) -> PathBuf {
@@ -82,7 +91,7 @@ fn a_commit_of_the_same_revision_does_nothing() {
     told.next().unwrap();
     let entry = index.commit("a", "r1", "r1", Some("three.CT".into())).unwrap();
     assert_eq!((entry.revision.as_str(), entry.imported), ("r1", None));
-    index.set_cheats("a", "r1", 5);
+    index.set_mapped("a", "r1", false, 5, &[]);
     assert_eq!(told.next().unwrap()[0].cheats, 5, "no list came for the commit");
     fs::remove_dir_all(root).unwrap();
 }
@@ -148,23 +157,64 @@ fn a_draft_never_touches_live_files_and_a_restart_clears_it() {
 }
 
 #[test]
-fn an_index_written_before_the_file_and_time_were_kept_still_loads() {
+fn an_index_written_before_the_file_time_and_lua_were_kept_still_loads() {
     let root = temp("index-old");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join(FILE), r#"{"version":2,"tables":[{"id":"a","name":"A","revision":"r1","cheats":3}]}"#).unwrap();
     let index = Index::load(&root);
     let entry = index.get("a").unwrap();
-    assert_eq!((entry.cheats, entry.file, entry.imported), (3, None, None));
-    index.set_cheats("a", "r1", 4);
+    assert_eq!((entry.cheats, entry.file.clone(), entry.imported), (3, None, None));
+    assert_eq!((entry.lua.len(), entry.trusted, entry.offered()), (0, None, "r1".to_owned()));
+    index.set_mapped("a", "r1", false, 4, &[]);
     let saved = fs::read_to_string(root.join(FILE)).unwrap();
-    assert!(!saved.contains("file") && !saved.contains("imported"), "{saved}");
+    for absent in ["file", "imported", "lua", "trusted"] {
+        assert!(!saved.contains(absent), "{saved}");
+    }
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn a_count_is_set_only_while_the_entry_has_the_revision_read() {
     let (index, root) = staged("index-count");
-    index.set_cheats("a", "r0", 9);
+    index.set_mapped("a", "r0", false, 9, &[]);
     assert_eq!(index.get("a").unwrap().cheats, 1);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_answer_is_taken_only_for_the_revision_offered_and_ends_the_offer_in_lua() {
+    let (index, root) = staged("index-trust");
+    assert!(matches!(refused(index.trust("a", "r0", true)), FailureKind::Refused));
+    assert!(matches!(refused(index.trust("zz", "r1", true)), FailureKind::NotFound));
+    assert_eq!(index.get("a").unwrap().trusted, None);
+    let entry = index.trust("a", "r1", true).unwrap();
+    assert_eq!((entry.trusted, entry.offered()), (Some(true), "r1+lua".to_owned()));
+    assert_eq!(offered_parts("r1+lua"), ("r1", true));
+    assert_eq!(offered_parts("r1"), ("r1", false));
+    assert!(matches!(refused(index.trust("a", "r1", false)), FailureKind::Refused), "the offer changed with the answer");
+    assert_eq!(index.trust("a", "r1+lua", false).unwrap().offered(), "r1");
+    assert_eq!(index.get("a").unwrap().trusted, Some(false));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_commit_of_another_revision_asks_again() {
+    let (index, root) = staged("index-asks-again");
+    index.trust("a", "r1", true).unwrap();
+    let entry = index.commit("a", "r1", "r3", None).unwrap();
+    assert_eq!((entry.trusted, index.get("a").unwrap().trusted), (None, None));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_mapping_under_a_trust_the_entry_no_longer_has_changes_nothing() {
+    let (index, root) = staged("index-mapped-trust");
+    assert_eq!(index.trust("a", "r1", true).unwrap().cheats, 0, "the count follows its records mapped anew");
+    index.set_mapped("a", "r1", false, 9, &["Script".into()]);
+    let entry = index.get("a").unwrap();
+    assert_eq!((entry.cheats, entry.lua), (0, Vec::<String>::new()));
+    index.set_mapped("a", "r1", true, 9, &["Script".into()]);
+    let entry = index.get("a").unwrap();
+    assert_eq!((entry.cheats, entry.lua), (9, vec!["Script".to_owned()]));
     fs::remove_dir_all(root).unwrap();
 }

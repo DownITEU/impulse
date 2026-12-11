@@ -20,13 +20,15 @@ use crate::{
     engine::{ANSWERS, Record},
     mapping::map,
     sheet,
-    texts::{CHANGED, TAKEN, app_text},
+    texts::{CHANGED, TAKEN, TRUST_CHANGED, app_text},
 };
 
 const FILE: &str = "imports.json";
 const FILES: &str = "files";
 const RECORDS: &str = "records";
 const DRAFTS: &str = "drafts";
+/// Ends the revision an offer names when the user trusts the table's Lua.
+const TRUSTED: &str = "+lua";
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -41,12 +43,38 @@ pub struct Entry {
     pub revision: String,
     /// The cheats it sets, as last mapped.
     pub cheats: u32,
+    /// The names of the records that run Lua, as last mapped.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lua: Vec<String>,
+    /// The user's answer on running the table's Lua, for this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trusted: Option<bool>,
     /// Where the file was imported from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
     /// When, in Unix seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<u64>,
+}
+
+impl Entry {
+    /// The revision as offered: the file's, and `+lua` when the user trusts its Lua.
+    pub fn offered(&self) -> String {
+        match self.allows_lua() {
+            true => format!("{}{TRUSTED}", self.revision),
+            false => self.revision.clone(),
+        }
+    }
+
+    /// Whether its Lua records map as the rest.
+    pub fn allows_lua(&self) -> bool {
+        self.trusted == Some(true)
+    }
+}
+
+/// The file revision an offered one names, and whether it is trusted.
+pub fn offered_parts(offered: &str) -> (&str, bool) {
+    offered.strip_suffix(TRUSTED).map_or((offered, false), |file| (file, true))
 }
 
 /// CE's records of one revision, as `rpc.lua` answered.
@@ -169,8 +197,17 @@ impl Index {
         }
         disk::rename(&self.draft_file(revision), &self.file(revision))?;
         disk::rename(&self.draft_records(revision), &self.records_file(revision))?;
-        let updated =
-            Entry { revision: revision.to_owned(), cheats: sheet::cheats(&map(&kept.records)), file, imported: Some(now()), ..entry };
+        // A new file is asked again.
+        let mapped = map(&kept.records, false);
+        let updated = Entry {
+            revision: revision.to_owned(),
+            cheats: sheet::cheats(&mapped),
+            lua: mapped.lua,
+            trusted: None,
+            file,
+            imported: Some(now()),
+            ..entry
+        };
         state.saved.try_edit(|saved| saved.tables.iter_mut().filter(|entry| entry.id == id).for_each(|entry| *entry = updated.clone()))?;
         state.drafts.remove(revision);
         self.drop_files(&state, base);
@@ -188,15 +225,37 @@ impl Index {
         Ok(())
     }
 
-    /// A count mapped anew from `revision`'s records; held only while that is still the entry's, and a failed save holds
-    /// until the app closes.
-    pub fn set_cheats(&self, id: &str, revision: &str, cheats: u32) {
+    /// A count and the Lua records' names mapped anew from `revision`'s records, with or without trust; held only while
+    /// that is still the entry's, and a failed save holds until the app closes.
+    pub fn set_mapped(&self, id: &str, revision: &str, trusted: bool, cheats: u32, lua: &[String]) {
         let mut state = self.state();
-        let current = |entry: &Entry| entry.id == id && entry.revision == revision;
-        if state.saved.tables.iter().any(|entry| current(entry) && entry.cheats != cheats) {
-            state.saved.edit(|saved| saved.tables.iter_mut().filter(|entry| current(entry)).for_each(|entry| entry.cheats = cheats));
+        let current = |entry: &Entry| entry.id == id && entry.revision == revision && entry.allows_lua() == trusted;
+        if state.saved.tables.iter().any(|entry| current(entry) && (entry.cheats != cheats || entry.lua != lua)) {
+            state.saved.edit(|saved| {
+                for entry in saved.tables.iter_mut().filter(|entry| current(entry)) {
+                    (entry.cheats, entry.lua) = (cheats, lua.to_vec());
+                }
+            });
             state.tell();
         }
+    }
+
+    /// Records the user's answer on the Lua of the table's file, offered as `offered` (blocking): refused when the entry
+    /// is no longer that one.
+    pub fn trust(&self, id: &str, offered: &str, trusted: bool) -> Result<Entry> {
+        let mut state = self.state();
+        let entry = state.saved.tables.iter().find(|entry| entry.id == id).cloned();
+        let entry = entry.ok_or_else(|| anyhow!("no such table").context(Failure::new(FailureKind::NotFound)))?;
+        if entry.offered() != offered {
+            let changed = Failure::new(FailureKind::Refused).saying(app_text(TRUST_CHANGED));
+            return Err(anyhow!("table {id} changed since it was offered").context(changed));
+        }
+        // The count follows the new mapping, also for a table no sheet shows now.
+        let cheats = self.records(&entry.revision).map_or(entry.cheats, |records| sheet::cheats(&map(&records, trusted)));
+        let updated = Entry { trusted: Some(trusted), cheats, ..entry };
+        state.saved.try_edit(|saved| saved.tables.iter_mut().filter(|entry| entry.id == id).for_each(|entry| *entry = updated.clone()))?;
+        state.tell();
+        Ok(updated)
     }
 
     /// Removes what no entry names, a write cut short too; never when `imports.json` could not be read, which names
