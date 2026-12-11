@@ -1023,6 +1023,7 @@ remote-note-full = Bu trainer için çok fazla koleksiyon var.
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1362,6 +1363,11 @@ panel-sheet-failed = Hile listesi indirilemedi
 panel-sheet-search = Hile ara
 panel-sheet-start-first = Hileleri kullanmak için oyunu başlat.
 panel-sheet-no-match = “{ $query }” ile eşleşen hile yok
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     [one] { $count } sonuç
    *[other] { $count } sonuç
@@ -1370,6 +1376,8 @@ panel-section-mods = { $count ->
     [one] { $count } hile
    *[other] { $count } hile
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = Sabitle: { $name }
 panel-cheat-unpin = Sabitlemeyi kaldır: { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1377,6 +1385,8 @@ panel-cheat-unpin = Sabitlemeyi kaldır: { $name }
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = Sıfırla
 panel-actions-collect = Koleksiyon
 panel-actions-forget = { $name } koleksiyonunu sil
@@ -1394,6 +1404,8 @@ panel-collect-name = Ad
 panel-collect-save = Kaydet
 panel-control-press = Uygula
 panel-control-apply = Uygula
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }: değer
 panel-control-decrease = { $name } değerini azalt

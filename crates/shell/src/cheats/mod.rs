@@ -25,8 +25,8 @@ use crate::{
 };
 use collections::CollectionEditor;
 pub use collections::DEFAULT_ICON;
-pub use printed::category;
 use printed::{Printed, number};
+pub use printed::{kinds_of, section};
 
 /// The open dropdown; both hold a cheat's or a collection's index in the shown trainer.
 #[derive(Clone, Copy, PartialEq)]

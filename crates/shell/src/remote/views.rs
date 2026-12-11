@@ -1,6 +1,7 @@
 //! The panel's views, made from the owners' state once per burst of changes; each goes out only when it changed.
 
 use std::{
+    collections::HashSet,
     mem,
     ops::BitOr,
     sync::Arc,
@@ -11,20 +12,20 @@ use client::{
     Load,
     api::{self, CheatRow, Collection, Control, Game, PanelScript, RunState, Section, View},
     bindings,
-    trainer::{PINNED, Sheet},
+    trainer::{Line, PINNED, Sheet},
 };
 use gpui_kit::{App, Context, Entity};
-use i18n::{Key, Language};
+use i18n::{Arg, Key, Language};
 
 use super::{Handles, Remote, State};
 use crate::{
-    cheats::category,
+    cheats::{kinds_of, section},
     library::Library,
     run::{Blocked, Runs, State as Play},
     trainer::Trainers,
     ui::{
         key,
-        text::{Texts, failed, t, why},
+        text::{Texts, failed, t, text, tf, why},
     },
 };
 
@@ -67,6 +68,14 @@ pub struct Shown {
     pub sheet: u32,
     /// When the live run started, in Unix seconds: made once, so the panel's clock never jitters.
     since: Option<u64>,
+}
+
+impl Shown {
+    /// Another sheet came: its view takes a new generation even if it looks the same, as an index may name another
+    /// cheat now.
+    pub(super) fn renew(&mut self) {
+        self.trainer = None;
+    }
 }
 
 impl Remote {
@@ -112,11 +121,8 @@ impl Remote {
             }
         }
         if dirty.has(Dirty::TRAINER | Dirty::VALUES) {
-            let open = listed_open(library.read(cx)).map(|game| &game.id);
-            let sheet = open.and_then(|game| trainers.read(cx).sheet(game));
-            let values = sheet.map(|sheet| sheet.values.clone()).unwrap_or_default();
-            let waits = sheet.map(|sheet| (0..sheet.cheats().len()).map(|index| sheet.waits(index)).collect()).unwrap_or_default();
-            send(&mut shown.values, View::Values { sheet: shown.sheet, values, waits });
+            let view = values(shown.sheet, library, trainers, runs, cx);
+            send(&mut shown.values, view);
         }
         if dirty.has(Dirty::RUN) {
             let view = run(handles, runs, &mut shown.since, cx);
@@ -197,38 +203,81 @@ pub(super) fn listed_open(library: &Library) -> Option<&Arc<client::library::Gam
 }
 
 fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profile::Collection>, cx: &App) -> api::Sheet {
-    let sections = sheet.sections().into_iter().filter(|(_, cheats)| !cheats.is_empty());
-    let sections = sections.map(|(id, cheats)| Section {
-        name: match id == PINNED {
-            true => t(cx, key::CHEATS_PINNED).to_string(),
-            false => category(&sheet.cheats()[cheats[0]], cx).to_string(),
-        },
-        pinned: id == PINNED,
-        cheats: cheats.into_iter().map(|index| index as u32).collect(),
-    });
-    let cheats = sheet.cheats().iter().enumerate().map(|(index, cheat)| CheatRow {
-        name: cheat.name.clone(),
-        description: cheat.description.clone(),
-        instructions: cheat.instructions.clone(),
-        pinned: sheet.pinned.contains(&index),
-        keys: bindings::bound_caps(cheat.kind, &sheet.hotkeys[index]),
-        control: Control::of(cheat),
-        parent: sheet.parent(index).map(|at| at as u32),
-    });
+    let worded = |said: Option<&model::Text>| said.map(|said| text(cx, said).to_string());
+    let index = |at: usize| at as u32;
+    let cheats: Vec<CheatRow> = (sheet.cheats().iter().enumerate())
+        .map(|(at, cheat)| CheatRow {
+            name: cheat.name.clone(),
+            description: cheat.description.clone(),
+            instructions: cheat.instructions.clone(),
+            pinned: sheet.pinned.contains(&at),
+            pinnable: sheet.pinnable(at),
+            keys: bindings::bound_caps(cheat.kind, &sheet.hotkeys[at]),
+            control: Control::of(cheat),
+            parent: sheet.parent(at).map(index),
+            depth: index(sheet.depth(at)),
+            actions: sheet.actions(at).map(index).collect(),
+            label: worded(cheat.shown.action.as_ref().map(|(_, label)| label)),
+            unsupported: worded(cheat.shown.unsupported.as_ref()),
+        })
+        .collect();
+    let mut sections: Vec<Section> = Vec::new();
+    // An unsupported line's rows follow it: the wire holds them in the line.
+    let mut held = 0;
+    for line in sheet.lines(Some(&|_| true), &HashSet::new()) {
+        let line = match line {
+            Line::Section { id, first, .. } => {
+                let name = if id == PINNED { t(cx, key::CHEATS_PINNED) } else { section(&sheet.cheats()[first], cx) };
+                sections.push(Section { name: name.to_string(), pinned: id == PINNED, lines: Vec::new() });
+                continue;
+            }
+            Line::Group { name, level, .. } => api::Line::Group { name: name.to_owned(), level: index(level) },
+            Line::Unsupported { level, rows, .. } => {
+                held = rows.len();
+                let kinds = kinds_of(rows.iter().filter_map(|&at| cheats[at].unsupported.as_deref()));
+                api::Line::Unsupported { level: index(level), kinds, cheats: rows.into_iter().map(index).collect() }
+            }
+            Line::Row { .. } if held > 0 => {
+                held -= 1;
+                continue;
+            }
+            Line::Row { index: at, level, .. } => api::Line::Row { cheat: index(at), level: index(level) },
+        };
+        sections.last_mut().expect("a line is in a section").lines.push(line);
+    }
     let collections = collections.map(|kept| Collection { name: kept.name.clone(), icon: kept.icon.clone() });
-    api::Sheet::Ready { sections: sections.collect(), cheats: cheats.collect(), collections: collections.collect() }
+    api::Sheet::Ready { sections, cheats, collections: collections.collect() }
+}
+
+/// The open game's values, the run's one-time writes taken and its refusals.
+fn values(sheet: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, runs: &Entity<Runs>, cx: &App) -> View {
+    let Some(game) = listed_open(library.read(cx)).map(|game| &game.id) else {
+        return View::Values { sheet, values: Vec::new(), waits: Vec::new(), sent: Vec::new(), refused: Vec::new() };
+    };
+    let open = trainers.read(cx).sheet(game);
+    let cheats = 0..open.map_or(0, |open| open.cheats().len());
+    let values = open.map(|open| open.values.clone()).unwrap_or_default();
+    let waits = open.map(|open| cheats.clone().map(|at| open.waits(at)).collect()).unwrap_or_default();
+    let sent = open.map(|open| cheats.filter_map(|at| Some((at as u32, open.sent(at)?))).collect()).unwrap_or_default();
+    let mut refused: Vec<(u32, String)> =
+        (runs.read(cx).refusals(game).into_iter().flatten()).map(|(&at, failure)| (at as u32, why(cx, failure).to_string())).collect();
+    refused.sort_unstable_by_key(|(at, _)| *at);
+    View::Values { sheet, values, waits, sent, refused }
 }
 
 fn run(handles: &mut Handles, runs: &Entity<Runs>, since: &mut Option<u64>, cx: &App) -> View {
     let runs = runs.read(cx);
     let game = runs.game();
-    let (state, reason) = match game.map(|game| runs.state(game)) {
-        Some(Play::Starting(_)) => (RunState::Starting, None),
-        Some(Play::Live) => (RunState::Live, None),
-        Some(Play::Stopping) => (RunState::Stopping, None),
-        Some(Play::Failed(error)) => (RunState::Failed, Some(why(cx, error).to_string())),
+    let (state, reason) = match game.map(|game| (runs.state(game), runs.ended_by_itself(game).is_some())) {
+        Some((Play::Starting(_), _)) => (RunState::Starting, None),
+        Some((Play::Live, _)) => (RunState::Live, None),
+        Some((Play::Stopping, _)) => (RunState::Stopping, None),
+        // Its trainer may have left mods on.
+        Some((Play::Failed(error), true)) => (RunState::Failed, Some(tf(cx, key::REMOTE_RUN_ENDED, &[("why", Arg::Str(&why(cx, error)))]))),
+        Some((Play::Failed(error), false)) => (RunState::Failed, Some(why(cx, error))),
         _ => (RunState::Idle, None),
     };
+    let reason = reason.map(|reason| reason.to_string());
     *since = runs.since().map(|live| since.unwrap_or_else(|| unix(live)));
     View::Run { state, game: game.map(|game| handles.of(game)), since: *since, why: reason }
 }

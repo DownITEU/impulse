@@ -133,23 +133,6 @@ impl Sheet {
         self.cheats.iter().find(|cheat| cheat.category.to_uppercase() == label).map(|cheat| cheat.category.clone())
     }
 
-    /// The cheats by section id as the list shows them: `PINNED` first, then each category in the trainer's order.
-    pub fn sections(&self) -> Vec<(&str, Vec<usize>)> {
-        let mut sections = vec![(PINNED, Vec::new())];
-        for (index, cheat) in self.cheats.iter().enumerate() {
-            let at = match self.in_pinned(index) {
-                true => 0,
-                false => sections.iter().position(|(id, _)| *id == cheat.category).unwrap_or_else(|| {
-                    sections.push((&cheat.category, Vec::new()));
-                    sections.len() - 1
-                }),
-            };
-            sections[at].1.push(index);
-        }
-        sections[0].1.sort_by_key(|&index| (self.family(index), index));
-        sections
-    }
-
     /// Pins or unpins a cheat in `profile`, the trainer's pins: other releases keep theirs. `restore` shows them.
     pub fn toggle_pin(&self, index: usize, profile: &mut TrainerProfile) {
         if !self.pinnable(index) {

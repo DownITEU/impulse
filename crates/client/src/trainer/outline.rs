@@ -76,6 +76,11 @@ impl Sheet {
         self.outline.actions[index].iter().copied()
     }
 
+    /// How many parents up it nests.
+    pub fn depth(&self, index: usize) -> usize {
+        self.outline.depth[index]
+    }
+
     /// Only a row at the top that can be set takes a pin: what nests under it and its actions move with it.
     pub fn pinnable(&self, index: usize) -> bool {
         self.outline.depth[index] == 0 && self.outline.host[index].is_none() && !self.outline.unsupported[index]

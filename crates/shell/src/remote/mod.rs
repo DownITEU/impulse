@@ -93,9 +93,15 @@ impl Remote {
         cx.subscribe(&trainers, |remote, _, event: &TrainerEvent, cx| {
             let open = |game| remote.library.read(cx).open_id() == Some(game);
             let dirty = match event {
-                TrainerEvent::Installed(game) | TrainerEvent::Changed(game) if open(game) => Dirty::LIBRARY | Dirty::TRAINER,
+                TrainerEvent::Installed(game) if open(game) => {
+                    if let State::On(on) = &mut remote.state {
+                        on.shown.renew();
+                    }
+                    Dirty::LIBRARY | Dirty::TRAINER
+                }
+                TrainerEvent::Changed(game) if open(game) => Dirty::LIBRARY | Dirty::TRAINER,
                 TrainerEvent::Installed(_) | TrainerEvent::Changed(_) => Dirty::LIBRARY,
-                TrainerEvent::Set { game, .. } if open(game) => Dirty::VALUES,
+                TrainerEvent::Set { game, .. } | TrainerEvent::Sent { game, .. } if open(game) => Dirty::VALUES,
                 TrainerEvent::Rebound(game) if open(game) => Dirty::TRAINER,
                 _ => return,
             };
@@ -106,12 +112,15 @@ impl Remote {
         cx.observe_global::<Theme>(|remote, cx| remote.touch(Dirty::THEME, cx)).detach();
         // Not `observe`: the run clock notifies every second.
         cx.subscribe(&runs, |remote, _, event: &RunEvent, cx| {
-            if event.changes_state() {
-                remote.touch(Dirty::LIBRARY | Dirty::RUN, cx);
-            } else if matches!(event, RunEvent::Seen) {
+            let dirty = match event {
+                // A run's end clears its refusals.
+                _ if event.changes_state() => Dirty::LIBRARY | Dirty::RUN | Dirty::VALUES,
                 // Whether the panel may start the game.
-                remote.touch(Dirty::LIBRARY, cx);
-            }
+                RunEvent::Seen => Dirty::LIBRARY,
+                RunEvent::Refusals => Dirty::VALUES,
+                _ => return,
+            };
+            remote.touch(dirty, cx);
         })
         .detach();
         let on = serves(settings.read(cx).prefs());

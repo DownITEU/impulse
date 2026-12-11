@@ -1007,6 +1007,7 @@ remote-note-full = このトレーナーのコレクション数が上限に達�
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1345,12 +1346,19 @@ panel-sheet-failed = チート項目の一覧がダウンロードされてい�
 panel-sheet-search = チート項目を検索
 panel-sheet-start-first = チート項目を使用するには、ゲームを起動してください。
 panel-sheet-no-match = 「{ $query }」に一致するチート項目がありません
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     *[other] { $count } 件一致
 }
 panel-section-mods = { $count ->
     *[other] { $count } 件のチート項目
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = { $name } を固定
 panel-cheat-unpin = { $name } の固定を解除
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1358,6 +1366,8 @@ panel-cheat-unpin = { $name } の固定を解除
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = リセット
 panel-actions-collect = コレクション
 panel-actions-forget = コレクション「{ $name }」を削除
@@ -1375,6 +1385,8 @@ panel-collect-name = 名前
 panel-collect-save = 保存
 panel-control-press = 適用
 panel-control-apply = 適用
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }：値
 panel-control-decrease = { $name } の値を減らす

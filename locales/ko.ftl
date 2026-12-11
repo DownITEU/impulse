@@ -1005,6 +1005,7 @@ remote-note-full = 이 트레이너의 컬렉션 수가 최대치에 도달했�
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1341,8 +1342,15 @@ panel-sheet-failed = 치트 목록을 다운로드하지 못했습니다
 panel-sheet-search = 모드 검색
 panel-sheet-start-first = 모드를 사용하려면 게임을 시작하세요.
 panel-sheet-no-match = “{ $query }”에 해당하는 모드가 없습니다
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count }개 일치
 panel-section-mods = 모드 { $count }개
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = { $name } 고정
 panel-cheat-unpin = { $name } 고정 해제
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1350,6 +1358,8 @@ panel-cheat-unpin = { $name } 고정 해제
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = 초기화
 panel-actions-collect = 컬렉션
 panel-actions-forget = 컬렉션 { $name } 삭제
@@ -1367,6 +1377,8 @@ panel-collect-name = 이름
 panel-collect-save = 저장
 panel-control-press = 활성화
 panel-control-apply = 적용
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }: 값
 panel-control-decrease = { $name } 감소

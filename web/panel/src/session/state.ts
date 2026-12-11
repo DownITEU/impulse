@@ -5,6 +5,11 @@ type Of<T extends View['type']> = Extract<View, { type: T }>;
 /** A sheet whose cheats arrived. */
 export type Ready = Extract<Sheet, { state: 'ready' }>;
 
+/** The sheet's mods: every cheat that is not an action of another, drawn on its value's row. */
+export function countMods(ready: Ready): number {
+    return ready.cheats.filter((cheat) => cheat.label === null).length;
+}
+
 export type Run = Of<'run'>;
 
 export type Trainer = Of<'trainer'>;

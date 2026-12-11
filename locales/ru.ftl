@@ -1070,6 +1070,7 @@ remote-note-full = Слишком много коллекций для этог�
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1411,6 +1412,11 @@ panel-sheet-failed = Не удалось загрузить список чит�
 panel-sheet-search = Поиск модов
 panel-sheet-start-first = Моды станут доступны после запуска игры.
 panel-sheet-no-match = Нет модов по запросу «{ $query }»
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     [one] { $count } совпадение
     [few] { $count } совпадения
@@ -1423,6 +1429,8 @@ panel-section-mods = { $count ->
     [many] { $count } модов
    *[other] { $count } мода
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = Закрепить { $name }
 panel-cheat-unpin = Открепить { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1430,6 +1438,8 @@ panel-cheat-unpin = Открепить { $name }
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = Сброс
 panel-actions-collect = Коллекция
 panel-actions-forget = Удалить коллекцию { $name }
@@ -1447,6 +1457,8 @@ panel-collect-name = Название
 panel-collect-save = Сохранить
 panel-control-press = Применить
 panel-control-apply = Применить
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }: значение
 panel-control-decrease = Уменьшить { $name }

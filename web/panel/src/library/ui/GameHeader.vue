@@ -4,7 +4,7 @@ import { computed } from 'vue';
 
 import type { Game } from '@/api';
 import { useT } from '@/i18n/texts';
-import type { Run, Trainer } from '@/session/state';
+import { countMods, type Run, type Trainer } from '@/session/state';
 import { useWide } from '@/shared/wide';
 
 import FavoriteButton from './FavoriteButton.vue';
@@ -18,7 +18,7 @@ defineEmits<{ library: [] }>();
 
 const t = useT();
 const wide = useWide();
-const mods = computed(() => (props.trainer.trainer.state === 'ready' ? props.trainer.trainer.cheats.length : 0));
+const mods = computed(() => (props.trainer.trainer.state === 'ready' ? countMods(props.trainer.trainer) : 0));
 const failed = computed(() => (props.run?.game === props.game.game && props.run.state === 'failed' ? props.run.why : null));
 </script>
 

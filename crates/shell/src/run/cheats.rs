@@ -144,6 +144,7 @@ impl Runs {
             Answer::Dropped => false,
         };
         if changed {
+            cx.emit(RunEvent::Refusals);
             cx.notify();
         }
     }

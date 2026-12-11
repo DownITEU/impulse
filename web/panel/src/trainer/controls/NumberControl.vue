@@ -40,6 +40,30 @@ const current = computed({
     },
 });
 
+// A one-time write: typed fresh each time, sent at once, the field emptied without waiting for an answer.
+const typed = ref<number | undefined>();
+// A draft is for a control that takes it: one that goes off drops it.
+watch(
+    () => props.disabled,
+    (off) => {
+        if (off) typed.value = undefined;
+    },
+);
+// What the field edits: the typed draft of a once write, else the value.
+const field = computed<number | undefined>({
+    get: () => (props.control.once ? typed.value : current.value),
+    set: (next) => {
+        if (props.control.once) typed.value = next;
+        else if (next !== undefined) current.value = next;
+    },
+});
+function send(): void {
+    if (typed.value === undefined) return;
+    hapticTap();
+    emit('set', typed.value);
+    typed.value = undefined;
+}
+
 function apply(): void {
     if (waiting.value === null) return;
     hapticTap();
@@ -52,19 +76,29 @@ function apply(): void {
 <template>
     <div class="flex items-center gap-u-2">
         <TwNumberField
-            v-model="current"
+            v-model="field"
             :min="control.min ?? undefined"
             :max="control.max ?? undefined"
             :step="control.step"
+            :placeholder="control.once ? t('panel-control-value-placeholder') : undefined"
             :aria-label="name"
             :decrement-label="t('panel-control-decrease', { name })"
             :increment-label="t('panel-control-increase', { name })"
-            :staged="waiting !== null"
+            :staged="!control.once && waiting !== null"
+            :snap="!control.once"
+            :format-options="control.once ? { maximumFractionDigits: 20 } : undefined"
             :locale="tag"
             :disabled
             class="flex-1" />
         <TwButton
-            v-if="control.apply"
+            v-if="control.once"
+            tone="accent"
+            size="lg"
+            :label="t('panel-control-send')"
+            :disabled="disabled || typed === undefined"
+            @click="send" />
+        <TwButton
+            v-else-if="control.apply"
             tone="accent"
             size="lg"
             :label="t('panel-control-apply')"

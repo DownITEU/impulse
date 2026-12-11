@@ -1032,6 +1032,7 @@ remote-note-full = Troppe collezioni per questo trainer.
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1371,6 +1372,11 @@ panel-sheet-failed = Elenco mod non disponibile
 panel-sheet-search = Cerca mod
 panel-sheet-start-first = Avvia il gioco per usare le mod.
 panel-sheet-no-match = Nessuna mod corrisponde a “{ $query }”
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     [one] { $count } risultato
    *[other] { $count } risultati
@@ -1379,6 +1385,8 @@ panel-section-mods = { $count ->
     [one] { $count } mod
    *[other] { $count } mod
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = Fissa { $name } in alto
 panel-cheat-unpin = Non fissare più { $name } in alto
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1386,6 +1394,8 @@ panel-cheat-unpin = Non fissare più { $name } in alto
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = Reset
 panel-actions-collect = Collezione
 panel-actions-forget = Elimina la collezione { $name }
@@ -1403,6 +1413,8 @@ panel-collect-name = Nome
 panel-collect-save = Salva
 panel-control-press = Esegui
 panel-control-apply = Usa
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }: valore
 panel-control-decrease = Diminuisci { $name }

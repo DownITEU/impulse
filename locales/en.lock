@@ -921,6 +921,7 @@ remote-start-not-installed 5d24dc6174fb8d33
 remote-start-not-hosted 2d1856afe97e70db
 remote-start-no-trainer 7a4afabca8577807
 remote-start-not-running 8b1c818787e8598f
+remote-run-ended ad5637b4c1ebfdb7
 plugins-install c1b057ada40349dd
 plugins-install-hint 87d2e20fc9f0a046
 plugins-folder ee4859d3c071d1ff
@@ -1231,8 +1232,12 @@ panel-sheet-failed 925b1756aad8f190
 panel-sheet-search 379ddf2697c96652
 panel-sheet-start-first 2ce6208c618e6087
 panel-sheet-no-match af073998ffaecb53
+panel-sheet-refused 137bd3bf95cc4b34
+panel-sheet-refused-body 84183de17f44c658
 panel-sheet-matches 073d4fc239b8f0f0
 panel-section-mods 7e6a9fa6f64cbddb
+panel-section-unsupported ed7089427467eedf
+panel-section-unsupported-found 5328c08fbf7a1729
 panel-cheat-pin 272b851006472d1e
 panel-cheat-unpin 08ab9d7616d518a2
 panel-cheat-keys 0b0d0c6b61b2dac8
@@ -1240,6 +1245,8 @@ panel-off 147dba9df0fc81b7
 panel-on 9920564f9a0fcae7
 panel-cheat-waits 5737add696c15116
 panel-cheat-unsupported 944ec88334f64515
+panel-cheat-refused d35986931f7e8fad
+panel-cheat-sent 17f07e02fd5b3f9a
 panel-actions-reset da77a4acf41fe5d5
 panel-actions-collect 3c1b7c019a038cad
 panel-actions-forget f4834ac9bc6792ed
@@ -1257,6 +1264,8 @@ panel-collect-name 7830cbbfaa79885a
 panel-collect-save e2141acfaf82287e
 panel-control-press b309693eb4e98e89
 panel-control-apply 5e45579ad846e98f
+panel-control-send 5a45b12bc5b3e999
+panel-control-value-placeholder d15aee6df01268af
 panel-control-staged 1c4b418d0ed7ba2d
 panel-control-value da0e3de9c50ac0a0
 panel-control-decrease 5e59ababc1334d22

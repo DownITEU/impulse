@@ -1008,6 +1008,7 @@ remote-note-full = เทรนเนอร์นี้มีชุดมาก�
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1347,6 +1348,11 @@ panel-sheet-failed = ยังไม่ได้ดาวน์โหลดร�
 panel-sheet-search = ค้นหาม็อด
 panel-sheet-start-first = เริ่มเกมก่อนจึงจะใช้ม็อดได้
 panel-sheet-no-match = ไม่พบม็อดที่ตรงกับ “{ $query }”
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     [one] พบ { $count } รายการ
    *[other] พบ { $count } รายการ
@@ -1355,6 +1361,8 @@ panel-section-mods = { $count ->
     [one] { $count } ม็อด
    *[other] { $count } ม็อด
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = ปักหมุด { $name }
 panel-cheat-unpin = เลิกปักหมุด { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1362,6 +1370,8 @@ panel-cheat-unpin = เลิกปักหมุด { $name }
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = รีเซ็ต
 panel-actions-collect = ชุด
 panel-actions-forget = ลบชุด { $name }
@@ -1379,6 +1389,8 @@ panel-collect-name = ชื่อ
 panel-collect-save = บันทึก
 panel-control-press = เปิดใช้
 panel-control-apply = ใช้
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }: ค่า
 panel-control-decrease = ลด { $name }

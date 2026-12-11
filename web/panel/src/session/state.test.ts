@@ -30,7 +30,14 @@ function apply(state: State, ...views: Parameters<typeof reduce>[0][]): State {
 describe('the session state', () => {
     it('shows values only for the trainer view they name', () => {
         const values = (sheet: number) =>
-            apply(shown, { type: 'values', sheet, values: [1], waits: [true] });
+            apply(shown, {
+                type: 'values',
+                sheet,
+                values: [1],
+                waits: [true],
+                sent: [],
+                refused: [],
+            });
         expect(valuesOf(values(1))).toBeNull();
         expect(valuesOf(values(2))).toMatchObject({ values: [1], waits: [true] });
     });

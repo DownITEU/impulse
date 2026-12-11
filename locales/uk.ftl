@@ -1070,6 +1070,7 @@ remote-note-full = Забагато колекцій для цього трей�
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1411,6 +1412,11 @@ panel-sheet-failed = Список читів не завантажено
 panel-sheet-search = Пошук модів
 panel-sheet-start-first = Запустіть гру, щоб користуватися модами.
 panel-sheet-no-match = Немає модів за запитом «{ $query }»
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     [one] { $count } збіг
     [few] { $count } збіги
@@ -1423,6 +1429,8 @@ panel-section-mods = { $count ->
     [many] { $count } модів
    *[other] { $count } мода
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = Закріпити «{ $name }»
 panel-cheat-unpin = Відкріпити «{ $name }»
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1430,6 +1438,8 @@ panel-cheat-unpin = Відкріпити «{ $name }»
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = Скинути
 panel-actions-collect = Колекція
 panel-actions-forget = Видалити колекцію «{ $name }»
@@ -1447,6 +1457,8 @@ panel-collect-name = Назва
 panel-collect-save = Зберегти
 panel-control-press = Активувати
 panel-control-apply = Застосувати
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }: значення
 panel-control-decrease = Зменшити значення «{ $name }»

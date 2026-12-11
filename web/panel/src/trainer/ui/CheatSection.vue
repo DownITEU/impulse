@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { TwCollapsible, TwIcon } from '@tweak/ui';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 
 import { useT } from '@/i18n/texts';
 import type { Ready, Values } from '@/session/state';
 
 import { countToggles, type Shown } from '../model/sections';
-import CheatItem from './CheatItem.vue';
+import CheatLines from './CheatLines.vue';
 
-/** A section as the app named it; a search keeps every section open. */
+/** A section as the app named it; a search keeps every section and fold open. */
 const props = defineProps<{
     shown: Shown;
     ready: Ready;
@@ -17,44 +17,29 @@ const props = defineProps<{
     query: string;
     online: boolean;
     live: boolean;
+    /** The folds the user toggled, by key; kept by the sheet, so a search does not lose them. */
+    folds: Record<string, boolean>;
 }>();
+const emit = defineEmits<{ fold: [key: string, open: boolean] }>();
 
 const t = useT();
-const folded = ref(false);
 const open = computed({
-    get: () => props.query !== '' || !folded.value,
-    set: (next: boolean) => {
-        folded.value = !next;
-    },
+    get: () => props.query !== '' || (props.folds[props.shown.key] ?? true),
+    set: (next: boolean) => emit('fold', props.shown.key, next),
 });
 const count = computed(() => String(props.shown.cheats.length).padStart(2, '0'));
 const on = computed(() => countToggles(props.ready, props.values, props.shown.cheats));
-const parentOf = (cheat: number) => {
-    const parent = props.ready.cheats[cheat]?.parent;
-    return parent == null ? null : (props.ready.cheats[parent]?.name ?? '');
-};
 </script>
 
 <template>
-    <TwCollapsible v-model:open="open" :title="shown.section.name" :count as="section">
+    <TwCollapsible v-model:open="open" :disabled="query !== ''" :title="shown.section.name" :count as="section">
         <template v-if="shown.section.pinned" #leading>
             <TwIcon name="icon-[lucide--pin]" class="shrink-0 text-accent-ink" />
         </template>
         <template v-if="on.toggles" #aside>{{ t('panel-session-on', on) }}</template>
-        <ul class="flex flex-col divide-y divide-stroke-1">
-            <!-- `waits?.`: an older app's values come without them. -->
-            <CheatItem
-                v-for="cheat in shown.cheats"
-                :key="cheat"
-                :row="ready.cheats[cheat]!"
-                :cheat
-                :sheet
-                :value="values?.values[cheat]"
-                :waits="values?.waits?.[cheat]"
-                :parent="parentOf(cheat)"
-                :query
-                :online
-                :live />
-        </ul>
+        <CheatLines
+            v-bind="{ ready, sheet, values, query, online, live, folds }"
+            :nodes="shown.nodes"
+            @fold="(key, next) => emit('fold', key, next)" />
     </TwCollapsible>
 </template>

@@ -154,34 +154,42 @@ fn caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<SharedString> {
     slots.iter().enumerate().map(|(slot, chord)| bindings::cap(kind, slot, &body(chord)).into()).collect()
 }
 
-/// Each unsupported line's kinds, once each, in the order its rows come.
+/// Each unsupported line's kinds by its id.
 fn kinds(sheet: &Sheet, rows: &[Row]) -> HashMap<String, SharedString> {
     // As a filter matching every row: folds do not hide a line.
     let lines = sheet.lines(Some(&|_| true), &HashSet::new());
-    let mut kinds = HashMap::new();
-    for line in lines {
-        let Line::Unsupported { id, rows: under, .. } = line else { continue };
-        let mut said: Vec<&str> = Vec::new();
-        for kind in under.iter().filter_map(|&index| rows[index].unsupported.as_deref()) {
-            if !said.contains(&kind) {
-                said.push(kind);
-            }
-        }
-        kinds.insert(id, said.join(", ").into());
-    }
-    kinds
+    let lines = lines.into_iter().filter_map(|line| match line {
+        Line::Unsupported { id, rows: under, .. } => Some((id, under)),
+        _ => None,
+    });
+    lines.map(|(id, under)| (id, kinds_of(under.iter().filter_map(|&index| rows[index].unsupported.as_deref())).into())).collect()
 }
 
-/// A cheat's section as printed: the source's worded name, else its id.
-pub fn category(cheat: &Cheat, cx: &App) -> SharedString {
-    cheat.category_name.as_ref().map_or_else(|| cheat.category.clone().into(), |name| text(cx, name))
+/// An unsupported line's kinds ("Lua, text"): each once, in the order its rows come.
+pub fn kinds_of<'a>(said: impl Iterator<Item = &'a str>) -> String {
+    let mut kinds: Vec<&str> = Vec::new();
+    for kind in said {
+        if !kinds.contains(&kind) {
+            kinds.push(kind);
+        }
+    }
+    kinds.join(", ")
+}
+
+/// A cheat's section as printed: its first group, else the source's worded category, else its id.
+pub fn section(cheat: &Cheat, cx: &App) -> SharedString {
+    match (cheat.shown.groups.first(), &cheat.category_name) {
+        (Some((_, name)), _) => name.clone().into(),
+        (None, Some(name)) => text(cx, name),
+        (None, None) => cheat.category.clone().into(),
+    }
 }
 
 fn row(cheat: &Cheat, slots: &[Option<Chord>], shared: Vec<bool>, cx: &App) -> Row {
     Row {
         name: cheat.name.clone().into(),
         search: cheat.name.to_lowercase(),
-        section: cheat.shown.groups.first().map_or_else(|| category(cheat, cx), |(_, name)| name.clone().into()),
+        section: section(cheat, cx),
         keys: caps(cheat.kind, slots),
         shared,
         tip: cheat.instructions.clone().or_else(|| cheat.description.clone()).filter(|text| !text.is_empty()).map(SharedString::from),

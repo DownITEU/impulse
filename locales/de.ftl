@@ -1035,6 +1035,7 @@ remote-note-full = Zu viele Sammlungen für diesen Trainer.
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1374,6 +1375,11 @@ panel-sheet-failed = Cheatliste nicht geladen
 panel-sheet-search = Mods suchen
 panel-sheet-start-first = Das Spiel starten, um die Mods zu nutzen.
 panel-sheet-no-match = Keine Treffer für „{ $query }“
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     [one] { $count } Treffer
    *[other] { $count } Treffer
@@ -1382,6 +1388,8 @@ panel-section-mods = { $count ->
     [one] { $count } Mod
    *[other] { $count } Mods
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = { $name } anheften
 panel-cheat-unpin = { $name } lösen
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1389,6 +1397,8 @@ panel-cheat-unpin = { $name } lösen
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = Reset
 panel-actions-collect = Sammlung
 panel-actions-forget = Sammlung { $name } löschen
@@ -1406,6 +1416,8 @@ panel-collect-name = Name
 panel-collect-save = Speichern
 panel-control-press = Ausführen
 panel-control-apply = Übernehmen
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }: Wert
 panel-control-decrease = { $name } verringern

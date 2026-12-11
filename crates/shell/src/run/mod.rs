@@ -53,6 +53,8 @@ pub enum RunEvent {
     Pressed(usize),
     /// The open game's program came or went, for a trainer the user starts (`Runs::seen`).
     Seen,
+    /// The live run's refusals changed (`Runs::refusals`).
+    Refusals,
 }
 
 /// A live run as the map follows it.
@@ -144,9 +146,9 @@ pub struct Runs {
 }
 
 impl RunEvent {
-    /// The run's state changed: not a press or the program seen.
+    /// The run's state changed: not a press, the program seen or a refusal.
     pub fn changes_state(&self) -> bool {
-        !matches!(self, Self::Pressed(_) | Self::Seen)
+        !matches!(self, Self::Pressed(_) | Self::Seen | Self::Refusals)
     }
 }
 

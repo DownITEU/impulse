@@ -1007,6 +1007,7 @@ remote-note-full = 此修改器的組合數量已達上限。
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1345,12 +1346,19 @@ panel-sheet-failed = 修改項目清單尚未下載
 panel-sheet-search = 搜尋修改項目
 panel-sheet-start-first = 請先啟動遊戲再使用修改項目。
 panel-sheet-no-match = 找不到符合「{ $query }」的修改項目
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     *[other] { $count } 筆相符項目
 }
 panel-section-mods = { $count ->
     *[other] { $count } 個修改項目
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = 釘選 { $name }
 panel-cheat-unpin = 取消釘選 { $name }
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1358,6 +1366,8 @@ panel-cheat-unpin = 取消釘選 { $name }
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = 重設
 panel-actions-collect = 組合
 panel-actions-forget = 刪除組合 { $name }
@@ -1375,6 +1385,8 @@ panel-collect-name = 名稱
 panel-collect-save = 儲存
 panel-control-press = 啟用
 panel-control-apply = 套用
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }：數值
 panel-control-decrease = 減少 { $name }

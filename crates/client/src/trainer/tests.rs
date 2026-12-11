@@ -241,14 +241,6 @@ fn a_v1_fold_label_becomes_an_id_and_an_unknown_one_stays() {
 }
 
 #[test]
-fn sections_put_the_pins_first_then_categories_in_order() {
-    let of = |id, category: &str| Cheat { category: category.into(), ..cheat(id, Kind::Toggle, Args::default()) };
-    let mut sheet = sheet_with(vec![of("a", "world"), of("b", "player"), of("c", "world")], 1, &TrainerProfile::default());
-    sheet.pinned = [1].into();
-    assert_eq!(sheet.sections(), [(PINNED, vec![1]), ("world", vec![0, 2])]);
-}
-
-#[test]
 fn a_child_waits_for_its_parent_and_goes_to_rest_before_it() {
     let child = |id, kind, parent: &str| Cheat { parent: Some(parent.into()), ..cheat(id, kind, Args::default()) };
     let cheats =

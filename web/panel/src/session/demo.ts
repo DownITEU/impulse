@@ -1,4 +1,4 @@
-import type { CheatRow, Command, Game, PanelScript, RunState } from '@/api';
+import type { CheatRow, Command, Game, Line, PanelScript, RunState, Section } from '@/api';
 import { VERSION } from '@/api';
 
 import themes from './demo-theme.json';
@@ -17,11 +17,20 @@ const row = (
     description: null,
     instructions: null,
     pinned: false,
+    pinnable: true,
     keys: [],
     control,
     parent: null,
+    depth: 0,
+    actions: [],
+    label: null,
+    unsupported: null,
     ...more,
 });
+
+/** A value's action, drawn on its row: never pinnable, never a row of its own. */
+const action = (name: string, label: string, control: CheatRow['control']): CheatRow =>
+    row(name, control, { label, pinnable: false });
 
 const games: Game[] = [
     {
@@ -53,6 +62,7 @@ const games: Game[] = [
     },
 ];
 
+// Indexes matter: 4 waits on 3; 8 (Money) has the actions 9, 10 and 11; 15 and 16 are the unsupported line's.
 const cheats: CheatRow[] = [
     row('Unlimited Health', { kind: 'toggle' }, { pinned: true, keys: ['F1'] }),
     row(
@@ -67,19 +77,34 @@ const cheats: CheatRow[] = [
     ),
     row('Super Jump', { kind: 'toggle' }, { keys: ['F3'] }),
     row(
+        'Jump Height',
+        { kind: 'slider', min: 1, max: 5, step: 1 },
+        { parent: 3, depth: 1, pinnable: false },
+    ),
+    row(
         'Add Gold',
-        { kind: 'number', min: 0, max: 99999, step: 100, apply: true },
+        { kind: 'number', min: 0, max: 99999, step: 100, apply: true, once: false },
         { instructions: 'Open the inventory first.', keys: ['F6'] },
     ),
-    row('Item Weight', { kind: 'number', min: 0, max: 10, step: 1, apply: false }),
+    row('Item Weight', { kind: 'number', min: 0, max: 10, step: 1, apply: false, once: false }),
+    row('Ammo in Clip', { kind: 'number', min: 0, max: 999, step: 1, apply: false, once: true }),
+    row(
+        'Money',
+        { kind: 'number', min: 0, max: 999999, step: 250, apply: false, once: true },
+        { actions: [9, 10, 11] },
+    ),
+    action('Money Freeze', 'Freeze', { kind: 'toggle' }),
+    action('Money Set', '= 100000', { kind: 'button' }),
+    action('Money Add', '+ 10000', { kind: 'button' }),
     row(
         'Time of Day',
         { kind: 'selection', options: ['Dawn', 'Noon', 'Dusk', 'Night'] },
         { keys: ['← F7', '→ F8'] },
     ),
     row('Save Position', { kind: 'button' }, { keys: ['F9'] }),
-    row('Jump Height', { kind: 'slider', min: 1, max: 5, step: 1 }, { parent: 3 }),
-    row('Fly Mode', { kind: 'none' }),
+    row('Fly Mode', { kind: 'none' }, { pinnable: false }),
+    row('Weather Script', { kind: 'none' }, { pinnable: false, unsupported: 'Lua' }),
+    row('Quest Notes', { kind: 'none' }, { pinnable: false, unsupported: 'text' }),
 ];
 
 const ready: Ready = {
@@ -91,20 +116,75 @@ const ready: Ready = {
         { name: 'Boss fights', icon: 'skull' },
     ],
 };
-let values = [1, 0, 1.5, 1, 0, 2, 1, 0, 2, 0];
+let values = [1, 0, 1.5, 0, 2, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+// A once write is not a value: the run takes it and the app shows what it took.
+const sent = new Map<number, number>();
+const refused = new Map<number, string>();
 let sheet = 1;
 let since: number | null = null;
 
-/** The window's sections: pinned first, then by category. */
+const line = (cheat: number, level = 0): Line => ({ line: 'row', cheat, level });
+const byIndex = <T>(found: Map<number, T>): [number, T][] =>
+    [...found].sort(([one], [other]) => one - other);
+
+/** Whether a cheat is pinned or has a pinned row up its `parent` chain. */
+const inPinned = (index: number): boolean => {
+    const one = cheats[index];
+    return Boolean(one && (one.pinned || (one.parent !== null && inPinned(one.parent))));
+};
+
+/** What stays of a section's lines once the pinned families left: a group or fold with no line under it goes. */
+function without(lines: Line[], gone: (cheat: number) => boolean): Line[] {
+    const kept = lines.flatMap((one): Line[] => {
+        if (one.line === 'row') return gone(one.cheat) ? [] : [one];
+        if (one.line === 'unsupported') {
+            const left = one.cheats.filter((cheat) => !gone(cheat));
+            return left.length ? [{ ...one, cheats: left }] : [];
+        }
+        return [one];
+    });
+    return kept.filter((one, at) => {
+        if (one.line !== 'group') return true;
+        const next = kept[at + 1];
+        return next !== undefined && (next.line !== 'group' || next.level > one.level);
+    });
+}
+
+/** The window's sections: pinned first (a pinned row with its children, which leave their section), then by category. */
 function sectioned(): Ready {
-    const pinned = cheats.flatMap((one, index) => (one.pinned ? [index] : []));
+    const pinned = cheats.flatMap((_, index) => (inPinned(index) ? [line(index)] : []));
+    const all: Section[] = [
+        {
+            name: 'Player',
+            pinned: false,
+            lines: [
+                line(0),
+                line(1),
+                line(2),
+                line(3),
+                line(4, 0),
+                { line: 'group', name: 'Combat', level: 1 },
+                line(6, 1),
+                line(7, 1),
+            ],
+        },
+        {
+            name: 'Inventory',
+            pinned: false,
+            lines: [
+                line(5),
+                line(8),
+                { line: 'unsupported', level: 0, kinds: 'Lua, text', cheats: [15, 16] },
+            ],
+        },
+        { name: 'World', pinned: false, lines: [line(12), line(13), line(14)] },
+    ];
+    const rest = all.map((one) => ({ ...one, lines: without(one.lines, inPinned) }));
     return {
         ...ready,
         sections: [
-            ...(pinned.length ? [{ name: 'Pinned', pinned: true, cheats: pinned }] : []),
-            { name: 'Player', pinned: false, cheats: [0, 1, 2, 3, 8] },
-            { name: 'Inventory', pinned: false, cheats: [4, 5] },
-            { name: 'World', pinned: false, cheats: [6, 7, 9] },
+            ...(pinned.length ? [{ name: 'Pinned', pinned: true, lines: pinned }] : []),
+            ...rest.filter((one) => one.lines.length > 0),
         ],
     };
 }
@@ -118,6 +198,8 @@ const sendValues = () =>
         sheet,
         values,
         waits: cheats.map(({ parent }) => parent !== null && !values[parent]),
+        sent: byIndex(sent),
+        refused: byIndex(refused),
     });
 
 function sendTrainer(): void {
@@ -141,6 +223,11 @@ function sendRun(state: RunState, game: number | null): void {
     receive({ type: 'run', state, game, since, why: null });
 }
 
+const isOnce = (cheat: number) => {
+    const control = cheats[cheat]?.control;
+    return control?.kind === 'number' && control.once;
+};
+
 /** The app's answers, as far as a page can play them. */
 function answer(command: Command): void {
     const note = (text: string) => receive({ type: 'note', text });
@@ -154,27 +241,39 @@ function answer(command: Command): void {
             library();
             break;
         case 'start':
+            sent.clear();
+            refused.clear();
             // The app opens the game it starts.
             open(command.game);
             sendRun('starting', command.game);
             setTimeout(() => sendRun('live', command.game), 1200);
             break;
         case 'stop':
+            sent.clear();
+            refused.clear();
+            sendValues();
             sendRun('stopping', command.game);
             setTimeout(() => sendRun('idle', null), 800);
             break;
         case 'set':
-            values = values.map((value, index) =>
-                index === command.cheat ? command.value : value,
-            );
+            refused.delete(command.cheat);
+            if (isOnce(command.cheat)) sent.set(command.cheat, command.value);
+            else
+                values = values.map((value, index) =>
+                    index === command.cheat ? command.value : value,
+                );
             sendValues();
             break;
         case 'press':
-            note(`${cheats[command.cheat]?.name} activated.`);
+            // Money's actions: a set and a step over what it last took.
+            if (command.cheat === 10) sent.set(8, 100000);
+            else if (command.cheat === 11) sent.set(8, (sent.get(8) ?? 0) + 10000);
+            else note(`${cheats[command.cheat]?.name} activated.`);
+            sendValues();
             break;
         case 'pin': {
             const one = cheats[command.cheat];
-            if (one) one.pinned = !one.pinned;
+            if (one?.pinnable) one.pinned = !one.pinned;
             sendTrainer();
             break;
         }
@@ -213,6 +312,11 @@ export function play(): void {
     receive({ type: 'hello', version: VERSION });
     receive({ type: 'theme', vars: theme as [string, string][] });
     receive({ type: 'locale', tag, layers: [], script: SCRIPTS[tag] ?? 'default' });
-    sendRun(query.get('run') === 'live' ? 'live' : 'idle', query.get('run') === 'live' ? 0 : null);
+    const live = query.get('run') === 'live';
+    if (live) {
+        sent.set(7, 30).set(8, 99999);
+        refused.set(3, 'The game did not take the write: its address moved.');
+    }
+    sendRun(live ? 'live' : 'idle', live ? 0 : null);
     sendTrainer();
 }

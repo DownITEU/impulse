@@ -1027,6 +1027,7 @@ remote-note-full = इस ट्रेनर के लिए बहुत ज�
 # remote-start-not-hosted = Only the game Impulse was started for can run here.
 # remote-start-no-trainer = The trainer is not loaded yet.
 # remote-start-not-running = Start the game on the PC first.
+# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
 
 ## Plugins
 
@@ -1366,6 +1367,11 @@ panel-sheet-failed = चीट सूची डाउनलोड नहीं �
 panel-sheet-search = मॉड खोजें
 panel-sheet-start-first = मॉड इस्तेमाल करने के लिए गेम शुरू करें।
 panel-sheet-no-match = “{ $query }” से कोई मॉड मेल नहीं खाता
+# panel-sheet-refused = { $count ->
+#     [one] 1 mod did not apply: the trainer may not fit this game version
+#    *[other] { $count } mods did not apply: the trainer may not fit this game version
+# }
+# panel-sheet-refused-body = They are marked below for this session.
 panel-sheet-matches = { $count ->
     [one] { $count } मैच
    *[other] { $count } मैच
@@ -1374,6 +1380,8 @@ panel-section-mods = { $count ->
     [one] { $count } मॉड
    *[other] { $count } मॉड
 }
+# panel-section-unsupported = { $count } not supported: { $kinds }
+# panel-section-unsupported-found = { $count } not supported
 panel-cheat-pin = { $name } पिन करें
 panel-cheat-unpin = { $name } अनपिन करें
 # panel-cheat-keys = Hotkeys: { $keys }
@@ -1381,6 +1389,8 @@ panel-cheat-unpin = { $name } अनपिन करें
 # panel-on = On
 # panel-cheat-waits = Turn on { $name } first
 # panel-cheat-unsupported = Not supported
+# panel-cheat-refused = Not applied
+# panel-cheat-sent = Sent { $value }
 panel-actions-reset = रीसेट करें
 panel-actions-collect = कलेक्शन
 panel-actions-forget = कलेक्शन { $name } हटाएँ
@@ -1398,6 +1408,8 @@ panel-collect-name = नाम
 panel-collect-save = सेव करें
 panel-control-press = चलाएँ
 panel-control-apply = लागू करें
+# panel-control-send = Send
+# panel-control-value-placeholder = value
 # panel-control-staged = Not applied
 panel-control-value = { $name }: मान
 panel-control-decrease = { $name } घटाएँ

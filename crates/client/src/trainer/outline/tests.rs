@@ -82,7 +82,17 @@ fn a_pin_takes_a_top_row_with_what_nests_under_it_and_their_actions() {
         [format!("s:{PINNED} 2"), "r:0 0 0 1".into(), "r:1 0 1 2".into(), "s:inv 1".into(), "r:3 0 0 3".into()]
     );
     assert_eq!(sheet.actions(1).collect::<Vec<_>>(), [2], "its actions go with it");
-    assert_eq!(sheet.sections()[0], (PINNED, vec![0, 1, 2]), "the phone's flat list too");
+}
+
+#[test]
+fn rows_without_groups_go_by_category_after_the_pins() {
+    let of = |id, category: &str| Cheat { category: category.into(), ..cheat(id, Kind::Toggle, Args::default()) };
+    let mut sheet = sheet(vec![of("a", "world"), of("b", "player"), of("c", "world")]);
+    sheet.pinned = [1].into();
+    assert_eq!(
+        drawn(&sheet, None, &[]),
+        [format!("s:{PINNED} 1"), "r:1 0 0 1".into(), "s:world 2".into(), "r:0 0 0 2".into(), "r:2 0 0 3".into()]
+    );
 }
 
 #[test]

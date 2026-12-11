@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { TwButton, TwCallout, TwChipRow, TwEmpty, TwIconTile, TwInput, TwSpinner } from '@tweak/ui';
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 
 import { useT } from '@/i18n/texts';
-import type { Trainer, Values } from '@/session/state';
+import { countMods, type Trainer, type Values } from '@/session/state';
 import { send } from '@/session/store';
 import ConfirmDialog from '@/shared/ConfirmDialog.vue';
 import { useDialogs } from '@/shared/dialogs';
 import { useTwoColumns, useWide } from '@/shared/wide';
 
 import { glyphOf } from '../model/collections';
+import { countRefused } from '../model/refused';
 import { columns, countShown, shownSections } from '../model/sections';
 import CheatSection from './CheatSection.vue';
 import CollectDialog from './CollectDialog.vue';
@@ -25,6 +26,12 @@ const props = defineProps<{
 
 const t = useT();
 const query = ref('');
+// Device-local: what the user opened or closed, by fold key; lost with the page.
+const folds = reactive<Record<string, boolean>>({});
+// A search holds every fold open: its updates are not the user's.
+function fold(key: string, open: boolean): void {
+    if (query.value.trim() === '') folds[key] = open;
+}
 // The sheet Reset was asked over: if it changed since, the app refuses it.
 const asked = ref(props.trainer.sheet);
 function askReset(): void {
@@ -44,6 +51,7 @@ watch(
 const ready = computed(() => (props.trainer.trainer.state === 'ready' ? props.trainer.trainer : null));
 const shown = computed(() => (ready.value ? shownSections(ready.value, query.value.trim()) : []));
 const matches = computed(() => countShown(shown.value));
+const refused = computed(() => (ready.value ? countRefused(ready.value, props.values) : 0));
 const wide = useWide();
 const two = useTwoColumns();
 const sides = computed(() => (two.value ? columns(shown.value).filter((side) => side.length > 0) : [shown.value]));
@@ -76,6 +84,13 @@ const collectButton = computed(() => ({
         :title="t('panel-sheet-failed')"
         :description="trainer.trainer.why" />
     <div v-else-if="ready" class="flex flex-col pb-u-6">
+        <div v-if="refused > 0" :class="wide ? 'px-u-6 pt-u-4' : 'px-u-4 pt-u-3'">
+            <TwCallout
+                tone="warning"
+                icon="icon-[lucide--triangle-alert]"
+                :title="t('panel-sheet-refused', { count: refused })"
+                :description="t('panel-sheet-refused-body')" />
+        </div>
         <div class="flex flex-col gap-u-3" :class="wide ? 'pb-u-4' : 'py-u-3'">
             <!-- The layers button stays put, the collections scroll. -->
             <div
@@ -95,7 +110,7 @@ const collectButton = computed(() => ({
                         <template #leading><span class="font-bold text-accent-ink" aria-hidden="true">/</span></template>
                         <template #trailing>
                             <span class="type-meta whitespace-nowrap tabular-nums" aria-live="polite">
-                                {{ query.trim() ? t('panel-sheet-matches', { count: matches }) : t('panel-section-mods', { count: ready.cheats.length }) }}
+                                {{ query.trim() ? t('panel-sheet-matches', { count: matches }) : t('panel-section-mods', { count: countMods(ready) }) }}
                             </span>
                         </template>
                     </TwInput>
@@ -145,14 +160,16 @@ const collectButton = computed(() => ({
                 :class="wide && 'tw-panel flex flex-col overflow-hidden rounded-lg'">
                 <CheatSection
                     v-for="one in column"
-                    :key="one.section.name"
+                    :key="one.key"
                     :shown="one"
                     :ready
                     :sheet="trainer.sheet"
                     :values
                     :query="query.trim()"
                     :online
-                    :live />
+                    :live
+                    :folds
+                    @fold="fold" />
             </div>
         </div>
         <CollectionsDialog

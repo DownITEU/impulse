@@ -41,3 +41,4 @@ pub const REMOTE_START_NOT_INSTALLED: Key = Key("remote-start-not-installed");
 pub const REMOTE_START_NOT_HOSTED: Key = Key("remote-start-not-hosted");
 pub const REMOTE_START_NO_TRAINER: Key = Key("remote-start-no-trainer");
 pub const REMOTE_START_NOT_RUNNING: Key = Key("remote-start-not-running");
+pub const REMOTE_RUN_ENDED: Key = Key("remote-run-ended");
