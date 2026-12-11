@@ -1,12 +1,15 @@
-//! Steam's binary `appcache\appinfo.vdf`: an app's launch options.
+//! Steam's binary `appcache\appinfo.vdf`: what an app is and its launch options.
 
 use std::{
+    collections::{HashMap, HashSet},
     fs::File,
     io::{BufReader, Read, Seek, SeekFrom},
     path::Path,
 };
 
-use crate::vdf::Node;
+use model::AppKind;
+
+use crate::{inside, vdf::Node};
 
 // The two layouts; 29 keeps key names in a table at the file's end.
 const V28: u32 = 0x0756_4428;
@@ -19,22 +22,64 @@ const KEY_BYTES: usize = 16 << 20;
 // Words of an option that starts a game without its anti-cheat.
 const OFF: [&str; 3] = ["no", "without", "disable"];
 const CHEATS: [&str; 7] = ["battleye", "anticheat", "anti cheat", "easyanticheat", "easy anti cheat", "eac", "be"];
+// `common/type`s that are not something to play; an unknown one is.
+const EXTRA: [&str; 6] = ["tool", "application", "config", "dlc", "music", "video"];
+
+/// What Steam's app cache says of an app.
+pub struct About {
+    pub kind: AppKind,
+    /// The executable its plain start runs, relative to its install.
+    pub exe: Option<String>,
+}
+
+/// What Steam's app cache says of each of `apps` (blocking): one walk of the file.
+pub fn describe(steam: &Path, apps: &HashSet<u32>) -> HashMap<u32, About> {
+    let found = read(&steam.join(r"appcache\appinfo.vdf"), apps);
+    found.into_iter().filter_map(|(app, file)| Some((app, about(file.get("appinfo")?)))).collect()
+}
+
+fn about(info: &Node) -> About {
+    let kind = info.get("common").and_then(|common| common.str("type")).map(str::to_ascii_lowercase);
+    let extra = kind.is_some_and(|kind| EXTRA.contains(&kind.as_str()));
+    let starts = launches(info).into_iter().filter(|(_, option)| plain_start(option));
+    let starts = starts.filter_map(|(_, option)| Some((only_32_bit(option), inside(option.str("executable")?)?)));
+    // Steam on 64-bit Windows passes over a 32-bit one when another is there; of equals, the first.
+    let exe = starts.min_by_key(|(only_32_bit, _)| *only_32_bit).map(|(_, exe)| exe);
+    About { kind: if extra { AppKind::Extra } else { AppKind::Game }, exe }
+}
+
+fn only_32_bit(option: &Node) -> bool {
+    option.get("config").and_then(|config| config.str("osarch")) == Some("32")
+}
+
+/// An option that starts the game itself on Windows: no beta's, no other mode's.
+fn plain_start(option: &Node) -> bool {
+    let config = option.get("config");
+    let oslist = config.and_then(|config| config.str("oslist")).filter(|list| !list.is_empty());
+    let windows = oslist.is_none_or(|list| list.split(',').any(|os| os.trim().eq_ignore_ascii_case("windows")));
+    let beta = config.and_then(|config| config.str("betakey")).is_some_and(|key| !key.is_empty());
+    let kind = option.str("type").unwrap_or("");
+    windows && !beta && ["", "default", "none"].iter().any(|plain| kind.eq_ignore_ascii_case(plain))
+}
 
 /// The launch type of `app`'s option that starts it without its anti-cheat (blocking): its `type`,
 /// else `dialog` (Steam's chooser). `None` without one.
 pub fn anti_cheat_off(steam: &Path, app: u32) -> Option<String> {
-    let file = read(&steam.join(r"appcache\appinfo.vdf"), app)?;
+    let file = read(&steam.join(r"appcache\appinfo.vdf"), &HashSet::from([app])).remove(&app)?;
     let info = file.get("appinfo").filter(|info| info.get("common").is_some())?;
-    let options = info.get("config")?.get("launch")?.entries();
-    // In JS object order, the one the options are meant in: array index keys (canonical, below u32::MAX) first, ascending.
-    let index = |key: &str| key.parse::<u32>().ok().filter(|n| *n < u32::MAX && n.to_string() == key);
-    let (_, (_, option)) = options
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, option))| option.str("description").is_some_and(disables))
-        .min_by_key(|&(pos, (key, _))| (index(key).map_or((1, 0), |n| (0, n)), pos))?;
+    let (_, option) = launches(info).into_iter().find(|(_, option)| option.str("description").is_some_and(disables))?;
     let kind = option.str("type").filter(|kind| !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_alphanumeric()));
     Some(kind.unwrap_or("dialog").to_owned())
+}
+
+/// The launch options in JS object order, the one they are meant in: array index keys (canonical, below u32::MAX)
+/// first, ascending, then the others as written.
+fn launches(info: &Node) -> Vec<&(String, Node)> {
+    let index = |key: &str| key.parse::<u32>().ok().filter(|n| *n < u32::MAX && n.to_string() == key);
+    let options = info.get("config").and_then(|config| config.get("launch")).map_or(&[][..], Node::entries);
+    let mut options: Vec<_> = options.iter().collect();
+    options.sort_by_key(|(key, _)| index(key).map_or((1, 0), |n| (0, n)));
+    options
 }
 
 /// Whether the description is of an option without anti-cheat: lower case, only letters, digits and white space kept,
@@ -58,8 +103,17 @@ fn js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
-/// `app`'s key values, found by walking the entries.
-fn read(path: &Path, app: u32) -> Option<Node> {
+/// The key values of each of `apps`, found in one walk of the entries; a damaged entry is left out.
+fn read(path: &Path, apps: &HashSet<u32>) -> HashMap<u32, Node> {
+    let mut found = HashMap::new();
+    if !apps.is_empty() {
+        walk(path, apps, &mut found);
+    }
+    found
+}
+
+/// Fills `found` as the entries go by, until the end, damage, or every app found.
+fn walk(path: &Path, apps: &HashSet<u32>, found: &mut HashMap<u32, Node>) -> Option<()> {
     let mut file = BufReader::new(File::open(path).ok()?);
     let [magic, _universe] = [u32::from_le_bytes(take(&mut file)?), u32::from_le_bytes(take(&mut file)?)];
     let strings = match magic {
@@ -75,24 +129,28 @@ fn read(path: &Path, app: u32) -> Option<Node> {
         }
         _ => return None,
     };
-    loop {
+    while found.len() < apps.len() {
         let [id, size] = [u32::from_le_bytes(take(&mut file)?), u32::from_le_bytes(take(&mut file)?)];
         if id == 0 {
-            return None;
+            return Some(());
         }
-        if id != app {
+        if !apps.contains(&id) {
             file.seek_relative(i64::from(size)).ok()?;
             continue;
         }
         // Grown as read: a damaged size asks for no more than the file holds.
         let mut entry = Vec::new();
-        file.take(u64::from(size)).read_to_end(&mut entry).ok()?;
+        file.by_ref().take(u64::from(size)).read_to_end(&mut entry).ok()?;
         if entry.len() != size as usize {
             return None;
         }
-        let mut cursor = Cursor { data: entry.get(ENTRY_HEAD..)?, at: 0, strings: strings.as_deref(), key_bytes: KEY_BYTES };
-        return map(&mut cursor, 0);
+        let Some(data) = entry.get(ENTRY_HEAD..) else { continue };
+        let mut cursor = Cursor { data, at: 0, strings: strings.as_deref(), key_bytes: KEY_BYTES };
+        if let Some(node) = map(&mut cursor, 0) {
+            found.insert(id, node);
+        }
     }
+    Some(())
 }
 
 fn take<const N: usize>(file: &mut impl Read) -> Option<[u8; N]> {
@@ -176,51 +234,63 @@ pub(crate) mod tests {
         }
     }
 
+    fn tree(entries: Vec<(&str, Node)>) -> Node {
+        Node::Map(entries.into_iter().map(|(key, node)| (key.to_owned(), node)).collect())
+    }
+
+    fn text(value: &str) -> Node {
+        Node::Str(value.to_owned())
+    }
+
     /// A Steam folder in the temp folder, `label` apart, whose app cache holds `app` with `launch` options.
     pub(crate) fn steam_folder(label: &str, app: u32, launch: &[(&str, &str, Option<&str>)]) -> PathBuf {
+        let options = launch.iter().map(|(key, description, kind)| {
+            let mut option = vec![("description", text(description))];
+            option.extend(kind.map(|kind| ("type", text(kind))));
+            (*key, tree(option))
+        });
+        let config = tree(vec![("launch", tree(options.collect()))]);
+        cache(label, vec![(app, tree(vec![("common", tree(vec![("name", text("Game"))])), ("config", config)]))])
+    }
+
+    /// A Steam folder in the temp folder, `label` apart, whose app cache holds each app's `appinfo`.
+    fn cache(label: &str, apps: Vec<(u32, Node)>) -> PathBuf {
         let steam = env::temp_dir().join(format!("impulse-{label}-{}", std::process::id()));
         fs::create_dir_all(steam.join("appcache")).unwrap();
-        fs::write(steam.join(r"appcache\appinfo.vdf"), appinfo(app, launch)).unwrap();
+        fs::write(steam.join(r"appcache\appinfo.vdf"), appinfo(apps)).unwrap();
         steam
     }
 
-    /// A v29 file of one app: key names by index into the table after the entries.
-    fn appinfo(app: u32, launch: &[(&str, &str, Option<&str>)]) -> Vec<u8> {
-        let names = ["appinfo", "common", "name", "config", "launch", "description", "type", "0", "1", "2", "01"];
-        let index = |name: &str| (names.iter().position(|n| *n == name).unwrap() as u32).to_le_bytes();
-        let mut kv = Vec::new();
-        let text = |kv: &mut Vec<u8>, key: &str, value: &str| {
-            kv.push(1);
-            kv.extend(index(key));
-            kv.extend(value.as_bytes());
-            kv.push(0);
-        };
-        let open = |kv: &mut Vec<u8>, key: &str| {
-            kv.push(0);
-            kv.extend(index(key));
-        };
-        open(&mut kv, "appinfo");
-        open(&mut kv, "common");
-        text(&mut kv, "name", "Game");
-        kv.push(8);
-        open(&mut kv, "config");
-        open(&mut kv, "launch");
-        for (key, description, kind) in launch {
-            open(&mut kv, key);
-            text(&mut kv, "description", description);
-            if let Some(kind) = kind {
-                text(&mut kv, "type", kind);
+    /// A v29 file of `apps` after an empty entry of another: key names by index into the table after the entries.
+    fn appinfo(apps: Vec<(u32, Node)>) -> Vec<u8> {
+        fn write(node: &Node, names: &mut Vec<String>, out: &mut Vec<u8>) {
+            for (key, value) in node.entries() {
+                let at = names.iter().position(|name| name == key).unwrap_or_else(|| {
+                    names.push(key.clone());
+                    names.len() - 1
+                });
+                out.push(if matches!(value, Node::Map(_)) { 0 } else { 1 });
+                out.extend((at as u32).to_le_bytes());
+                match value {
+                    Node::Map(_) => write(value, names, out),
+                    Node::Str(text) => out.extend(text.as_bytes()),
+                }
+                out.push(if matches!(value, Node::Map(_)) { 8 } else { 0 });
             }
-            kv.push(8);
         }
-        kv.extend([8, 8, 8, 8]);
-        let entry = [vec![0; ENTRY_HEAD], kv].concat();
+        let mut names = Vec::new();
+        let mut entries = [7u32.to_le_bytes(), 0u32.to_le_bytes()].concat();
+        for (app, info) in apps {
+            let mut entry = vec![0; ENTRY_HEAD];
+            write(&tree(vec![("appinfo", info)]), &mut names, &mut entry);
+            entry.push(8);
+            entries.extend(app.to_le_bytes());
+            entries.extend((entry.len() as u32).to_le_bytes());
+            entries.extend(entry);
+        }
         let mut file = [V29.to_le_bytes(), 1u32.to_le_bytes()].concat();
-        let entries = [7u32.to_le_bytes(), 0u32.to_le_bytes(), app.to_le_bytes(), (entry.len() as u32).to_le_bytes()].concat();
-        let table_at = 16 + entries.len() + entry.len() + 4;
-        file.extend((table_at as i64).to_le_bytes());
+        file.extend(((16 + entries.len() + 4) as i64).to_le_bytes());
         file.extend(entries);
-        file.extend(entry);
         file.extend(0u32.to_le_bytes());
         file.extend((names.len() as u32).to_le_bytes());
         for name in names {
@@ -228,6 +298,59 @@ pub(crate) mod tests {
             file.push(0);
         }
         file
+    }
+
+    #[test]
+    fn an_apps_kind_and_plain_start_come_from_one_walk() {
+        let option = |exe: &str, more: Vec<(&str, Node)>| {
+            let mut option = vec![("executable", text(exe))];
+            option.extend(more);
+            tree(option)
+        };
+        let app = |kind: Option<&str>, options: Vec<(&str, Node)>| {
+            let common = tree(kind.map(|kind| ("type", text(kind))).into_iter().collect());
+            tree(vec![("common", common), ("config", tree(vec![("launch", tree(options))]))])
+        };
+        let mac = tree(vec![("oslist", text("macos"))]);
+        let beta = tree(vec![("betakey", text("public-beta"))]);
+        let bits = |osarch| vec![("type", text("default")), ("config", tree(vec![("osarch", text(osarch))]))];
+        let steam = cache(
+            "describe",
+            vec![
+                (
+                    10,
+                    app(
+                        Some("Game"),
+                        vec![
+                            ("0", option("Game.app", vec![("config", mac)])),
+                            ("1", option("./bin/game.exe", vec![("type", text("default"))])),
+                        ],
+                    ),
+                ),
+                (20, app(Some("Tool"), vec![("0", option(r"..\outside.exe", vec![]))])),
+                (
+                    30,
+                    app(
+                        None,
+                        vec![
+                            ("0", option("b0.exe", vec![("config", beta)])),
+                            ("1", option("o.exe", vec![("type", text("option1"))])),
+                            ("2", option("b.exe", vec![("type", text("none"))])),
+                        ],
+                    ),
+                ),
+                (50, app(Some("Game"), vec![])),
+                (60, app(None, vec![("0", text("broken")), ("1", option("g32.exe", bits("32"))), ("2", option("g64.exe", bits("64")))])),
+            ],
+        );
+        let about = describe(&steam, &HashSet::from([10, 20, 30, 40, 60]));
+        fs::remove_dir_all(&steam).unwrap();
+        let seen = |app| about.get(&app).map(|about| (about.kind, about.exe.as_deref()));
+        assert_eq!(seen(10), Some((AppKind::Game, Some(r"bin\game.exe"))), "a Mac start skipped");
+        assert_eq!(seen(20), Some((AppKind::Extra, None)), "a tool; a step up is no start inside");
+        assert_eq!(seen(30), Some((AppKind::Game, Some("b.exe"))), "no beta's, no other mode's; no type is a game");
+        assert_eq!(seen(60), Some((AppKind::Game, Some("g64.exe"))), "past a damaged row, a 32-bit-only one after another");
+        assert_eq!(about.len(), 4, "an app not there, one not asked");
     }
 
     #[test]
@@ -260,7 +383,7 @@ pub(crate) mod tests {
         let bytes = fs::read(&path).expect("Steam's app cache");
         let first = if bytes.get(..4) == Some(&V29.to_le_bytes()) { 16 } else { 8 };
         let app = u32::from_le_bytes(bytes.get(first..first + 4).expect("an entry").try_into().unwrap());
-        let info = read(&path, app).expect("the first app reads");
+        let info = read(&path, &HashSet::from([app])).remove(&app).expect("the first app reads");
         assert!(info.get("appinfo").is_some_and(|info| info.str("appid").is_some()), "app {app}");
     }
 }

@@ -72,7 +72,7 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
             let (paths, library) = (prompt(cx), library.downgrade());
             cx.spawn(async move |cx| {
                 if let Some(exe) = picked_file(paths).await {
-                    library.update(cx, |library, cx| library.pick(id, exe, cx)).ok();
+                    library.update(cx, |library, cx| library.pick(id, exe, None, cx)).ok();
                 }
             })
             .detach();

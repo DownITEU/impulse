@@ -10,7 +10,7 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 ## Invariants
 - Until the user agreed (`Registry::consent`), nothing that touches an account is polled. A registration's streams end when it is removed or replaced; the registry's lock is let go before a source is asked. A plugin enters and leaves only through `plugins::Plugins`.
 - Keys are the source's ids: no code here splits a `Ref` or names a source, and no source id or name goes into a panel view. An id reaches a file name only through `storage::name`.
-- An app file is a `Stored<T>` opened from its `Paths` entry, a constructor takes `&Paths`; `edit` saves at once, blocking: tiny files only. A new field is `#[serde(default)]`; a change of keys or shape is a new version with its step in `migrate`.
+- An app file is a `Stored<T>` opened from its `Paths` entry, a constructor takes `&Paths`; `edit` saves at once, blocking: tiny files only. A new field is `#[serde(default)]`; a change of keys or shape is a new version with its step in `migrate` (but a game's key, below).
 - `client::run` is the only code here that reaches `agent`, and names no source. `Runner::prepare` refuses before any game starts; with `Launch::Required` a running game is refused as `Restart` before `before_start` touches the install.
 - A cheat is set on only while its parent is on, and sent on only once the session took the parent's activation; to rest it always can. A refused write goes back to the last value the session took, unless written since.
 - A protocol change bumps `api::VERSION` and regenerates `web/panel/src/api.ts` (`IMPULSE_BLESS=1 cargo test -p client api`). `Devices` keeps token hashes only.
@@ -24,6 +24,8 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - A map's first load takes over 0.7's folder or the older file whole; the older files are never written or removed. An export holds no account id.
 
 ## Decisions
+- A game's state keyed by a record's id (an older build's, a browsed game's) moves to its row's id when a list holds the record (`Library::row_of`, `picks_moved`), through the loaded owners, each file copied once to `<name>.v2.json` first: a versioned step would hide every other file from an older build, `disk::VERSION` being one. `installs.json`, a cache, took a new field instead.
+- An install's state moves to its new folder only on a scan's evidence (`installs::moved`: the kept install's folder gone from a parent still there, one new install of its app), never because the list lacks a row: an unplugged drive, an unreadable library or a second copy look the same in the list.
 - `games`, `sign_in`, `form`, `log_in` are the first source's: one game source is assumed; a second one needs them merged.
 - Sync files are one object each (`f-<name>`), never packed: already compressed, and one copy serves every map and PC.
 - A view, `Preset.pack` and packs are not synced (a view is this device's; packs not yet).

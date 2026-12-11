@@ -18,6 +18,13 @@ fn source() -> model::SourceId {
     model::SourceId::new(SOURCE).expect("a valid source id")
 }
 
+/// The user's Cheat Engine runs its tables.
+const ENGINE: &str = "cheat-engine";
+
+fn engine() -> model::EngineId {
+    model::EngineId::new(ENGINE).expect("a valid engine id")
+}
+
 /// Logged under `what`, then the user's failure.
 fn failed(what: &str, error: anyhow::Error) -> model::Failure {
     log::warn!("{what}: {error:#}");

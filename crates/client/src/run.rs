@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use blocking::unblock;
-use model::{Failure, FailureKind, Installation, Launch, Live, Plan, Process, Rival, Rule};
+use model::{Failure, FailureKind, Install, Launch, Live, Match, Plan, Process, Rival, Rule};
 
 use crate::profile::{GameProfile, TrainerProfile, Values};
 
@@ -24,9 +24,10 @@ pub enum Stage {
     Attaching,
 }
 
-/// The game's process and the live trainer. Dropping the future abandons the run; a trainer that is
-/// already in the game ends with its session.
-pub async fn start(install: Installation, plan: Plan, mut stage: impl FnMut(Stage)) -> Result<(Process, Live)> {
+/// The game's process and the live trainer: `install` as `matched` reads it (none: no record names it). Dropping the
+/// future abandons the run; a trainer that is already in the game ends with its session.
+pub async fn start(install: Install, matched: Option<Match>, plan: Plan, mut stage: impl FnMut(Stage)) -> Result<(Process, Live)> {
+    let (build, app) = matched.map_or((None, None), |matched| (matched.build, matched.app));
     stage(Stage::Preparing);
     let prepared = plan.runner.prepare().await?;
 
@@ -61,7 +62,7 @@ pub async fn start(install: Installation, plan: Plan, mut stage: impl FnMut(Stag
         None => {
             let ready = prepared.before_start(&install.origin, &rule.location).await?;
             stage(Stage::Launching);
-            let (origin, location, app, arguments) = (install.origin, rule.location.clone(), install.app, plan.launch_arguments);
+            let (origin, location, arguments) = (install.origin, rule.location.clone(), plan.launch_arguments);
             // The launch call holds the stand-in until it returns, even when the run is dropped meanwhile.
             let launched =
                 unblock(move || launchers::start(&origin, &location, app.as_deref(), arguments.as_deref()).map(|on| (ready, on)));
@@ -82,12 +83,13 @@ pub async fn start(install: Installation, plan: Plan, mut stage: impl FnMut(Stag
         return Err(Failure::new(FailureKind::Elevation));
     }
     stage(Stage::Attaching);
-    Ok((process.clone(), prepared.attach(process, install.build).await?))
+    Ok((process.clone(), prepared.attach(process, build).await?))
 }
 
 /// The game alone through its launcher, as the user would start it (blocking): for a trainer that attaches only then.
-pub fn start_game(install: &Installation) -> Result<()> {
-    let started = launchers::start(&install.origin, &install.location, install.app.as_deref(), None)?;
+pub fn start_game(install: &Install, matched: Option<&Match>) -> Result<()> {
+    let app = matched.and_then(|matched| matched.app.as_deref());
+    let started = launchers::start(&install.origin, &install.location, app, None)?;
     let none = || Failure { detail: "no launcher here starts the game".into(), ..Failure::new(FailureKind::LaunchFailed) };
     started.then_some(()).ok_or_else(none)
 }
@@ -123,7 +125,7 @@ mod tests {
     };
 
     use futures::{FutureExt, executor::block_on, future::BoxFuture};
-    use model::{Attach, Origin, Pick, Ref, Runner, Target, Text};
+    use model::{Attach, Origin, Pick, Runner, Target, Text};
 
     use super::*;
 
@@ -157,18 +159,19 @@ mod tests {
     }
 
     /// A run of this test process as the game, younger than `minimum_age` counts as starting up.
-    fn of_me(probe: &Arc<Probe>, origin: Origin, launch: Launch, minimum_age: Duration) -> (Installation, Plan) {
+    fn of_me(probe: &Arc<Probe>, origin: Origin, launch: Launch, minimum_age: Duration) -> (Install, Plan) {
         let me = std::env::current_exe().unwrap();
         let image = Some(me.file_name().unwrap().to_string_lossy().into_owned());
         let target = Target { image, minimum_age, pick: Pick::Biggest, arguments: None };
-        let (game, location) = (Ref::parse("test:me").unwrap(), PathBuf::from(me.parent().unwrap()));
-        let install = Installation { game, origin, location, alternates: Vec::new(), build: None, app: None };
+        let location = PathBuf::from(me.parent().unwrap());
+        let install =
+            Install { origin, aliases: Vec::new(), location, alternates: Vec::new(), label: None, kind: model::AppKind::Game, exe: None };
         let runner = Arc::new(Prepare(probe.clone()));
         (install, Plan { target, launch, launch_arguments: None, launch_within: None, rival: None, runner })
     }
 
-    fn start_of(run: (Installation, Plan)) -> Failure {
-        block_on(start(run.0, run.1, |_| {})).err().unwrap()
+    fn start_of(run: (Install, Plan)) -> Failure {
+        block_on(start(run.0, None, run.1, |_| {})).err().unwrap()
     }
 
     #[test]
@@ -221,7 +224,7 @@ mod tests {
             let (install, mut plan) = of_me(&probe, Origin::Picked(me.clone()), Launch::Start, Duration::ZERO);
             plan.rival = rival;
             let mut seen = Vec::new();
-            let failed = block_on(start(install, plan, |stage| seen.push(stage))).err().unwrap();
+            let failed = block_on(start(install, None, plan, |stage| seen.push(stage))).err().unwrap();
             assert_eq!(failed.kind, FailureKind::Refused, "the run went on to attach");
             seen
         };

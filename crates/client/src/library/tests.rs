@@ -1,10 +1,40 @@
 use std::{env, fs, path::PathBuf, process};
 
-use super::*;
+use model::{AppKind, StoreId};
+
+use super::{picked::Pick, rows::list, *};
+use crate::{media, storage::Paths};
+
+/// An install from `origin` at `location`, of the records `matches` at their builds.
+pub(crate) fn found(origin: Origin, location: &str, matches: &[(&Ref, Option<u32>)]) -> Found {
+    let install = Install {
+        origin,
+        aliases: Vec::new(),
+        location: location.into(),
+        alternates: Vec::new(),
+        label: None,
+        kind: AppKind::Game,
+        exe: None,
+    };
+    Found {
+        install,
+        matches: matches.iter().map(|(record, build)| Match { record: (*record).clone(), build: *build, app: None }).collect(),
+    }
+}
+
+fn gog(records: &[(&Ref, Option<u32>)]) -> Found {
+    found(Origin::Launcher(StoreId::parse("gog:1").unwrap()), "c:/games/echoes", records)
+}
 
 pub(super) fn record(id: &str, title: &str, store: &str, builds: Option<&[u32]>) -> model::Game {
     let id = Ref::parse(id).unwrap();
-    let trainer = builds.map(|builds| Offer { id: id.clone(), cheats: 24, builds: Some(builds.to_vec()), revision: Some("r".into()) });
+    let trainer = builds.map(|builds| Offer {
+        id: id.clone(),
+        engine: model::EngineId::new("e").unwrap(),
+        cheats: 24,
+        builds: Some(builds.to_vec()),
+        revision: Some("r".into()),
+    });
     model::Game {
         id,
         title_id: title.into(),
@@ -34,17 +64,8 @@ fn temp_paths(tag: &str) -> Paths {
 
 /// The `index`-th record, installed from GOG at `build`.
 fn listed_at(catalog: Vec<model::Game>, index: usize, build: Option<u32>) -> Library {
-    let paths = paths();
-    let origin = Origin::Launcher(StoreId::parse("gog:1").unwrap());
-    let install = Installation {
-        game: catalog[index].id.clone(),
-        origin,
-        location: "c:/games/echoes".into(),
-        alternates: Vec::new(),
-        build,
-        app: None,
-    };
-    list(&Arc::new(catalog), vec![install], &Picked::load(&paths).snapshot(), &paths)
+    let install = gog(&[(&catalog[index].id, build)]);
+    list(&Arc::new(catalog), vec![install], Vec::new(), Vec::new(), &paths())
 }
 
 /// The first record, installed from GOG at `build`.
@@ -80,6 +101,14 @@ fn a_game_without_a_trainer_offers_one_release_per_trainer_of_its_title() {
 }
 
 #[test]
+fn a_title_is_its_sources_own() {
+    let mut all = catalog();
+    all.push(record("plugin-x:1", "t", "steam:8", Some(&[5])));
+    let others: Vec<_> = listed(all, Some(7)).games[0].others.iter().map(|other| other.record.id.to_string()).collect();
+    assert_eq!(others, ["wand:2"], "another source's title of the same id is not this one");
+}
+
+#[test]
 fn an_executable_belongs_to_the_game_whose_install_folder_holds_it() {
     let list = listed(catalog(), Some(7));
     let game = &list.games[0];
@@ -93,7 +122,7 @@ fn a_link_lends_another_records_trainer_and_the_game_keeps_its_own_install() {
     list.relink(link("wand:2"), &[]);
     let game = &list.games[0];
     assert_eq!(game.offer().map(|offer| offer.id.to_string()).as_deref(), Some("wand:2"));
-    assert_eq!((game.id.as_str(), game.store.as_deref(), game.mods), ("wand:1", Some("GOG"), 24));
+    assert_eq!((game.id.as_str(), game.store.as_deref(), game.mods), (r"store:gog:1@c:\games\echoes", Some("GOG"), 24));
     assert!(game.support == Support::Unverified, "another store's build is not an update");
     assert_eq!(game.stamp.trainer.as_ref().map(Ref::to_string).as_deref(), Some("wand:2"));
 
@@ -131,7 +160,13 @@ fn another_record_of_the_same_trainer_is_its_link_but_no_new_copy() {
 #[test]
 fn a_link_to_an_import_uses_it_unchecked_and_follows_its_revision() {
     let import = |revision: &str| Imported {
-        offer: Offer { id: Ref::parse("tables:a").unwrap(), cheats: 9, builds: None, revision: Some(revision.into()) },
+        offer: Offer {
+            id: Ref::parse("tables:a").unwrap(),
+            engine: model::EngineId::new("e").unwrap(),
+            cheats: 9,
+            builds: None,
+            revision: Some(revision.into()),
+        },
         name: "Echoes".into(),
     };
     let mut list = listed(catalog(), Some(7));
@@ -150,17 +185,18 @@ fn a_catalog_game_has_no_install_and_its_trainer_is_unverified() {
     let mut all = catalog();
     all[0].purchase = vec!["https://www.gog.com/game/echoes".into()];
     all[1].purchase = vec!["steam://run/2".into(), "https://store.steampowered.com/app/2".into()];
-    let game = browse(&all, &Ref::parse("wand:2").unwrap(), &paths()).unwrap();
+    let wand = |id: &str| Ref::parse(id).unwrap();
+    let game = browse(&all, &wand("wand:2"), GameId::record(&wand("wand:2")), &paths()).unwrap();
     assert!(!game.installed() && game.support == Support::Unverified && game.stamp.build.is_none() && game.page.is_none());
     assert_eq!((game.id.as_str(), game.store.as_deref(), game.mods), ("wand:2", Some("STEAM"), 24));
     let stores: Vec<_> = game.stores.iter().map(|(store, link)| (store.as_str(), link.as_str())).collect();
     assert_eq!(stores, [("GOG", "https://www.gog.com/game/echoes"), ("STEAM", "https://store.steampowered.com/app/2")]);
-    assert!(browse(&catalog(), &Ref::parse("wand:9").unwrap(), &paths()).is_none());
+    assert!(browse(&catalog(), &wand("wand:9"), GameId::record(&wand("wand:9")), &paths()).is_none());
 
     // Multi-store URIs in one record and a mismatched record store label both follow destination store.
     let mut single = record("wand:2", "single", "steam:2", Some(&[5]));
     single.purchase = vec!["https://www.gog.com/game/echoes".into(), "https://store.steampowered.com/app/2".into()];
-    let browsed = browse(&[single], &Ref::parse("wand:2").unwrap(), &paths()).unwrap();
+    let browsed = browse(&[single], &wand("wand:2"), GameId::record(&wand("wand:2")), &paths()).unwrap();
     let stores: Vec<_> = browsed.stores.iter().map(|(store, link)| (store.as_str(), link.as_str())).collect();
     assert_eq!(stores, [("GOG", "https://www.gog.com/game/echoes"), ("STEAM", "https://store.steampowered.com/app/2")]);
 }
@@ -177,10 +213,10 @@ fn the_search_holds_the_listed_games_and_a_record_per_other_title_with_a_trainer
     // A collection's other game shares the store id, not the files.
     all.push(with_exe(record("wand:10", "pack", "gog:1", Some(&[1])), "other.exe"));
     let list = listed(all, None);
-    let finds: Vec<_> = list.finds().iter().map(|find| (list.catalog[find.at].id.to_string(), find.listed)).collect();
+    let finds: Vec<_> = list.finds().iter().map(|find| (list.catalog[find.at.unwrap()].id.to_string(), find.row.is_some())).collect();
     let row = |id: &str, listed| (id.to_owned(), listed);
     assert_eq!(finds, [row("wand:1", true), row("wand:3", false), row("wand:7", false), row("wand:10", false)]);
-    assert_eq!(rank(&list.finds(), "deluxe"), [0], "the edition's name finds the install standing for it");
+    assert_eq!(searched(&list.finds(), "deluxe"), [0], "the edition's name finds the install standing for it");
 }
 
 #[test]
@@ -198,49 +234,157 @@ fn the_trainer_picker_lists_records_with_a_trainer_its_titles_then_its_installs_
 fn library_mutations_keep_picked_and_list_in_sync() {
     let paths = temp_paths("sync");
     let all = Arc::new(catalog());
-    let gog = GameId::of(&all[0].id);
-    let steam = GameId::of(&all[1].id);
-    let picked_exe = PathBuf::from(r"C:\custom\echoes.exe");
-    let picked_only_exe = PathBuf::from(r"C:\custom\steam.exe");
-    let installs = vec![
-        Installation {
-            game: all[0].id.clone(),
-            origin: Origin::Launcher(StoreId::parse("gog:1").unwrap()),
-            location: "c:/games/echoes".into(),
-            alternates: Vec::new(),
-            build: Some(1),
-            app: None,
-        },
-        Installation {
-            game: all[1].id.clone(),
-            origin: Origin::Picked(picked_only_exe.clone()),
-            location: "c:/custom".into(),
-            alternates: Vec::new(),
-            build: None,
-            app: None,
-        },
-    ];
+    let launcher = gog(&[(&all[0].id, Some(1))]);
+    let gog = GameId::of(&launcher.install);
+    let (picked_exe, picked_only_exe) = (PathBuf::from(r"C:\custom\echoes.exe"), PathBuf::from(r"C:\custom\steam.exe"));
+    let steam = GameId::exe(&picked_only_exe);
     let mut picked = Picked::load(&paths);
-    picked.set(&steam, Some(picked_only_exe.clone()));
-    let mut lib = list(&all, installs, &picked.snapshot(), &paths);
-    let custom_install = Installation {
-        game: all[0].id.clone(),
-        origin: Origin::Picked(picked_exe.clone()),
-        location: "c:/custom".into(),
-        alternates: Vec::new(),
-        build: None,
-        app: None,
-    };
-    lib.pick(&gog, picked_exe.clone(), custom_install, &mut picked);
-    assert!(picked.snapshot().has(&all[0].id, &picked_exe) && picked.snapshot().used(&gog));
+    picked.set(&steam, picked_only_exe.clone(), Some(&all[1].id));
+    let alone = found(Origin::Picked(picked_only_exe), "c:/custom", &[(&all[1].id, None)]);
+    let mut lib =
+        list(&all, vec![launcher], vec![Pick { key: steam.clone(), older: None, found: Some(alone), used: true }], Vec::new(), &paths);
+    lib.pick(&gog, found(Origin::Picked(picked_exe), "c:/custom", &[(&all[0].id, None)]), &mut picked);
+    assert_eq!(picked.snapshot().used(&gog), Some(true));
     assert!(lib.switch(&gog, &mut picked));
-    assert!(!picked.snapshot().used(&gog));
+    assert_eq!(picked.snapshot().used(&gog), Some(false));
     assert!(matches!(lib.forget(&gog, &mut picked), Forgotten::Switched));
-    assert!(!picked.snapshot().has(&all[0].id, &picked_exe));
+    assert_eq!(picked.snapshot().used(&gog), None);
     let Forgotten::Removed(without) = lib.forget(&steam, &mut picked) else { panic!("expected removal") };
-    assert!(!picked.snapshot().has(&all[1].id, &picked_only_exe));
+    assert_eq!(picked.snapshot().used(&steam), None);
     assert_eq!(without.games.len(), 1);
+    assert_eq!(without.row_of(&all[0].id), Some(&gog));
     let _ = fs::remove_dir_all(paths.installs().parent().unwrap());
+}
+
+#[test]
+fn an_install_of_two_titles_is_one_row_holding_both_trainers_each_at_its_build() {
+    let all = Arc::new(catalog());
+    let (shown, held) = (&all[1].id, &all[2].id);
+    let mut list = list(&all, vec![gog(&[(shown, Some(5)), (held, Some(6))])], Vec::new(), Vec::new(), &paths());
+    assert_eq!(list.games.len(), 1);
+    let id = list.games[0].id.clone();
+    assert_eq!((list.row_of(shown), list.row_of(held), list.row_of(&all[0].id)), (Some(&id), Some(&id), None));
+    let others: Vec<_> = list.games[0].others.iter().map(|other| other.record.id.to_string()).collect();
+    assert_eq!(others, ["wand:3"], "the held title's trainer; the shown one's other record has its trainer");
+    assert!(list.games[0].support == Support::Ready && list.games[0].matched().unwrap().build == Some(5));
+    list.relink(link("wand:3"), &[]);
+    let game = &list.games[0];
+    assert_eq!((game.matched().unwrap().record.to_string(), game.stamp.build), ("wand:3".to_owned(), Some(6)));
+    assert_eq!(game.target().unwrap().1.unwrap().build, Some(6), "a run reads the held record's build");
+}
+
+#[test]
+fn a_pick_kept_by_its_record_goes_to_that_records_launcher_row_else_to_a_row_of_its_own() {
+    let all = Arc::new(catalog());
+    let launcher = gog(&[(&all[0].id, Some(1))]);
+    let row = GameId::of(&launcher.install);
+    let exe = |name: &str| PathBuf::from(format!(r"C:\picked\{name}.exe"));
+    let pick = |key: GameId, name: &str, record: &Ref| Pick {
+        older: key.as_record(),
+        key,
+        found: Some(found(Origin::Picked(exe(name)), r"C:\picked", &[(record, None)])),
+        used: true,
+    };
+    let older = |at: usize| GameId::record(&all[at].id);
+    let list_of = |picks| list(&all, vec![launcher.clone()], picks, Vec::new(), &paths());
+
+    let moved = list_of(vec![pick(older(0), "a", &all[0].id), pick(older(1), "b", &all[1].id)]);
+    assert_eq!(moved.picks_moved, [(older(0), row.clone()), (older(1), GameId::exe(&exe("b")))]);
+    let game = moved.games.iter().find(|game| game.id == row).unwrap();
+    assert!(game.location() == Some(Path::new(r"C:\picked")) && game.other.is_some(), "attached, used");
+
+    // The row's own pick stays, its file there or not: the older one is a row apart.
+    let both = list_of(vec![pick(older(0), "a", &all[0].id), pick(row.clone(), "c", &all[0].id)]);
+    assert_eq!(both.picks_moved, [(older(0), GameId::exe(&exe("a")))]);
+    assert_eq!(both.games.len(), 2);
+    let gone = Pick { found: None, ..pick(row.clone(), "c", &all[0].id) };
+    assert_eq!(list_of(vec![pick(older(0), "a", &all[0].id), gone]).picks_moved, [(older(0), GameId::exe(&exe("a")))]);
+
+    // Nor does it take a row's key that a pick whose file is gone holds.
+    let held = Pick { found: None, ..pick(GameId::exe(&exe("b")), "b", &all[1].id) };
+    let reserved = list_of(vec![held, pick(older(1), "b", &all[1].id)]);
+    assert!(reserved.picks_moved.is_empty() && reserved.games.len() == 1);
+
+    // One whose record left the catalog is a row with none, where the record's state follows it.
+    let gone = Ref::parse("wand:99").unwrap();
+    let left =
+        list_of(vec![Pick { found: Some(found(Origin::Picked(exe("d")), r"C:\picked", &[])), ..pick(GameId::record(&gone), "d", &gone) }]);
+    let to = GameId::exe(&exe("d"));
+    assert!(left.row_of(&gone) == Some(&to) && left.games.iter().any(|game| game.id == to && game.record.is_none()));
+
+    // Without a catalog nothing moves: an older key stays a row of its own, the launcher's install one with no record.
+    let none = list(&Arc::new(Vec::new()), vec![launcher.clone()], vec![pick(older(0), "a", &all[0].id)], Vec::new(), &paths());
+    assert!(none.picks_moved.is_empty() && none.games.len() == 2 && none.games.iter().all(|game| game.record.is_none()));
+    assert!(none.games.iter().any(|game| game.id == older(0)));
+
+    // A launcher row holding the record takes it before a row of its own showing it.
+    let collection = gog(&[(&all[2].id, Some(5)), (&all[0].id, Some(1))]);
+    let own = pick(GameId::exe(&exe("x")), "x", &all[0].id);
+    let placed = list(&all, vec![collection.clone()], vec![own, pick(older(0), "a", &all[0].id)], Vec::new(), &paths());
+    assert_eq!(placed.picks_moved, [(older(0), GameId::of(&collection.install))]);
+}
+
+#[test]
+fn an_install_gone_from_its_folder_moved_to_the_one_new_install_of_its_app() {
+    let paths = temp_paths("moved");
+    let all = Arc::new(catalog());
+    let at = |location: &Path| found(Origin::Launcher(StoreId::parse("gog:1").unwrap()), &location.to_string_lossy(), &[]);
+    let dir = paths.installs().parent().unwrap().to_path_buf();
+    let (here, gone, new, copy) = (dir.join("here"), dir.join("gone"), dir.join("new"), dir.join("copy"));
+    for folder in [&here, &new, &copy] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let unplugged = ('D'..='Z').map(|drive| PathBuf::from(format!(r"{drive}:\"))).find(|root| !root.exists()).unwrap().join("game");
+    let id = |location: &Path| GameId::of(&at(location).install);
+
+    installs::keep(&paths, &[at(&gone)]);
+    assert_eq!(installs::moved(&paths, &[at(&new)]), [(id(&gone), id(&new))]);
+    assert!(installs::moved(&paths, &[at(&new), at(&copy)]).is_empty(), "two new installs: neither");
+    assert!(installs::moved(&paths, &[at(&dir.join("listed only"))]).is_empty(), "a new install its folder is not");
+    installs::keep(&paths, &[at(&here)]);
+    assert!(installs::moved(&paths, &[at(&new)]).is_empty(), "its folder is still there: a second copy");
+    installs::keep(&paths, &[at(&unplugged)]);
+    assert!(installs::moved(&paths, &[at(&new)]).is_empty(), "its drive is not there");
+
+    // Its pick goes along, and the state its id kept.
+    let exe = new.join("mod.exe");
+    let pick = Pick { older: None, key: id(&gone), found: Some(found(Origin::Picked(exe), &new.to_string_lossy(), &[])), used: true };
+    let moved = list(&all, vec![at(&new)], vec![pick], vec![(id(&gone), id(&new))], &paths);
+    assert_eq!((moved.moved_to(&id(&gone)), moved.picks_moved.as_slice()), (Some(&id(&new)), [(id(&gone), id(&new))].as_slice()));
+    assert_eq!(moved.games.len(), 1);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_kept_install_shows_by_its_first_record_still_in_the_catalog() {
+    let all = Arc::new(catalog());
+    let gone = Ref::parse("wand:99").unwrap();
+    let list = list(&all, vec![gog(&[(&gone, None), (&all[3].id, None)])], Vec::new(), Vec::new(), &paths());
+    assert_eq!(list.games[0].record_id(), Some(&all[3].id));
+}
+
+#[test]
+fn an_install_no_record_names_is_a_game_by_its_launchers_name_but_a_tool_is_not_listed() {
+    let steam = |id: &str, label: &str, kind| {
+        let origin = Origin::Launcher(StoreId::parse(id).unwrap());
+        let mut found = found(origin, &format!(r"C:\Steam\{label}"), &[]);
+        (found.install.label, found.install.kind) = (Some(label.into()), kind);
+        found
+    };
+    let installs = vec![steam("steam:9", "Unnamed Game", AppKind::Game), steam("steam:10", "Redist", AppKind::Extra)];
+    let list = list(&Arc::new(catalog()), installs, Vec::new(), Vec::new(), &paths());
+    let shown: Vec<_> = list.games.iter().map(|game| (game.name.as_ref(), game.record_id())).collect();
+    assert_eq!(shown, [("UNNAMED GAME", None)]);
+    assert!(list.games[0].support == Support::NoTrainer);
+    assert_eq!(list.games[0].hero.as_deref(), Some(media::steam_hero(9).as_str()), "Steam's art by the app's own id");
+    let finds = list.finds();
+    let unnamed = &finds[searched(&finds, "unnamed")[0]];
+    let found = (unnamed.row.as_ref(), unnamed.at, unnamed.name.as_str(), unnamed.store.as_str());
+    assert_eq!(found, (Some(&list.games[0].id), None, "Unnamed Game", "STEAM"), "found by its row, as its launcher names it");
+}
+
+fn searched(finds: &[Find], query: &str) -> Vec<usize> {
+    rank(finds, query, |find| (&find.search, find.row.is_some()))
 }
 
 fn with_exe(mut record: model::Game, exe: &str) -> model::Game {

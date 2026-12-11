@@ -1,20 +1,14 @@
 use std::path::PathBuf;
 
-use model::Game;
+use model::{Game, Install};
 
 use super::{
-    App,
+    found,
     registry::{self, INSTALL_LOCATION, LOCAL_MACHINE, UNINSTALL, View},
 };
 
-/// EA app games. Its local records carry no offer ids the catalog knows,
-/// so a game is recognised by its `exe` inside an EA install folder.
-pub fn apps(games: &[Game]) -> Vec<App> {
-    match_folders(games, &install_folders())
-}
-
 // EA's installer leaves `__Installer\installerdata.xml` in every game it installs.
-fn install_folders() -> Vec<PathBuf> {
+pub(crate) fn install_folders() -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = Vec::new();
     for view in [View::Wow64, View::Wow32] {
         for (_, entry) in registry::children(LOCAL_MACHINE, UNINSTALL, view) {
@@ -30,7 +24,9 @@ fn install_folders() -> Vec<PathBuf> {
     folders
 }
 
-fn match_folders(games: &[Game], folders: &[PathBuf]) -> Vec<App> {
+/// EA app games in `folders`. Its local records carry no offer ids the catalog knows,
+/// so a game is recognised by its `exe` inside an EA install folder.
+pub fn apps(games: &[Game], folders: &[PathBuf]) -> Vec<Install> {
     // The installer's own files are in every EA install: they name no game.
     let installer = |exe: &str| exe.split(['\\', '/']).next().is_some_and(|head| head.eq_ignore_ascii_case("__Installer"));
     let games: Vec<(&str, &str)> = games
@@ -42,7 +38,7 @@ fn match_folders(games: &[Game], folders: &[PathBuf]) -> Vec<App> {
         .collect();
     folders
         .iter()
-        .flat_map(|dir| games.iter().filter(|(_, exe)| dir.join(exe).is_file()).map(|(id, _)| App::new((*id).to_owned(), dir.clone())))
+        .flat_map(|dir| games.iter().filter(|(_, exe)| dir.join(exe).is_file()).filter_map(|(id, _)| found(id, dir.clone())))
         .collect()
 }
 
@@ -64,9 +60,9 @@ mod tests {
         std::fs::create_dir_all(dir.join(r"__Installer\directx\redist")).unwrap();
         std::fs::write(dir.join(r"bin\game.exe"), b"").unwrap();
         std::fs::write(dir.join(r"__Installer\directx\redist\DSETUP.dll"), b"").unwrap();
-        let found = match_folders(&games, std::slice::from_ref(&dir));
+        let found = apps(&games, std::slice::from_ref(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
-        let ids: Vec<_> = found.iter().map(|a| a.store_id.as_str()).collect();
+        let ids: Vec<_> = found.iter().filter_map(|a| Some(a.origin.store_id()?.as_str())).collect();
         assert_eq!(ids, ["Origin:Origin.OFR.50.0000001"], "the installer's DirectX names no game");
     }
 }

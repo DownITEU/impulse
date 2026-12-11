@@ -1,4 +1,4 @@
-//! Installations inferred from executables the user picked.
+//! Installs inferred from executables the user picked.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -7,17 +7,12 @@ use std::{
     slice,
 };
 
-use model::{Game, Installation, Origin, Ref};
+use model::{AppKind, Game, Install, Origin};
 
-use super::{installation, present};
+use super::{Found, matched, present, with_final_path};
 
 /// Folders above a picked executable tried as the install or its package: `Binaries\Win64\x.exe` is three down.
 const DEPTH: usize = 5;
-
-pub struct Custom {
-    pub game: Ref,
-    pub exe: PathBuf,
-}
 
 /// The games whose `exe` is in a folder at or above `exe`, with that folder, closest first (blocking).
 pub fn owners<'a>(games: &'a [Game], exe: &Path) -> Vec<(&'a Game, PathBuf)> {
@@ -48,14 +43,25 @@ pub(crate) fn above(exe: &Path) -> impl Iterator<Item = &Path> {
     exe.ancestors().skip(1).take(DEPTH)
 }
 
-/// The install `exe` gives `game`: the folder that holds the game's `exe`, else the executable's own.
+/// The install `exe` gives `game` (none: no record): the folder that holds the game's `exe`, else the executable's own.
 /// `None` once the file is gone; one that refuses reading is there (blocking).
-pub fn install(game: &Game, exe: &Path) -> Option<Installation> {
+pub fn install(game: Option<&Game>, exe: &Path) -> Option<Found> {
     if !present(exe) {
         return None;
     }
-    let location = owners(slice::from_ref(game), exe).pop().map(|(_, dir)| dir).or_else(|| exe.parent().map(Path::to_owned))?;
-    Some(installation(game, Origin::Picked(exe.to_owned()), location, Vec::new()))
+    let owner = game.and_then(|game| owners(slice::from_ref(game), exe).pop());
+    let location = owner.map(|(_, dir)| dir).or_else(|| exe.parent().map(Path::to_owned))?;
+    let origin = Origin::Picked(exe.to_owned());
+    let install = with_final_path(Install {
+        origin,
+        aliases: Vec::new(),
+        location,
+        alternates: Vec::new(),
+        label: None,
+        kind: AppKind::Game,
+        exe: None,
+    });
+    Some(Found { matches: game.map(|game| matched(game, &install)).into_iter().collect(), install })
 }
 
 #[cfg(test)]
@@ -84,12 +90,15 @@ mod tests {
         let found: Vec<_> = owners(&games, &bin.join("Game.exe")).into_iter().map(|(game, dir)| (game.id.id(), dir)).collect();
         assert_eq!(found, [("deep", root.clone()), ("unity", root.clone())]);
 
-        let installed = install(&games[0], &bin.join("Game.exe")).unwrap();
-        assert_eq!(installed.location, root);
-        assert_eq!(installed.origin, Origin::Picked(bin.join("Game.exe")));
+        let installed = install(Some(&games[0]), &bin.join("Game.exe")).unwrap();
+        assert_eq!(installed.install.location, root);
+        assert_eq!(installed.install.origin, Origin::Picked(bin.join("Game.exe")));
+        assert_eq!(installed.matches[0].record, games[0].id);
         // Without its `exe` around, the picked file's folder is the install.
-        assert_eq!(install(&games[2], &bin.join("Game.exe")).unwrap().location, bin);
-        assert!(install(&games[0], &bin.join("Gone.exe")).is_none());
+        assert_eq!(install(Some(&games[2]), &bin.join("Game.exe")).unwrap().install.location, bin);
+        let unnamed = install(None, &bin.join("Game.exe")).unwrap();
+        assert!(unnamed.install.location == bin && unnamed.matches.is_empty(), "with no record, the executable's folder");
+        assert!(install(Some(&games[0]), &bin.join("Gone.exe")).is_none());
         fs::remove_dir_all(root).unwrap();
     }
 }

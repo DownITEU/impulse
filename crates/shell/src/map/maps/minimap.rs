@@ -23,7 +23,7 @@ impl Maps {
     pub(super) fn follow_minimap(&mut self, cx: &mut Context<Self>) {
         let live = self.runs.read(cx).live_run().filter(|(_, run)| self.wanted && run.tracker.is_some());
         let run = live.and_then(|(game, run)| {
-            let offers = self.library.read(cx).game(game)?.source.maps.clone();
+            let offers = self.library.read(cx).game(game)?.maps().to_vec();
             Some(LiveRun { offers, run: run.clone() })
         });
         self.live_map.update(cx, |live, cx| live.set_run(run, cx));

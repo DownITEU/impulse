@@ -1,10 +1,13 @@
 use std::{
+    collections::HashSet,
     env, fs,
     path::{Path, PathBuf},
 };
 
+use model::{Install, StoreId};
+
 use super::{
-    App,
+    appinfo, found,
     registry::{CURRENT_USER, LOCAL_MACHINE, View, value},
     same_path,
     vdf::{self, Node},
@@ -13,11 +16,20 @@ use super::{
 const FULLY_INSTALLED: u32 = 4;
 pub const CLIENT: &str = "steam.exe";
 
-pub fn apps() -> Vec<App> {
+pub fn apps() -> Vec<Install> {
     let Some(root) = install_dir() else {
         return Vec::new();
     };
-    libraries(&root).iter().flat_map(|lib| manifests(lib)).collect()
+    let mut installs: Vec<Install> = libraries(&root).iter().flat_map(|lib| manifests(lib)).collect();
+    let app = |install: &Install| install.origin.store_id().and_then(StoreId::steam_app);
+    let described = appinfo::describe(&root, &installs.iter().filter_map(app).collect::<HashSet<_>>());
+    // Two libraries may hold the same app.
+    for install in &mut installs {
+        if let Some(about) = app(install).and_then(|app| described.get(&app)) {
+            (install.kind, install.exe) = (about.kind, about.exe.clone());
+        }
+    }
+    installs
 }
 
 fn registered_dirs() -> [Option<PathBuf>; 2] {
@@ -85,7 +97,7 @@ fn compat_libraries(list: &str) -> impl Iterator<Item = PathBuf> {
     list.split(':').filter(|path| !path.is_empty()).map(from_unix)
 }
 
-fn manifests(lib: &Path) -> Vec<App> {
+fn manifests(lib: &Path) -> Vec<Install> {
     let apps = lib.join("steamapps");
     let Ok(dir) = fs::read_dir(&apps) else {
         return Vec::new();
@@ -99,7 +111,7 @@ fn manifests(lib: &Path) -> Vec<App> {
         .collect()
 }
 
-fn manifest(apps: &Path, file: &Path) -> Option<App> {
+fn manifest(apps: &Path, file: &Path) -> Option<Install> {
     let root = vdf::parse(&fs::read_to_string(file).ok()?)?;
     let state = root.get("AppState")?;
     let flags: u32 = state.str("StateFlags")?.parse().ok()?;
@@ -108,8 +120,8 @@ fn manifest(apps: &Path, file: &Path) -> Option<App> {
     }
     let id: u32 = state.str("appid")?.parse().ok()?;
     // `installdir` is usually relative to steamapps\common; join keeps an absolute one.
-    let app = App::new(format!("steam:{id}"), apps.join("common").join(state.str("installdir")?));
-    Some(app.named(state.str("name")))
+    let install = found(&format!("steam:{id}"), apps.join("common").join(state.str("installdir")?))?;
+    Some(Install { label: state.str("name").filter(|name| !name.is_empty()).map(str::to_owned), ..install })
 }
 
 #[cfg(test)]

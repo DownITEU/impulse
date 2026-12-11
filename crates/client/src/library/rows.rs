@@ -1,0 +1,212 @@
+//! The rows the launchers' installs and the user's picks make with a catalog.
+
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::Path,
+    sync::Arc,
+    time::Instant,
+};
+
+use launchers::Found;
+use model::{AppKind, Ref, StoreId};
+
+use super::{
+    Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, facts, installs, picked::Pick, sources, store, title,
+    trainer_id,
+};
+use crate::{media::Media, storage::Paths};
+
+/// The list the last scan's installs make, shown while the launchers are read again; `None` before a first scan
+/// (blocking).
+pub fn kept(all: &Arc<Vec<model::Game>>, picked: &PickedSnapshot, paths: &Paths) -> Option<Library> {
+    let found = installs::kept(paths)?;
+    let picks = picked.installs(all);
+    (!found.is_empty() || picks.iter().any(|pick| pick.found.is_some())).then(|| list(all, found, picks, Vec::new(), paths))
+}
+
+/// A scan's installs, kept for the next start only once its list is shown.
+pub struct Installs(Vec<Found>);
+
+impl Installs {
+    /// Writes `installs.json` (blocking).
+    pub fn keep(&self, paths: &Paths) {
+        installs::keep(paths, &self.0);
+    }
+}
+
+/// Reads the launchers and the picked executables now (blocking; minutes on a cold disk with hundreds of games). The
+/// installs to keep come only with a catalog: kept without one, they would lose the records they match.
+pub fn scan(all: &Arc<Vec<model::Game>>, picked: &PickedSnapshot, paths: &Paths) -> (Library, Option<Installs>) {
+    let started = Instant::now();
+    let found = launchers::scan(all);
+    let picks = picked.installs(all);
+    let mut per_store = BTreeMap::<Arc<str>, usize>::new();
+    for found in &found {
+        *per_store.entry(store(&found.install.origin).unwrap_or_default()).or_default() += 1;
+        let read: Vec<String> =
+            found.matches.iter().map(|m| format!("{} v{}", m.record, m.build.map_or("?".into(), |b| b.to_string()))).collect();
+        log::debug!("[{:?}] {} @ {}", found.install.origin, read.join(", "), found.install.location.display());
+    }
+    let stores: Vec<String> = per_store.iter().map(|(store, n)| format!("{store} {n}")).collect();
+    let picked = picks.iter().filter(|pick| pick.found.is_some()).count();
+    log::info!("Library: {} installed, {picked} picked in {:?}: {}", found.len(), started.elapsed(), stores.join(", "));
+    // Moves only from a scan with a catalog, the one whose installs are kept.
+    let moves = if all.is_empty() { Vec::new() } else { installs::moved(paths, &found) };
+    for (from, to) in &moves {
+        log::debug!("moved: {from} -> {to}");
+    }
+    let keep = (!all.is_empty()).then(|| Installs(found.clone()));
+    (list(all, found, picks, moves, paths), keep)
+}
+
+/// The rows `found` and `picks` make with `all`: a pick goes to the row it is kept by (or that row's install `moves`
+/// took elsewhere), one kept by its record (an older key) to that record's launcher row while that has none, else it
+/// is a row of its own; art known to be missing is a file per game.
+pub(super) fn list(
+    all: &Arc<Vec<model::Game>>,
+    found: Vec<Found>,
+    picks: Vec<Pick>,
+    mut moves: Vec<(GameId, GameId)>,
+    paths: &Paths,
+) -> Library {
+    let art_cache = &Media::Pictures.dir(paths);
+    // Steam art also serves an Epic or GOG install when the title has a Steam release.
+    let mut steam_apps = HashMap::<Title, u32>::new();
+    let mut with_trainer = HashMap::<Title, Vec<Release>>::new();
+    let mut seen_trainers = HashSet::<(Title, &Ref)>::new();
+    for game in all.iter() {
+        if let Some(offer) = &game.trainer
+            && seen_trainers.insert((title(game), &offer.id))
+        {
+            with_trainer.entry(title(game)).or_default().push(Release::of(game));
+        }
+        if let Some(app) = game.store_ids.iter().find_map(StoreId::steam_app) {
+            steam_apps.entry(title(game)).or_insert(app);
+        }
+    }
+    let by_id: HashMap<&Ref, &model::Game> = all.iter().map(|game| (&game.id, game)).collect();
+    // A kept install may hold records the catalog no longer has.
+    let row = |id: GameId, mut found: Found| {
+        found.matches.retain(|matched| by_id.contains_key(&matched.record));
+        let Some(entry) = found.matches.first().map(|matched| by_id[&matched.record]) else {
+            // A tool, runtime or DLC no record names stays out.
+            return (found.install.kind == AppKind::Game).then(|| game(id, None, Some(found), None, art_cache));
+        };
+        let title_app = steam_apps.get(&title(entry)).copied();
+        // The title's other releases, then the install's other games (a collection's), one per trainer.
+        let mut trainers: HashSet<&Ref> = trainer_id(entry).into_iter().collect();
+        let mut others: Vec<Release> = with_trainer
+            .get(&title(entry))
+            .into_iter()
+            .flatten()
+            .filter(|release| trainer_id(&release.record).is_some_and(|id| trainers.insert(id)))
+            .cloned()
+            .collect();
+        let held = found.matches.iter().filter_map(|matched| by_id.get(&matched.record).copied());
+        others.extend(held.filter(|record| trainer_id(record).is_some_and(|id| trainers.insert(id))).map(Release::of));
+        Some(Game { others, ..game(id, Some(entry.clone()), Some(found), title_app, art_cache) })
+    };
+    let mut games = Vec::<Game>::new();
+    let mut at = HashMap::<GameId, usize>::new();
+    for found in found {
+        let id = GameId::of(&found.install);
+        if !at.contains_key(&id)
+            && let Some(game) = row(id.clone(), found)
+        {
+            at.insert(id, games.len());
+            games.push(game);
+        }
+    }
+    let mut picks_moved = Vec::new();
+    // A row's own pick holds it even when its file is gone: an older key never takes it.
+    let held: HashSet<GameId> = picks.iter().filter(|pick| pick.older.is_none()).map(|pick| pick.key.clone()).collect();
+    let (keyed, older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.older.is_none());
+    let free = |game: &Game| {
+        let launcher = game.install.as_ref().is_some_and(|found| sources::exe(&found.install).is_none());
+        launcher && game.other.is_none() && !held.contains(&game.id)
+    };
+    for pick in keyed.into_iter().chain(older) {
+        let Some(found) = pick.found else { continue };
+        let moved = || at.get(&moves.iter().find(|(from, _)| *from == pick.key)?.1).copied().filter(|&row| free(&games[row]));
+        let target = match &pick.older {
+            None => at.get(&pick.key).copied().or_else(moved),
+            Some(record) => bindings(games.iter()).find(|(of, row)| *of == record && free(&games[*row])).map(|(_, row)| row),
+        };
+        let id = match target {
+            Some(row) => {
+                let game = &mut games[row];
+                game.other = Some(found);
+                if pick.used {
+                    game.switch();
+                }
+                game.id.clone()
+            }
+            None => {
+                // Without a catalog an older key stays: its record's row is not known.
+                let id = if pick.older.is_some() && !all.is_empty() { GameId::of(&found.install) } else { pick.key.clone() };
+                if at.contains_key(&id) || (pick.older.is_some() && held.contains(&id)) {
+                    continue;
+                }
+                let Some(game) = row(id.clone(), found) else { continue };
+                at.insert(id.clone(), games.len());
+                games.push(game);
+                id
+            }
+        };
+        if pick.key != id {
+            picks_moved.push((pick.key, id));
+        }
+    }
+    // Onto a row only, never off one: a hidden extra, or an old pick that kept its key.
+    moves.retain(|(from, to)| at.contains_key(to) && !at.contains_key(from));
+    games.sort_by(|a, b| by_name(&a.search, &b.search));
+    let games = games.into_iter().map(Arc::new).collect();
+    Library { picks_moved, installs_moved: moves, ..Library::new(games, with_trainer.len(), all.clone()) }
+}
+
+/// Each record the rows hold, with its row: the rows showing it first, then those holding it. A record's first is
+/// its row.
+pub(super) fn bindings<'a>(games: impl Iterator<Item = &'a Game> + Clone) -> impl Iterator<Item = (&'a Ref, usize)> {
+    let shown = games.clone().enumerate().filter_map(|(at, game)| Some((game.record_id()?, at)));
+    shown.chain(games.enumerate().flat_map(|(at, game)| game.matches().map(move |matched| (&matched.record, at))))
+}
+
+/// The catalog record `id` as a game not installed, shown as `shown_as` (its own id, or a starred install's that is
+/// gone), with its title's stores (blocking: the art known to be missing is a file per game, the store apps are in the
+/// registry); `None` once the record is gone.
+pub fn browse(all: &[model::Game], id: &Ref, shown_as: GameId, paths: &Paths) -> Option<Game> {
+    let entry = all.iter().find(|record| record.id == *id)?;
+    let siblings = || all.iter().filter(|record| title(record) == title(entry));
+    let title_app = siblings().flat_map(|record| &record.store_ids).find_map(StoreId::steam_app);
+    let mut game = game(shown_as, Some(entry.clone()), None, title_app, &Media::Pictures.dir(paths));
+    let uris = siblings().flat_map(|record| record.purchase.iter().map(String::as_str));
+    game.stores = launchers::store_links(uris).into_iter().map(|(store, link)| (store.to_owned(), link.to_owned())).collect();
+    Some(game)
+}
+
+/// `title_app`: the Steam app of the title, whose art serves any of its records.
+pub(super) fn game(id: GameId, entry: Option<model::Game>, install: Option<Found>, title_app: Option<u32>, art_cache: &Path) -> Game {
+    let local = install.as_ref().map(|found| &found.install);
+    let app = local.and_then(|install| install.origin.store_id()).and_then(StoreId::steam_app).or(title_app);
+    let facts = facts::of(app, entry.as_ref(), local, art_cache);
+    let mut game = Game {
+        id,
+        name: facts.name.to_uppercase().into(),
+        search: facts.name.to_lowercase(),
+        store: None,
+        support: Support::NoTrainer,
+        mods: 0,
+        stamp: Stamp::default(),
+        hero: facts.hero,
+        thumbnail: facts.thumbnail,
+        record: entry.map(Arc::new),
+        trainer_from: None,
+        others: Vec::new(),
+        install,
+        other: None,
+        page: None,
+        stores: Vec::new(),
+    };
+    game.judge();
+    game
+}

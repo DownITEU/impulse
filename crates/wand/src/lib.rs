@@ -28,6 +28,13 @@ fn source() -> model::SourceId {
     model::SourceId::new(SOURCE).expect("a valid source id")
 }
 
+/// Wand's own runtime runs its trainers.
+const ENGINE: &str = "wand";
+
+fn engine() -> model::EngineId {
+    model::EngineId::new(ENGINE).expect("a valid engine id")
+}
+
 /// An id from a remote answer that reaches a request's path or a file's name.
 fn safe_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')

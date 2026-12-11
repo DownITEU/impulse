@@ -10,10 +10,10 @@ use std::{
 };
 
 use blocking::unblock;
-use client::{Registry, library::GameId, profile::OverlayMode};
+use client::{Registry, profile::OverlayMode};
 use futures::StreamExt;
 use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFrame, Task, WeakEntity};
-use model::{Canvas, CanvasEvent, Cursor, Failure, Layers, Process, Rect, Texture};
+use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Layers, Process, Rect, Texture};
 
 use crate::{
     run::{RunEvent, Runs},
@@ -289,7 +289,11 @@ impl InGame {
             return;
         }
         let runs = self.runs.read(cx);
-        let (Some(game), Some(process)) = (runs.live().and_then(GameId::game), runs.process().cloned()) else { return };
+        let Some(process) = runs.process().cloned() else { return };
+        let Some(game) = runs.live_record(cx) else {
+            // No source draws in a game no catalog names.
+            return self.arrived(self.generation, Err(Failure::new(FailureKind::Unsupported)), cx);
+        };
         self.asking = true;
         let bound = self.entered.as_ref() == Some(&process);
         let (generation, registry, pid, entering) = (self.generation, self.registry.clone(), process.pid, process.clone());

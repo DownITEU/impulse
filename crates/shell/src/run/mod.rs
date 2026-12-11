@@ -27,7 +27,7 @@ use clock::Clock;
 pub use elevation::{Elevation, Hosted, Pending};
 use futures::{StreamExt, channel::mpsc::UnboundedSender, stream::BoxStream};
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
-use model::{Event, Failure, FailureKind, Installation, Live, Plan, Process, Rival, Session};
+use model::{Event, Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
 use resume::Resume;
 pub use tracker::{Fix, Lease, Tracked, Tracker};
 pub use view::{run_button, run_note, session_panel};
@@ -168,6 +168,11 @@ impl Runs {
         self.live_run().map(|(game, _)| game)
     }
 
+    /// The live game's record, as its source knows it.
+    pub fn live_record(&self, cx: &App) -> Option<Ref> {
+        self.library.read(cx).game(self.live()?)?.record_id().cloned()
+    }
+
     pub fn is_live(&self, game: &GameId) -> bool {
         self.live() == Some(game)
     }
@@ -242,7 +247,7 @@ impl Runs {
         // Any start, the user's own too, ends a restart's pending launch.
         self.resume = None;
         self.starts += 1;
-        let (install, plan) = match self.request(&game, cx) {
+        let (install, matched, plan) = match self.request(&game, cx) {
             Ok(request) => request,
             Err(e) => return self.fail(game, e, cx),
         };
@@ -252,7 +257,7 @@ impl Runs {
         let task = cx.spawn(async move |runs, cx| {
             let outcome = {
                 let (progress, mut progress_cx) = (runs.clone(), cx.clone());
-                run::start(install, plan, move |stage| {
+                run::start(install, matched, plan, move |stage| {
                     progress.update(&mut progress_cx, |runs, cx| runs.staged(stage, cx)).ok();
                 })
                 .await
@@ -295,10 +300,10 @@ impl Runs {
     /// The game alone through its launcher, for a trainer that attaches only to a game the user started: LAUNCH then
     /// attaches. A failure shows in place of that run's, unless another run came since.
     pub fn start_game(&mut self, game: GameId, cx: &mut Context<Self>) {
-        let Some(install) = self.library.read(cx).game(&game).and_then(|listed| listed.install.clone()) else { return };
+        let Some((install, matched)) = self.library.read(cx).game(&game).and_then(|listed| listed.target()) else { return };
         let starts = self.starts;
         cx.spawn(async move |runs, cx| {
-            if let Err(e) = unblock(move || run::start_game(&install)).await {
+            if let Err(e) = unblock(move || run::start_game(&install, matched.as_ref())).await {
                 runs.update(cx, |runs, cx| {
                     if runs.starts == starts && matches!(runs.state(&game), State::Failed(_)) {
                         runs.fail(game, e, cx)
@@ -343,12 +348,12 @@ impl Runs {
         }
     }
 
-    fn request(&self, game: &GameId, cx: &App) -> Result<(Installation, Plan), Failure> {
+    fn request(&self, game: &GameId, cx: &App) -> Result<(Install, Option<Match>, Plan), Failure> {
         let listed = self.library.read(cx).game(game).ok_or(Failure::new(FailureKind::GameNotFound))?;
         let no_cheats = || Failure::new(FailureKind::NotFound).saying(app_text(key::RUN_NO_CHEATS));
         let sheet = self.trainers.read(cx).sheet(game).ok_or_else(no_cheats)?;
-        let install = listed.install.clone().ok_or(Failure::new(FailureKind::GameNotFound))?;
-        Ok((install, sheet.plan.clone()))
+        let (install, matched) = listed.target().ok_or(Failure::new(FailureKind::GameNotFound))?;
+        Ok((install, matched, sheet.plan.clone()))
     }
 
     fn staged(&mut self, stage: Stage, cx: &mut Context<Self>) {

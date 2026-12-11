@@ -16,6 +16,10 @@ pub use keys::{by_ref, name};
 pub(crate) use keys::{hex, random_hex, text_of};
 pub use migrate::migrate;
 
+/// The copy a file keyed by `GameId` keeps before its first game moves from a record's key to an install's
+/// (`Stored::keep_copy`): an older build reads it.
+pub const BEFORE_MOVES: &str = "v2";
+
 /// The data folder: the only place that names the app's own files and folders.
 #[derive(Clone)]
 pub struct Paths(Arc<Path>);

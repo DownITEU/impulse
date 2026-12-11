@@ -1,69 +1,128 @@
-//! `installs.json`: the last scan's installs. The list shows from them at start while the launchers are read again.
+//! `installs.json`: the last scan's launcher installs. The list shows from them at start while the launchers are read
+//! again.
 
-use std::path::PathBuf;
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+};
 
-use model::{Installation, Origin, Ref, StoreId};
+use launchers::Found;
+use model::{AppKind, Install, Match, Origin, Ref, StoreId};
 use serde::{Deserialize, Serialize};
 
+use super::GameId;
 use crate::storage::{Paths, Stored};
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Installs {
-    installs: Option<Vec<Install>>,
+    /// `installs` held an older shape: such a file reads as no scan.
+    found: Option<Vec<Kept>>,
 }
 
-/// An `Installation` with its ids as text.
+/// A `Found` with its ids as text.
 #[derive(PartialEq, Serialize, Deserialize)]
-struct Install {
-    game: String,
-    origin: Kept,
+struct Kept {
+    store_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<String>,
     location: PathBuf,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     alternates: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    extra: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    exe: Option<String>,
+    matches: Vec<KeptMatch>,
+}
+
+#[derive(PartialEq, Serialize, Deserialize)]
+struct KeptMatch {
+    record: String,
     build: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     app: Option<String>,
 }
 
-#[derive(PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Kept {
-    Launcher(String),
-    Picked(PathBuf),
-}
-
-impl Install {
-    fn of(install: &Installation) -> Self {
-        let origin = match &install.origin {
-            Origin::Launcher(id) => Kept::Launcher(id.as_str().to_owned()),
-            Origin::Picked(exe) => Kept::Picked(exe.clone()),
-        };
-        let (location, alternates, app) = (install.location.clone(), install.alternates.clone(), install.app.clone());
-        Self { game: install.game.to_string(), origin, location, alternates, build: install.build, app }
+impl Kept {
+    fn of(found: &Found) -> Option<Self> {
+        let install = &found.install;
+        let matches = found.matches.iter().map(|m| KeptMatch { record: m.record.to_string(), build: m.build, app: m.app.clone() });
+        Some(Self {
+            store_id: install.origin.store_id()?.as_str().to_owned(),
+            aliases: install.aliases.iter().map(|id| id.as_str().to_owned()).collect(),
+            location: install.location.clone(),
+            alternates: install.alternates.clone(),
+            label: install.label.clone(),
+            extra: install.kind == AppKind::Extra,
+            exe: install.exe.clone(),
+            matches: matches.collect(),
+        })
     }
 
-    fn installation(&self) -> Option<Installation> {
-        let origin = match &self.origin {
-            Kept::Launcher(id) => Origin::Launcher(StoreId::parse(id)?),
-            Kept::Picked(exe) => Origin::Picked(exe.clone()),
+    fn found(&self) -> Option<Found> {
+        let install = Install {
+            origin: Origin::Launcher(StoreId::parse(&self.store_id)?),
+            aliases: self.aliases.iter().filter_map(|id| StoreId::parse(id)).collect(),
+            location: self.location.clone(),
+            alternates: self.alternates.clone(),
+            label: self.label.clone(),
+            kind: if self.extra { AppKind::Extra } else { AppKind::Game },
+            exe: self.exe.clone(),
         };
-        let (location, alternates, app) = (self.location.clone(), self.alternates.clone(), self.app.clone());
-        Some(Installation { game: Ref::parse(&self.game)?, origin, location, alternates, build: self.build, app })
+        let matched = |m: &KeptMatch| Some(Match { record: Ref::parse(&m.record)?, build: m.build, app: m.app.clone() });
+        Some(Found { install, matches: self.matches.iter().filter_map(matched).collect() })
     }
 }
 
 /// The last scan's installs; `None` before a first scan completed (blocking).
-pub(super) fn kept(paths: &Paths) -> Option<Vec<Installation>> {
-    Stored::<Installs>::load(paths.installs()).installs.as_ref().map(|list| list.iter().filter_map(Install::installation).collect())
+pub(super) fn kept(paths: &Paths) -> Option<Vec<Found>> {
+    Stored::<Installs>::load(paths.installs()).found.as_ref().map(|list| list.iter().filter_map(Kept::found).collect())
 }
 
-/// Keeps `installed` for the next start; an unchanged list is not written again (blocking).
-pub(super) fn keep(paths: &Paths, installed: &[Installation]) {
-    let installs: Vec<Install> = installed.iter().map(Install::of).collect();
+/// The last scan's installs gone from their folder, each with the one install of its launcher app new in `now`, its
+/// folder there: moved, or installed again elsewhere (blocking: a folder check per install new or gone). A folder whose
+/// parent is not there either (a drive or volume unplugged) moves nothing, nor two candidates either way.
+pub(super) fn moved(paths: &Paths, now: &[Found]) -> Vec<(GameId, GameId)> {
+    let Some(before) = kept(paths) else { return Vec::new() };
+    let ids = |list: &[Found]| list.iter().map(|found| GameId::of(&found.install)).collect::<HashSet<_>>();
+    let (was, is) = (ids(&before), ids(now));
+    let mut new = HashMap::<GameId, &Install>::new();
+    for install in now.iter().map(|found| &found.install).filter(|install| !was.contains(&GameId::of(install))) {
+        // A launcher may list a folder it no longer has.
+        if matches!(install.location.try_exists(), Ok(true)) {
+            new.entry(GameId::of(install)).or_insert(install);
+        }
+    }
+    let mut pairs = Vec::new();
+    for old in before.iter().map(|found| &found.install) {
+        let id = GameId::of(old);
+        if is.contains(&id) || !left(&old.location) {
+            continue;
+        }
+        let mut same = new.iter().filter(|(_, install)| install.origin.store_id() == old.origin.store_id());
+        if let (Some((to, _)), None) = (same.next(), same.next()) {
+            pairs.push((id, to.clone()));
+        }
+    }
+    let taken = |to: &GameId| pairs.iter().filter(|(_, other)| other == to).count();
+    pairs.iter().filter(|(_, to)| taken(to) == 1).cloned().collect()
+}
+
+/// Whether the folder is gone from a parent that is there; a folder that cannot be read is not gone.
+fn left(location: &Path) -> bool {
+    let parent = location.parent().filter(|parent| !parent.as_os_str().is_empty());
+    matches!(location.try_exists(), Ok(false)) && parent.is_some_and(|parent| matches!(parent.try_exists(), Ok(true)))
+}
+
+/// Keeps `found` for the next start; an unchanged list is not written again (blocking).
+pub(super) fn keep(paths: &Paths, found: &[Found]) {
+    let found: Vec<Kept> = found.iter().filter_map(Kept::of).collect();
     let mut file = Stored::<Installs>::load(paths.installs());
-    if file.installs.as_ref() != Some(&installs) {
-        file.edit(|file| file.installs = Some(installs));
+    if file.found.as_ref() != Some(&found) {
+        file.edit(|file| file.found = Some(found));
     }
 }
 
@@ -71,35 +130,36 @@ pub(super) fn keep(paths: &Paths, installed: &[Installation]) {
 mod tests {
     use std::{env, fs, process};
 
-    use model::SourceId;
-
     use super::*;
 
     #[test]
-    fn the_last_scan_is_kept_for_the_next_start() {
+    fn the_last_scan_is_kept_for_the_next_start_and_an_older_file_is_none() {
         let dir = env::temp_dir().join(format!("impulse-installs-{}", process::id()));
         let paths = Paths::new(dir.clone());
         assert!(kept(&paths).is_none());
         keep(&paths, &[]);
         assert!(kept(&paths).as_deref().is_some_and(|list| list.is_empty()));
-        let game = Ref::new(&SourceId::new("wand").unwrap(), "82102");
-        let launcher = Installation {
-            game: game.clone(),
-            origin: Origin::Launcher(StoreId::parse("uwp:Enshrouded_8w").unwrap()),
+        let install = Install {
+            origin: Origin::Launcher(StoreId::parse("epic:ns:item:app").unwrap()),
+            aliases: vec![StoreId::parse("epic:app").unwrap()],
             location: r"C:\Games\Enshrouded".into(),
             alternates: vec![r"E:\Library\Enshrouded".into()],
-            build: Some(1793791052),
-            app: Some("NoEAC".into()),
+            label: Some("Enshrouded".into()),
+            kind: AppKind::Extra,
+            exe: Some("enshrouded.exe".into()),
         };
-        let origin = Origin::Picked(r"D:\Copy\game.exe".into());
-        let picked = Installation { game, origin, location: r"D:\Copy".into(), alternates: Vec::new(), build: None, app: None };
-        keep(&paths, &[launcher.clone(), picked.clone()]);
+        let matched = |id: &str, build, app: Option<&str>| Match { record: Ref::parse(id).unwrap(), build, app: app.map(str::to_owned) };
+        let matches = vec![matched("wand:1", Some(1793791052), Some("NoEAC")), matched("wand:2", None, None)];
+        keep(
+            &paths,
+            &[Found { install: install.clone(), matches: matches.clone() }, Found { install: install.clone(), matches: Vec::new() }],
+        );
         let again = kept(&paths).unwrap();
-        assert_eq!(again.len(), 2);
-        assert!(again.iter().zip([&launcher, &picked]).all(|(a, b)| a.game == b.game && a.origin == b.origin && a.location == b.location));
-        assert_eq!((again[0].build, again[1].build), (Some(1793791052), None));
-        assert_eq!((&again[0].alternates, &again[1].alternates), (&launcher.alternates, &picked.alternates));
-        assert_eq!((again[0].app.as_deref(), &again[1].app), (Some("NoEAC"), &None));
+        assert_eq!((&again[0].install, &again[0].matches), (&install, &matches));
+        assert!(again[1].matches.is_empty(), "an install no record names is kept too");
+
+        fs::write(paths.installs(), r#"{"version": 2, "installs": [{"game": "wand:1"}]}"#).unwrap();
+        assert!(kept(&paths).is_none());
         fs::remove_dir_all(&dir).unwrap();
     }
 }

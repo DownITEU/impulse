@@ -78,6 +78,15 @@ impl Trainers {
                 trainers.open(cx);
                 cx.notify();
             }
+            LibraryEvent::Listed => {
+                // What a record's id or a moved install's kept is its row's now.
+                let library = trainers.library.read(cx);
+                let moved = library.list().is_some_and(|list| trainers.profiles.moved(|id| list.moved_to(id).cloned()));
+                if let Some(open) = moved.then(|| library.open_id().cloned()).flatten() {
+                    cx.emit(TrainerEvent::Changed(open));
+                }
+                trainers.open(cx);
+            }
             _ => trainers.open(cx),
         })
         .detach();
@@ -164,7 +173,8 @@ impl Trainers {
         self.profiles.game(game)
     }
 
-    pub fn favorites(&self) -> impl Iterator<Item = &GameId> {
+    /// The starred games, each with the record it shows as while not listed.
+    pub fn favorites(&self) -> impl Iterator<Item = (&GameId, Option<Ref>)> {
         self.profiles.favorites()
     }
 
@@ -279,7 +289,8 @@ impl Trainers {
     }
 
     pub fn toggle_favorite(&mut self, game: &GameId, cx: &mut Context<Self>) {
-        self.profiles.edit_game(game, |profile| profile.favorite = !profile.favorite);
+        let record = self.library.read(cx).game(game).and_then(|listed| listed.record_id().cloned());
+        self.profiles.edit_game(game, |profile| profile.toggle_favorite(record.as_ref()));
         cx.emit(TrainerEvent::Changed(game.clone()));
         cx.notify();
     }

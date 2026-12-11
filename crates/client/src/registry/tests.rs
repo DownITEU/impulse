@@ -101,7 +101,8 @@ impl Imports for Fake {
 
 impl Fake {
     fn trainer(&self, name: &str) -> Imported {
-        let offer = Offer { id: Ref::new(&self.id, "t"), cheats: 0, builds: None, revision: None };
+        let offer =
+            Offer { id: Ref::new(&self.id, "t"), engine: model::EngineId::new("e").unwrap(), cheats: 0, builds: None, revision: None };
         Imported { offer, name: name.to_owned() }
     }
 }
@@ -256,7 +257,8 @@ fn a_capability_of_another_source_is_refused() {
 
 #[test]
 fn the_releases_of_a_trainer_nobody_serves_fail_as_unsupported() {
-    let offer = Offer { id: Ref::parse("c:x").unwrap(), cheats: 1, builds: None, revision: None };
+    let offer =
+        Offer { id: Ref::parse("c:x").unwrap(), engine: model::EngineId::new("e").unwrap(), cheats: 1, builds: None, revision: None };
     let failure = block_on(registry().0.versions(&offer, &Locale::new("en"))).unwrap_err();
     assert_eq!((failure.kind, failure.detail.as_str()), (FailureKind::Unsupported, "no source for c:x"));
 }

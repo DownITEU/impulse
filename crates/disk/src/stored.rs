@@ -61,6 +61,19 @@ impl<T: Serialize + DeserializeOwned + Default> Stored<T> {
         changed
     }
 
+    /// Copies the file to `<name>.<suffix>.json` once, before a change an older build cannot follow (blocking).
+    pub fn keep_copy(&self, suffix: &str) {
+        let copy = self.file.with_extension(format!("{suffix}.json"));
+        if copy.exists() {
+            return;
+        }
+        if let Ok(bytes) = fs::read(&self.file)
+            && let Err(e) = crate::replace(&copy, &bytes)
+        {
+            log::warn!("{} not copied: {e:#}", self.file.display());
+        }
+    }
+
     /// Whether changes reach the file: not for the default, nor a file this build cannot read.
     pub fn saves(&self) -> bool {
         self.saves

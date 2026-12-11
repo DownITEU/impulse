@@ -11,7 +11,7 @@ use client::{
     storage::{self, Paths},
 };
 use gpui_kit::{AppContext as _, TitlebarOptions, WindowOptions, px, size};
-use model::{Ref, SourceId};
+use model::SourceId;
 use shell::{CloudSync, Elevation, Pending, Provided, Root};
 use tables::Tables;
 use wand::Wand;
@@ -24,7 +24,7 @@ const LAUNCH: &str = "--launch";
 fn launched() -> Option<Pending> {
     let mut args = env::args().skip(1);
     args.find(|arg| arg == LAUNCH)?;
-    Some(Pending::Game(GameId::of(&Ref::parse(&args.next()?)?)))
+    Some(Pending::Game(GameId::parse(&args.next()?)?))
 }
 
 fn main() {

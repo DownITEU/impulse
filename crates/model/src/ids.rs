@@ -1,4 +1,4 @@
-//! Ids a source mints: its own name, and a thing's id within it.
+//! Ids a source mints: its own name, and a thing's id within it; and an engine's name.
 
 use std::{fmt, sync::Arc};
 
@@ -15,13 +15,31 @@ impl SourceId {
     }
 
     pub fn new(name: &str) -> Option<Self> {
-        let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
-        ((1..=32).contains(&name.len()) && name.bytes().all(plain)).then(|| Self(name.into()))
+        plain(name).then(|| Self(name.into()))
     }
 
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// What runs a trainer, apart from where it came from: `[a-z0-9-]{1,32}`. Open: engines are never listed here.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct EngineId(Arc<str>);
+
+impl EngineId {
+    pub fn new(name: &str) -> Option<Self> {
+        plain(name).then(|| Self(name.into()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+fn plain(name: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+    (1..=32).contains(&name.len()) && name.bytes().all(plain)
 }
 
 /// Something a source minted, printed `source:id`; the id is the source's own and opaque.
@@ -72,6 +90,7 @@ mod tests {
     fn odd_source_names_and_empty_ids_are_refused() {
         for name in ["", "Wand", "a:b", "..", "a/b", "a b", &"a".repeat(33)] {
             assert_eq!(SourceId::new(name), None, "{name}");
+            assert_eq!(EngineId::new(name), None, "{name}");
         }
         for text in ["wand", "wand:", ":x", "a/b:x"] {
             assert_eq!(Ref::parse(text), None, "{text}");

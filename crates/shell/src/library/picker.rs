@@ -33,10 +33,7 @@ use crate::ui::{
     key,
     text::{t, tf},
 };
-use client::{
-    Load,
-    library::{Find, GameId, by_name, rank, store_of},
-};
+use client::library::{Find, GameId, by_name, rank, store_of};
 
 /// Rows shown at once: the filter narrows the rest.
 const SHOWN: usize = 50;
@@ -46,8 +43,8 @@ enum Purpose {
     Add { exe: PathBuf, owned: bool },
     /// `current`: the record whose trainer the game uses now.
     Trainer { game: GameId, current: Option<Ref> },
-    /// A row per choice.
-    Find { finds: Vec<Find> },
+    /// A listed game or a title, ranked by name.
+    Find,
 }
 
 impl Purpose {
@@ -57,24 +54,31 @@ impl Purpose {
             Purpose::Add { owned: true, .. } => (key::PICKER_TITLE, key::PICKER_OWNED),
             Purpose::Add { owned: false, .. } => (key::PICKER_TITLE, key::PICKER_UNOWNED),
             Purpose::Trainer { .. } => (key::PICKER_TRAINER_TITLE, key::PICKER_TRAINER),
-            Purpose::Find { .. } => (key::PICKER_FIND_TITLE, key::PICKER_FIND),
+            Purpose::Find => (key::PICKER_FIND_TITLE, key::PICKER_FIND),
         }
     }
 }
 
-/// A row of `games[at]`, its texts made once.
+/// A row, its texts made once.
 struct Choice {
-    at: usize,
+    /// Its record, into `games`; `None` for a listed game no catalog names (the search).
+    at: Option<usize>,
+    /// The listed game it opens (the search).
+    row: Option<GameId>,
     name: SharedString,
-    /// Lower case, for the filter.
+    /// Lower case, for the filter; the search's as `Find::search`.
     search: String,
     store: SharedString,
 }
 
 impl Choice {
     fn of(games: &[model::Game], at: usize) -> Self {
-        let record = &games[at];
-        Self { at, name: record.name.clone().into(), search: record.name.to_lowercase(), store: store_of(record).into() }
+        let (name, store) = (games[at].name.clone(), store_of(&games[at]).into());
+        Self { at: Some(at), row: None, search: name.to_lowercase(), name: name.into(), store }
+    }
+
+    fn found(find: Find) -> Self {
+        Self { at: find.at, row: find.row, name: find.name.into(), search: find.search, store: find.store.into() }
     }
 }
 
@@ -147,7 +151,7 @@ impl GamePicker {
     /// Opens the trainer's choice for the listed game `id`.
     pub fn trainer(&mut self, id: &GameId, window: &mut Window, cx: &mut Context<Self>) {
         let library = self.library.read(cx);
-        let (Load::Ready(list), Some(game)) = (library.list(), library.game(id)) else { return };
+        let (Some(list), Some(game)) = (library.list(), library.game(id)) else { return };
         let choices = list.trainer_records(game).into_iter().map(|at| Choice::of(&list.catalog, at)).collect();
         let subject = match &game.store {
             Some(store) => format!("{}  {store}", game.name),
@@ -160,11 +164,10 @@ impl GamePicker {
 
     /// The search: every listed game and every other title with a trainer.
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Load::Ready(list) = self.library.read(cx).list() else { return };
-        let finds = list.finds();
-        let choices = finds.iter().map(|find| Choice::of(&list.catalog, find.at)).collect();
+        let Some(list) = self.library.read(cx).list() else { return };
+        let choices = list.finds().into_iter().map(Choice::found).collect();
         let games = list.catalog.clone();
-        self.open(Purpose::Find { finds }, games, choices, SharedString::default(), window, cx);
+        self.open(Purpose::Find, games, choices, SharedString::default(), window, cx);
     }
 
     fn offer(&mut self, found: Found, window: &mut Window, cx: &mut Context<Self>) {
@@ -221,7 +224,7 @@ impl GamePicker {
         let query = picker.filter.read(cx).value().trim().to_lowercase();
         let choices = &picker.choices;
         picker.shown = match &picker.purpose {
-            Purpose::Find { finds } => rank(finds, &query),
+            Purpose::Find => rank(choices, &query, |choice| (&choice.search, choice.row.is_some())),
             // The whole catalog waits for a name.
             Purpose::Add { owned: false, .. } if query.is_empty() => Vec::new(),
             _ => (0..choices.len()).filter(|&at| choices[at].search.contains(&query)).collect(),
@@ -233,25 +236,30 @@ impl GamePicker {
     }
 
     fn choose_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let at = self.picker.as_ref().and_then(|picker| Some(picker.choices[*picker.shown.get(picker.selected)?].at));
-        if let Some(at) = at {
-            self.choose(at, window, cx);
+        let index = self.picker.as_ref().and_then(|picker| picker.shown.get(picker.selected).copied());
+        if let Some(index) = index {
+            self.choose(index, window, cx);
         }
     }
 
-    fn choose(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+    /// `index`: into the choices.
+    fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(picker) = self.picker.as_ref().filter(|_| self.is_open(cx)) else { return };
-        let games = picker.games.clone();
-        match &picker.purpose {
-            Purpose::Add { exe, .. } => self.library.update(cx, |library, cx| library.add(exe.clone(), games, at, cx)),
-            Purpose::Trainer { game, .. } => {
+        let (games, at) = (picker.games.clone(), picker.choices[index].at);
+        // A list made since may have let it go: its record, if any, is browsed instead.
+        let row = picker.choices[index].row.clone().filter(|id| self.library.read(cx).game(id).is_some());
+        match (&picker.purpose, row, at) {
+            (_, Some(id), _) => self.library.update(cx, |library, cx| library.open(id, cx)),
+            (Purpose::Add { exe, .. }, None, Some(at)) => self.library.update(cx, |library, cx| library.add(exe.clone(), games, at, cx)),
+            (Purpose::Trainer { game, .. }, None, Some(at)) => {
                 let record = games[at].id.clone();
                 self.library.update(cx, |library, cx| library.set_trainer(game, Some(record), cx));
             }
-            Purpose::Find { .. } => {
+            (Purpose::Find, None, Some(at)) => {
                 let record = games[at].id.clone();
-                self.library.update(cx, |library, cx| library.browse(record, cx));
+                self.library.update(cx, |library, cx| library.browse(record, None, cx));
             }
+            (_, None, None) => {}
         }
         self.dismiss(window, cx);
     }
@@ -269,27 +277,27 @@ impl Render for GamePicker {
         let library = self.library.read(cx);
         let rows = picker.shown.iter().enumerate().map(|(row, &index)| {
             let choice = &picker.choices[index];
-            let (at, record, store) = (choice.at, &picker.games[choice.at], &choice.store);
-            let mods = record.trainer.as_ref().map(|offer| tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(offer.cheats.into()))]));
-            let in_use = matches!(&picker.purpose, Purpose::Trainer { current, .. } if current.as_ref() == Some(&record.id));
+            let (record, store) = (choice.at.map(|at| &picker.games[at]), &choice.store);
+            let offer = record.and_then(|record| record.trainer.as_ref());
+            let mods = offer.map(|offer| tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(offer.cheats.into()))]));
+            let in_use = matches!(&picker.purpose, Purpose::Trainer { current, .. } if current.as_ref() == record.map(|record| &record.id));
+            let in_library = || tf(cx, key::PICKER_IN_LIBRARY, &[("store", Arg::Str(store))]);
             let (tag, mods) = match &picker.purpose {
                 // Picking it adds a source to the listed game.
-                Purpose::Add { .. } if library.game(&GameId::of(&record.id)).is_some() => {
-                    (tf(cx, key::PICKER_IN_LIBRARY, &[("store", Arg::Str(store))]), None)
-                }
+                Purpose::Add { .. } if record.is_some_and(|record| library.row_of(&record.id).is_some()) => (in_library(), None),
                 Purpose::Add { .. } => (store.clone(), None),
                 Purpose::Trainer { .. } => (store.clone(), mods),
-                Purpose::Find { finds } if finds[index].listed => (tf(cx, key::PICKER_IN_LIBRARY, &[("store", Arg::Str(store))]), mods),
-                Purpose::Find { .. } => (SharedString::default(), mods),
+                Purpose::Find if choice.row.is_some() => (in_library(), mods),
+                Purpose::Find => (SharedString::default(), mods),
             };
-            list_option(("choice", at), choice.name.clone(), row == picker.selected, cx)
+            list_option(("choice", index), choice.name.clone(), row == picker.selected, cx)
                 .h(px(32.))
                 .flex_none()
                 .px(tk.u(2.5))
                 .gap(tk.u(3.))
                 .justify_between()
-                .on_activate(cx.listener(move |view, _, window, cx| view.choose(at, window, cx)))
-                .child(clipped(("choice-name", at), Text::Name, choice.name.clone()).text_color(tk.color.text_2).min_w_0())
+                .on_activate(cx.listener(move |view, _, window, cx| view.choose(index, window, cx)))
+                .child(clipped(("choice-name", index), Text::Name, choice.name.clone()).text_color(tk.color.text_2).min_w_0())
                 .child(
                     h_flex()
                         .flex_none()

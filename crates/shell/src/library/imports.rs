@@ -8,7 +8,6 @@ use gpui_kit::{Context, Task};
 use model::{ImportKind, Imported, SourceId};
 
 use super::{Library, LibraryEvent};
-use crate::Load;
 
 /// The importing sources' lists, asked again whenever a source comes or goes.
 pub(super) fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Task<()> {
@@ -63,7 +62,7 @@ impl Library {
     /// The shown list's trainers as linked now; a game whose trainer copy changed is `Retrained` (the same one picked
     /// again reloads nothing).
     pub(super) fn relink(&mut self, cx: &mut Context<Self>) {
-        let Load::Ready(list) = &mut self.list else { return };
+        let Some(list) = &mut self.list else { return };
         for game in list.relink(|game| self.trainer_links.get(game), &self.imports) {
             cx.emit(LibraryEvent::Retrained(game));
         }

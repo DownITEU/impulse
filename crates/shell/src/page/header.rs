@@ -16,7 +16,6 @@ use crate::{
 };
 use std::cell::RefCell;
 
-use client::Load;
 use gpui_kit::{
     App, Background, Bounds, Div, Entity, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, SharedString, Stateful, Window,
     WindowControlArea, canvas, component::h_flex, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px, size,
@@ -165,9 +164,10 @@ pub fn header(
 pub fn search_box(library: &Library, picker: &Entity<GamePicker>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
     let search = match library.list() {
-        Load::Ready(library) => {
+        Some(library) if library.trainers > 0 => {
             let count = library.trainers;
-            let trainers = digits(cx, &format!("{},{:03}", count / 1000, count % 1000));
+            let grouped = if count < 1000 { count.to_string() } else { format!("{},{:03}", count / 1000, count % 1000) };
+            let trainers = digits(cx, &grouped);
             tf(cx, key::PAGE_SEARCH, &[("trainers", Arg::Str(&trainers)), ("count", Arg::Num(count as f64))])
         }
         _ => t(cx, key::PAGE_SEARCH_NONE),

@@ -2,15 +2,12 @@
 //! notice before there is a game. Its edge sizes it: free, a rail of thumbnails, or hidden.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Arc, Weak},
     time::Duration,
 };
 
-use client::{
-    Load,
-    library::{Game, GameId, Support, by_name},
-};
+use client::library::{Game, GameId, Support, by_name};
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, IntoElement, ObjectFit, Render, Role as Aria, SharedString, Stateful, Task, Window,
     component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
@@ -21,12 +18,12 @@ use gpui_kit::{
 use tweak_ui::{
     Radius, Role, Text, tokens,
     widgets::{
-        Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, clipped, control, eyebrow, grip, icon, list_row, panel, pressable,
-        text, text_field, tip,
+        Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, clipped, control, eyebrow, grip, icon, list_row, pressable, text,
+        text_field, tip,
     },
 };
 
-use model::Ref;
+use model::{Failure, Ref};
 
 use super::{GamePicker, Library};
 use crate::{
@@ -35,7 +32,7 @@ use crate::{
         anchor,
         assets::Icon,
         input::{filter_input, slash},
-        key,
+        key, notice_card,
         text::{failed, t},
     },
 };
@@ -54,8 +51,8 @@ const SETTLE: Duration = Duration::from_millis(300);
 /// What other slices mark on the rows.
 #[derive(Default, PartialEq)]
 pub struct Marks {
-    /// The starred games, installed or not.
-    pub favorites: HashSet<GameId>,
+    /// The starred games, installed or not, each with the record it shows as while not listed.
+    pub favorites: HashMap<GameId, Option<Ref>>,
     pub live: Option<GameId>,
 }
 
@@ -99,8 +96,8 @@ pub struct Sidebar {
     touring: Touring,
     /// The starred games the list does not hold, by name; made again only when they or the catalog change.
     away: Vec<Away>,
-    /// What `away` was made of: the catalog and the ids, sorted.
-    away_of: (Weak<Vec<model::Game>>, Vec<GameId>),
+    /// What `away` was made of: the catalog and the ids with their records, sorted.
+    away_of: (Weak<Vec<model::Game>>, Vec<(GameId, Ref)>),
     /// Favorites (those not installed after them), then the rest.
     sections: [Vec<Entry>; 2],
     /// As the user dragged it; the prefs keep it once it rests.
@@ -173,7 +170,7 @@ impl Sidebar {
         let favorites = &self.marks.favorites;
         let games = self.library.read(cx).games().iter().map(|game| Entry::Game(game.clone()));
         let (mut starred, rest): (Vec<_>, Vec<_>) =
-            games.partition(|entry| matches!(entry, Entry::Game(game) if favorites.contains(&game.id)));
+            games.partition(|entry| matches!(entry, Entry::Game(game) if favorites.contains_key(&game.id)));
         starred.extend((0..self.away.len()).map(Entry::Away));
         self.sections = [starred, rest];
     }
@@ -232,17 +229,28 @@ impl Sidebar {
     /// Makes `away` again when the starred games the list does not hold, or the catalog, changed.
     fn refresh_away(&mut self, cx: &App) {
         let library = self.library.read(cx);
-        let catalog = library.list().ready().map_or_else(Weak::new, |list| Arc::downgrade(&list.catalog));
-        let mut ids: Vec<GameId> = self.marks.favorites.iter().filter(|id| library.game(id).is_none()).cloned().collect();
-        ids.sort();
+        let catalog = library.list().map_or_else(Weak::new, |list| Arc::downgrade(&list.catalog));
+        let mut ids: Vec<(GameId, Ref)> = self
+            .marks
+            .favorites
+            .iter()
+            .filter(|(id, _)| library.game(id).is_none())
+            .filter_map(|(id, record)| Some((id.clone(), record.clone()?)))
+            .collect();
+        ids.sort_by(|a, b| a.0.cmp(&b.0));
         if catalog.ptr_eq(&self.away_of.0) && ids == self.away_of.1 {
             return;
         }
-        self.away = library
-            .records(&ids)
-            .into_iter()
-            .map(|record| Away {
-                id: GameId::of(&record.id),
+        let wanted: HashSet<&Ref> = ids.iter().map(|(_, record)| record).collect();
+        let records: HashMap<&Ref, &model::Game> = library
+            .list()
+            .map(|list| list.catalog.iter().filter(|record| wanted.contains(&record.id)).map(|record| (&record.id, record)).collect())
+            .unwrap_or_default();
+        self.away = ids
+            .iter()
+            .filter_map(|(id, record)| Some((id, *records.get(record)?)))
+            .map(|(id, record)| Away {
+                id: id.clone(),
                 record: record.id.clone(),
                 name: record.name.clone().into(),
                 search: record.name.to_lowercase(),
@@ -269,10 +277,10 @@ impl Sidebar {
 
     fn away_row(&self, number: usize, away: &Away, rail: bool, cx: &mut Context<Self>) -> AnyElement {
         let tk = tokens(cx);
-        let record = away.record.clone();
-        let row = self
-            .row(number, &away.id, away.name.clone(), away.thumbnail.clone(), true, rail, cx)
-            .on_press(cx.listener(move |view, _, _, cx| view.library.update(cx, |library, cx| library.browse(record.clone(), cx))));
+        let (record, id) = (away.record.clone(), away.id.clone());
+        let row = self.row(number, &away.id, away.name.clone(), away.thumbnail.clone(), true, rail, cx).on_press(
+            cx.listener(move |view, _, _, cx| view.library.update(cx, |library, cx| library.browse(record.clone(), Some(id.clone()), cx))),
+        );
         if rail {
             return row.tip(tip(away.name.clone()).side(Side::Right)).into_any_element();
         }
@@ -463,21 +471,15 @@ fn section_title(title: SharedString, count: usize, cx: &App) -> impl IntoElemen
 }
 
 /// The pane before there is a game to open.
-pub fn vacant(library: &Library, cx: &App) -> impl IntoElement {
-    let (tag, heading, body) = match library.list() {
-        Load::Pending => (key::LIBRARY_SCANNING_TAG, t(cx, key::LIBRARY_SCANNING), t(cx, key::LIBRARY_SCANNING_BODY)),
-        Load::Failed(failure) => (key::CATALOG_FAILED_TAG, t(cx, key::CATALOG_FAILED), failed(cx, key::CATALOG_FAILED_BODY, failure)),
-        Load::Ready(_) => (key::LIBRARY_EMPTY_TAG, t(cx, key::LIBRARY_EMPTY), t(cx, key::LIBRARY_EMPTY_BODY)),
-    };
-    let tk = tokens(cx);
-    panel(cx)
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(tk.u(3.5))
-        .px(tk.u(6.))
-        .py(tk.u(14.))
-        .child(text(Text::Eyebrow, t(cx, tag), cx).text_color(tk.color.text_3))
-        .child(text(Text::Title, heading, cx).text_center().text_color(tk.color.text_1))
-        .child(text(Text::Body, body, cx).max_w(px(420.)).text_center().text_color(tk.color.text_3))
+pub fn vacant(library: &Library, cx: &App) -> Div {
+    match (library.list(), library.catalog_failure()) {
+        (None, _) => notice_card(t(cx, key::LIBRARY_SCANNING_TAG), t(cx, key::LIBRARY_SCANNING), t(cx, key::LIBRARY_SCANNING_BODY), cx),
+        (Some(_), Some(failure)) => catalog_failed(failure, cx),
+        (Some(_), None) => notice_card(t(cx, key::LIBRARY_EMPTY_TAG), t(cx, key::LIBRARY_EMPTY), t(cx, key::LIBRARY_EMPTY_BODY), cx),
+    }
+}
+
+/// The notice where a catalog record would show: the catalog could not be read.
+pub fn catalog_failed(failure: &Failure, cx: &App) -> Div {
+    notice_card(t(cx, key::CATALOG_FAILED_TAG), t(cx, key::CATALOG_FAILED), failed(cx, key::CATALOG_FAILED_BODY, failure), cx)
 }

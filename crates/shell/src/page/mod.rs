@@ -225,7 +225,10 @@ impl Page {
         let help = cx.new(|cx| Help::new(bridge, settings.clone(), window, cx));
         let marks = {
             let (trainers, runs) = (trainers.clone(), runs.clone());
-            move |cx: &App| Marks { favorites: trainers.read(cx).favorites().cloned().collect(), live: runs.read(cx).live().cloned() }
+            move |cx: &App| {
+                let favorites = trainers.read(cx).favorites().map(|(id, record)| (id.clone(), record)).collect();
+                Marks { favorites, live: runs.read(cx).live().cloned() }
+            }
         };
         let touring = {
             let help = help.clone();

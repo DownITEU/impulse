@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 
+use model::Install;
+
 use super::{
-    App,
-    registry::{self, Key, LOCAL_MACHINE, View},
+    found,
+    registry::{self, Key, LOCAL_MACHINE, UNINSTALL, View},
 };
 
 const INSTALLS: &str = r"SOFTWARE\Ubisoft\Launcher\Installs";
@@ -14,12 +16,14 @@ pub fn launcher() -> Option<PathBuf> {
     dir.join(LAUNCHER).is_file().then_some(dir)
 }
 
-pub fn apps() -> Vec<App> {
+pub fn apps() -> Vec<Install> {
     registry::children(LOCAL_MACHINE, INSTALLS, View::Wow32)
         .into_iter()
         .filter_map(|(id, key)| {
             let location = install_dir(&id, &key)?;
-            Some(App::new(format!("uplay:{id}"), location))
+            // Its install record has no name; its uninstall entry does.
+            let label = registry::value_any(LOCAL_MACHINE, &format!(r"{UNINSTALL}\Uplay Install {id}"), "DisplayName");
+            Some(Install { label, ..found(&format!("uplay:{id}"), location)? })
         })
         .collect()
 }

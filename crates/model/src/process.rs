@@ -44,7 +44,7 @@ pub enum Pick {
 pub struct Rule {
     pub target: Target,
     pub location: PathBuf,
-    /// Without an image, these folders count as the install's too (`Installation::alternates`).
+    /// Without an image, these folders count as the install's too (`Install::alternates`).
     pub alternates: Vec<PathBuf>,
 }
 

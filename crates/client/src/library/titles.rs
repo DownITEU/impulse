@@ -9,8 +9,8 @@ use super::Game;
 /// The first title sharing a store id with the game's record or its active install. Another release of the title
 /// (a sibling record) does not count.
 pub fn matched<'a>(game: &Game, titles: &'a [Title]) -> Option<&'a Title> {
-    let keys: Vec<&StoreId> =
-        game.source.store_ids.iter().chain(game.install.as_ref().and_then(|install| install.origin.store_id())).collect();
+    let own = game.record.iter().flat_map(|record| &record.store_ids);
+    let keys: Vec<&StoreId> = own.chain(game.install.as_ref().and_then(|found| found.install.origin.store_id())).collect();
     titles.iter().find(|title| title.stores.iter().any(|store| keys.iter().any(|key| key.as_str().eq_ignore_ascii_case(store.as_str()))))
 }
 
@@ -44,7 +44,7 @@ pub fn likeness<'a>(name: &str, names: impl IntoIterator<Item = &'a str>) -> Vec
 mod tests {
     use std::path::Path;
 
-    use model::{Installation, Origin, Ref};
+    use model::{Origin, Ref};
 
     use super::*;
 
@@ -70,9 +70,8 @@ mod tests {
             maps: Vec::new(),
             trainer: None,
         };
-        let origin = Origin::Launcher(StoreId::parse(installed).unwrap());
-        let install = Installation { game: id, origin, location: "c:/games".into(), alternates: Vec::new(), build: None, app: None };
-        super::super::game(record, Some(install), None, Path::new("."))
+        let found = crate::library::tests::found(Origin::Launcher(StoreId::parse(installed).unwrap()), "c:/games", &[(&id, None)]);
+        super::super::rows::game(super::super::GameId::of(&found.install), Some(record), Some(found), None, Path::new("."))
     }
 
     #[test]

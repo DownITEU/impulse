@@ -43,9 +43,9 @@ fn meta(trainers: &Trainers, game: &Game, cx: &App) -> impl IntoElement {
             tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(count as f64))])
         }
     };
-    let version = match game.install.as_ref().map(|install| install.build) {
-        Some(Some(version)) => tf(cx, key::TRAINER_VERSION, &[("version", Arg::Num(version.into()))]),
-        Some(None) => t(cx, key::TRAINER_VERSION_UNKNOWN),
+    let version = match game.matched().and_then(|matched| matched.build) {
+        Some(version) => tf(cx, key::TRAINER_VERSION, &[("version", Arg::Num(version.into()))]),
+        None if game.installed() => t(cx, key::TRAINER_VERSION_UNKNOWN),
         None => t(cx, key::TRAINER_NOT_INSTALLED),
     };
     let profile = trainers.game_profile(&game.id);

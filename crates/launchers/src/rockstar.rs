@@ -1,10 +1,11 @@
 use std::{env, fs, path::PathBuf};
 
 use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+use model::Install;
 use serde_json::Value;
 
 use super::{
-    App,
+    found,
     registry::{self, LOCAL_MACHINE, View},
 };
 
@@ -16,7 +17,7 @@ pub fn launcher() -> Option<PathBuf> {
     dir.join(LAUNCHER).is_file().then_some(dir)
 }
 
-pub fn apps() -> Vec<App> {
+pub fn apps() -> Vec<Install> {
     let Some(data) = env::var_os("ProgramData") else {
         return Vec::new();
     };
@@ -35,7 +36,7 @@ pub fn apps() -> Vec<App> {
             let id = title["ti"].as_str().filter(|id| *id != "launcher")?;
             let location = title["il"].as_str().filter(|l| !l.is_empty())?;
             title["if"].as_i64().filter(|flags| *flags != 0)?;
-            Some(App::new(format!("rockstar:{id}"), location.into()))
+            found(&format!("rockstar:{id}"), location.into())
         })
         .collect()
 }

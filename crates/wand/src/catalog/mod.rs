@@ -222,6 +222,7 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
             // Wand keeps one trainer per game, under the game's id.
             trainer: entry.trainer.map(|trainer| Offer {
                 id: Ref::new(&wand, &entry.id),
+                engine: crate::engine(),
                 cheats: trainer.cheat_count,
                 builds: Some(trainer.supported_versions),
                 revision: trainer.updated_at,

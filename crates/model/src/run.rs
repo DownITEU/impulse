@@ -22,7 +22,7 @@ pub trait Attach: Send {
     }
 
     /// `process` as found: an attach refuses a process that is no longer this one. `build` is the install's
-    /// (`Installation::build`), the game's version the trainer is told; `None` when unknown.
+    /// (`Match::build`), the game's version the trainer is told; `None` when unknown.
     fn attach(self: Box<Self>, process: Process, build: Option<u32>) -> BoxFuture<'static, Result<Live>>;
 }
 

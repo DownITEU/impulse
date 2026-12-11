@@ -81,9 +81,11 @@ impl Hero {
                     MenuEvent::Pick(at) => {
                         hero.menu = false;
                         if let Some(game) = hero.library.read(cx).opened().cloned() {
-                            match game.stores.get(at) {
-                                Some((_, link)) => cx.open_url(link),
-                                None => hero.picker.update(cx, |picker, cx| picker.add_to(game.source.id.clone(), window, cx)),
+                            // Only a game not installed, with its record, has this menu.
+                            match (game.stores.get(at), game.record_id().cloned()) {
+                                (Some((_, link)), _) => cx.open_url(link),
+                                (None, Some(record)) => hero.picker.update(cx, |picker, cx| picker.add_to(record, window, cx)),
+                                (None, None) => {}
                             }
                         }
                     }
@@ -124,7 +126,7 @@ impl Hero {
         }))
         .tip(tip(star_label));
         let bar = h_flex().relative().justify_end().gap(tk.u(2.));
-        let Some(location) = game.install.as_ref().map(|install| install.location.clone()) else {
+        let Some(location) = game.location().map(std::path::Path::to_owned) else {
             return bar.child(self.add_game(game, cx)).child(star);
         };
         let layer = self.layer.clone();

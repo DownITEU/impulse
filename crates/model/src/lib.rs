@@ -19,8 +19,8 @@ pub mod trouble;
 pub use chord::{Chord, Held, mouse};
 pub use cloud::{Cloud, CloudAccount, Consent, Object};
 pub use failure::{Failure, FailureKind};
-pub use game::{Game, Installation, Locator, Offer, Standalone};
-pub use ids::{Ref, SourceId};
+pub use game::{AppKind, Game, Install, Locator, Match, Offer, Standalone};
+pub use ids::{EngineId, Ref, SourceId};
 pub use map::{
     AccountMap, AccountPin, Category, Frame, Glyph, Group, Icon, Label, Level, Map, MapOffer, PIN_LINK, Picture, Pin, Point, Region,
     TileSet, Tiles,

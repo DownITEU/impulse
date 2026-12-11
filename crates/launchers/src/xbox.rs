@@ -1,13 +1,17 @@
 use std::{
+    cell::OnceCell,
+    cmp::Reverse,
     collections::{HashMap, HashSet},
     fs, iter,
     path::{Path, PathBuf},
 };
 
+use model::Install;
 use sha2::{Digest, Sha256};
+use windows::{Win32::UI::Shell::SHLoadIndirectString, core::HSTRING};
 
 use super::{
-    App, final_path,
+    final_path, found, inside,
     registry::{self, CLASSES_ROOT, LOCAL_MACHINE, View},
     same_path,
 };
@@ -16,54 +20,104 @@ const PACKAGES: &str = r"Local Settings\Software\Microsoft\Windows\CurrentVersio
 const PACKAGE_DATA: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModel\StateRepository\Cache\Package\Data";
 const GAMING_PACKAGES: &str = r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Package";
 pub(crate) const MANIFEST: &str = "AppxManifest.xml";
+const GAME_CONFIG: &str = "MicrosoftGame.config";
 
 /// A family's package: it also holds resource packs and bundles.
 struct Package {
     /// The main package wins, x64 first: (main, x64).
     rank: (bool, bool),
+    /// Lower case.
     full: String,
-    root: String,
 }
 
-/// Xbox and Microsoft Store games, keyed `uwp:<package family name>`.
-pub fn apps(known: impl Fn(&str) -> bool) -> Vec<App> {
-    let Some(packages) = registry::open(CLASSES_ROOT, PACKAGES, View::Wow64) else {
-        return Vec::new();
-    };
-    let Ok(names) = packages.keys() else {
-        return Vec::new();
-    };
-    let mut found: HashMap<String, Package> = HashMap::new();
-    for full in names {
-        let Some((family, arch, resource)) = parse(&full) else {
-            continue;
-        };
-        let store_id = format!("uwp:{family}");
-        let rank = (resource.is_empty(), arch == "x64");
-        if !known(&store_id) || found.get(&store_id).is_some_and(|had| had.rank >= rank) {
-            continue;
+/// This PC's Xbox and Microsoft Store packages, read once for discovery and a catalog's probe.
+pub(crate) struct Packages {
+    /// By `uwp:<package family name>`: the family's packages, best first, and whether one is a Gaming Services (GDK)
+    /// game's.
+    families: HashMap<String, (Vec<Package>, bool)>,
+    games: HashSet<String>,
+    /// Every package's other folders, read when a family is first taken.
+    folders: OnceCell<HashMap<String, Vec<PathBuf>>>,
+}
+
+impl Packages {
+    /// Blocking.
+    pub(crate) fn read() -> Self {
+        let games = gaming_packages();
+        let packages = registry::open(CLASSES_ROOT, PACKAGES, View::Wow64);
+        let names = packages.as_ref().and_then(|packages| packages.keys().ok());
+        let mut families = HashMap::<String, (Vec<Package>, bool)>::new();
+        for full in names.into_iter().flatten() {
+            let Some((family, arch, resource)) = parse(&full) else {
+                continue;
+            };
+            let full = full.to_lowercase();
+            let (family, game) = families.entry(format!("uwp:{family}")).or_default();
+            *game |= games.contains(&full);
+            family.push(Package { rank: (resource.is_empty(), arch == "x64"), full });
         }
-        let root = registry::open(&packages, &full, View::Wow64).and_then(|key| registry::string(&key, "PackageRootFolder"));
-        if let Some(root) = root {
-            found.insert(store_id, Package { rank, full: full.to_lowercase(), root });
+        for (family, _) in families.values_mut() {
+            // Stable: of equal ranks, the first listed.
+            family.sort_by_key(|package| Reverse(package.rank));
         }
+        Self { families, games, folders: OnceCell::new() }
     }
-    let mut folders: HashMap<String, Vec<PathBuf>> = found.values().map(|package| (package.full.clone(), Vec::new())).collect();
-    package_folders(&mut folders);
-    let games = gaming_packages();
-    let apps = found.into_iter().map(|(store_id, Package { full, root, .. })| {
-        let root = PathBuf::from(root);
-        // A GDK game's root links to the folder its files are in, on any drive: that folder is the install.
-        let location = games.contains(&full).then(|| final_path(&root)).flatten().unwrap_or_else(|| root.clone());
-        let mut app = App::new(store_id, location.clone());
-        for folder in iter::once(root).chain(folders.remove(&full).unwrap_or_default()) {
-            if !same_path(&folder, &location) && !app.alternates.iter().any(|had| same_path(had, &folder)) {
-                app.alternates.push(folder);
-            }
+
+    /// The families `admit` takes, told whether one is a GDK game's: each by its best package with a root folder
+    /// (blocking).
+    pub(crate) fn apps(&self, admit: impl Fn(&str, bool) -> bool) -> Vec<Install> {
+        let Some(packages) = registry::open(CLASSES_ROOT, PACKAGES, View::Wow64) else {
+            return Vec::new();
+        };
+        let taken = self.families.iter().filter(|(store_id, (_, game))| admit(store_id, *game));
+        let chosen: Vec<_> = taken
+            .filter_map(|(store_id, (family, _))| {
+                family.iter().find_map(|Package { full, .. }| {
+                    let key = registry::open(&packages, full, View::Wow64)?;
+                    let root = PathBuf::from(registry::string(&key, "PackageRootFolder")?);
+                    Some((store_id, full, root, registry::string(&key, "DisplayName")))
+                })
+            })
+            .collect();
+        if chosen.is_empty() {
+            return Vec::new();
         }
-        app
-    });
-    apps.collect()
+        let folders = self.folders.get_or_init(package_folders);
+        let apps = chosen.into_iter().filter_map(|(store_id, full, root, name)| {
+            let gdk = self.games.contains(full);
+            // A GDK game's root links to the folder its files are in, on any drive: that folder is the install.
+            let location = gdk.then(|| final_path(&root)).flatten().unwrap_or_else(|| root.clone());
+            let mut install = found(store_id, location.clone())?;
+            for folder in iter::once(root).chain(folders.get(full).into_iter().flatten().cloned()) {
+                if !same_path(&folder, &location) && !install.alternates.iter().any(|had| same_path(had, &folder)) {
+                    install.alternates.push(folder);
+                }
+            }
+            install.label = name.and_then(display_name);
+            install.exe = gdk.then(|| config_exe(&location)).flatten();
+            Some(install)
+        });
+        apps.collect()
+    }
+}
+
+/// A package's display name; an `@{...}` resource reference is read from its package (blocking).
+fn display_name(raw: String) -> Option<String> {
+    if !raw.starts_with('@') {
+        return Some(raw);
+    }
+    let mut name = [0u16; 512];
+    // SAFETY: the source is a NUL-ended wide string alive for the call; the buffer goes with its own length.
+    unsafe { SHLoadIndirectString(&HSTRING::from(raw.as_str()), &mut name, None) }.ok()?;
+    let len = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    Some(String::from_utf16_lossy(&name[..len])).filter(|name| !name.is_empty() && !name.starts_with('@'))
+}
+
+/// The first executable a GDK game's config names, inside its install (blocking).
+fn config_exe(location: &Path) -> Option<String> {
+    let xml = fs::read_to_string(location.join(GAME_CONFIG)).ok()?;
+    let doc = roxmltree::Document::parse(&xml).ok()?;
+    inside(doc.descendants().find(|node| node.has_tag_name("Executable"))?.attribute("Name")?)
 }
 
 /// The GDK games' packages by lower-cased full name: the Gaming Services' value names.
@@ -73,19 +127,18 @@ fn gaming_packages() -> HashSet<String> {
     values.map(|(name, _)| name.to_lowercase()).collect()
 }
 
-/// Each package's other folders by lower-cased full name: a GDK game may run from its `InstalledLocation`
+/// Every package's other folders by lower-cased full name: a GDK game may run from its `InstalledLocation`
 /// or a mutable copy rather than the package root.
-fn package_folders(folders_by_full: &mut HashMap<String, Vec<PathBuf>>) {
-    for (_, key) in registry::children(LOCAL_MACHINE, PACKAGE_DATA, View::Wow64) {
-        let Some(full) = registry::string(&key, "PackageFullName").map(|full| full.to_lowercase()) else {
-            continue;
-        };
-        let Some(slot) = folders_by_full.get_mut(&full) else {
-            continue;
-        };
-        let folders = ["InstalledLocation", "MutableLink", "MutableLocation"].into_iter().filter_map(|name| registry::string(&key, name));
-        *slot = folders.map(|folder| PathBuf::from(folder.replace('/', "\\").trim_end_matches('\\'))).collect();
-    }
+fn package_folders() -> HashMap<String, Vec<PathBuf>> {
+    let packages = registry::children(LOCAL_MACHINE, PACKAGE_DATA, View::Wow64).into_iter();
+    packages
+        .filter_map(|(_, key)| {
+            let full = registry::string(&key, "PackageFullName")?.to_lowercase();
+            let folders =
+                ["InstalledLocation", "MutableLink", "MutableLocation"].into_iter().filter_map(|name| registry::string(&key, name));
+            Some((full, folders.map(|folder| PathBuf::from(folder.replace('/', "\\").trim_end_matches('\\'))).collect()))
+        })
+        .collect()
 }
 
 /// What a package's manifest names.
@@ -163,11 +216,11 @@ mod tests {
     }
 
     #[test]
-    fn package_folders_of_this_machine_read_without_failing() {
-        // Whatever is installed: only the read is checked, and that an unwanted package is not.
-        let mut folders = HashMap::from([("no.such.package_1.0.0.0_x64__x".into(), Vec::new())]);
-        package_folders(&mut folders);
-        assert!(folders["no.such.package_1.0.0.0_x64__x"].is_empty());
+    fn package_folders_of_this_machine_read_by_lower_cased_name() {
+        // Whatever is installed: only the read is checked.
+        let folders = package_folders();
+        assert!(folders.keys().all(|full| *full == full.to_lowercase()));
+        assert!(!folders.contains_key("no.such.package_1.0.0.0_x64__x"));
     }
 
     #[test]
@@ -192,6 +245,37 @@ mod tests {
         assert_eq!(publisher_id("CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"), "cw5n1h2txyewy");
         assert_eq!(manifest(r#"Name="a\b" Publisher="CN=x""#).family, None, "a name is letters, digits, dots and dashes");
         assert_eq!(Manifest::parse("<Package"), Manifest::default());
+    }
+
+    #[test]
+    fn a_game_config_names_its_start_and_a_plain_name_stays() {
+        let dir = std::env::temp_dir().join(format!("impulse-gdk-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let config = |exe: &str| {
+            let xml = format!(
+                "\u{feff}<?xml version=\"1.0\"?><Game configVersion=\"1\"><ExecutableList><Executable Name=\"{exe}\" Id=\"Game\"/><Executable Name=\"Tool.exe\"/></ExecutableList></Game>"
+            );
+            fs::write(dir.join(GAME_CONFIG), xml).unwrap();
+            config_exe(&dir)
+        };
+        assert_eq!(config("bin/Game.exe").as_deref(), Some(r"bin\Game.exe"));
+        assert_eq!(config(r"..\Game.exe"), None, "not inside");
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(config_exe(&dir), None);
+        assert_eq!(display_name("Halo Infinite".into()).as_deref(), Some("Halo Infinite"));
+    }
+
+    /// Needs packages whose name is a resource reference (any desktop Windows): they resolve.
+    #[test]
+    #[ignore]
+    fn resource_names_of_this_machine_resolve() {
+        let packages = registry::open(CLASSES_ROOT, PACKAGES, View::Wow64).unwrap();
+        let names =
+            packages.keys().unwrap().filter_map(|full| registry::string(&registry::open(&packages, &full, View::Wow64)?, "DisplayName"));
+        let (resolved, all): (Vec<_>, Vec<_>) =
+            names.filter(|raw| raw.starts_with('@')).map(|raw| display_name(raw.clone()).ok_or(raw)).partition(Result::is_ok);
+        println!("{} resolved, {} not: {:?}", resolved.len(), all.len(), all.iter().take(3).collect::<Vec<_>>());
+        assert!(!resolved.is_empty());
     }
 
     /// Needs packages registered for this user with readable manifests (any desktop Windows).

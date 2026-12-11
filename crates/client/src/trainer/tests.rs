@@ -123,7 +123,7 @@ fn stamp(build: u32) -> Stamp {
 }
 
 fn game(id: &str) -> GameId {
-    GameId::of(&Ref::parse(&format!("s:{id}")).unwrap())
+    GameId::record(&Ref::parse(&format!("s:{id}")).unwrap())
 }
 
 fn sheet_of(build: u32, profile: &TrainerProfile) -> Sheet {

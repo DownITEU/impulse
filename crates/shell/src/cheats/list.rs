@@ -6,7 +6,7 @@ use client::{
     trainer::{PINNED, Sheet},
 };
 use gpui_kit::{
-    App, Context, Div, IntoElement, SharedString, Stateful,
+    Context, Div, IntoElement, SharedString, Stateful,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -17,20 +17,19 @@ use i18n::Arg;
 use model::Kind;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{
-        Press, Row, Rows, Size, Variant, WithTip, anchor, button, callout, clipped, icon, icon_button, keycap, panel, rows, text, tip,
-    },
+    widgets::{Press, Row, Rows, Size, Variant, WithTip, anchor, button, callout, clipped, icon, icon_button, keycap, rows, text, tip},
 };
 
 use super::{CheatList, Printed, controls::column};
 use crate::{
     hotkeys::caps,
+    library::catalog_failed,
     run::run_note,
     ui::{
         anchor,
         assets::Icon,
         input::filter,
-        key,
+        key, notice_card,
         text::{failed, t, tf},
     },
 };
@@ -78,7 +77,12 @@ impl CheatList {
 
     /// Offers the trainers of the title's other releases and the picker for any other, to an installed game.
     fn no_trainer(&self, game: &Game, cx: &Context<Self>) -> Div {
+        // Not "none yet": the catalog that would say is missing, and with it every trainer to choose.
+        if let Some(failure) = self.library.read(cx).catalog_failure() {
+            return catalog_failed(failure, cx);
+        }
         let tk = tokens(cx);
+        let heading = tf(cx, key::CHEATS_NO_TRAINER, &[("game", Arg::Str(&game.name))]);
         let body = match game.others.first() {
             Some(other) => tf(cx, key::CHEATS_OTHER_STORE, &[("store", Arg::Str(&other.store))]),
             None => t(cx, key::CHEATS_NO_TRAINER_BODY),
@@ -100,7 +104,7 @@ impl CheatList {
         let id = game.id.clone();
         let other = button("other-trainer", t(cx, key::CHEATS_OTHER_TRAINER), Variant::Outline, Role::Neutral, Size::Sm, cx)
             .on_press(cx.listener(move |list, _, window, cx| list.picker.update(cx, |picker, cx| picker.trainer(&id, window, cx))));
-        notice_card(t(cx, key::CHEATS_NO_TRAINER_TAG), tf(cx, key::CHEATS_NO_TRAINER, &[("game", Arg::Str(&game.name))]), body, cx)
+        notice_card(t(cx, key::CHEATS_NO_TRAINER_TAG), heading, body, cx)
             .when(game.installed(), |card| card.child(h_flex().flex_wrap().justify_center().gap(tk.u(2.)).children(uses).child(other)))
     }
 
@@ -281,20 +285,6 @@ impl CheatList {
 fn shown_text(shown: usize, cx: &Context<CheatList>) -> SharedString {
     let padded = format!("{shown:02}");
     tf(cx, key::CHEATS_SHOWN, &[("shown", Arg::Str(&padded)), ("count", Arg::Num(shown as f64))])
-}
-
-fn notice_card(tag: SharedString, title: SharedString, body: SharedString, cx: &App) -> Div {
-    let tk = tokens(cx);
-    panel(cx)
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(tk.u(3.5))
-        .px(tk.u(6.))
-        .py(tk.u(14.))
-        .child(text(Text::Eyebrow, tag, cx).text_color(tk.color.text_3))
-        .child(text(Text::Title, title, cx).text_center().text_color(tk.color.text_1))
-        .child(text(Text::Body, body, cx).max_w(px(420.)).text_center().text_color(tk.color.text_3))
 }
 
 fn update_callout(cx: &Context<CheatList>) -> impl IntoElement {
