@@ -226,7 +226,7 @@ pub fn bound_caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<String> {
 mod tests {
     use std::fs;
 
-    use model::{Args, Kind};
+    use model::{Args, Kind, Shown};
 
     use super::*;
 
@@ -243,6 +243,7 @@ mod tests {
             instructions: None,
             description: None,
             parent: None,
+            shown: Shown::default(),
         }
     }
 

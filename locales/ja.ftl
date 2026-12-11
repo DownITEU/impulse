@@ -242,6 +242,10 @@ cheats-updated = ゲームが更新されました
 cheats-updated-body = このビルドはトレーナーが対応しているものより新しいため、トレーナーが更新されるまでチート項目が動作しない場合があります。
 cheats-set = 設定
 cheats-set-done = OK
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = 適用
 cheats-execute-done = 適用済み
 cheats-save = 保存
@@ -265,6 +269,9 @@ cheats-pin = 固定
 cheats-unpin = 固定を解除
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1146,6 +1153,11 @@ wand-part-browser-about = ログイン用のMicrosoft製ブラウザ（約300 MB
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = ダウンロードされたファイルにWeModの署名がありません
 wand-browser-unfinished = WebView2インストーラーが完了しませんでした
 wand-category-challenge = チャレンジMOD

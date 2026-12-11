@@ -254,6 +254,10 @@ cheats-updated = Jogo atualizado
 cheats-updated-body = O trainer ainda não é compatível com esta versão do jogo. Alguns mods podem não funcionar até sair uma atualização do trainer.
 cheats-set = Usar
 cheats-set-done = OK
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = Ativar
 cheats-execute-done = Feito
 cheats-save = Salvar
@@ -284,6 +288,9 @@ cheats-pin = Fixar
 cheats-unpin = Desafixar
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1194,6 +1201,11 @@ wand-part-browser-about = Navegador da Microsoft usado para fazer login, cerca d
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = um arquivo baixado não tem assinatura da WeMod
 wand-browser-unfinished = o instalador do WebView2 não terminou
 wand-category-challenge = Mods de desafio

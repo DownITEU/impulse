@@ -37,6 +37,12 @@ pub enum TrainerEvent {
         index: usize,
         value: f64,
     },
+    /// The live run's session took a one-time write of `value` (`Sheet::sent`): the game owns it now.
+    Sent {
+        game: GameId,
+        index: usize,
+        value: f64,
+    },
     /// Anything else of the game's trainer that shows: its load, pins, collections, star, values at rest.
     Changed(GameId),
 }
@@ -263,10 +269,14 @@ impl Trainers {
     pub fn answered(&mut self, game: &GameId, index: usize, write: u32, sent: f64, taken: bool, cx: &mut Context<Self>) {
         let Some(sheet) = self.shelf.sheet_mut(game) else { return };
         let was = sheet.values[index];
-        sheet.answered(index, write, sent, taken);
+        let once = sheet.answered(index, write, sent, taken);
         let value = sheet.values[index];
         if value != was {
             cx.emit(TrainerEvent::Set { game: game.clone(), index, value });
+            cx.notify();
+        }
+        if once {
+            cx.emit(TrainerEvent::Sent { game: game.clone(), index, value: sent });
             cx.notify();
         }
     }

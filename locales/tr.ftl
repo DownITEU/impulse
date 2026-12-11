@@ -242,6 +242,10 @@ cheats-updated = Oyun güncellendi
 cheats-updated-body = Oyunun sürümü trainerın desteklediği sürümden daha yeni. Trainer güncellenene kadar bazı hileler çalışmayabilir.
 cheats-set = Ata
 cheats-set-done = OK
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = Uygula
 cheats-execute-done = Tamam
 cheats-save = Kaydet
@@ -265,6 +269,9 @@ cheats-pin = Sabitle
 cheats-unpin = Sabitlemeyi kaldır
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1162,6 +1169,11 @@ wand-part-browser-about = Giriş yapmak için Microsoft'un tarayıcısı, yakla�
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = indirilen bir dosya WeMod tarafından imzalanmamış
 wand-browser-unfinished = WebView2 yükleyicisi tamamlanmadı
 wand-category-challenge = Zorluk

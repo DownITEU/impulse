@@ -3,11 +3,13 @@
 
 mod collections;
 mod controls;
+mod heads;
 mod list;
 mod notes;
 mod printed;
+mod row;
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use client::library::{Game, GameId};
 use gpui_kit::{App, Context, Entity, EventEmitter, IntoElement, Render, Task, Window, component::input::InputState};
@@ -60,6 +62,8 @@ pub struct CheatList {
     editor: Option<Entity<CollectionEditor>>,
     // In the HUD's MODS dock, which frames the list, with what its rows show; on the page, `None`.
     docked: Option<ModsChoices>,
+    // The lines of what cannot be set opened this session.
+    opened: HashSet<String>,
 }
 
 impl EventEmitter<EditorClosed> for CheatList {}
@@ -98,7 +102,20 @@ impl CheatList {
         .detach();
         let (filter, typed) = filter_input(key::CHEATS_FILTER, window, cx);
         typed.detach();
-        Self { library, trainers, runs, hotkeys, picker, printed: None, filter, menu: None, flashed: None, editor: None, docked: None }
+        Self {
+            library,
+            trainers,
+            runs,
+            hotkeys,
+            picker,
+            printed: None,
+            filter,
+            menu: None,
+            flashed: None,
+            editor: None,
+            docked: None,
+            opened: HashSet::new(),
+        }
     }
 
     pub fn set_docked(&mut self, docked: Option<ModsChoices>, cx: &mut Context<Self>) {
@@ -176,23 +193,28 @@ impl CheatList {
                     printed.put(*index, *value, window, cx);
                 }
             }
+            TrainerEvent::Sent { game, index, value } => self.sent(game, *index, *value, window, cx),
             TrainerEvent::Changed(game) => {
                 // A device may have deleted a collection: an open menu's index would mean another.
                 if matches!(self.menu, Some(Menu::Collection(_))) {
                     self.menu = None;
                 }
-                if let Some(printed) = self.printed.as_ref().filter(|printed| printed.game == *game)
-                    && let Some(values) = trainers.read(cx).sheet(game).map(|sheet| sheet.values.clone())
+                if let Some(printed) = self.printed.as_mut().filter(|printed| printed.game == *game)
+                    && let Some(sheet) = trainers.read(cx).sheet(game)
                 {
+                    printed.relist(sheet);
+                    let values = sheet.values.clone();
                     printed.refill(&values, window, cx);
                 }
             }
         }
     }
 
-    /// The open menu, flash and editor are keyed by index, which means another cheat in another trainer.
+    /// The open menu, flash and editor are keyed by index, which means another cheat in another trainer; opened lines by
+    /// the trainer's ids.
     fn drop_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.menu, self.flashed) = (None, None);
+        self.opened.clear();
         if let Some(editor) = self.editor.take() {
             editor.update(cx, |editor, cx| editor.close(window, cx));
         }

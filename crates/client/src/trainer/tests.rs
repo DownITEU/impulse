@@ -1,7 +1,7 @@
 use std::{fs, sync::Arc, time::Duration};
 
 use futures::future::BoxFuture;
-use model::{Args, Attach, Cheat, Failure, FailureKind, Kind, Launch, Pick, Plan, Ref, Runner, Target, Trainer};
+use model::{Args, Attach, Cheat, Failure, FailureKind, Kind, Launch, Pick, Plan, Ref, Runner, Shown, Target, Trainer};
 
 use super::{PINNED, Sheet, Shelf, Span, Step, Values, changes, round_to, settle, step};
 use crate::{
@@ -24,6 +24,7 @@ pub(crate) fn cheat(id: &str, kind: Kind, args: Args) -> Cheat {
         instructions: None,
         description: None,
         parent: None,
+        shown: Shown::default(),
     }
 }
 
@@ -131,7 +132,7 @@ fn sheet_of(build: u32, profile: &TrainerProfile) -> Sheet {
     sheet_with(cheats, build, profile)
 }
 
-fn sheet_with(cheats: Vec<Cheat>, build: u32, profile: &TrainerProfile) -> Sheet {
+pub(crate) fn sheet_with(cheats: Vec<Cheat>, build: u32, profile: &TrainerProfile) -> Sheet {
     let target = Target { image: None, minimum_age: Duration::ZERO, pick: Pick::Biggest, arguments: None };
     let plan = Plan { target, launch: Launch::User, launch_arguments: None, launch_within: None, rival: None, runner: Arc::new(Idle) };
     let trainer = Trainer { cheats, pinned: Vec::new(), location: false, teleport: false, notes: None, version: None, plan };
@@ -280,10 +281,16 @@ fn a_write_has_no_rest_is_never_kept_and_always_waits_for_its_parent() {
     let hook = sheet.set(0, 1.).unwrap();
     sheet.answered(0, hook, 1., true);
     let gold = sheet.set(1, 5.).unwrap();
-    sheet.answered(1, gold, 5., true);
+    assert!(sheet.answered(1, gold, 5., true), "a one-time write taken");
     assert!(!sheet.is_live(1) && sheet.active() == 1);
     assert_eq!(sheet.left(), Values::from([("hook".to_owned(), 1.)]), "the write is the game's now");
     assert_eq!(sheet.changes(&sheet.rest(&Values::from([("hook".to_owned(), 1.), ("gold".to_owned(), 5.)]))), [(0, 0.)]);
+    assert_eq!((sheet.sent(0), sheet.sent(1)), (None, Some(5.)), "a taken write is sent; a toggle is no write");
+    let refused = sheet.set(1, 7.).unwrap();
+    assert!(!sheet.answered(1, refused, 7., false));
+    assert_eq!(sheet.sent(1), Some(5.), "a refused one leaves the last taken");
+    sheet.reset();
+    assert_eq!(sheet.sent(1), None, "a new run has sent nothing");
 }
 
 #[test]

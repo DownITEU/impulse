@@ -13,7 +13,7 @@ use crate::ui::{
     key,
     text::{app_text, text},
 };
-use std::{mem, sync::Arc, time::Instant};
+use std::{collections::HashMap, mem, sync::Arc, time::Instant};
 
 pub use ask::{Ask, Closed as AskClosed};
 pub use blocked::Blocked;
@@ -31,7 +31,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 use model::{Event, Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
 use resume::Resume;
 pub use tracker::{Fix, Lease, Tracked, Tracker};
-pub use view::{run_button, run_note, session_panel};
+pub use view::{busy, run_button, run_note, session_panel};
 
 use crate::{
     library::{Library, LibraryEvent},
@@ -104,6 +104,8 @@ enum Play {
         /// The values on their way to the trainer (`cheats::writer`).
         writes: UnboundedSender<Write>,
         _writer: Task<()>,
+        /// By cheat: why its last write was refused, until one is taken.
+        refused: HashMap<usize, Failure>,
     },
     /// The trainer is being taken down: a new run waits until it is gone.
     Stopping {
@@ -404,6 +406,7 @@ impl Runs {
             _events: watcher,
             writes,
             _writer: writer,
+            refused: HashMap::new(),
         };
         if let Some(kept) = self.trainers.update(cx, |trainers, cx| trainers.run_opened(&game, cx)) {
             self.apply(&kept, cx);

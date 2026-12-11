@@ -242,6 +242,10 @@ cheats-updated = 遊戲已更新
 cheats-updated-body = 此遊戲版本比修改器支援的版本更新。在修改器更新前，部分修改項目可能無法生效。
 cheats-set = 設定
 cheats-set-done = 確定
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = 執行
 cheats-execute-done = 已套用
 cheats-save = 儲存
@@ -265,6 +269,9 @@ cheats-pin = 釘選
 cheats-unpin = 取消釘選
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1146,6 +1153,11 @@ wand-part-browser-about = 用於登入的 Microsoft 瀏覽器元件，約 300 MB
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = 下載的檔案未經 WeMod 簽章
 wand-browser-unfinished = WebView2 安裝程式未完成安裝
 wand-category-challenge = 挑戰修改

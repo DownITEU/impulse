@@ -40,6 +40,15 @@ fn label(stage: Stage, runs: &Runs, cx: &App) -> SharedString {
     t(cx, key)
 }
 
+/// What a run of `game` is busy with while it starts or stops, when its cheats wait.
+pub fn busy(runs: &Runs, game: &GameId, cx: &App) -> Option<SharedString> {
+    match runs.state(game) {
+        State::Starting(stage) => Some(label(stage, runs, cx)),
+        State::Stopping => Some(t(cx, key::RUN_STOPPING)),
+        _ => None,
+    }
+}
+
 fn rival_name(runs: &Runs, cx: &App) -> SharedString {
     runs.rival().map(|rival| texts::text(cx, &rival.name)).unwrap_or_default()
 }
@@ -144,14 +153,14 @@ pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, strip: bool,
         .child(v_flex().child(stat(t(cx, key::RUN_ACTIVE), cx).child(active)).child(stat(t(cx, key::RUN_HOTKEYS), cx).child(scope)))
 }
 
-/// The line above the cheat list while the trainer is not live.
-pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Div {
+/// The line above the cheat list while the trainer is not live; none while it starts or stops, which the list's first
+/// section says (`busy`).
+pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
     let tk = tokens(cx);
     match runs.state(game) {
-        State::Failed(error) => text(Text::Meta, why(cx, error), cx).text_color(tk.color.warning.ink),
-        State::Starting(stage) => text(Text::Meta, label(stage, runs, cx), cx).text_color(tk.color.accent.ink),
-        State::Stopping => text(Text::Meta, t(cx, key::RUN_STOPPING), cx).text_color(tk.color.accent.ink),
-        State::Idle | State::Live => text(Text::Meta, t(cx, key::RUN_IDLE), cx).text_color(tk.color.text_3),
+        State::Failed(error) => Some(text(Text::Meta, why(cx, error), cx).text_color(tk.color.warning.ink)),
+        State::Idle | State::Live => Some(text(Text::Meta, t(cx, key::RUN_IDLE), cx).text_color(tk.color.text_3)),
+        State::Starting(_) | State::Stopping => None,
     }
 }
 

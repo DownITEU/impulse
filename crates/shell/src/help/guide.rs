@@ -25,9 +25,11 @@ pub struct Bridge {
 }
 
 impl Bridge {
+    /// The open game has a mod with a hotkey: what cannot be set has none.
     fn mods(&self, cx: &App) -> bool {
         let game = self.library.read(cx).opened();
-        game.and_then(|game| self.trainers.read(cx).sheet(&game.id)).is_some_and(|sheet| !sheet.cheats().is_empty())
+        let sheet = game.and_then(|game| self.trainers.read(cx).sheet(&game.id));
+        sheet.is_some_and(|sheet| sheet.cheats().iter().any(|cheat| cheat.kind.slots() > 0))
     }
 }
 

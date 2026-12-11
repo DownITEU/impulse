@@ -242,6 +242,10 @@ cheats-updated = เกมอัปเดตแล้ว
 cheats-updated-body = บิลด์นี้ใหม่กว่าที่เทรนเนอร์รองรับ ม็อดอาจใช้ไม่ได้จนกว่าจะอัปเดตเทรนเนอร์
 cheats-set = ตั้งค่า
 cheats-set-done = OK
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = ใช้งาน
 cheats-execute-done = ใช้แล้ว
 cheats-save = บันทึก
@@ -265,6 +269,9 @@ cheats-pin = ปักหมุด
 cheats-unpin = เลิกปักหมุด
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1147,6 +1154,11 @@ wand-part-browser-about = เบราว์เซอร์ของ Microsoft �
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = ไฟล์ที่ดาวน์โหลดไม่ได้ลงนามโดย WeMod
 wand-browser-unfinished = ตัวติดตั้ง WebView2 ทำงานไม่เสร็จ
 wand-category-challenge = ม็อดชาเลนจ์

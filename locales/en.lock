@@ -214,6 +214,10 @@ cheats-updated ea5ccc67108b3f11
 cheats-updated-body 601ec61d0eb2d44e
 cheats-set 3f554aa856db603b
 cheats-set-done 28e2d867d79d99fc
+cheats-send 96f2b27da4c97119
+cheats-sent 4f70825d0a410439
+cheats-value d146577b8287153f
+cheats-not-applied ddbc412905db4dec
 cheats-execute 52de983fe9e49aff
 cheats-execute-done f0ecf3e9e02e5146
 cheats-save fd712c74849dcd27
@@ -235,6 +239,9 @@ cheats-pin 65834f5bd0c7c9ff
 cheats-unpin d644d06d98333f63
 cheats-waits ffe8a20cb74d0b80
 cheats-unsupported 45832360fe18b7ef
+cheats-on ba82dde8945d5b7c
+cheats-unsupported-fold 065319db596fd863
+cheats-unsupported-count 463a0de34d1512ac
 hotkeys-press-keys 1ce80223ae093aff
 hotkeys-off 9005330ca8ba705c
 hotkeys-in-game bb125e8c6995b0e1
@@ -1065,6 +1072,11 @@ tables-ce-closed 9a188acd8c68c0ea
 tables-set-refused 09dc451cd687b23d
 tables-unreached 1eae257c12a79b8d
 tables-ungrouped 8597ef9b2a4329bd
+tables-freeze e145a52a38aeb6cc
+tables-unsupported-lua 2d3deb675bd1cbfe
+tables-unsupported-text 07b3721cc32e505e
+tables-unsupported-bytes 03b9f7949e744a30
+tables-unsupported-other 110dc5d3b0e24c35
 wand-files-unsigned 519da1aca8e26e04
 wand-browser-unfinished c6495d83b0aaae80
 wand-category-challenge af8212f35a437be9

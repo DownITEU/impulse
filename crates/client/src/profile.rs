@@ -120,10 +120,12 @@ pub struct TrainerProfile {
     pub collections: Vec<Collection>,
     /// Cheat ids; `None` until the user pins or unpins: the source's pins.
     pub pinned: Option<BTreeSet<String>>,
-    /// Section ids.
+    /// Section and group ids.
     pub folded: BTreeSet<String>,
     /// v1's folded sections, by printed title: a sheet turns the ones it has into ids.
     pub folded_labels: BTreeSet<String>,
+    /// The user folded or unfolded one: a big trainer's default folds no longer apply.
+    pub folds_chosen: bool,
 }
 
 impl TrainerProfile {

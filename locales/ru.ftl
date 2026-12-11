@@ -262,6 +262,10 @@ cheats-updated = Игра обновлена
 cheats-updated-body = Трейнер пока не поддерживает эту версию игры. Некоторые моды могут не работать до обновления трейнера.
 cheats-set = Ввод
 cheats-set-done = OK
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = Применить
 cheats-execute-done = Готово
 cheats-save = Сохранять
@@ -290,6 +294,9 @@ cheats-pin = Закрепить
 cheats-unpin = Открепить
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1209,6 +1216,11 @@ wand-part-browser-about = Браузер Microsoft для входа, около
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = скачанный файл не подписан WeMod
 wand-browser-unfinished = установщик WebView2 не завершил работу
 wand-category-challenge = Испытания

@@ -1,11 +1,14 @@
 //! A trainer as the app holds it: the cheats, their values, the pins, the folded sections and the hotkeys in
 //! effect, and how a hotkey steps a value.
 
+mod outline;
 mod shelf;
 
 use std::collections::{HashMap, HashSet};
 
 use model::{Args, Cheat, Chord, Kind, Plan, Ref, Trainer};
+pub use outline::Line;
+use outline::Outline;
 pub use shelf::Shelf;
 
 use crate::{
@@ -35,10 +38,13 @@ pub struct Sheet {
     taken: Vec<f64>,
     /// Per cheat, the number of its last write: only the answer to it puts a value back.
     writes: Vec<u32>,
+    /// Per one-time cheat (`Args::once`): the run's session took a write of it, the value in `taken`.
+    sent: Vec<bool>,
     /// Per cheat, its parent's index; `None` too for a parent not listed, which never turns on.
     parents: Vec<Option<usize>>,
+    outline: Outline,
     pub pinned: HashSet<usize>,
-    /// Section ids.
+    /// Section and group ids.
     pub folded: HashSet<String>,
     /// Whether a run tells where the player is, and can move them.
     pub location: bool,
@@ -63,14 +69,17 @@ impl Sheet {
         let Trainer { cheats, pinned, location, teleport, notes, version, plan } = trainer;
         let slots = |cheat: &Cheat| (0..cheat.kind.slots()).map(|slot| cheat.hotkeys.get(slot).copied().flatten()).collect();
         let at: HashMap<&str, usize> = cheats.iter().enumerate().map(|(index, cheat)| (cheat.id.as_str(), index)).collect();
-        let parents = cheats.iter().map(|cheat| at.get(cheat.parent.as_deref()?).copied()).collect();
+        let parents: Vec<Option<usize>> = cheats.iter().map(|cheat| at.get(cheat.parent.as_deref()?).copied()).collect();
+        let outline = Outline::new(&cheats, &at, &parents);
         let mut sheet = Self {
             trainer: id,
             values: cheats.iter().map(initial).collect(),
             taken: cheats.iter().map(initial).collect(),
             writes: vec![0; cheats.len()],
+            sent: vec![false; cheats.len()],
             parents,
-            pinned: (0..cheats.len()).filter(|&index| pinned.contains(&cheats[index].id)).collect(),
+            outline,
+            pinned: HashSet::new(),
             hotkeys: cheats.iter().map(slots).collect(),
             cheats,
             stamp,
@@ -82,18 +91,30 @@ impl Sheet {
             version,
             plan,
         };
+        sheet.pinned = sheet.pins(|id| pinned.iter().any(|pin| pin == id));
         sheet.restore(profile);
         sheet
     }
 
-    /// The user's pins, once there are any, replace the source's; the folds are theirs.
+    /// The user's pins, once there are any, replace the source's; the folds are theirs, a big trainer's defaults until
+    /// they fold or unfold one.
     pub fn restore(&mut self, profile: &TrainerProfile) {
         if let Some(own) = &profile.pinned {
-            self.pinned = (0..self.cheats.len()).filter(|&index| own.contains(&self.cheats[index].id)).collect();
+            self.pinned = self.pins(|id| own.contains(id));
         }
+        // The notes' fold is no choice about the list.
+        let chosen = profile.folds_chosen || !profile.folded_labels.is_empty() || profile.folded.iter().any(|id| id != NOTES);
         let labels = profile.folded_labels.iter().filter_map(|label| self.section(label));
-        let folded = profile.folded.iter().cloned().chain(labels).collect();
+        let mut folded: HashSet<String> = profile.folded.iter().cloned().chain(labels).collect();
+        if !chosen {
+            folded.extend(self.default_folds());
+        }
         self.folded = folded;
+    }
+
+    /// The rows `pinned` names that take a pin: one kept from before, of an action or a child, shows nothing.
+    fn pins(&self, pinned: impl Fn(&str) -> bool) -> HashSet<usize> {
+        (0..self.cheats.len()).filter(|&index| self.pinnable(index) && pinned(&self.cheats[index].id)).collect()
     }
 
     /// The section v1 printed as `label`.
@@ -108,7 +129,7 @@ impl Sheet {
     pub fn sections(&self) -> Vec<(&str, Vec<usize>)> {
         let mut sections = vec![(PINNED, Vec::new())];
         for (index, cheat) in self.cheats.iter().enumerate() {
-            let at = match self.pinned.contains(&index) {
+            let at = match self.in_pinned(index) {
                 true => 0,
                 false => sections.iter().position(|(id, _)| *id == cheat.category).unwrap_or_else(|| {
                     sections.push((&cheat.category, Vec::new()));
@@ -117,11 +138,15 @@ impl Sheet {
             };
             sections[at].1.push(index);
         }
+        sections[0].1.sort_by_key(|&index| (self.family(index), index));
         sections
     }
 
     /// Pins or unpins a cheat in `profile`, the trainer's pins: other releases keep theirs. `restore` shows them.
     pub fn toggle_pin(&self, index: usize, profile: &mut TrainerProfile) {
+        if !self.pinnable(index) {
+            return;
+        }
         let pinned = profile.pinned.get_or_insert_with(|| self.pinned.iter().map(|&at| self.cheats[at].id.clone()).collect());
         let id = &self.cheats[index].id;
         if !pinned.remove(id) {
@@ -129,13 +154,17 @@ impl Sheet {
         }
     }
 
-    /// Folds or unfolds a section in `profile`; the labels this sheet has become ids. `restore` shows it.
+    /// Folds or unfolds a section or group in `profile`; the labels this sheet has become ids, and the first choice
+    /// keeps the folds in effect. `restore` shows it.
     pub fn toggle_fold(&self, section: &str, profile: &mut TrainerProfile) {
         for label in std::mem::take(&mut profile.folded_labels) {
             match self.section(&label) {
                 Some(id) => drop(profile.folded.insert(id)),
                 None => drop(profile.folded_labels.insert(label)),
             }
+        }
+        if section != NOTES && !std::mem::replace(&mut profile.folds_chosen, true) {
+            profile.folded.extend(self.folded.iter().cloned());
         }
         if !profile.folded.remove(section) {
             profile.folded.insert(section.to_owned());
@@ -145,6 +174,7 @@ impl Sheet {
     pub fn reset(&mut self) {
         self.values = self.cheats.iter().map(initial).collect();
         self.taken.clone_from(&self.values);
+        self.sent.fill(false);
     }
 
     /// Whether `index` can be set on: it has no parent, or its parent is on. Sent in order, a child's value reaches the
@@ -187,12 +217,20 @@ impl Sheet {
 
     /// The session's answer to `index`'s write `write` of `sent`, in the order sent: taken, or refused and back to the
     /// last taken unless written since.
-    pub fn answered(&mut self, index: usize, write: u32, sent: f64, taken: bool) {
+    /// Whether it was a one-time write taken (`sent`).
+    pub fn answered(&mut self, index: usize, write: u32, sent: f64, taken: bool) -> bool {
         if taken {
             self.taken[index] = sent;
+            self.sent[index] |= self.cheats[index].args.once;
         } else if self.writes[index] == write {
             self.values[index] = self.taken[index];
         }
+        taken && self.cheats[index].args.once
+    }
+
+    /// The last value of a one-time cheat the run's session took: the game owns it from then on.
+    pub fn sent(&self, index: usize) -> Option<f64> {
+        self.sent[index].then_some(self.taken[index])
     }
 
     /// Whether the cheat was moved away from its resting value.

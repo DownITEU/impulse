@@ -242,6 +242,10 @@ cheats-updated = Game diperbarui
 cheats-updated-body = Build ini lebih baru dari yang didukung trainer. Mod mungkin tidak berfungsi sampai trainer diperbarui.
 cheats-set = Atur
 cheats-set-done = OK
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = Jalankan
 cheats-execute-done = Diterapkan
 cheats-save = Simpan
@@ -265,6 +269,9 @@ cheats-pin = Sematkan
 cheats-unpin = Lepas sematan
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1144,6 +1151,11 @@ wand-part-browser-about = Browser Microsoft untuk masuk ke akun, sekitar 300 MB
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = file yang diunduh tidak ditandatangani oleh WeMod
 wand-browser-unfinished = penginstal WebView2 tidak selesai
 wand-category-challenge = Mod tantangan

@@ -20,12 +20,12 @@ use model::{Cheat, Kind};
 use tweak_ui::{
     Role, Text, Tokens, tokens,
     widgets::{
-        Dropdown, MenuEvent, Press, Size, Slider, Variant, WithTip, badge, button, icon, pressable, separator, switch, switch_pair, text,
-        text_field, tip,
+        Dropdown, MenuEvent, Press, Size, Slider, TextField, Variant, WithTip, button, icon, pressable, readout, separator, switch,
+        switch_pair, text, text_field, tip,
     },
 };
 
-use super::{CheatList, Menu, Printed, number};
+use super::{CheatList, Menu, Printed, number, row::Draw};
 use crate::ui::{
     assets::Icon,
     key,
@@ -33,6 +33,8 @@ use crate::ui::{
     text::{t, tf},
 };
 
+/// A row's controls and actions: the medium, as a pair and a select are.
+pub(super) const SIZE: Size = Size::Md;
 const TICKS: f32 = 90.;
 /// A slider's value field beside its ticks.
 const SLIDER_FIELD: f32 = 60.;
@@ -42,7 +44,7 @@ const SELECT: f32 = 112.;
 /// The control column's width: the widest control the sheet has, in the theme's sizes, so the caps stand level in every
 /// row. A button's width follows its text, a guess here: a longer text widens its own row instead.
 pub(super) fn column(printed: &Printed, tk: &Tokens) -> f32 {
-    let side = tk.character.controls[Size::Sm as usize].height;
+    let side = tk.character.controls[SIZE as usize].height;
     let gap = f32::from(tk.u(2.));
     let width = |&(kind, typed): &(Kind, bool)| match kind {
         Kind::Toggle => 70.,
@@ -81,11 +83,16 @@ impl CheatList {
         }
     }
 
-    /// A field without a button takes its typed value on Enter or blur.
+    /// Inverts a toggle's live value: two presses before a repaint must not send the same one twice.
+    pub(super) fn flip(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
+        self.change_value(game, index, |_, now| if now == 0. { 1. } else { 0. }, cx);
+    }
+
+    /// A field without a button takes its typed value on Enter or blur; a write's is staged while it holds text.
     pub(super) fn follow_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(printed) = self.printed.as_mut() else { return };
         let game = &printed.game;
-        printed.typed = printed
+        let mut typed: Vec<_> = printed
             .inputs
             .iter()
             .map(|(&index, input)| {
@@ -97,6 +104,42 @@ impl CheatList {
                 })
             })
             .collect();
+        // The list redraws only when a field turns empty or not, never per key.
+        typed.extend(printed.writes.iter().map(|(&index, input)| {
+            cx.subscribe(input, move |list, input, event: &InputEvent, cx| {
+                let Some(printed) = list.printed.as_mut().filter(|_| matches!(event, InputEvent::Change)) else { return };
+                let holds = !input.read(cx).value().trim().is_empty();
+                let flipped = if holds { printed.staged.insert(index) } else { printed.staged.remove(&index) };
+                if flipped {
+                    cx.notify();
+                }
+            })
+        }));
+        printed.typed = typed;
+    }
+
+    /// A write's field and the value its text means, for the game a handler was drawn for.
+    fn draft(&self, game: &GameId, index: usize, cx: &App) -> Option<(Entity<InputState>, Option<f64>)> {
+        let (cheat, _) = self.current(game, index, cx)?;
+        let input = self.printed.as_ref().filter(|printed| printed.game == *game)?.writes.get(&index)?;
+        Some((input.clone(), typed_value(input, cheat, cx)))
+    }
+
+    /// Sends the write's typed value; its field empties once the session takes it (`sent`).
+    fn send(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
+        if let Some((_, Some(value))) = self.draft(game, index, cx) {
+            self.set_value(index, value, cx);
+        }
+    }
+
+    /// The session took `value` for the write `index`: its field empties, unless it holds a newer text by now.
+    pub(super) fn sent(&mut self, game: &GameId, index: usize, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((input, _)) = self.draft(game, index, cx).filter(|(_, typed)| *typed == Some(value)) else { return };
+        // A set text may raise no change event: unstaged here.
+        input.update(cx, |input, cx| input.set_value("", window, cx));
+        if self.printed.as_mut().is_some_and(|printed| printed.staged.remove(&index)) {
+            cx.notify();
+        }
     }
 
     /// The typed value as the control sets it; `Set` then shows it, else the field shows the value again.
@@ -113,30 +156,24 @@ impl CheatList {
         }
     }
 
-    pub(super) fn control(
-        &self,
-        index: usize,
-        sheet: &Sheet,
-        printed: &Printed,
-        running: bool,
-        live: bool,
-        cx: &Context<Self>,
-    ) -> AnyElement {
+    /// `running`: it can be set now.
+    pub(super) fn control(&self, draw: &Draw, index: usize, running: bool, cx: &Context<Self>) -> AnyElement {
         let tk = tokens(cx);
+        let (sheet, printed) = (draw.sheet, draw.printed);
         let cheat = &sheet.cheats()[index];
         let value = sheet.values[index];
         let name = printed.rows[index].name.clone();
+        let live = draw.live && sheet.is_live(index);
         let value_color = if live { tk.color.accent.ink } else { tk.color.text_3 };
         match cheat.kind {
-            // A mod names its state in every theme, as on the remote panel.
-            Kind::Toggle => switch_pair(("toggle", index), name, live, cx)
+            // A mod names its state in every theme, as on the remote panel; at rest a kept one shows on, unlit.
+            Kind::Toggle => switch_pair(("toggle", index), name, draw.on(index), cx)
                 .disabled(!running)
                 .on_press({
                     let game = printed.game.clone();
                     cx.listener(move |list, _, _, cx| {
-                        // Inverts the live value: two clicks before a repaint must not send the same one twice.
                         if running {
-                            list.change_value(&game, index, |_, now| if now == 0. { 1. } else { 0. }, cx);
+                            list.flip(&game, index, cx);
                         }
                     })
                 })
@@ -148,6 +185,7 @@ impl CheatList {
                     control.child(field(input, name, SLIDER_FIELD, running, Some(value_color), cx))
                 })
                 .into_any_element(),
+            Kind::Number if cheat.args.once => self.write(draw, index, running, cx),
             Kind::Number if cheat.args.button => h_flex()
                 .gap(tk.u(2.))
                 .when_some(printed.inputs.get(&index), |control, input| control.child(field(input, name, FIELD, running, None, cx)))
@@ -169,8 +207,33 @@ impl CheatList {
                 .px(tk.u(3.5))
                 .into_any_element(),
             Kind::Selection => self.selection(index, value as usize, printed, running, cx),
-            Kind::Unknown => badge(t(cx, key::CHEATS_UNSUPPORTED), Role::Neutral).outline(None).into_any_element(),
+            // Its row says so in a badge.
+            Kind::Unknown => div().into_any_element(),
         }
+    }
+
+    /// A one-time write: what the session took last, the field and Send, lit while the field holds text.
+    fn write(&self, draw: &Draw, index: usize, running: bool, cx: &Context<Self>) -> AnyElement {
+        let tk = tokens(cx);
+        let printed = draw.printed;
+        let staged = running && printed.staged.contains(&index);
+        let (variant, role) = if staged { (Variant::Solid, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
+        let game = printed.game.clone();
+        h_flex()
+            .gap(tk.u(2.))
+            .when_some(draw.sheet.sent(index), |control, sent| {
+                // Whole: a small float rounds to zero in a field's print.
+                control.child(readout(t(cx, key::CHEATS_SENT), sent.to_string(), Role::Neutral, cx))
+            })
+            .when_some(printed.writes.get(&index), |control, input| {
+                let field = field(input, printed.rows[index].name.clone(), FIELD, running, None, cx);
+                control.child(field.when(staged, |field| field.border_color(tk.color.accent.edge)))
+            })
+            .child(
+                button(("send", index), t(cx, key::CHEATS_SEND), variant, role, SIZE, cx)
+                    .on_press_unless(!staged, cx.listener(move |list, _, _, cx| list.send(&game, index, cx))),
+            )
+            .into_any_element()
     }
 
     /// A number's − or +: the value a stride down or up, within its bounds.
@@ -185,8 +248,8 @@ impl CheatList {
     ) -> Stateful<gpui_kit::Div> {
         let tk = tokens(cx);
         let game = game.clone();
-        pressable((id, index), t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx)
-            .w(px(tk.character.controls[Size::Sm as usize].height))
+        pressable((id, index), t(cx, label), Variant::Outline, Role::Neutral, SIZE, cx)
+            .w(px(tk.character.controls[SIZE as usize].height))
             .px_0()
             .child(icon(glyph.path(), 12., tk.color.text_2))
             .on_press_unless(
@@ -233,7 +296,7 @@ impl CheatList {
         let flashed = self.is_flashed(index);
         let (caption, variant, role) =
             if flashed { (t(cx, done), Variant::Outline, Role::Accent) } else { (t(cx, label), Variant::Outline, Role::Neutral) };
-        button(("press", index), caption, variant, role, Size::Sm, cx).on_press_unless(
+        button(("press", index), caption, variant, role, SIZE, cx).on_press_unless(
             !running,
             cx.listener(move |list, _, _, cx| {
                 // A cheat with a text field takes its value from it; a button cheat sends its own and
@@ -322,12 +385,17 @@ fn field_value(input: &Entity<InputState>, cheat: &Cheat, now: f64, cx: &App) ->
     if text == number(now) {
         return Some(now);
     }
-    text.parse().ok().and_then(|value| settle(cheat, value))
+    typed_value(input, cheat, cx)
 }
 
-fn field(input: &Entity<InputState>, name: SharedString, width: f32, running: bool, color: Option<Hsla>, cx: &App) -> impl IntoElement {
+/// The value the field's text means, as typed.
+fn typed_value(input: &Entity<InputState>, cheat: &Cheat, cx: &App) -> Option<f64> {
+    input.read(cx).value().trim().parse().ok().and_then(|value| settle(cheat, value))
+}
+
+fn field(input: &Entity<InputState>, name: SharedString, width: f32, running: bool, color: Option<Hsla>, cx: &App) -> TextField {
     let tk = tokens(cx);
-    let h = tk.character.controls[Size::Sm as usize].height;
+    let h = tk.character.controls[SIZE as usize].height;
     text_field(input, name)
         .w(px(width))
         .h(px(h))

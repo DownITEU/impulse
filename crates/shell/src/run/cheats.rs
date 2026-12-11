@@ -59,7 +59,7 @@ impl Runs {
         let Some(game) = self.live().cloned() else { return };
         let Some(write) = self.trainers.update(cx, |trainers, cx| trainers.set(&game, index, value, cx)) else { return };
         if !self.send(index, value, Some(write), cx) {
-            self.trainers.update(cx, |trainers, cx| trainers.answered(&game, index, write, value, true, cx));
+            self.answered(index, value, Some(write), Answer::Taken, cx);
         }
     }
 
@@ -134,8 +134,28 @@ impl Runs {
             let taken = matches!(answer, Answer::Taken);
             self.trainers.update(cx, |trainers, cx| trainers.answered(&game, index, write, sent, taken, cx));
         }
+        let Play::Live { refused, .. } = &mut self.play else { return };
+        let changed = match &answer {
+            Answer::Taken => refused.remove(&index).is_some(),
+            Answer::Refused(failure) => {
+                refused.insert(index, failure.clone());
+                true
+            }
+            Answer::Dropped => false,
+        };
+        if changed {
+            cx.notify();
+        }
         if let Answer::Refused(failure) = answer {
             cx.emit(RunEvent::Refused { index, failure });
+        }
+    }
+
+    /// Why the live run's session refused `index`'s last write, until one is taken.
+    pub fn refusal(&self, game: &GameId, index: usize) -> Option<&Failure> {
+        match &self.play {
+            Play::Live { game: live, refused, .. } if live == game => refused.get(&index),
+            _ => None,
         }
     }
 }

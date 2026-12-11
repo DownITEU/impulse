@@ -22,6 +22,11 @@ pub const CE_CLOSED: Key = Key("tables-ce-closed");
 pub const SET_REFUSED: Key = Key("tables-set-refused");
 pub const UNREACHED: Key = Key("tables-unreached");
 pub const UNGROUPED: Key = Key("tables-ungrouped");
+pub const FREEZE: Key = Key("tables-freeze");
+pub const UNSUPPORTED_LUA: Key = Key("tables-unsupported-lua");
+pub const UNSUPPORTED_TEXT: Key = Key("tables-unsupported-text");
+pub const UNSUPPORTED_BYTES: Key = Key("tables-unsupported-bytes");
+pub const UNSUPPORTED_OTHER: Key = Key("tables-unsupported-other");
 
 /// In the app's domain: an engine's texts show while its source is off.
 pub fn app_text(key: Key) -> Text {

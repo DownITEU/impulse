@@ -7,11 +7,11 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 
 use icu_normalizer::ComposingNormalizerBorrowed;
-use model::{Args, Cheat, Chord, Kind, Text};
+use model::{Args, Cheat, Chord, Kind, Shown, Text};
 
 use crate::{
     engine::{Hotkey, Record},
-    texts::{UNGROUPED, text},
+    texts::{FREEZE, UNGROUPED, UNSUPPORTED_BYTES, UNSUPPORTED_LUA, UNSUPPORTED_OTHER, UNSUPPORTED_TEXT, text},
 };
 
 /// Past 2^53 an f64 skips integers.
@@ -42,6 +42,8 @@ struct Place {
     category: Option<(i64, String)>,
     /// The nearest hook above: its activation comes first.
     parent: Option<i64>,
+    /// The plain groups above that hook (all of them with none), outer first, as id and name.
+    groups: Vec<(String, String)>,
 }
 
 pub fn map(records: &[Record]) -> Mapped {
@@ -60,7 +62,9 @@ pub fn map(records: &[Record]) -> Mapped {
         }
         if runs_lua || !mapped.sets(record, &place, &by_id) {
             // Listed so the user sees what the table holds, never set.
-            mapped.cheats.push(place.cheat(record.id.to_string(), name(record), Kind::Unknown));
+            let unknown = place.cheat(record.id.to_string(), name(record), Kind::Unknown);
+            let unsupported = Some(unsupported(record, runs_lua));
+            mapped.cheats.push(Cheat { shown: Shown { unsupported, ..unknown.shown }, ..unknown });
         }
     }
     mapped
@@ -83,7 +87,9 @@ impl Mapped {
         if !switched {
             // Plain text, as the table's own names: most tables are in English.
             let named = toggle.map(|hotkey| clean(&hotkey.name)).filter(|named| !named.is_empty());
+            let label = named.clone().map_or_else(|| text(FREEZE), Text::Plain);
             let frozen = place.cheat(format!("{id}/freeze"), named.unwrap_or_else(|| format!("Freeze {name}")), Kind::Toggle);
+            let frozen = acting(frozen, &id, label);
             self.add(Cheat { hotkeys: vec![chord(toggle)], ..frozen }, Binding::Active(record.id));
         }
         self.buttons(record, place, &name, float);
@@ -98,8 +104,15 @@ impl Mapped {
         let plain = first.filter(|hotkey| literal(&hotkey.value, float, record.hex).is_some());
         for (hotkey, sign) in plain.filter_map(|hotkey| Some((hotkey, writes(&hotkey.action)?))) {
             let named = Some(clean(&hotkey.name)).filter(|named| !named.is_empty());
-            let named = named.unwrap_or_else(|| format!("{name} {sign} {}", hotkey.value));
+            let (named, label) = match named {
+                Some(named) => (named.clone(), named),
+                None => {
+                    let label = format!("{sign} {}", hotkey.value);
+                    (format!("{name} {label}"), label)
+                }
+            };
             let button = place.cheat(format!("{}/hotkey/{}", record.id, hotkey.id), named, Kind::Button);
+            let button = acting(button, &record.id.to_string(), Text::Plain(label));
             let args = Args { pressed: 1., ..Args::default() };
             let binding = Binding::Hotkey { record: record.id, hotkey: hotkey.id };
             self.add(Cheat { args, hotkeys: vec![chord(Some(hotkey))], ..button }, binding);
@@ -127,8 +140,24 @@ impl Place {
             instructions: None,
             description: None,
             parent: self.parent.map(|id| id.to_string()),
+            shown: Shown { groups: self.groups.clone(), ..Shown::default() },
         }
     }
+}
+
+/// `cheat` drawn on the row of the value `value`, as `label`.
+fn acting(cheat: Cheat, value: &str, label: Text) -> Cheat {
+    Cheat { shown: Shown { action: Some((value.to_owned(), label)), ..cheat.shown }, ..cheat }
+}
+
+/// What a record that is never set holds, in words.
+fn unsupported(record: &Record, runs_lua: bool) -> Text {
+    text(match record.kind.as_str() {
+        _ if runs_lua => UNSUPPORTED_LUA,
+        "vtString" | "vtUnicodeString" => UNSUPPORTED_TEXT,
+        "vtByteArray" => UNSUPPORTED_BYTES,
+        _ => UNSUPPORTED_OTHER,
+    })
 }
 
 /// Records whose activation runs a `{$lua}` script: their own, or one CE activates along with them.
@@ -147,6 +176,8 @@ fn lua(records: &[&Record], by_id: &HashMap<i64, &Record>) -> HashSet<i64> {
 /// `None` when a record above hides it for good.
 fn place(record: &Record, by_id: &HashMap<i64, &Record>) -> Option<Place> {
     let (mut groups, mut parent) = (Vec::new(), None);
+    // How many groups were met before the nearest hook: the rest sit above it.
+    let mut below = 0;
     let mut above = record.parent.and_then(|id| by_id.get(&id));
     // Bounded: a chain longer than the table is a loop in a damaged copy.
     for _ in 0..by_id.len() {
@@ -155,14 +186,19 @@ fn place(record: &Record, by_id: &HashMap<i64, &Record>) -> Option<Place> {
             return None;
         }
         if up.hook && switcher(up, by_id).is_none() {
-            parent.get_or_insert(up.id);
+            if parent.is_none() {
+                (parent, below) = (Some(up.id), groups.len());
+            }
         } else if up.group {
             groups.push(up);
         }
         above = up.parent.and_then(|id| by_id.get(&id));
     }
-    let names = || groups.iter().rev().map(|group| name(group)).collect::<Vec<_>>().join(" / ");
-    Some(Place { category: groups.first().map(|inner| (inner.id, names())), parent })
+    let named: Vec<(i64, String)> = groups.iter().rev().map(|group| (group.id, name(group))).collect();
+    let category = groups.first().map(|inner| (inner.id, named.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>().join(" / ")));
+    // Outer first: the groups above the hook are the first ones.
+    let shown = named.into_iter().take(groups.len() - below).map(|(id, name)| (id.to_string(), name)).collect();
+    Some(Place { category, parent, groups: shown })
 }
 
 /// The parent CE switches it on along with: its activation is that parent's.

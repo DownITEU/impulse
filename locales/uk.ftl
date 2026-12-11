@@ -262,6 +262,10 @@ cheats-updated = Гру оновлено
 cheats-updated-body = Трейнер ще не підтримує цю версію гри. Деякі моди можуть не працювати, доки трейнер не оновлять.
 cheats-set = Задати
 cheats-set-done = OK
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = Виконати
 cheats-execute-done = Готово
 cheats-save = Зберегти
@@ -290,6 +294,9 @@ cheats-pin = Закріпити
 cheats-unpin = Відкріпити
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1209,6 +1216,11 @@ wand-part-browser-about = Браузер Microsoft для входу в облі
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = завантажений файл не має підпису WeMod
 wand-browser-unfinished = інсталятор WebView2 не завершив роботу
 wand-category-challenge = Випробування

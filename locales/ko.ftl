@@ -242,6 +242,10 @@ cheats-updated = 게임 업데이트됨
 cheats-updated-body = 현재 게임 빌드가 트레이너 지원 버전보다 최신입니다. 트레이너가 업데이트될 때까지 일부 모드가 작동하지 않을 수 있습니다.
 cheats-set = 설정
 cheats-set-done = 적용됨
+# cheats-send = Send
+# cheats-sent = Sent
+# cheats-value = value
+# cheats-not-applied = Not applied
 cheats-execute = 실행
 cheats-execute-done = 적용됨
 cheats-save = 저장
@@ -265,6 +269,9 @@ cheats-pin = 고정
 cheats-unpin = 고정 해제
 # cheats-waits = Turn on { $name } first
 # cheats-unsupported = Not supported
+# cheats-on = { $count } on
+# cheats-unsupported-fold = { $count } not supported: { $kinds }
+# cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1144,6 +1151,11 @@ wand-part-browser-about = 로그인에 사용되는 Microsoft 브라우저, 약 
 # tables-set-refused = The table may not fit this game version
 # tables-unreached = Not reached yet: play on and try again
 # tables-ungrouped = General
+# tables-freeze = Freeze
+# tables-unsupported-lua = Lua
+# tables-unsupported-text = text
+# tables-unsupported-bytes = byte array
+# tables-unsupported-other = another kind
 wand-files-unsigned = 다운로드한 파일에 WeMod 서명이 없습니다
 wand-browser-unfinished = WebView2 설치 프로그램이 완료되지 않았습니다
 wand-category-challenge = 챌린지 모드

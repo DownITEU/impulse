@@ -240,6 +240,10 @@ cheats-updated = Game updated
 cheats-updated-body = This build is newer than the trainer supports. Mods may not work until the trainer is updated.
 cheats-set = Set
 cheats-set-done = OK
+cheats-send = Send
+cheats-sent = Sent
+cheats-value = value
+cheats-not-applied = Not applied
 cheats-execute = Execute
 cheats-execute-done = Applied
 cheats-save = Save
@@ -263,6 +267,9 @@ cheats-pin = Pin
 cheats-unpin = Unpin
 cheats-waits = Turn on { $name } first
 cheats-unsupported = Not supported
+cheats-on = { $count } on
+cheats-unsupported-fold = { $count } not supported: { $kinds }
+cheats-unsupported-count = { $count } not supported
 
 ## Hotkeys
 
@@ -1160,6 +1167,11 @@ tables-ce-closed = Cheat Engine closed
 tables-set-refused = The table may not fit this game version
 tables-unreached = Not reached yet: play on and try again
 tables-ungrouped = General
+tables-freeze = Freeze
+tables-unsupported-lua = Lua
+tables-unsupported-text = text
+tables-unsupported-bytes = byte array
+tables-unsupported-other = another kind
 wand-files-unsigned = a downloaded file is not signed by WeMod
 wand-browser-unfinished = the WebView2 installer did not finish
 wand-category-challenge = Challenge mods

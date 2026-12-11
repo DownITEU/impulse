@@ -177,6 +177,7 @@ mod tests {
             instructions: None,
             description: None,
             parent: None,
+            shown: model::Shown::default(),
         }];
         customize(&mut cheats, &custom["g"]);
         assert_eq!(cheats[0].hotkeys, [None, Chord::from_vks(&[17, 113])]);

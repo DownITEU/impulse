@@ -34,6 +34,7 @@ icons! {
     ChevronLeft = "chevron-left",
     EyeOff = "eye-off",
     Info = "info",
+    Lock = "lock",
     Help = "help",
     Expand = "expand",
     Play = "play",

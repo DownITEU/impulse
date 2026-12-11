@@ -221,6 +221,7 @@ fn cheat(cheat: Cheat, strings: &HashMap<String, String>) -> model::Cheat {
         instructions: cheat.instructions.map(translate),
         description: cheat.description.map(translate),
         parent: None,
+        shown: model::Shown::default(),
     }
 }
 

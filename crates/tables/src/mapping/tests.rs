@@ -228,3 +228,73 @@ fn names_read_in_our_fonts() {
     let names: Vec<&str> = mapped.cheats.iter().map(|cheat| cheat.name.as_str()).collect();
     assert_eq!(names, ["COMPACT MODE", "#2"], "a repeated id is listed once");
 }
+
+#[test]
+fn the_groups_shown_are_those_above_the_hook_outer_first() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "Classes", "group": true },
+        { "id": 2, "name": "Scout", "parent": 1, "group": true },
+        { "id": 3, "name": "Hook", "parent": 2, "kind": "vtAutoAssembler", "hook": true },
+        { "id": 4, "name": "Inner", "parent": 3, "group": true },
+        { "id": 5, "name": "Value", "parent": 4, "kind": "vtDword" },
+    ]));
+    let groups = |id| cheat(&mapped, id).shown.groups.clone();
+    let above = vec![("1".to_owned(), "Classes".to_owned()), ("2".to_owned(), "Scout".to_owned())];
+    assert_eq!(groups("3"), above);
+    assert_eq!((cheat(&mapped, "5").parent.as_deref(), groups("5")), (Some("3"), above));
+}
+
+#[test]
+fn a_record_with_no_hook_shows_all_its_groups() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "Classes", "group": true },
+        { "id": 2, "name": "Scout", "parent": 1, "group": true },
+        { "id": 3, "name": "Value", "parent": 2, "kind": "vtDword" },
+        { "id": 4, "name": "Loose", "kind": "vtDword" },
+    ]));
+    let names: Vec<&str> = cheat(&mapped, "3").shown.groups.iter().map(|(_, name)| name.as_str()).collect();
+    assert_eq!((names, cheat(&mapped, "3").category.as_str()), (["Classes", "Scout"].to_vec(), "2"));
+    assert!(cheat(&mapped, "4").shown.groups.is_empty());
+}
+
+#[test]
+fn actions_name_their_value_with_the_tables_label_or_a_default() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "Dig size", "kind": "vtSingle", "hotkeys": [
+            { "id": 0, "action": "mrhToggleActivation" },
+            { "id": 1, "action": "mrhSetValue", "value": "300" },
+            { "id": 2, "action": "mrhIncreaseValue", "value": "10" },
+        ] },
+        { "id": 2, "name": "Timer", "kind": "vtSingle", "hotkeys": [
+            { "id": 0, "action": "mrhToggleActivation", "name": "Freeze Timer" },
+            { "id": 1, "action": "mrhSetValue", "value": "0", "name": "Set To 0" },
+        ] },
+    ]));
+    let action = |id: &str| cheat(&mapped, id).shown.action.clone();
+    let on = |value: &str, label: Text| Some((value.to_owned(), label));
+    assert_eq!(action("1/freeze"), on("1", text(FREEZE)));
+    assert_eq!(action("1/hotkey/1"), on("1", Text::Plain("= 300".into())));
+    assert_eq!(action("1/hotkey/2"), on("1", Text::Plain("+ 10".into())));
+    assert_eq!(action("2/freeze"), on("2", Text::Plain("Freeze Timer".into())));
+    assert_eq!(action("2/hotkey/1"), on("2", Text::Plain("Set To 0".into())));
+    assert_eq!(action("1"), None);
+}
+
+#[test]
+fn an_unsupported_cheat_says_what_it_is() {
+    let mapped = mapped(json!([
+        { "id": 1, "kind": "vtAutoAssembler", "hook": true, "lua": true },
+        { "id": 2, "kind": "vtString" },
+        { "id": 3, "kind": "vtUnicodeString" },
+        { "id": 4, "kind": "vtByteArray" },
+        { "id": 5, "kind": "vtSingle", "hex": true },
+        { "id": 6, "kind": "vtDword", "choices": [{ "value": "[1]", "name": "One" }] },
+        { "id": 7, "kind": "vtByte" },
+    ]));
+    let word = |id| cheat(&mapped, id).shown.unsupported.clone();
+    assert_eq!(word("1"), Some(text(UNSUPPORTED_LUA)));
+    assert_eq!([word("2"), word("3")], [Some(text(UNSUPPORTED_TEXT)), Some(text(UNSUPPORTED_TEXT))]);
+    assert_eq!(word("4"), Some(text(UNSUPPORTED_BYTES)));
+    assert_eq!([word("5"), word("6")], [Some(text(UNSUPPORTED_OTHER)), Some(text(UNSUPPORTED_OTHER))]);
+    assert_eq!(word("7"), None, "a number is set");
+}
