@@ -3,11 +3,11 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use client::trainer::PINNED;
-use gpui_kit::{Context, Div, SharedString, component::h_flex, div, prelude::*, px};
+use gpui_kit::{Context, Div, SharedString, component::h_flex, div, prelude::*};
 use i18n::Arg;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Collapsible, Press, collapsible, icon, icon_button, text},
+    widgets::{Collapsible, collapsible, icon, text},
 };
 
 use super::CheatList;
@@ -30,26 +30,14 @@ impl CheatList {
         fold: Option<bool>,
         why: Option<SharedString>,
         cx: &Context<Self>,
-    ) -> Div {
+    ) -> Collapsible {
         let tk = tokens(cx);
-        let id = id.to_owned();
-        h_flex()
-            .h(px(40.))
-            .flex_none()
-            .px(tk.u(4.))
+        let header = h_flex()
             .gap(tk.u(2.5))
             .when(id == PINNED, |header| header.child(icon(Icon::Pin.path(), 13., tk.color.accent.ink)))
-            .child(text(Text::Group, title.clone(), cx))
-            .child(text(Text::Meta, format!("{:02}", counts.rows), cx).text_color(tk.color.text_3))
-            .child(div().flex_1())
-            .children(aside(counts, why, cx))
-            .when_some(fold, |header, folded| {
-                let chevron = if folded { Icon::ChevronRight } else { Icon::ChevronDown };
-                header.child(
-                    icon_button(("fold", key(&id)), title, icon(chevron.path(), 13., tk.color.text_3), 26., cx)
-                        .on_press(cx.listener(move |list, _, _, cx| list.toggle_fold(&id, cx))),
-                )
-            })
+            .child(text(Text::Group, title.clone(), cx));
+        let header = counted(header, counts, why, cx);
+        self.folding(collapsible(header).section().flex_none(), ("fold", id, title), fold, cx)
     }
 
     /// A group below a section, `level` deep: its own fold and count.
@@ -62,22 +50,24 @@ impl CheatList {
         cx: &Context<Self>,
     ) -> Collapsible {
         let tk = tokens(cx);
-        let header = h_flex()
-            .gap(tk.u(2.))
-            .child(text(Text::Label, name.clone(), cx).text_color(tk.color.text_2))
-            .child(text(Text::Meta, format!("{:02}", counts.rows), cx).text_color(tk.color.text_3))
-            .child(div().flex_1())
-            .children(aside(counts, None, cx));
-        let group = collapsible(header).level(level);
-        match fold {
-            Some(folded) => {
-                let (id, list) = (id.to_owned(), cx.weak_entity());
-                group.fold(("group", key(&id)), name, !folded, move |_, _, cx| {
-                    list.update(cx, |list, cx| list.toggle_fold(&id, cx)).ok();
-                })
-            }
-            None => group,
-        }
+        let header = h_flex().gap(tk.u(2.)).child(text(Text::Label, name.clone(), cx).text_color(tk.color.text_2));
+        let header = counted(header, counts, None, cx);
+        self.folding(collapsible(header).level(level), ("group", id, name), fold, cx)
+    }
+
+    /// `head` as the button that folds `id`'s rows, unless filtering (`fold` is `None`).
+    fn folding(
+        &self,
+        head: Collapsible,
+        (kind, id, name): (&'static str, &str, SharedString),
+        fold: Option<bool>,
+        cx: &Context<Self>,
+    ) -> Collapsible {
+        let Some(folded) = fold else { return head };
+        let (id, list) = (id.to_owned(), cx.weak_entity());
+        head.fold((kind, key(&id)), name, !folded, move |_, _, cx| {
+            list.update(cx, |list, cx| list.toggle_fold(&id, cx)).ok();
+        })
     }
 
     /// What cannot be set in a section or group: `count` rows of `kinds`, opened for the session; open with nothing to
@@ -113,13 +103,14 @@ fn key(id: &str) -> u64 {
     hasher.finish()
 }
 
-/// Why the rows are locked, else how many are on.
-fn aside(counts: Counts, why: Option<SharedString>, cx: &Context<CheatList>) -> Option<Div> {
+/// `header` then its rows' count, and at its end why the rows are locked, else how many are on.
+fn counted(header: Div, counts: Counts, why: Option<SharedString>, cx: &Context<CheatList>) -> Div {
     let tk = tokens(cx);
-    match why {
+    let aside = match why {
         Some(why) => Some(text(Text::Meta, why, cx).text_color(tk.color.text_3)),
         None => (counts.live > 0).then(|| {
             text(Text::Meta, tf(cx, key::CHEATS_ON, &[("count", Arg::Num(counts.live as f64))]), cx).text_color(tk.color.accent.ink)
         }),
-    }
+    };
+    header.child(text(Text::Meta, format!("{:02}", counts.rows), cx).text_color(tk.color.text_3)).child(div().flex_1()).children(aside)
 }

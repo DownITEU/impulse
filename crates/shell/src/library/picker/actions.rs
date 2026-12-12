@@ -33,8 +33,8 @@ fn offered(library: &Library, cx: &App) -> Option<(GameId, Vec<(Act, SharedStrin
         let name = tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, &kind.name)))]);
         (Act::Import(source.clone()), name)
     });
-    let (tabs, current) = engines.tabs(game).unwrap_or_default();
-    let switches = tabs.into_iter().enumerate().filter(|&(at, _)| at != current).map(|(_, engine)| {
+    let (choices, current) = engines.choices(game).unwrap_or_default();
+    let switches = choices.into_iter().enumerate().filter(|&(at, _)| at != current).map(|(_, engine)| {
         let name = tf(cx, key::PICKER_SWITCH, &[("engine", Arg::Str(&text(cx, &engine.name)))]);
         (Act::Switch(engine.id.clone()), name)
     });

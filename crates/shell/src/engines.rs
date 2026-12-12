@@ -42,8 +42,8 @@ impl Engines {
         self.list.iter().filter(|(_, on)| *on).map(|(engine, _)| engine)
     }
 
-    /// The engines `game` shows as tabs, and the one in use among them: two or more on, for an installed game.
-    pub fn tabs(&self, game: &Game) -> Option<(Vec<&Engine>, usize)> {
+    /// The engines `game` can switch between, and the one in use among them: two or more on, for an installed game.
+    pub fn choices(&self, game: &Game) -> Option<(Vec<&Engine>, usize)> {
         let on: Vec<_> = self.enabled().collect();
         if on.len() < 2 || !game.installed() {
             return None;

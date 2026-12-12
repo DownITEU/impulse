@@ -18,7 +18,7 @@ use tweak_ui::{
 
 use crate::{
     engines::Engines,
-    library::{GamePicker, Library, SourceMenu, pick_source, source_options, version_rows},
+    library::{GamePicker, Library, LibraryEvent, SourceMenu, pick_source, source_options, version_rows},
     overlay::{Layer, overlay_hotkey},
     run::{Ask, Runs, run_button},
     settings::Settings,
@@ -44,6 +44,8 @@ pub struct Hero {
     engines: Entity<Engines>,
     /// The sources menu is open.
     menu: bool,
+    /// The bar's sideways scroll, once it is wider than the pane.
+    scroll: ScrollHandle,
 }
 
 impl Hero {
@@ -61,10 +63,17 @@ impl Hero {
     ) -> Self {
         cx.observe(&engines, |_, _, cx| cx.notify()).detach();
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
+        // A menu is the open game's: another game (the panel may open one) closes it.
+        cx.subscribe(&library, |hero, _, event: &LibraryEvent, cx| {
+            if matches!(event, LibraryEvent::Opened) {
+                hero.close(cx);
+            }
+        })
+        .detach();
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
         cx.observe(&layer, |_, _, cx| cx.notify()).detach();
-        Self { library, trainers, runs, ask, layer, picker, settings, engines, menu: false }
+        Self { library, trainers, runs, ask, layer, picker, settings, engines, menu: false, scroll: ScrollHandle::new() }
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
@@ -271,6 +280,8 @@ impl Hero {
 
 /// The `⋯` menu's least width.
 const MENU: f32 = 300.;
+/// The bar's room above and below its controls, in units: the pinned strip's height counts it.
+const BAR_PAD: f32 = 4.;
 
 /// The game's own overlay mode: the OVERLAY tab's, IN-GAME, OVER THE GAME, OFF.
 const OVERLAY_MODES: [(Option<OverlayMode>, Key); 4] = [
@@ -291,18 +302,35 @@ fn overlay_modes() -> impl Iterator<Item = &'static (Option<OverlayMode>, Key)> 
 
 impl Render for Hero {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(game) = self.library.read(cx).opened().cloned() else { return div() };
+        let Some(game) = self.library.read(cx).opened().cloned() else { return div().id("hero") };
         let tk = tokens(cx);
-        h_flex().w_full().items_center().gap(tk.u(4.)).children(self.tabs(&game, cx)).child(self.actions(&game, cx).flex_1())
+        let actions = self.actions(&game, cx).flex_none().ml_auto();
+        let scroll = self.scroll.clone();
+        h_flex()
+            .id("hero")
+            .px(tk.u(6.))
+            .py(tk.u(BAR_PAD))
+            .items_center()
+            .gap(tk.u(4.))
+            .overflow_x_scroll()
+            .track_scroll(&self.scroll)
+            // Wider than the pane, the wheel moves the bar alone: its own scroll runs before this stops the page's.
+            .on_scroll(move |_, _, cx| {
+                if scroll.max_offset().x > px(0.) {
+                    cx.stop_propagation();
+                }
+            })
+            .children(self.tabs(&game, cx))
+            .child(actions)
     }
 }
 
 impl Hero {
     /// The engines on, as tabs, with two or more for an installed game: each with its trainer's mods, the live one
     /// dotted, the others locked while a run holds the game.
-    fn tabs(&self, game: &Game, cx: &Context<Self>) -> Option<impl IntoElement> {
+    fn tabs(&self, game: &Game, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let tk = tokens(cx);
-        let (on, current) = self.engines.read(cx).tabs(game)?;
+        let (on, current) = self.engines.read(cx).choices(game)?;
         let runs = self.runs.read(cx);
         let (held, live) = (runs.holds(&game.id), runs.is_live(&game.id));
         let (library, id, ids) = (self.library.clone(), game.id.clone(), on.iter().map(|engine| engine.id.clone()).collect::<Vec<_>>());
@@ -313,7 +341,8 @@ impl Hero {
         };
         let mut strip = tabs("engines", t(cx, key::PAGE_ENGINES), on.iter().map(|engine| said(cx, &engine.name)), current, pick)
             .boxed()
-            .on_media(self.covered(game, cx));
+            .on_media(self.covered(game, cx))
+            .flex_none();
         for (at, engine) in on.iter().enumerate() {
             let mods = game
                 .tabs
@@ -322,7 +351,7 @@ impl Hero {
                 .and_then(|tab| tab.current.as_ref())
                 .map(|current| current.offer.cheats);
             let (badge, description) = match mods {
-                Some(count) => (SharedString::from(count.to_string()), tf(cx, key::PAGE_TAB_MODS, &[("count", Arg::Num(count.into()))])),
+                Some(count) => (count.to_string().into(), tf(cx, key::PAGE_TAB_MODS, &[("count", Arg::Num(count.into()))])),
                 None => (t(cx, key::PAGE_TAB_NONE), t(cx, key::PAGE_TAB_NONE)),
             };
             strip = strip.badge(at, description, text(Text::Tag, badge, cx).text_color(tk.color.text_3));
@@ -395,10 +424,10 @@ pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, meta: Option<An
 /// a strip of its own that the pane scrolls beneath (`banner` is the pane's first child).
 pub fn pinned(hero: &Entity<Hero>, scroll: &ScrollHandle, cx: &App) -> Div {
     let tk = tokens(cx);
-    let strip = tk.u(4.) * 2. + px(tk.character.controls[Size::Lg as usize].height);
+    let strip = tk.u(BAR_PAD) * 2. + px(tk.character.controls[Size::Lg as usize].height);
     let alone = scroll.bounds_for_item(0).is_some_and(|banner| banner.size.height + scroll.offset().y < strip);
     let face = if alone { bar(Edge::Bottom, cx).block_mouse_except_scroll() } else { div() };
-    face.absolute().top_0().left_0().right_0().px(tk.u(6.)).py(tk.u(4.)).child(hero.clone())
+    face.absolute().top_0().left_0().right_0().child(hero.clone())
 }
 
 fn action_icon(id: &'static str, name: SharedString, glyph: Icon, size: f32, color: Hsla, covered: bool, cx: &App) -> Stateful<Div> {

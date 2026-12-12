@@ -64,7 +64,7 @@ page-menu-game 132455d08c770c64
 page-engines bbe7f1ba47449b82
 page-tab-none 9d76e5018d07898a
 page-tab-mods 7b69ff8c674a52f1
-page-tabs-locked 29088189157e5a8f
+page-tabs-locked d075f96b2590ce8c
 page-tables fefd64f040b1c032
 page-tables-yours c1625132a1271d74
 page-table-import c3c2c00a9f487b38
@@ -109,7 +109,7 @@ first-step-setup 917b27636926fe24
 engines-title d79be6161139a2fe
 engines-body 09e06fa117f8ff1e
 engines-needs d9254e2dbb4ed7d0
-engines-both bf08e247f8e4bd6e
+engines-both e123c7087c68acf9
 first-setup-title 89af98686629cc94
 first-continue e8965dadeb57aa43
 first-back e2ed32ed1a413de3
@@ -767,7 +767,7 @@ settings-plugins 1761a412042c7dc0
 settings-about c2b487e575c0ad60
 sources-engines c5ecf27ff75b9843
 sources-folders 9f49fb53f3cffd8f
-sources-off-kept fd07eff6c6ac2a37
+sources-off-kept a5e4259fa4e79fd7
 sources-last-on 7f299a3ca96e8072
 sources-held 51b38cc3b2f2246a
 accent 6775b08970a6d9d4
@@ -1181,7 +1181,7 @@ tables-name 0c4c97ad0a6e93b1
 tables-kind f1ff265aeea7b125
 tables-kind-about b34ff1c8eda8e67d
 tables-kind-off 2a1365725042be83
-tables-engine cd0e6b7abecca364
+tables-engine a895481b396bbed3
 tables-engine-hint fd1db7ac1e8aef52
 tables-engine-tag dce90e12b5b59925
 tables-engine-about 7891ca901e0413f2
