@@ -1,6 +1,6 @@
-//! A restart as administrator, or a game Impulse hosts, continues a launch: once the game is listed it is opened,
-//! and started once its trainer is there. The "game updated" question is not asked again: the user answered it
-//! before the restart.
+//! A restart as administrator, a game Impulse hosts, or a launch from the game list continues a launch: once the game
+//! is listed it is opened, and started once its trainer is there. The "game updated" question is not asked again: the
+//! user answered it before.
 
 use blocking::unblock;
 use client::library::GameId;
@@ -41,6 +41,17 @@ impl Runs {
         self.resume_open(cx);
     }
 
+    /// LAUNCH: starts `game` when it is open and can start, else opens it and starts it once it can; nothing for a game
+    /// not listed or `barred`.
+    pub fn launch(&mut self, game: GameId, cx: &mut Context<Self>) {
+        let library = self.library.read(cx);
+        let Some(listed) = library.game(&game).filter(|listed| self.barred(listed).is_none()) else { return };
+        match library.open_id() == Some(&game) && self.can_start(listed, cx) {
+            true => self.start(game, cx),
+            false => self.resume(Pending::Game(game), cx),
+        }
+    }
+
     /// RESTART AS ADMINISTRATOR: the new Impulse launches `game`; this one quits once the prompt is accepted.
     pub fn restart_elevated(&mut self, game: GameId, cx: &mut Context<Self>) {
         if self.is_active() {
@@ -76,13 +87,18 @@ impl Runs {
             Pending::Exe(exe) => library.game_of(exe),
         };
         let Some(game) = game.map(|game| game.id.clone()) else { return };
+        let open = library.open_id() == Some(&game);
         if matches!(resume.game, Pending::Exe(_)) {
             self.hosted = Some(game.clone());
         }
         resume.game = Pending::Game(game.clone());
         resume.opened = true;
-        self.library.update(cx, |library, cx| library.open(game, cx));
-        self.resume_start(cx);
+        match open {
+            // Opened again, the page would drop what it shows of the game: the cheats' filter, a map.
+            true => self.resume_start(cx),
+            // `Opened` starts it, once the process watch follows the game.
+            false => self.library.update(cx, |library, cx| library.open(game, cx)),
+        }
     }
 
     /// Starts the game once, when it can. The user opening another game drops the request.

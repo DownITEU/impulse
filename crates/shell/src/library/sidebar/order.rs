@@ -4,7 +4,7 @@ use std::{cmp::Ordering, collections::HashMap};
 
 use client::library::{GameId, by_name};
 
-use super::{Away, Entry, Sidebar};
+use super::{Entry, Sidebar, away::Away};
 use crate::settings::Sort;
 
 /// Each game Impulse ran: when its last run went live (Unix seconds; 0 before that was kept) and its seconds live.

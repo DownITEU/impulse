@@ -20,16 +20,25 @@ pub enum Blocked {
 
 impl Runs {
     pub fn blocked(&self, game: &Game, cx: &App) -> Option<Blocked> {
+        self.barred(game).or_else(|| {
+            if self.trainers.read(cx).sheet(&game.id).is_none() {
+                Some(Blocked::NoTrainer)
+            } else if self.seen(&game.id) == Some(None) {
+                Some(Blocked::NotRunning)
+            } else {
+                None
+            }
+        })
+    }
+
+    /// What keeps `game` from starting whatever its trainer and its process: the game list's launch, which waits for them.
+    pub fn barred(&self, game: &Game) -> Option<Blocked> {
         if self.is_active() {
             Some(Blocked::Busy)
         } else if !game.installed() {
             Some(Blocked::NotInstalled)
         } else if client::wine() && self.hosted.as_ref() != Some(&game.id) {
             Some(Blocked::NotHosted)
-        } else if self.trainers.read(cx).sheet(&game.id).is_none() {
-            Some(Blocked::NoTrainer)
-        } else if self.seen(&game.id) == Some(None) {
-            Some(Blocked::NotRunning)
         } else {
             None
         }

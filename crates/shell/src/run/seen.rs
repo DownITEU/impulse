@@ -82,6 +82,14 @@ impl Runs {
         self.resume_start(cx);
     }
 
+    /// Start game from the game list: the game alone, so a launch waiting for it is dropped.
+    pub fn start_alone(&mut self, game: GameId, cx: &mut Context<Self>) {
+        if !self.is_active() {
+            self.resume = None;
+            self.start_game(game, cx);
+        }
+    }
+
     /// Start game: the game alone through its launcher, as the user would start it. A failure shows as the run's line
     /// unless a run came since; an older one goes as the user tries again.
     pub fn start_game(&mut self, game: GameId, cx: &mut Context<Self>) {

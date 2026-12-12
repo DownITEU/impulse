@@ -1,17 +1,22 @@
 //! The game list at the left: favorites first (those not installed after them), each part in the user's order, a
 //! filter, `+ ADD`; and the pane's notice before there is a game. Its edge sizes it: free, a rail of thumbnails, or hidden.
 
+mod actions;
+mod away;
 mod badges;
 mod head;
 mod order;
 mod row;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Arc, Weak},
     time::Duration,
 };
 
+pub use actions::Actions;
+use actions::RowMenu;
+use away::Away;
 use badges::{Engine, Look, Mark, Run, Words, hue, marks};
 use client::library::{Game, GameId};
 use gpui_kit::{
@@ -29,7 +34,7 @@ use tweak_ui::{
     widgets::{Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, grip, icon, pressable, text, tip},
 };
 
-use model::{Failure, Image, Ref};
+use model::{Failure, Ref};
 
 use super::{GamePicker, Library};
 use crate::{
@@ -87,18 +92,6 @@ struct Listed {
     label: SharedString,
 }
 
-/// A starred catalog game not installed.
-struct Away {
-    id: GameId,
-    record: Ref,
-    name: SharedString,
-    /// Its name and `Not installed`, made with the marks.
-    label: SharedString,
-    /// Lower case, for the filter.
-    search: String,
-    thumbnail: Option<Image>,
-}
-
 /// The prefs the rows are made with, and the texts' revision.
 #[derive(Clone, Copy, PartialEq)]
 struct Listing {
@@ -137,6 +130,7 @@ pub struct Sidebar {
     listing: Listing,
     /// The `⋮` menu is open.
     menu: bool,
+    row_menu: RowMenu,
     /// A starred game's that is not installed, made with the others.
     not_installed: [Mark; 1],
     /// As the user dragged it; the prefs keep it once it rests.
@@ -148,12 +142,14 @@ pub struct Sidebar {
 
 impl Sidebar {
     /// Whoever owns what `marks` reads calls `remark` when it may have changed.
+    #[expect(clippy::too_many_arguments, reason = "the slices it lists, and what the page gives it: marks, a tour, row menus")]
     pub fn new(
         library: Entity<Library>,
         settings: Entity<Settings>,
         picker: Entity<GamePicker>,
         marks: impl Fn(&App) -> Marks + 'static,
         touring: impl Fn(&App) -> bool + 'static,
+        actions: Actions,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -196,6 +192,7 @@ impl Sidebar {
             look: Badges::Text,
             listing,
             menu: false,
+            row_menu: RowMenu::new(actions),
             not_installed: [Mark { word: SharedString::default(), role: Role::Neutral, framed: true }],
             width,
             unsaved: false,
@@ -287,9 +284,10 @@ impl Sidebar {
         }
     }
 
-    /// Closes the `⋮` menu: the page leaves for the game.
+    /// Closes its menus: the page leaves for the game.
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.menu = false;
+        self.row_menu.close();
         cx.notify();
     }
 
@@ -335,41 +333,6 @@ impl Sidebar {
             let width = self.width;
             self.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.sidebar = Some(width), cx));
         }
-    }
-
-    /// Makes `away` again when the starred games the list does not hold, or the catalog, changed.
-    fn refresh_away(&mut self, cx: &App) {
-        let library = self.library.read(cx);
-        let catalog = library.list().map_or_else(Weak::new, |list| Arc::downgrade(&list.catalog));
-        let mut ids: Vec<(GameId, Ref)> = self
-            .marks
-            .favorites
-            .iter()
-            .filter(|(id, _)| library.game(id).is_none())
-            .filter_map(|(id, record)| Some((id.clone(), record.clone()?)))
-            .collect();
-        ids.sort_by(|a, b| a.0.cmp(&b.0));
-        if catalog.ptr_eq(&self.away_of.0) && ids == self.away_of.1 {
-            return;
-        }
-        let wanted: HashSet<&Ref> = ids.iter().map(|(_, record)| record).collect();
-        let records: HashMap<&Ref, &model::Game> = library
-            .list()
-            .map(|list| list.catalog.iter().filter(|record| wanted.contains(&record.id)).map(|record| (&record.id, record)).collect())
-            .unwrap_or_default();
-        self.away = ids
-            .iter()
-            .filter_map(|(id, record)| Some((id, *records.get(record)?)))
-            .map(|(id, record)| Away {
-                id: id.clone(),
-                record: record.id.clone(),
-                name: record.name.clone().into(),
-                label: SharedString::default(),
-                search: record.name.to_lowercase(),
-                thumbnail: record.thumbnail.clone().map(Image::Url),
-            })
-            .collect();
-        self.away_of = (catalog, ids);
     }
 
     /// `+ ADD` across the foot, or on the rail its `+` alone.
@@ -439,7 +402,8 @@ impl Render for Sidebar {
         let list = v_flex().id("games").flex_1().min_h_0().when(rail, |list| list.items_center());
         let list = list.pt(top).pb(tk.u(3.)).children(rows).overflow_y_scrollbar();
         let width = self.width(cx);
-        bar(Edge::Right, cx)
+        let panel = bar(Edge::Right, cx)
+            .id("game-list")
             .flex()
             .flex_col()
             .w(px(width))
@@ -447,8 +411,8 @@ impl Render for Sidebar {
             .h_full()
             .when(!rail, |bar| bar.child(self.head(count, cx)))
             .child(list)
-            .child(self.add(rail, cx))
-            .into_any_element()
+            .child(self.add(rail, cx));
+        self.with_actions(panel, cx).into_any_element()
     }
 }
 

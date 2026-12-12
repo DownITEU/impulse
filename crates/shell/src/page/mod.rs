@@ -7,6 +7,7 @@ mod hero;
 mod hosted;
 mod import_dialog;
 mod keys;
+mod list;
 mod pane;
 mod setup_notice;
 mod signed_out;
@@ -44,14 +45,14 @@ use crate::{
     help::{Bridge, Help},
     hotkeys::{HotkeySettings, Hotkeys},
     input::Input,
-    library::{GamePicker, Library, Marks, Sidebar, TablesList, sidebar_edge},
+    library::{GamePicker, Library, Sidebar, TablesList, sidebar_edge},
     log_view::{LogEvent, LogView},
     map::{MapEvent, MapView, Maps},
     overlay::{Entered, Hud, InGame, Layer, OverlaySettings, pin_caps},
     plugins::{Plugins, PluginsView},
     remote::{Remote, RemoteView, Serve},
     resources::{Resources, ResourcesEvent, ResourcesView},
-    run::{Ask, Elevation, RunEvent, Runs, State},
+    run::{Ask, Elevation, RunEvent, Runs},
     settings::{Folders, Looked, PrefsFile, Settings, SettingsLink, SettingsTab, SettingsView, Tabs},
     setup::Setup,
     sounds::{Cues, SoundsView},
@@ -264,17 +265,8 @@ impl Page {
             }),
         };
         let help = cx.new(|cx| Help::new(bridge, settings.clone(), window, cx));
-        let marks = {
-            let (trainers, runs) = (trainers.clone(), runs.clone());
-            move |cx: &App| {
-                let profiles = trainers.read(cx).profiles();
-                let favorites = profiles.favorites().map(|(id, record)| (id.clone(), record)).collect();
-                let played = profiles.played().map(|(id, played)| (id.clone(), played)).collect();
-                let runs = runs.read(cx);
-                let waiting = runs.game().filter(|game| matches!(runs.state(game), State::Starting(_))).cloned();
-                Marks { favorites, played, live: runs.live().cloned(), waiting }
-            }
-        };
+        let marks = list::marks(trainers.clone(), runs.clone());
+        let actions = list::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
         let touring = {
             let help = help.clone();
             move |cx: &App| help.read(cx).touring(cx)
@@ -294,7 +286,7 @@ impl Page {
             })
             .detach();
             cx.observe(&help, |_, _, cx| cx.notify()).detach();
-            Sidebar::new(library.clone(), settings.clone(), picker.clone(), marks, touring, window, cx)
+            Sidebar::new(library.clone(), settings.clone(), picker.clone(), marks, touring, actions, window, cx)
         });
         // Held by the subscription: nothing else calls it.
         let code_notice = cx.new(|cx| CodeNotice::new(library.clone(), runs.clone(), window, cx));

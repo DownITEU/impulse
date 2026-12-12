@@ -200,6 +200,7 @@ library-live = 執行中
 # library-no-trainer = No trainer
 # library-engine-count = { $engine } { $count }
 # library-menu = List options
+# library-actions = Game actions
 # library-sort = Sort
 # library-sort-played = Last played
 # library-sort-most = Most played

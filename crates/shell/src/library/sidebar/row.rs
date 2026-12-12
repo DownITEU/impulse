@@ -4,7 +4,7 @@
 
 use client::library::GameId;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, IntoElement, ObjectFit, Role as Aria, SharedString, Stateful,
+    AnyElement, App, Context, Div, ElementId, IntoElement, MouseButton, ObjectFit, Role as Aria, SharedString, Stateful,
     component::{h_flex, v_flex},
     div, img,
     prelude::*,
@@ -91,15 +91,21 @@ impl Sidebar {
     }
 
     /// `id` is the row's identity: a sort moves its `number`, never it.
-    fn row(&self, id: ElementId, number: usize, face: Face, rail: bool, cx: &App) -> Stateful<Div> {
-        let tk = tokens(cx);
+    fn row(&self, id: ElementId, number: usize, face: Face, rail: bool, cx: &Context<Self>) -> Stateful<Div> {
         let current = Some(face.game) == self.library.read(cx).open_id();
-        if rail {
+        let row = if rail {
             let cell = list_row(id, current, cx).relative().size(px(CELL)).flex_none().justify_center();
             let dots = (self.look != Badges::Hidden).then(|| dots(face.marks, cx)).flatten();
-            let cell = cell.child(thumb(face.thumbnail, face.faint, 28., cx)).children(dots.map(|dots| dots.top(px(3.)).right(px(3.))));
-            return control(cell, Aria::Button, face.label, cx);
-        }
+            cell.child(thumb(face.thumbnail, face.faint, 28., cx)).children(dots.map(|dots| dots.top(px(3.)).right(px(3.))))
+        } else {
+            self.line(id, number, &face, current, cx)
+        };
+        control(row, Aria::Button, face.label, cx).on_mouse_down(MouseButton::Right, Self::on_right(face.game, cx))
+    }
+
+    /// A row of the open list: its mark, lead and name, and what it says of the game.
+    fn line(&self, id: ElementId, number: usize, face: &Face, current: bool, cx: &Context<Self>) -> Stateful<Div> {
+        let tk = tokens(cx);
         let name_color = match (current, face.faint) {
             (true, _) => tk.color.accent.ink,
             (false, true) => tk.color.text_4,
@@ -138,15 +144,14 @@ impl Sidebar {
         };
         let corner = (self.look == Badges::Dots).then(|| dots(face.marks, cx)).flatten().map(|dots| dots.top(px(5.)).right(px(10.)));
         // Edge to edge: the wash fills the list's width, the content stays where the list's padding put it.
-        let row = flush_row(id, current, cx)
+        flush_row(id, current, cx)
             .relative()
             .h(px(if text_marks { TALL } else { ROW }))
             .flex_none()
             .px(tk.u(4.))
             .gap(tk.u(2.))
             .child(body.flex_1().min_w_0())
-            .children(corner);
-        control(row, Aria::Button, face.label, cx)
+            .children(corner)
     }
 }
 

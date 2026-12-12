@@ -132,6 +132,7 @@ pub const LIBRARY_UPDATE: Key = Key("library-update");
 pub const LIBRARY_NO_TRAINER: Key = Key("library-no-trainer");
 pub const LIBRARY_ENGINE_COUNT: Key = Key("library-engine-count");
 pub const LIBRARY_MENU: Key = Key("library-menu");
+pub const LIBRARY_ACTIONS: Key = Key("library-actions");
 pub const LIBRARY_SORT: Key = Key("library-sort");
 pub const LIBRARY_SORT_PLAYED: Key = Key("library-sort-played");
 pub const LIBRARY_SORT_MOST: Key = Key("library-sort-most");

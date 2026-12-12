@@ -62,10 +62,10 @@ impl Ask {
         self.dialog.is_open(cx)
     }
 
-    /// LAUNCH: the run starts, after the question when the game's build is newer than the trainer's.
+    /// LAUNCH (`Runs::launch`), after the question when the game's build is newer than the trainer's.
     pub fn launch(&mut self, game: GameId, support: Support, window: &mut Window, cx: &mut Context<Self>) {
         if support != Support::UpdatePending || self.settings.read(cx).prefs().skip_unconfirmed_warning {
-            return self.runs.update(cx, |runs, cx| runs.start(game, cx));
+            return self.runs.update(cx, |runs, cx| runs.launch(game, cx));
         }
         self.open(Question::Unconfirmed(game), key::RUN_UNCONFIRMED_TITLE, window, cx);
     }
@@ -85,7 +85,7 @@ impl Ask {
         let Some(handle) = self.dialog.as_ref().filter(|handle| handle.is_open(cx)) else { return };
         handle.close(window, cx);
         match self.asking.clone().filter(|_| yes) {
-            Some(Question::Unconfirmed(game)) => self.runs.update(cx, |runs, cx| runs.start(game, cx)),
+            Some(Question::Unconfirmed(game)) => self.runs.update(cx, |runs, cx| runs.launch(game, cx)),
             Some(Question::Elevate(game)) => self.runs.update(cx, |runs, cx| runs.restart_elevated(game, cx)),
             None => {}
         }
