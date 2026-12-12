@@ -17,7 +17,7 @@ use i18n::Arg;
 use model::FailureKind;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Callout, Press, Size, Variant, callout, capped, icon, panel, pressable, styled, text},
+    widgets::{Callout, Press, Size, Variant, callout, capped, icon, panel, pressable, pressable_on_media, styled, text},
 };
 
 use super::{Ask, Blocked, Runs, State, clock::print};
@@ -83,7 +83,7 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
         .when_some(starting, |bar, stage| bar.child(text(Text::Label, label(stage, run, cx), cx).text_color(tk.color.accent.ink)))
         .when_some(close, |bar, caption| {
             bar.child(
-                pressable("close-rival", caption.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
+                pressable_on_media(covered, "close-rival", caption.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
                     .on_press(move |_, _, cx| rival.update(cx, |runs, cx| runs.close_rival(cx)))
                     .child(caption),
             )
@@ -91,8 +91,7 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
         .when(stopping, |bar| bar.child(text(Text::Label, stopping_text, cx).text_color(tk.color.accent.ink)))
         .when(stoppable, |bar| {
             bar.child(
-                pressable("stop", stop_text.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
-                    .when(covered, |button| button.bg(tk.color.scrim))
+                pressable_on_media(covered, "stop", stop_text.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
                     .on_press(move |_, _, cx| stop.update(cx, |runs, cx| runs.stop(cx)))
                     .child(div().size(px(9.)).flex_none().bg(tk.color.accent.base))
                     .child(stop_text),
@@ -101,8 +100,7 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
         .when(offer_start, |bar| {
             let caption = t(cx, key::RUN_START_GAME);
             bar.child(
-                pressable("start-game", caption.clone(), Variant::Outline, Role::Neutral, Size::Lg, cx)
-                    .when(covered, |button| button.bg(tk.color.scrim))
+                pressable_on_media(covered, "start-game", caption.clone(), Variant::Outline, Role::Neutral, Size::Lg, cx)
                     .on_press(move |_, _, cx| starts_game.update(cx, |runs, cx| runs.start_game(game_id.clone(), cx)))
                     .child(caption),
             )

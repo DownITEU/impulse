@@ -74,14 +74,7 @@ trouble-network-blocked = Un firewall o antivirus lo bloquea (error 10013 de Win
 library-filter = filtrar
 picker-filter = nombre del juego
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = { $count ->
-    [one] buscar en { $trainers } trainer
-   *[other] buscar entre { $trainers } trainers
-}
-page-search-none = buscar trainers
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = Añadir juego
 page-get-on = Conseguir en { $store }

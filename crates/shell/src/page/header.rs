@@ -4,15 +4,10 @@ use super::signed_out::SignedOut;
 use crate::{
     account::Account,
     help::Help,
-    library::{GamePicker, Library},
+    library::GamePicker,
     remote::RemoteView,
     settings::SettingsView,
-    ui::{
-        anchor,
-        assets::Icon,
-        key,
-        text::{digits, t, tf},
-    },
+    ui::{anchor, assets::Icon, key, text::t},
 };
 use std::cell::RefCell;
 
@@ -20,7 +15,6 @@ use gpui_kit::{
     App, Background, Bounds, Div, Entity, Hsla, IntoElement, Path, PathBuilder, Pixels, Point, SharedString, Stateful, Window,
     WindowControlArea, canvas, component::h_flex, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
-use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, clipped, icon, icon_button, pressable, text, tip},
@@ -170,21 +164,10 @@ fn window_buttons(window: &Window, cx: &App) -> Div {
         .child(caption("close", t(cx, key::CLOSE), Icon::Close, WindowControlArea::Close, cx))
 }
 
-/// `> SEARCH 3,654 TRAINERS  CTRL K`: opens the picker's search. Its words follow the list it searches, with another
-/// engine on its games too.
-pub fn search_box(library: &Library, picker: &Entity<GamePicker>, cx: &App) -> impl IntoElement {
+/// `> SEARCH EVERYTHING  CTRL K`: opens the picker's search.
+pub fn search_box(picker: &Entity<GamePicker>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
-    let search = match library.list() {
-        Some(list) if list.trainers > 0 => {
-            let count = list.trainers;
-            let grouped = if count < 1000 { count.to_string() } else { format!("{},{:03}", count / 1000, count % 1000) };
-            let trainers = digits(cx, &grouped);
-            let key = if library.engines(cx).enabled().nth(1).is_some() { key::PAGE_SEARCH_GAMES } else { key::PAGE_SEARCH };
-            tf(cx, key, &[("trainers", Arg::Str(&trainers)), ("count", Arg::Num(count as f64))])
-        }
-        _ if library.no_catalog() => t(cx, key::PAGE_SEARCH_OWN),
-        _ => t(cx, key::PAGE_SEARCH_NONE),
-    };
+    let search = t(cx, key::PAGE_SEARCH);
     let picker = picker.clone();
     let button = pressable("search", search.clone(), Variant::Outline, Role::Neutral, Size::Md, cx)
         .occlude()

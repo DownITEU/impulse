@@ -74,14 +74,7 @@ trouble-network-blocked = Un pare-feu ou un antivirus le bloque (erreur Windows 
 library-filter = filtrer
 picker-filter = nom du jeu
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = { $count ->
-    [one] rechercher parmi { $trainers } trainer
-   *[other] rechercher parmi { $trainers } trainers
-}
-page-search-none = rechercher un trainer
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = Ajouter un jeu
 page-get-on = Obtenir sur { $store }

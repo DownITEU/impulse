@@ -215,8 +215,6 @@ impl Game {
 pub struct Library {
     /// Shared, so a view holds one while it draws.
     pub games: Vec<Arc<Game>>,
-    /// Titles with a trainer among all the source's games.
-    pub trainers: usize,
     /// The source's games the list was made of: where a game may take another record's trainer from.
     pub catalog: Arc<Vec<model::Game>>,
     /// Each record its rows hold, to the row it shows in (`row_of`).
@@ -248,8 +246,8 @@ pub enum Forgotten {
 }
 
 impl Library {
-    fn new(games: Vec<Arc<Game>>, trainers: usize, catalog: Arc<Vec<model::Game>>) -> Self {
-        let mut list = Self { games, trainers, catalog, by_record: HashMap::new(), picks_moved: Vec::new(), installs_moved: Vec::new() };
+    fn new(games: Vec<Arc<Game>>, catalog: Arc<Vec<model::Game>>) -> Self {
+        let mut list = Self { games, catalog, by_record: HashMap::new(), picks_moved: Vec::new(), installs_moved: Vec::new() };
         list.index();
         list
     }
@@ -308,7 +306,7 @@ impl Library {
             return Forgotten::Switched;
         }
         let games = self.games.iter().filter(|game| game.id != *id).cloned().collect();
-        Forgotten::Removed(Self::new(games, self.trainers, self.catalog.clone()))
+        Forgotten::Removed(Self::new(games, self.catalog.clone()))
     }
 
     /// Gives each game the engine and trainer `selections` chose of the engines `on`, an older build's link taking its

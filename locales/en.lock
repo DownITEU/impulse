@@ -46,10 +46,7 @@ trouble-network-blocked 13d071fdf17d4ab1
 library-filter 989d02f5330c3896
 picker-filter 80134afefebcea04
 picker-find-filter 5339f1ec4108f064
-page-search 5ea89a416cb19e56
-page-search-none 4dcd87137090a887
-page-search-games a4628d84f5e23d6e
-page-search-own c1d32cd7db218a23
+page-search-everything 9456921a7525876b
 page-search-key 372acc03e86db3be
 page-add-game eb2dc1618de01f79
 page-get-on 18e0b7e7e722e3ac

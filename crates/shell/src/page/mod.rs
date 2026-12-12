@@ -456,7 +456,7 @@ impl Render for Page {
             .relative()
             .size_full()
             .child(header(
-                search_box(self.library.read(cx), &self.picker, cx),
+                search_box(&self.picker, cx),
                 self.account.read(cx),
                 &self.signed_out,
                 &self.settings_view,

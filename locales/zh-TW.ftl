@@ -74,11 +74,7 @@ trouble-network-blocked = 防火牆或防毒軟體封鎖了連線（Windows 錯�
 library-filter = 篩選
 picker-filter = 遊戲名稱
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = 搜尋 { $trainers } 個修改器
-page-search-none = 搜尋修改器
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = 新增遊戲
 page-get-on = 前往 { $store } 取得

@@ -74,11 +74,7 @@ trouble-network-blocked = Un firewall o un antivirus lo sta bloccando (errore Wi
 library-filter = filtra
 picker-filter = nome del gioco
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = cerca in { $trainers } trainer
-page-search-none = cerca trainer
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = Aggiungi gioco
 page-get-on = Ottieni su { $store }

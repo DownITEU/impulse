@@ -74,11 +74,7 @@ trouble-network-blocked = 방화벽이나 백신 프로그램이 연결을 차�
 library-filter = 필터
 picker-filter = 게임 이름
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = 트레이너 { $trainers }개 검색
-page-search-none = 트레이너 검색
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = 게임 추가
 page-get-on = { $store }에서 받기

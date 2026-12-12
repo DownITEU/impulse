@@ -71,11 +71,7 @@ trouble-network-blocked = A firewall or antivirus blocks it (Windows error 10013
 library-filter = filter
 picker-filter = game name
 picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = search { $trainers } trainers
-page-search-none = search trainers
-page-search-games = search games and { $trainers } trainers
-page-search-own = search your games
+page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = Add game
 page-get-on = Get on { $store }

@@ -74,11 +74,7 @@ trouble-network-blocked = 防火墙或杀毒软件拦截了连接（Windows 错�
 library-filter = 筛选
 picker-filter = 游戏名称
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = 搜索 { $trainers } 个修改器
-page-search-none = 搜索修改器
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = 添加游戏
 page-get-on = 到 { $store } 获取

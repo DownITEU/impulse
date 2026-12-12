@@ -74,11 +74,7 @@ trouble-network-blocked = Eine Firewall oder ein Antivirenprogramm blockiert die
 library-filter = filtern
 picker-filter = Spielname
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = { $trainers } Trainer durchsuchen
-page-search-none = Trainer durchsuchen
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl+K
 page-add-game = Spiel hinzufügen
 page-get-on = Bei { $store } holen

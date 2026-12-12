@@ -74,11 +74,7 @@ trouble-network-blocked = कोई फ़ायरवॉल या एंटी
 library-filter = फ़िल्टर करें
 picker-filter = गेम का नाम
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = { $trainers } ट्रेनर खोजें
-page-search-none = ट्रेनर खोजें
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = गेम जोड़ें
 page-get-on = { $store } पर पाएँ

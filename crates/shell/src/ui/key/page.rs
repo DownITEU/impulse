@@ -76,10 +76,7 @@ pub const SETUP_CHECK: Key = Key("setup-check");
 pub const SETUP_CHECKING: Key = Key("setup-checking");
 pub const SETUP_CURRENT: Key = Key("setup-current");
 
-pub const PAGE_SEARCH: Key = Key("page-search");
-pub const PAGE_SEARCH_NONE: Key = Key("page-search-none");
-pub const PAGE_SEARCH_GAMES: Key = Key("page-search-games");
-pub const PAGE_SEARCH_OWN: Key = Key("page-search-own");
+pub const PAGE_SEARCH: Key = Key("page-search-everything");
 pub const PAGE_SEARCH_KEY: Key = Key("page-search-key");
 pub const PAGE_ADD_GAME: Key = Key("page-add-game");
 pub const PAGE_GET_ON: Key = Key("page-get-on");

@@ -74,11 +74,7 @@ trouble-network-blocked = Firewall atau antivirus memblokirnya (error Windows 10
 library-filter = filter
 picker-filter = nama game
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = cari { $trainers } trainer
-page-search-none = cari trainer
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = Tambah game
 page-get-on = Dapatkan di { $store }

@@ -179,7 +179,7 @@ pub(super) fn list(
     moves.retain(|(from, to)| at.contains_key(to) && !at.contains_key(from));
     games.sort_by(|a, b| by_name(&a.search, &b.search));
     let games = games.into_iter().map(Arc::new).collect();
-    Library { picks_moved, installs_moved: moves, ..Library::new(games, with_trainer.len(), all.clone()) }
+    Library { picks_moved, installs_moved: moves, ..Library::new(games, all.clone()) }
 }
 
 /// Each record the rows hold, with its row: the rows showing it first, then those holding it. A record's first is

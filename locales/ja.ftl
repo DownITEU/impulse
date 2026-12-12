@@ -74,11 +74,7 @@ trouble-network-blocked = ファイアウォールまたはウイルス対策ソ
 library-filter = フィルター
 picker-filter = ゲーム名
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = { $trainers } 件のトレーナーを検索
-page-search-none = トレーナーを検索
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = CTRL K
 page-add-game = ゲームを追加
 page-get-on = { $store } で入手

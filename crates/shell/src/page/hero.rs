@@ -13,7 +13,7 @@ use gpui_kit::{
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Dropdown, Edge, MenuEvent, Press, Size, Variant, WithTip, bar, icon, pressable, tabs, text, tip},
+    widgets::{Dropdown, Edge, MenuEvent, Press, Size, Variant, WithTip, bar, icon, pressable, pressable_on_media, tabs, text, tip},
 };
 
 use crate::{
@@ -143,8 +143,7 @@ impl Hero {
             // Over the running game; the mode and the hotkey are in Settings.
             .when(running && !self.layer.read(cx).off(cx), |bar| {
                 bar.child(
-                    pressable("overlay", overlay_label.clone(), Variant::Outline, Role::Neutral, Size::Lg, cx)
-                        .when(covered, |button| button.bg(tk.color.scrim))
+                    pressable_on_media(covered, "overlay", overlay_label.clone(), Variant::Outline, Role::Neutral, Size::Lg, cx)
                         .on_press(move |_, _, cx| layer.read(cx).toggle())
                         .child(icon(Icon::Layers.path(), 14., tk.color.text_1))
                         .child(overlay_label)
@@ -387,9 +386,9 @@ pub fn pinned(hero: &Entity<Hero>, scroll: &ScrollHandle, cx: &App) -> Div {
 fn action_icon(id: &'static str, name: SharedString, glyph: Icon, size: f32, color: Hsla, covered: bool, cx: &App) -> Stateful<Div> {
     let tk = tokens(cx);
     let side = tk.character.controls[Size::Lg as usize].height;
-    pressable(id, name, Variant::Outline, Role::Neutral, Size::Lg, cx)
-        .w(px(side))
-        .px_0()
-        .when(covered, |button| button.bg(tk.color.scrim))
-        .child(icon(glyph.path(), size, color))
+    pressable_on_media(covered, id, name, Variant::Outline, Role::Neutral, Size::Lg, cx).w(px(side)).px_0().child(icon(
+        glyph.path(),
+        size,
+        color,
+    ))
 }

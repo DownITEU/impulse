@@ -54,7 +54,7 @@ mod tests {
 
     fn list(catalog: &Arc<Vec<model::Game>>, listed: &[&str]) -> Library {
         let games = listed.iter().map(|text| Arc::new(browse(catalog, &id(text), game(text), &paths()).unwrap())).collect();
-        Library::new(games, 0, catalog.clone())
+        Library::new(games, catalog.clone())
     }
 
     fn id(text: &str) -> Ref {

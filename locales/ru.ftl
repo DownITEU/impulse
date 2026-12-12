@@ -74,16 +74,7 @@ trouble-network-blocked = Брандмауэр или антивирус бло�
 library-filter = поиск игр
 picker-filter = название игры
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = { $count ->
-    [one] поиск по { $trainers } трейнеру
-    [few] поиск по { $trainers } трейнерам
-    [many] поиск по { $trainers } трейнерам
-   *[other] поиск по { $trainers } трейнера
-}
-page-search-none = поиск трейнеров
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = Добавить игру
 page-get-on = Получить в { $store }

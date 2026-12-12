@@ -74,11 +74,7 @@ trouble-network-blocked = ไฟร์วอลล์หรือโปรแก
 library-filter = กรอง
 picker-filter = ชื่อเกม
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = ค้นหาจาก { $trainers } เทรนเนอร์
-page-search-none = ค้นหาเทรนเนอร์
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = เพิ่มเกม
 page-get-on = รับบน { $store }

@@ -74,16 +74,7 @@ trouble-network-blocked = Blokuje go zapora lub antywirus (błąd Windows 10013)
 library-filter = filtruj gry
 picker-filter = nazwa gry
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = { $count ->
-    [one] szukaj · { $trainers } trainer
-    [few] szukaj · { $trainers } trainery
-    [many] szukaj · { $trainers } trainerów
-   *[other] szukaj · { $trainers } trainera
-}
-page-search-none = szukaj trainerów
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = Dodaj grę
 page-get-on = Zdobądź na { $store }

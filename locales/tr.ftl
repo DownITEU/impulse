@@ -74,11 +74,7 @@ trouble-network-blocked = Bir güvenlik duvarı ya da antivirüs bağlantıyı e
 library-filter = filtrele
 picker-filter = oyun adı
 # picker-find-filter = game, setting or action
-# Optional selector: $count
-page-search = { $trainers } trainer içinde ara
-page-search-none = trainer ara
-# page-search-games = search games and { $trainers } trainers
-# page-search-own = search your games
+# page-search-everything = search everything
 page-search-key = Ctrl K
 page-add-game = Oyun ekle
 page-get-on = { $store } üzerinden al
