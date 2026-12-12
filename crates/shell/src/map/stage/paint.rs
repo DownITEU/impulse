@@ -25,7 +25,7 @@ use crate::{
     Load,
     map::{
         board::{Changed, Marks, Pinned, Place},
-        markers::{Look, Marker, SIZE, ink},
+        markers::{FOUND_OPACITY, Look, Marker, SIZE, ink},
     },
     ui::assets::Icon,
 };
@@ -233,9 +233,10 @@ impl Stage {
             if marker.count > 1 {
                 let color = map.categories[map.pins[marker.pin].group.0].color;
                 let (center, side) = (place(origin, (x, y)), GROUP_RADIUS as f32 * 2.);
-                let mark_ink: Hsla = rgb(ink(color, look.palette)).into();
-                let ring = Hsla { a: RING.1, ..mark_ink };
-                window.paint_quad(quad(disc(center, side), px(side / 2.), rgb(color), px(RING.0), ring, BorderStyle::default()));
+                let alpha = if marker.found { FOUND_OPACITY } else { 1. };
+                let (fill, mark_ink): (Hsla, Hsla) = (rgb(color).into(), rgb(ink(color, look.palette)).into());
+                let (fill, ring, mark_ink) = (fill.opacity(alpha), Hsla { a: RING.1 * alpha, ..mark_ink }, mark_ink.opacity(alpha));
+                window.paint_quad(quad(disc(center, side), px(side / 2.), fill, px(RING.0), ring, BorderStyle::default()));
                 let count = self.shown.counts.entry(marker.count).or_insert_with(|| marker.count.to_string().into()).clone();
                 text(count, center, LabelStyle { height: look.count_size, color: mark_ink, shadow: false }, look, window, cx);
             } else if self.look(marker.pin, shot.selected) == Look::Plain {
@@ -299,7 +300,8 @@ impl Stage {
         let close = span >= self.tile * 2f64.powi(deepest.into()) * 0.9;
         let view = board.saved.view();
         let clusters = view.look.clusters && (self.live.is_none() || view.look.mini_clusters);
-        let markers = Rc::new(pins::markers(&map.pins, |index| board.shows(map, index), span, close || !clusters));
+        let found = |index: usize| board.saved.found(&map.pins[index].id);
+        let markers = Rc::new(pins::markers(&map.pins, |index| board.shows(map, index), found, span, close || !clusters));
         self.shown.markers = Some((step, markers.clone()));
         markers
     }

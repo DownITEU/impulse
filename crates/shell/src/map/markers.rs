@@ -20,6 +20,8 @@ pub const HEAD_ABOVE: f64 = 19.5;
 pub const HEAD_RADIUS: f64 = 11.;
 /// A picture icon over the head: its left and top in the box, and its side.
 pub const PICTURE: (f64, f64, f64) = (5.5, 9.5, 15.);
+/// A found pin, and a group of found pins only, drawn through.
+pub const FOUND_OPACITY: f32 = 0.5;
 
 // Drawn in a 24 x 32 box with the tip at (12, 31.5); the view box leaves room for the stroke and the level mark.
 const VIEW_BOX: &str = "-1 -5 26 38";
@@ -200,7 +202,7 @@ fn marker_svg(marker: Marker, icon: GroupIcon, palette: MarkerPalette) -> String
     } else {
         String::new()
     };
-    let opacity = if marker.found && !selected { "0.5" } else { "1" };
+    let opacity = if marker.found && !selected { FOUND_OPACITY } else { 1. };
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VIEW_BOX}"><g opacity="{opacity}"><path d="{SHAPE}" fill="none" stroke="{}" stroke-opacity="0.45" stroke-width="3"/><path d="{SHAPE}" fill="{}" stroke="{}" stroke-width="1.5"/>{mark}</g>{level}{check}</svg>"#,
         hex(palette.dark),
