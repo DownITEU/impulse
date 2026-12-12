@@ -25,6 +25,8 @@ pub enum Entry {
     Version,
     /// The game's overlay modes beside it, never picked itself.
     Overlay,
+    /// The game's hotkeys switch beside it, never picked itself.
+    Hotkeys,
 }
 
 /// What an entry of the menu says; the shell words it.
@@ -44,6 +46,7 @@ pub enum Label {
     Unimport,
     Version,
     Overlay,
+    Hotkeys,
 }
 
 /// The menu in two groups: the game's (the launcher's install first, then the picked executable, what to do with one,
@@ -73,6 +76,7 @@ pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, L
         entries.push((Entry::Forget, Label::Remove));
     }
     entries.push((Entry::Overlay, Label::Overlay));
+    entries.push((Entry::Hotkeys, Label::Hotkeys));
     let engine = entries.len();
     let imported = game.trainer_from.as_ref().is_some_and(|from| from.record.is_none());
     match import {
@@ -181,8 +185,11 @@ mod tests {
         let exe = install(Origin::Picked(r"C:\g\game.exe".into()));
         let (only, current, engine) = entries(&game(steam.clone(), None), None);
         let store = (Entry::Use(false), Label::Store("STEAM".into()));
-        let overlay = (Entry::Overlay, Label::Overlay);
-        assert_eq!((only, current, engine), (vec![store, (Entry::Pick, Label::Add), overlay, (Entry::Trainer, Label::Trainer)], 0, 3));
+        let (overlay, hotkeys) = ((Entry::Overlay, Label::Overlay), (Entry::Hotkeys, Label::Hotkeys));
+        assert_eq!(
+            (only, current, engine),
+            (vec![store, (Entry::Pick, Label::Add), overlay, hotkeys, (Entry::Trainer, Label::Trainer)], 0, 4)
+        );
         let (both, current, _) = entries(&game(exe, Some(steam)), None);
         assert_eq!(current, 1);
         assert_eq!(
@@ -193,6 +200,7 @@ mod tests {
                 (Entry::Pick, Label::Change),
                 (Entry::Forget, Label::Remove),
                 (Entry::Overlay, Label::Overlay),
+                (Entry::Hotkeys, Label::Hotkeys),
                 (Entry::Trainer, Label::Trainer)
             ]
         );

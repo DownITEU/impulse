@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::storage::{Paths, Stored};
 
+mod numpad;
+
 /// Slot: VKs, or `null` for unbound; a missing slot is the source's.
 type Slots = BTreeMap<usize, Option<Vec<u16>>>;
 
@@ -118,6 +120,11 @@ impl Store {
     /// Whether any slot holds a choice of the user's.
     pub fn customized(&self) -> bool {
         !self.saved.trainers.is_empty()
+    }
+
+    /// Whether a slot of `trainer` holds a choice of the user's.
+    pub fn chose(&self, trainer: &Ref) -> bool {
+        self.saved.trainers.contains_key(trainer)
     }
 
     /// Forgets the keys the user chose for `trainer`.

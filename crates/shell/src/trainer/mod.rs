@@ -1,6 +1,8 @@
 //! The trainers of the games opened in this run: the open game's loading, which copy shows while a run holds it,
 //! and what the user keeps about a game (`games.json`).
 
+mod game;
+mod shape;
 mod title;
 
 use std::{
@@ -12,7 +14,7 @@ use std::{
 use client::{
     Load, Registry,
     library::{Game, GameId, Stamp, Support},
-    profile::{Collection, GameProfile, OverlayMode, Profiles, TrainerProfile, Values},
+    profile::{Collection, GameProfile, Profiles, TrainerProfile, Values},
     run,
     storage::Paths,
     trainer::{Sheet, Shelf},
@@ -33,6 +35,8 @@ pub enum TrainerEvent {
     /// A copy of the game's trainer shows: the first, a newer one, or the one that waited.
     Installed(GameId),
     Rebound(GameId),
+    /// The game's own hotkeys switch changed (`set_hotkeys`).
+    HotkeysSwitched(GameId),
     Set {
         game: GameId,
         index: usize,
@@ -287,49 +291,6 @@ impl Trainers {
     pub fn reset(&mut self, game: &GameId, cx: &mut Context<Self>) {
         let Some(sheet) = self.shelf.sheet_mut(game) else { return };
         sheet.reset();
-        cx.emit(TrainerEvent::Changed(game.clone()));
-        cx.notify();
-    }
-
-    pub fn toggle_pin(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
-        if self.edit_sheet(game, |sheet, profile| sheet.toggle_pin(index, profile)) {
-            cx.emit(TrainerEvent::Changed(game.clone()));
-            cx.notify();
-        }
-    }
-
-    pub fn toggle_fold(&mut self, game: &GameId, section: &str, cx: &mut Context<Self>) {
-        if self.edit_sheet(game, |sheet, profile| sheet.toggle_fold(section, profile)) {
-            cx.notify();
-        }
-    }
-
-    /// Edits the profile of `game`'s trainer through its sheet; every copy of that trainer shows the change.
-    fn edit_sheet(&mut self, game: &GameId, change: impl FnOnce(&Sheet, &mut TrainerProfile)) -> bool {
-        let Some(sheet) = self.shelf.sheet(game) else { return false };
-        let trainer = sheet.trainer.clone();
-        self.profiles.edit_trainer(&trainer, |profile| change(sheet, profile));
-        self.shelf.restore(&trainer, self.profiles.trainer(&trainer));
-        true
-    }
-
-    pub fn toggle_favorite(&mut self, game: &GameId, cx: &mut Context<Self>) {
-        let record = self.library.read(cx).game(game).and_then(|listed| listed.record_id().cloned());
-        self.profiles.edit_game(game, |profile| profile.toggle_favorite(record.as_ref()));
-        cx.emit(TrainerEvent::Changed(game.clone()));
-        cx.notify();
-    }
-
-    /// The map's TELEPORT HEIGHT for the game, as kept (not a number is 0). Only the map shows it: no `TrainerEvent`.
-    pub fn set_teleport_lift(&mut self, game: &GameId, lift: f64) -> f64 {
-        let lift = if lift.is_finite() { lift } else { 0. };
-        self.profiles.edit_game(game, |profile| profile.teleport_lift = (lift != 0.).then_some(lift));
-        lift
-    }
-
-    /// The game's own overlay mode; `None`: the OVERLAY tab's.
-    pub fn set_overlay(&mut self, game: &GameId, mode: Option<OverlayMode>, cx: &mut Context<Self>) {
-        self.profiles.edit_game(game, |profile| profile.set_overlay(mode));
         cx.emit(TrainerEvent::Changed(game.clone()));
         cx.notify();
     }

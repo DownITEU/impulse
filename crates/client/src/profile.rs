@@ -62,6 +62,9 @@ pub struct GameProfile {
     /// No overlay for this game (OFF), whatever the mode.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     overlay_off: bool,
+    /// The game's own hotkeys switch; `None`: the app's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hotkeys: Option<bool>,
     /// Game units added to the height of a map's teleports (TELEPORT HEIGHT); `None` is 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub teleport_lift: Option<f64>,
@@ -99,6 +102,7 @@ impl GameProfile {
         if self.overlay().is_none() {
             self.set_overlay(other.overlay());
         }
+        self.hotkeys = self.hotkeys.or(other.hotkeys);
         self.teleport_lift = self.teleport_lift.or(other.teleport_lift);
         self.record = self.record.take().or(other.record);
     }
@@ -129,6 +133,8 @@ pub struct TrainerProfile {
     pub folded_labels: BTreeSet<String>,
     /// The user folded or unfolded one: a big trainer's default folds no longer apply.
     pub folds_chosen: bool,
+    /// Section ids the list hides; their hotkeys still fire.
+    pub hidden: BTreeSet<String>,
 }
 
 impl TrainerProfile {

@@ -129,9 +129,9 @@ impl CheatList {
         let matches = |index: usize| printed.rows[index].search.contains(&query) && refused.is_none_or(|refused| marked(refused, index));
         // While filtering, what matches stays open and no fold has anything to press (as the remote panel).
         let filtering = !query.is_empty() || refused.is_some();
-        let lines = sheet.lines(filtering.then_some(&matches as &dyn Fn(usize) -> bool), &self.opened);
-        let busy = busy(self.runs.read(cx), &game.id, cx);
         let profile = self.trainers.read(cx).trainer_profile(&game.id);
+        let lines = sheet.lines(filtering.then_some(&matches as &dyn Fn(usize) -> bool), &self.opened, &profile.hidden);
+        let busy = busy(self.runs.read(cx), &game.id, cx);
         let kept = profile.save_mods.then_some(&profile.values);
         // The dock may hide the caps; the page shows them.
         let caps = busy.is_none() && self.docked.is_none_or(|docked| docked.hotkeys);
@@ -180,7 +180,8 @@ impl CheatList {
                     .gap(tk.u(2.5))
                     .child(keycap("filter-key", t(cx, key::CHEATS_FILTER_KEY), cx))
                     .child(text(Text::Meta, shown_text(shown, cx), cx).flex_none().text_color(tk.color.text_4))
-                    .child(self.saved_bar(&game.id, sheet, running, cx)),
+                    .child(self.saved_bar(&game.id, sheet, running, cx))
+                    .child(self.list_menu(&game.id, sheet, printed, cx)),
             )
             .rows(items)
             .when(shown == 0, |list| {

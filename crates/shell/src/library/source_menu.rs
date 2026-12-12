@@ -57,6 +57,7 @@ fn caption(label: &Label, cx: &App) -> SharedString {
         Label::Unimport => t(cx, key::PAGE_TABLE_REMOVE),
         Label::Version => t(cx, key::LIBRARY_SOURCE_VERSION),
         Label::Overlay => t(cx, key::PAGE_OVERLAY),
+        Label::Hotkeys => t(cx, key::PAGE_HOTKEYS),
     }
 }
 
@@ -103,6 +104,6 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
                 remove_from_game(library, &id, &trainer, window, cx);
             }
         }
-        Entry::Use(false) | Entry::Version | Entry::Overlay => {}
+        Entry::Use(false) | Entry::Version | Entry::Overlay | Entry::Hotkeys => {}
     }
 }

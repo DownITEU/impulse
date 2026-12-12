@@ -83,14 +83,8 @@ impl Hotkeys {
         });
         let clash = match asked {
             Ok(()) => {
-                let (trainer, trainers, input) = (sheet.trainer.clone(), self.trainers.clone(), self.input.clone());
-                trainers.update(cx, |trainers, cx| {
-                    trainers.rebind(&trainer, |sheet, cx| Hotkeys::slots_with(&self.store, input.read(cx), sheet), cx);
-                });
-                if self.runs.read(cx).is_live(game) {
-                    self.arm(cx);
-                }
-                return;
+                let trainer = sheet.trainer.clone();
+                return self.rebound(&[trainer], cx);
             }
             // A press that ended as the window went inactive has no one to answer it.
             Err(_) if !window.is_window_active() => return,

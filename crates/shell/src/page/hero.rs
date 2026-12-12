@@ -167,8 +167,8 @@ impl Hero {
             .child(self.more(game, covered, cx))
     }
 
-    /// `⋯`: the game's group (its sources, its overlay mode) then the engine in use's, unless a run holds its install:
-    /// then the overlay modes alone.
+    /// `⋯`: the game's group (its sources, its overlay mode and hotkeys) then the engine in use's, unless a run holds its
+    /// install: then its overlay mode and hotkeys alone.
     fn more(&self, game: &Game, covered: bool, cx: &Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let trainers = self.trainers.read(cx);
@@ -176,10 +176,16 @@ impl Hero {
         let modes: Vec<SharedString> = overlay_modes().map(|(_, caption)| t(cx, *caption)).collect();
         let mode = overlay_modes().position(|(choice, _)| *choice == trainers.game_profile(&game.id).overlay());
         let menu = match held {
-            true => SourceMenu { options: modes.clone(), actions: Vec::new(), current: mode.unwrap_or(usize::MAX), engine: usize::MAX },
+            true => SourceMenu {
+                options: vec![t(cx, key::PAGE_OVERLAY), t(cx, key::PAGE_HOTKEYS)],
+                actions: vec![Entry::Overlay, Entry::Hotkeys],
+                current: usize::MAX,
+                engine: usize::MAX,
+            },
             false => source_options(self.library.read(cx), game, cx),
         };
-        let (overlay, version) = (menu.at(&Entry::Overlay), menu.at(&Entry::Version));
+        let (overlay, version, hotkeys) = (menu.at(&Entry::Overlay), menu.at(&Entry::Version), menu.at(&Entry::Hotkeys));
+        let switch = HOTKEYS.iter().position(|(on, _)| *on == trainers.game_profile(&game.id).hotkeys);
         let SourceMenu { options, actions, current, engine } = menu;
         let head = game.engine.as_ref().and_then(|engine| self.engines.read(cx).list().iter().find(|(on, _)| on.id == *engine));
         let head = head.map(|(engine, _)| said(cx, &engine.name));
@@ -191,10 +197,6 @@ impl Hero {
         let on_event = move |event, window: &mut Window, cx: &mut App| {
             hero.update(cx, |hero, cx| {
                 match event {
-                    MenuEvent::Pick(at) if held => {
-                        hero.menu = false;
-                        hero.set_overlay(&id, at, cx);
-                    }
                     MenuEvent::Pick(at) => {
                         hero.menu = false;
                         if !hero.runs.read(cx).holds(&id)
@@ -204,13 +206,14 @@ impl Hero {
                             pick_source(&hero.library, &hero.picker, id.clone(), entry.clone(), window, cx);
                         }
                     }
-                    MenuEvent::PickIn(row, at) if Some(row) == overlay => {
+                    MenuEvent::PickIn(row, at) => {
                         hero.menu = false;
-                        hero.set_overlay(&id, at, cx);
-                    }
-                    MenuEvent::PickIn(_, at) => {
-                        hero.menu = false;
-                        hero.trainers.update(cx, |trainers, cx| trainers.choose_release(at, cx));
+                        match actions.get(row) {
+                            Some(Entry::Overlay) => hero.set_overlay(&id, at, cx),
+                            Some(Entry::Hotkeys) => hero.set_hotkeys(&id, at, cx),
+                            Some(Entry::Version) => hero.trainers.update(cx, |trainers, cx| trainers.choose_release(at, cx)),
+                            _ => {}
+                        }
                     }
                     MenuEvent::Open(open) => {
                         hero.menu = open;
@@ -228,7 +231,7 @@ impl Hero {
             .align(Align::End)
             .width(px(MENU))
             .open(self.menu);
-        let menu = menu.group(0, t(cx, if held { key::PAGE_OVERLAY } else { key::PAGE_MENU_GAME }), None);
+        let menu = menu.group(0, t(cx, key::PAGE_MENU_GAME), None);
         let menu = match head {
             Some(head) if !held => menu.group(engine, head, None),
             _ => menu,
@@ -245,6 +248,10 @@ impl Hero {
             Some(at) => menu.branch(at, modes, mode),
             None => menu,
         };
+        let menu = match hotkeys {
+            Some(at) => menu.branch(at, HOTKEYS.iter().map(|(_, caption)| t(cx, *caption)), switch),
+            None => menu,
+        };
         menu.tip(tip(label))
     }
 
@@ -254,6 +261,12 @@ impl Hero {
             self.trainers.update(cx, |trainers, cx| trainers.set_overlay(game, mode, cx));
         }
     }
+
+    fn set_hotkeys(&self, game: &GameId, at: usize, cx: &mut App) {
+        if let Some(&(on, _)) = HOTKEYS.get(at) {
+            self.trainers.update(cx, |trainers, cx| trainers.set_hotkeys(game, on, cx));
+        }
+    }
 }
 
 /// The `⋯` menu's least width.
@@ -261,11 +274,14 @@ const MENU: f32 = 300.;
 
 /// The game's own overlay mode: the OVERLAY tab's, IN-GAME, OVER THE GAME, OFF.
 const OVERLAY_MODES: [(Option<OverlayMode>, Key); 4] = [
-    (None, key::PAGE_OVERLAY_DEFAULT),
+    (None, key::PAGE_AS_SETTINGS),
     (Some(OverlayMode::InGame), key::OVERLAY_MODE_IN_GAME),
     (Some(OverlayMode::Over), key::OVERLAY_MODE_OVER),
     (Some(OverlayMode::Off), key::OFF),
 ];
+
+/// The game's own hotkeys switch: the app's, on, off.
+const HOTKEYS: [(Option<bool>, Key); 3] = [(None, key::PAGE_AS_SETTINGS), (Some(true), key::ON), (Some(false), key::OFF)];
 
 /// The modes the menu lists: never OVER THE GAME under Wine, where it does not work.
 fn overlay_modes() -> impl Iterator<Item = &'static (Option<OverlayMode>, Key)> {

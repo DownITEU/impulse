@@ -90,7 +90,11 @@ impl Hotkeys {
         })
         .detach();
         cx.subscribe(&trainers, |hotkeys, trainers, event: &TrainerEvent, cx| {
-            let TrainerEvent::Installed(game) = event else { return };
+            let game = match event {
+                TrainerEvent::Installed(game) => game,
+                TrainerEvent::HotkeysSwitched(game) if hotkeys.runs.read(cx).live() == Some(game) => return hotkeys.arm(cx),
+                _ => return,
+            };
             let slots = trainers.read(cx).sheet(game).map(|sheet| hotkeys.slots(sheet, cx));
             if let Some(slots) = slots {
                 trainers.update(cx, |trainers, cx| trainers.bind(game, slots, cx));
@@ -143,6 +147,11 @@ impl Hotkeys {
         self.store.enabled()
     }
 
+    /// Whether `game`'s hotkeys fire: its own switch, else the app's.
+    pub fn enabled_for(&self, game: &GameId, cx: &App) -> bool {
+        self.trainers.read(cx).game_profile(game).hotkeys.unwrap_or(self.store.enabled())
+    }
+
     pub fn game_only(&self) -> bool {
         self.store.game_only()
     }
@@ -177,19 +186,61 @@ impl Hotkeys {
         self.dismiss(window, cx);
         self.cancel(cx);
         self.store.reset();
-        let (trainers, input) = (self.trainers.clone(), self.input.clone());
         let mut held: Vec<Ref> = Vec::new();
-        for sheet in trainers.read(cx).sheets() {
+        for sheet in self.trainers.read(cx).sheets() {
             if !held.contains(&sheet.trainer) {
                 held.push(sheet.trainer.clone());
             }
         }
+        self.rebound(&held, cx);
+    }
+
+    /// `reset` for `game`'s trainer alone.
+    pub fn reset_game(&mut self, game: &GameId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(trainer) = self.trainers.read(cx).sheet(game).map(|sheet| sheet.trainer.clone()) else { return };
+        self.dismiss(window, cx);
+        self.cancel(cx);
+        self.store.forget(&trainer);
+        self.rebound(&[trainer], cx);
+    }
+
+    /// Whether a slot of `game`'s trainer holds a choice of the user's.
+    pub fn chose(&self, game: &GameId, cx: &App) -> bool {
+        self.trainers.read(cx).sheet(game).is_some_and(|sheet| self.store.chose(&sheet.trainer))
+    }
+
+    /// Whether `game`'s trainer holds numpad keys `adapt_numpad` can move.
+    pub fn adaptable(&self, game: &GameId, cx: &App) -> bool {
+        let Some(sheet) = self.trainers.read(cx).sheet(game) else { return false };
+        let input = self.input.read(cx);
+        self.store.adaptable(&sheet.trainer, sheet.cheats(), |chord| input.taken(Owner::Trainer, chord))
+    }
+
+    /// Moves the numpad keys of `game`'s trainer to the main block, for a keyboard without a numpad.
+    pub fn adapt_numpad(&mut self, game: &GameId, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss(window, cx);
+        self.cancel(cx);
+        let app: &App = cx;
+        let Some(sheet) = self.trainers.read(app).sheet(game) else { return };
+        let input = self.input.read(app);
+        self.store.adapt_numpad(&sheet.trainer, sheet.cheats(), |chord| input.taken(Owner::Trainer, chord));
+        let trainer = sheet.trainer.clone();
+        self.rebound(&[trainer], cx);
+    }
+
+    /// Lays the store's choices over the sheets of `held`, then binds the live run's anew when it is one of them: arming
+    /// drops a press still queued.
+    fn rebound(&mut self, held: &[Ref], cx: &mut Context<Self>) {
+        let (trainers, input) = (self.trainers.clone(), self.input.clone());
         trainers.update(cx, |trainers, cx| {
-            for trainer in &held {
+            for trainer in held {
                 trainers.rebind(trainer, |sheet, cx| Self::slots_with(&self.store, input.read(cx), sheet), cx);
             }
         });
-        self.arm(cx);
+        let live = self.runs.read(cx).live().and_then(|game| trainers.read(cx).sheet(game));
+        if live.is_some_and(|sheet| held.contains(&sheet.trainer)) {
+            self.arm(cx);
+        }
     }
 
     pub fn set_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
@@ -274,7 +325,7 @@ impl Hotkeys {
         cx.notify();
         let (tx, mut presses) = mpsc::unbounded();
         let scope = if self.store.game_only() { Scope::Game } else { Scope::Anywhere };
-        let live = self.runs.read(cx).live().filter(|_| self.store.enabled());
+        let live = self.runs.read(cx).live().filter(|game| self.enabled_for(game, cx));
         let sheet = live.and_then(|game| self.trainers.read(cx).sheet(game));
         let mut bound = Vec::new();
         for (index, slots) in sheet.iter().flat_map(|sheet| sheet.hotkeys.iter().enumerate()) {

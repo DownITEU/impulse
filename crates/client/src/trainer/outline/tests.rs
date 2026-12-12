@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use model::{Args, Cheat, Kind, Shown, Text};
 
@@ -35,14 +35,31 @@ fn sheet(cheats: Vec<Cheat>) -> Sheet {
 
 /// Each line in short: `s:id rows`, `g:id level rows`, `u:id rows`, `r:index level depth number`.
 fn drawn(sheet: &Sheet, shows: Option<&dyn Fn(usize) -> bool>, opened: &[&str]) -> Vec<String> {
+    drawn_but(sheet, shows, opened, &[])
+}
+
+fn drawn_but(sheet: &Sheet, shows: Option<&dyn Fn(usize) -> bool>, opened: &[&str], hidden: &[&str]) -> Vec<String> {
     let opened: HashSet<String> = opened.iter().map(|id| (*id).to_owned()).collect();
+    let hidden: BTreeSet<String> = hidden.iter().map(|id| (*id).to_owned()).collect();
     let short = |line: Line| match line {
         Line::Section { id, rows, folded, .. } => format!("s:{id} {rows}{}", if folded { " folded" } else { "" }),
         Line::Group { id, level, rows, folded, .. } => format!("g:{id} {level} {rows}{}", if folded { " folded" } else { "" }),
         Line::Unsupported { id, rows, open, .. } => format!("u:{id} {rows:?}{}", if open { " open" } else { "" }),
         Line::Row { index, level, depth, number } => format!("r:{index} {level} {depth} {number}"),
     };
-    sheet.lines(shows, &opened).into_iter().map(short).collect()
+    sheet.lines(shows, &opened, &hidden).into_iter().map(short).collect()
+}
+
+#[test]
+fn a_hidden_section_draws_nothing_and_the_numbers_after_it_stay() {
+    let mut sheet = sheet(vec![row("a", &["inv"]), row("b", &["world"]), row("c", &["inv"]), row("d", &["skills"])]);
+    sheet.pinned = [2].into();
+    let sections: Vec<_> = sheet.sections().collect();
+    assert_eq!(sections, [("inv", 0, 1), ("world", 1, 1), ("skills", 3, 1)], "Pinned is no section to hide");
+    assert_eq!(
+        drawn_but(&sheet, None, &[], &["world", PINNED]),
+        [format!("s:{PINNED} 1"), "r:2 0 0 1".into(), "s:inv 1".into(), "r:0 0 0 2".into(), "s:skills 1".into(), "r:3 0 0 4".into()]
+    );
 }
 
 #[test]

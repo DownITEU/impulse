@@ -1,7 +1,7 @@
 //! The panel's views, made from the owners' state once per burst of changes; each goes out only when it changed.
 
 use std::{
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     mem,
     ops::BitOr,
     sync::Arc,
@@ -224,7 +224,8 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
     let mut sections: Vec<Section> = Vec::new();
     // An unsupported line's rows follow it: the wire holds them in the line.
     let mut held = 0;
-    for line in sheet.lines(Some(&|_| true), &HashSet::new()) {
+    // The panel is its own view: it hides no section.
+    for line in sheet.lines(Some(&|_| true), &HashSet::new(), &BTreeSet::new()) {
         let line = match line {
             Line::Section { id, first, .. } => {
                 let name = if id == PINNED { t(cx, key::CHEATS_PINNED) } else { section(&sheet.cheats()[first], cx) };

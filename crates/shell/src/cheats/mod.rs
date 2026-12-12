@@ -5,6 +5,7 @@ mod collections;
 mod controls;
 mod heads;
 mod list;
+mod list_menu;
 mod notes;
 mod printed;
 mod row;
@@ -28,11 +29,12 @@ pub use collections::DEFAULT_ICON;
 use printed::{Printed, number};
 pub use printed::{kinds_of, section};
 
-/// The open dropdown; both hold a cheat's or a collection's index in the shown trainer.
+/// The open dropdown: a cheat's or a collection's, by its index in the shown trainer, or the list's own.
 #[derive(Clone, Copy, PartialEq)]
 enum Menu {
     Cheat(usize),
     Collection(usize),
+    List,
 }
 
 /// The collection editor closed: whoever drew it takes the focus back.
@@ -215,6 +217,7 @@ impl CheatList {
                 }
             }
             TrainerEvent::Sent { game, index, value } => self.sent(game, *index, *value, window, cx),
+            TrainerEvent::HotkeysSwitched(_) => {}
             TrainerEvent::Changed(game) => {
                 // A device may have deleted a collection: an open menu's index would mean another.
                 if matches!(self.menu, Some(Menu::Collection(_))) {

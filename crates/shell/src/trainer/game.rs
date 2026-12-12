@@ -1,0 +1,37 @@
+//! What the user keeps about a game itself (`GameProfile`): the star, the map's teleport height, its overlay mode and
+//! hotkeys switch.
+
+use client::{library::GameId, profile::OverlayMode};
+use gpui_kit::Context;
+
+use super::{TrainerEvent, Trainers};
+
+impl Trainers {
+    pub fn toggle_favorite(&mut self, game: &GameId, cx: &mut Context<Self>) {
+        let record = self.library.read(cx).game(game).and_then(|listed| listed.record_id().cloned());
+        self.profiles.edit_game(game, |profile| profile.toggle_favorite(record.as_ref()));
+        cx.emit(TrainerEvent::Changed(game.clone()));
+        cx.notify();
+    }
+
+    /// The map's TELEPORT HEIGHT for the game, as kept (not a number is 0). Only the map shows it: no `TrainerEvent`.
+    pub fn set_teleport_lift(&mut self, game: &GameId, lift: f64) -> f64 {
+        let lift = if lift.is_finite() { lift } else { 0. };
+        self.profiles.edit_game(game, |profile| profile.teleport_lift = (lift != 0.).then_some(lift));
+        lift
+    }
+
+    /// The game's own overlay mode; `None`: the OVERLAY tab's.
+    pub fn set_overlay(&mut self, game: &GameId, mode: Option<OverlayMode>, cx: &mut Context<Self>) {
+        self.profiles.edit_game(game, |profile| profile.set_overlay(mode));
+        cx.emit(TrainerEvent::Changed(game.clone()));
+        cx.notify();
+    }
+
+    /// The game's own hotkeys switch; `None`: the app's.
+    pub fn set_hotkeys(&mut self, game: &GameId, on: Option<bool>, cx: &mut Context<Self>) {
+        self.profiles.edit_game(game, |profile| profile.hotkeys = on);
+        cx.emit(TrainerEvent::HotkeysSwitched(game.clone()));
+        cx.notify();
+    }
+}

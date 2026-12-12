@@ -326,7 +326,7 @@ impl Hud {
     }
 
     fn session(&self, game: &Game, cx: &App) -> Div {
-        session_panel(self.runs.read(cx), self.trainers.read(cx), game, false, hotkeys_scope(&self.hotkeys, cx), cx)
+        session_panel(self.runs.read(cx), self.trainers.read(cx), game, false, hotkeys_scope(&self.hotkeys, &game.id, cx), cx)
     }
 }
 

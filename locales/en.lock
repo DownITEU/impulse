@@ -54,6 +54,7 @@ page-add-manually 90ddfdf339769109
 page-signed-out fb3e1b868e36de19
 page-admin e44e9c1fd82db4af
 page-overlay 308024dbf57c3a36
+page-hotkeys 7db974cc73840b12
 page-star 0dae1e2d87b5b807
 page-unstar e3cd42327c1eba5e
 page-folder d171d5ae54067941
@@ -76,7 +77,7 @@ page-table-removed 99ebf7ec1c19cb0c
 page-undo 586ccf016bde6800
 page-table-mods 612662de884272e2
 page-table-wait 6b5ed59b7a519b02
-page-overlay-default a6f2bfd91e44be5a
+page-as-settings f02135bbab33553c
 page-custom ac83e933b42addf6
 page-live 9f08bd26b116e6ac
 page-active 9137db1cd7fc0003
@@ -314,6 +315,13 @@ cheats-save fd712c74849dcd27
 cheats-saved 02583249293c355c
 cheats-save-tip c297a39f77c077a8
 cheats-reset 1e95a2c9e99cd99f
+cheats-menu 6f6786de503eaf7c
+cheats-menu-categories d585e2a43cf2307b
+cheats-menu-keyboard 84beb6b30a4635a1
+cheats-menu-numpad 21adbaf18ec8494d
+cheats-menu-reset-hotkeys ba4e19517538ddc6
+cheats-menu-reset-filters bc6865ac0933cce8
+cheats-reset-hotkeys-ask b6256e6d8134c31b
 cheats-no-collections 93dc105c66357934
 cheats-collect-tip 63850df4be0c1390
 cheats-edit 2beacba779ef6e15

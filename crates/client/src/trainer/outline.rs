@@ -1,11 +1,11 @@
 //! The list's shape: sections, deeper groups as sub-headers, a row under its parent, a value's actions on its row, what
-//! cannot be set folded at the end of its group. What pins do not change is made with the sheet; pins, folds and a
-//! filter apply per draw.
+//! cannot be set folded at the end of its group. What pins do not change is made with the sheet; pins, folds, hidden
+//! sections and a filter apply per draw.
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use model::{Cheat, Kind};
 
@@ -97,8 +97,9 @@ impl Sheet {
     }
 
     /// The lines a list draws: Pinned (each pinned row with what nests under it), then each section in the trainer's
-    /// order. `shows` filters the rows, and folds do not apply while it does; `opened` holds the unsupported lines open.
-    pub fn lines(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>) -> Vec<Line<'_>> {
+    /// order but the `hidden` ones. `shows` filters the rows, and folds do not apply while it does; `opened` holds the
+    /// unsupported lines open.
+    pub fn lines(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>) -> Vec<Line<'_>> {
         let mut walk = Walk { sheet: self, shows, opened, lines: Vec::new(), open: Vec::new(), number: 0 };
         let mut pinned: Vec<usize> = self.own_rows().filter(|&index| self.in_pinned(index)).collect();
         // A family together, whatever lies between its rows in the trainer.
@@ -111,6 +112,11 @@ impl Sheet {
             walk.close();
         }
         for (id, rows) in self.buckets() {
+            if hidden.contains(id) {
+                // Numbered still: a row keeps its number whatever is hidden.
+                walk.number += rows.len();
+                continue;
+            }
             walk.enter(id, 0, self.outline.root[rows[0]], None);
             for index in rows {
                 let groups = &self.cheats[self.outline.root[index]].shown.groups;
@@ -130,6 +136,11 @@ impl Sheet {
             }
         }
         walk.lines
+    }
+
+    /// Each section in the trainer's order, Pinned left out: its id, the row that names it and how many rows it holds.
+    pub fn sections(&self) -> impl Iterator<Item = (&str, usize, usize)> {
+        self.buckets().into_iter().map(|(id, rows)| (id, self.outline.root[rows[0]], rows.len()))
     }
 
     /// The rows drawn on their own: all but a value's actions.
