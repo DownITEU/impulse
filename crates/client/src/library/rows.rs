@@ -8,7 +8,7 @@ use std::{
 };
 
 use launchers::Found;
-use model::{AppKind, Image, Ref, StoreId};
+use model::{AppKind, Ref, StoreId};
 
 use super::{
     Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, facts, installs, picked::Pick, sources, store, title,
@@ -59,20 +59,23 @@ pub fn scan(all: &Arc<Vec<model::Game>>, picked: &PickedSnapshot, paths: &Paths)
         log::debug!("moved: {from} -> {to}");
     }
     let keep = (!all.is_empty()).then(|| Installs(found.clone()));
-    squares(&found, &Media::Pictures.dir(paths));
+    squares(&found, &picks, &Media::Pictures.dir(paths));
     (list(all, found, picks, moves, paths), keep)
 }
 
-/// Makes the square of each game's local cover not made yet: `list` only finds them, so the kept list at start never
-/// waits on a decode (blocking: a decode each).
-fn squares(found: &[Found], cache: &Path) {
+/// Makes the square of each game's local cover or icon not made yet, picks included: `list` only finds them, so the
+/// kept list at start never waits on a decode (blocking: a decode each).
+pub(super) fn squares(found: &[Found], picks: &[Pick], cache: &Path) {
     let started = Instant::now();
-    let covers = found.iter().filter(|found| found.install.kind == AppKind::Game).filter_map(|found| match &found.install.art.cover {
-        Some(Image::File(cover)) => Some(cover),
-        _ => None,
-    });
-    let made = covers.filter_map(|cover| media::square(cache, cover, Squares::Make)).count();
+    let picked = picks.iter().filter_map(|pick| pick.found.as_ref());
+    let listed = found.iter().chain(picked).filter(|found| listed(found));
+    let made = listed.filter_map(|found| media::thumbnail(cache, &found.install.art, Squares::Make)).count();
     log::debug!("squares: {made} in {:?}", started.elapsed());
+}
+
+/// Whether `found` makes a row: a game, or what a record names (a tool, runtime or DLC no record names stays out).
+fn listed(found: &Found) -> bool {
+    found.install.kind == AppKind::Game || !found.matches.is_empty()
 }
 
 /// The rows `found` and `picks` make with `all`: a pick goes to the row it is kept by (or that row's install `moves`
@@ -105,8 +108,7 @@ pub(super) fn list(
     let row = |id: GameId, mut found: Found| {
         found.matches.retain(|matched| by_id.contains_key(&matched.record));
         let Some(entry) = found.matches.first().map(|matched| by_id[&matched.record]) else {
-            // A tool, runtime or DLC no record names stays out.
-            return (found.install.kind == AppKind::Game).then(|| game(id, None, Some(found), None, art_cache));
+            return listed(&found).then(|| game(id, None, Some(found), None, art_cache));
         };
         let title_app = steam_apps.get(&title(entry)).copied();
         // The title's other releases, then the install's other games (a collection's), one per trainer.

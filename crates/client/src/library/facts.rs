@@ -1,6 +1,7 @@
 //! What a row shows of its game. Its name: the catalog record's, the launcher's own, the folder's. Its pictures, each
 //! from the first that can show: the launcher's own (it has art of every game it installed, a catalog only of some),
-//! Steam's art of the title, then the record's.
+//! Steam's art of the title, then the record's. The small square is the launcher's cover or icon cut small, then the
+//! record's thumbnail, then a launcher icon that is a URL.
 
 use std::path::Path;
 
@@ -19,7 +20,7 @@ pub(super) struct Facts {
 }
 
 /// `app`: the Steam app of the install or its title (blocking: a file check per picture). A square is only found: the
-/// scan makes them (`media::square`).
+/// scan makes them (`media::thumbnail`).
 pub(super) fn of(app: Option<u32>, record: Option<&model::Game>, install: Option<&Install>, cache: &Path) -> Facts {
     let art = install.map(|install| &install.art);
     let usable = |image: Option<Image>| image.filter(|image| media::usable(cache, image));
@@ -27,18 +28,17 @@ pub(super) fn of(app: Option<u32>, record: Option<&model::Game>, install: Option
     let catalog = |pick: fn(&model::Game) -> &Option<String>| usable(record.and_then(|record| pick(record).clone()).map(Image::Url));
     let steam = usable(app.map(|app| Image::Url(launchers::steam_hero(app))));
     let cover = launcher(|art| &art.cover);
-    let square = match &cover {
-        Some(Image::File(path)) => media::square(cache, path, Squares::Reuse).map(Image::File),
-        _ => None,
-    };
+    let square = art.and_then(|art| media::thumbnail(cache, art, Squares::Reuse)).map(Image::File);
     // A portrait cover is the banner's last resort: cut wide, but art all the same.
     let mut heroes = [launcher(|art| &art.hero), steam, catalog(|record| &record.cover), cover].into_iter().flatten();
     let hero = heroes.next();
+    // A launcher icon that is a file, maybe an executable, is never drawn raw: only its square.
+    let icon = || launcher(|art| &art.icon).filter(|icon| matches!(icon, Image::Url(_)));
     Facts {
         name: name(record, install),
         spare: heroes.find(|next| Some(next) != hero.as_ref()),
         hero,
-        thumbnail: square.or_else(|| catalog(|record| &record.thumbnail)).or_else(|| launcher(|art| &art.icon)),
+        thumbnail: square.or_else(|| catalog(|record| &record.thumbnail)).or_else(icon),
     }
 }
 
@@ -92,13 +92,31 @@ mod tests {
         let art = Art { hero: url("hero"), cover: Some(Image::File(cover.clone())), icon: url("icon") };
         let local = Install { art, ..install(None, r"C:\Games\Folder") };
         assert_eq!(of(None, Some(&record), Some(&local), &cache).thumbnail, url("thumb"), "no square until the scan made it");
-        let square = media::square(&cache, &cover, Squares::Make);
+        let square = media::thumbnail(&cache, &local.art, Squares::Make);
         let facts = of(None, Some(&record), Some(&local), &cache);
         assert_eq!((facts.hero, facts.spare), (url("hero"), url("cover")), "the launcher's hero, the record's next");
         assert_eq!(facts.thumbnail, square.map(Image::File));
         let gone = Install { art: Art { cover: Some(Image::File(cache.join("gone.jpg"))), ..local.art.clone() }, ..local.clone() };
         assert_eq!(of(None, Some(&record), Some(&gone), &cache).thumbnail, url("thumb"), "a cover gone: the record's");
         assert_eq!(of(None, None, Some(&gone), &cache).thumbnail, url("icon"), "then the launcher's icon");
+        let _ = fs::remove_dir_all(cache);
+    }
+
+    #[test]
+    fn an_icon_file_shows_only_as_its_square_which_leads_the_records_thumbnail() {
+        let cache = env::temp_dir().join(format!("impulse-facts-icon-{}", process::id()));
+        fs::create_dir_all(&cache).unwrap();
+        let icon = cache.join("icon.png");
+        image::RgbaImage::new(8, 8).save_with_format(&icon, image::ImageFormat::Png).unwrap();
+        let mut record = crate::library::tests::record("wand:1", "t", "steam:1", None);
+        record.thumbnail = Some("thumb".into());
+        let art = Art { icon: Some(Image::File(icon)), ..Art::default() };
+        let local = Install { art, ..install(None, r"C:\Games\Folder") };
+        assert_eq!(of(None, None, Some(&local), &cache).thumbnail, None, "a file icon is never drawn raw");
+        assert_eq!(of(None, Some(&record), Some(&local), &cache).thumbnail, url("thumb"));
+        let square = media::thumbnail(&cache, &local.art, Squares::Make).map(Image::File);
+        assert!(square.is_some());
+        assert_eq!(of(None, Some(&record), Some(&local), &cache).thumbnail, square);
         let _ = fs::remove_dir_all(cache);
     }
 

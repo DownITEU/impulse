@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use model::{AppKind, Install};
+use model::{AppKind, Art, Image, Install};
 
 use super::{
     found, inside,
@@ -29,10 +29,12 @@ pub fn apps() -> Vec<Install> {
             let exe = registry::string(&key, "exe").and_then(|exe| inside(Path::new(&exe).strip_prefix(&location).ok()?.to_str()?));
             // A DLC names the game it belongs to.
             let dlc = registry::string(&key, "dependsOn").is_some();
+            let icon = location.join(format!("goggame-{id}.ico"));
             Some(Install {
                 label: registry::string(&key, "gameName"),
                 kind: if dlc { AppKind::Extra } else { AppKind::Game },
                 exe,
+                art: Art { icon: icon.is_file().then_some(Image::File(icon)), ..Art::default() },
                 ..found(&format!("gog:{id}"), location)?
             })
         })

@@ -418,6 +418,26 @@ fn an_install_no_record_names_is_a_game_by_its_launchers_name_but_a_tool_is_not_
     assert_eq!(found, (Some(&list.games[0].id), None, "Unnamed Game", "STEAM"), "found by its row, as its launcher names it");
 }
 
+#[test]
+fn the_scan_makes_the_square_of_each_install_it_lists_a_tool_a_record_names_included() {
+    let cache = env::temp_dir().join(format!("impulse-rows-squares-{}", process::id()));
+    fs::create_dir_all(&cache).unwrap();
+    let all = catalog();
+    let tool = |name: &str, matches: &[(&Ref, Option<u32>)]| {
+        let icon = cache.join(format!("{name}.png"));
+        image::RgbaImage::new(8, 8).save_with_format(&icon, image::ImageFormat::Png).unwrap();
+        let mut found = found(Origin::Launcher(StoreId::parse("gog:1").unwrap()), r"C:\GOG\Tool", matches);
+        (found.install.kind, found.install.art.icon) = (AppKind::Extra, Some(model::Image::File(icon)));
+        found
+    };
+    let (named, unnamed) = (tool("named", &[(&all[3].id, None)]), tool("unnamed", &[]));
+    super::rows::squares(&[named.clone(), unnamed.clone()], &[], &cache);
+    let square = |found: &Found| crate::media::thumbnail(&cache, &found.install.art, crate::media::Squares::Reuse);
+    assert!(square(&named).is_some());
+    assert_eq!(square(&unnamed), None, "not listed, not made");
+    let _ = fs::remove_dir_all(cache);
+}
+
 fn searched(finds: &[Find], query: &str) -> Vec<usize> {
     rank(finds, query, |find| (&find.search, find.row.is_some()))
 }

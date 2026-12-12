@@ -16,7 +16,7 @@ use model::{FailureKind, Image};
 use sha2::{Digest, Sha256};
 
 use square::is_square;
-pub use square::{Squares, square};
+pub use square::{Squares, thumbnail};
 
 use crate::{
     Registry,
@@ -238,6 +238,23 @@ mod tests {
 
     use super::*;
     use crate::Capabilities;
+
+    #[test]
+    fn the_panel_gets_a_square_but_not_its_source_or_another_file_of_the_cache() {
+        let cache = std::env::temp_dir().join(format!("impulse-media-panel-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&cache);
+        fs::create_dir_all(&cache).unwrap();
+        let source = cache.join("icon.png");
+        image::RgbaImage::new(8, 8).save_with_format(&source, image::ImageFormat::Png).unwrap();
+        let art = model::Art { icon: Some(Image::File(source.clone())), ..model::Art::default() };
+        let square = thumbnail(&cache, &art, Squares::Make).unwrap();
+        assert_eq!(panel_art(&cache, &Image::File(square.clone())), fs::read(&square).ok());
+        assert_eq!(panel_art(&cache, &Image::File(source)), None, "the source is another file of this PC");
+        let other = cache.join("other.png");
+        fs::write(&other, b"not a square").unwrap();
+        assert_eq!(panel_art(&cache, &Image::File(other)), None);
+        let _ = fs::remove_dir_all(cache);
+    }
 
     /// Answers `<path>` with its bytes, `gone` with `NotFound`, `refused` with `Refused`; counts requests.
     struct Server(AtomicUsize);

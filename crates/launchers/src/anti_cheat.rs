@@ -6,17 +6,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use model::{AntiCheat, Install, Origin, normalize_folder};
+use model::{AntiCheat, Install, normalize_folder};
 
 /// The anti-cheat the marker names in `install`'s folders show: its location, its start executable's folder, the
 /// folder of each of `record_exes` (the version files of the records it matches), and an Unreal game's
 /// `<game>\Binaries\Win64`. Sorted, without repeats (blocking).
 pub fn read(install: &Install, record_exes: &[&str]) -> Vec<AntiCheat> {
     let location = &install.location;
-    let start = match &install.origin {
-        Origin::Picked(exe) => Some(exe.clone()),
-        Origin::Launcher(_) => install.exe.as_ref().map(|exe| location.join(exe)),
-    };
+    let start = crate::start_exe(install);
     // A record's path is remote data: only one inside the install is read.
     let versions = record_exes.iter().filter_map(|exe| crate::inside(exe)).map(|exe| location.join(exe));
     let root = children(location);
@@ -91,6 +88,8 @@ fn marker(name: &str, dir: bool) -> Option<AntiCheat> {
 #[cfg(test)]
 mod tests {
     use std::env;
+
+    use model::Origin;
 
     use super::*;
 

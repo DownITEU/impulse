@@ -79,7 +79,7 @@ fn command(
     let id = match origin {
         Origin::Picked(exe) => {
             // A store package's executable starts only through its package (a GDK game's stub exits at once).
-            if let Some(Manifest { family: Some(family), first_app }) = custom::above(exe).find_map(xbox::package_in) {
+            if let Some(Manifest { family: Some(family), first_app, .. }) = custom::above(exe).find_map(xbox::package_in) {
                 return Ok(Some(package(&family, first_app.as_deref())));
             }
             let params = arguments.map(passed).transpose()?.map(str::to_owned);

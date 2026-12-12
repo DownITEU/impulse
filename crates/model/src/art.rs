@@ -14,8 +14,19 @@ pub struct Art {
     pub cover: Option<Image>,
     /// Wide, behind the title.
     pub hero: Option<Image>,
-    /// Small and square.
+    /// Small and square; a file may be an executable, its first icon taken.
     pub icon: Option<Image>,
+}
+
+impl Art {
+    /// Each field still empty, taken from `other`.
+    pub fn fill(&mut self, other: &Art) {
+        for (mine, theirs) in [(&mut self.cover, &other.cover), (&mut self.hero, &other.hero), (&mut self.icon, &other.icon)] {
+            if mine.is_none() {
+                mine.clone_from(theirs);
+            }
+        }
+    }
 }
 
 /// An anti-cheat an install shows signs of: positive evidence only, never proof that a game has none.

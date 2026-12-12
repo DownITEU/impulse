@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use model::Install;
+use model::{Art, Image, Install};
 use sha2::{Digest, Sha256};
 use windows::{Win32::UI::Shell::SHLoadIndirectString, core::HSTRING};
 
@@ -95,6 +95,7 @@ impl Packages {
             }
             install.label = name.and_then(display_name);
             install.exe = gdk.then(|| config_exe(&location)).flatten();
+            install.art = Art { icon: logo_icon(&location, &install.alternates), ..Art::default() };
             Some(install)
         });
         apps.collect()
@@ -141,12 +142,40 @@ fn package_folders() -> HashMap<String, Vec<PathBuf>> {
         .collect()
 }
 
+/// The icon of the first of `location` and `others` whose manifest names a logo (blocking).
+fn logo_icon(location: &Path, others: &[PathBuf]) -> Option<Image> {
+    iter::once(location).chain(others.iter().map(PathBuf::as_path)).find_map(|folder| {
+        let logo = Manifest::read(folder).logo?;
+        logo_file(folder, &logo).map(Image::File)
+    })
+}
+
+/// A manifest's logo in `folder`: the file itself, else its largest `<name>.scale-<N>.<ext>` sibling (Playnite's
+/// `GetUWPGameIcon`); none for a path that leaves the folder (blocking).
+fn logo_file(folder: &Path, logo: &str) -> Option<PathBuf> {
+    let file = folder.join(inside(logo)?);
+    if file.is_file() {
+        return Some(file);
+    }
+    let (stem, ext) = (file.file_stem()?.to_str()?.to_lowercase(), file.extension()?.to_str()?.to_lowercase());
+    let scale = |name: &str| {
+        let name = name.to_lowercase();
+        let digits = name.strip_prefix(&stem)?.strip_prefix(".scale-")?.strip_suffix(&ext)?.strip_suffix('.')?;
+        (!digits.is_empty() && digits.len() <= 9 && digits.bytes().all(|b| b.is_ascii_digit())).then(|| digits.parse::<u32>().ok())?
+    };
+    let siblings = fs::read_dir(file.parent()?).ok()?;
+    let best = siblings.flatten().filter_map(|entry| Some((scale(entry.file_name().to_str()?)?, entry.path())));
+    best.filter(|(_, path)| path.is_file()).max_by_key(|(scale, _)| *scale).map(|(_, path)| path)
+}
+
 /// What a package's manifest names.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Manifest {
     /// `<name>_<publisher id>` of its identity.
     pub(crate) family: Option<String>,
     pub(crate) first_app: Option<String>,
+    /// The first application's logo path, as written.
+    logo: Option<String>,
 }
 
 impl Manifest {
@@ -163,9 +192,17 @@ impl Manifest {
             .and_then(|node| node.attribute("Name"))
             .filter(|name| name.bytes().all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b)));
         let publisher = identity.and_then(|node| node.attribute("Publisher"));
+        let app = first("Application");
+        let visuals = app.and_then(|app| app.descendants().find(|node| node.tag_name().name() == "VisualElements"));
+        let logo = visuals.and_then(|node| {
+            ["Square150x150Logo", "Square70x70Logo", "Square44x44Logo", "Logo"]
+                .into_iter()
+                .find_map(|name| node.attribute(name).filter(|value| !value.trim().is_empty()))
+        });
         Self {
             family: name.zip(publisher).map(|(name, publisher)| format!("{name}_{}", publisher_id(publisher))),
-            first_app: first("Application").and_then(|node| node.attribute("Id")).map(str::to_owned),
+            first_app: app.and_then(|node| node.attribute("Id")).map(str::to_owned),
+            logo: logo.map(str::to_owned),
         }
     }
 }
@@ -245,6 +282,42 @@ mod tests {
         assert_eq!(publisher_id("CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"), "cw5n1h2txyewy");
         assert_eq!(manifest(r#"Name="a\b" Publisher="CN=x""#).family, None, "a name is letters, digits, dots and dashes");
         assert_eq!(Manifest::parse("<Package"), Manifest::default());
+    }
+
+    #[test]
+    fn a_manifests_logo_is_the_first_non_empty_of_the_first_application() {
+        let logo = |visuals: &str| {
+            let xml = format!(
+                "<Package xmlns=\"urn:x\" xmlns:uap=\"urn:y\"><Applications><Application Id=\"A\"><uap:VisualElements {visuals}/></Application>
+                <Application Id=\"B\"><uap:VisualElements Logo=\"other.png\"/></Application></Applications></Package>"
+            );
+            Manifest::parse(&xml).logo
+        };
+        assert_eq!(logo(r#"Logo="l.png" Square44x44Logo="s44.png" Square150x150Logo="s150.png""#).as_deref(), Some("s150.png"));
+        assert_eq!(logo(r#"Logo="l.png" Square150x150Logo=" " Square44x44Logo="s44.png""#).as_deref(), Some("s44.png"));
+        assert_eq!(logo(r#"Logo="l.png""#).as_deref(), Some("l.png"));
+        assert_eq!(logo(r#"DisplayName="x""#), None);
+    }
+
+    #[test]
+    fn a_logo_is_the_file_else_its_largest_scale_and_stays_inside() {
+        let dir = std::env::temp_dir().join(format!("impulse-logo-{}", std::process::id()));
+        let assets = dir.join("Assets");
+        fs::create_dir_all(&assets).unwrap();
+        for name in
+            ["Logo.scale-100.png", "LOGO.scale-200.PNG", "Logo.scale-x.png", "Logo.scale-400.jpg", "Logo.scale-.png", "Logos.scale-900.png"]
+        {
+            fs::write(assets.join(name), []).unwrap();
+        }
+        fs::write(assets.join("Plain.png"), []).unwrap();
+        fs::write(assets.join("Plain.scale-200.png"), []).unwrap();
+        let name = |logo: &str| logo_file(&dir, logo).map(|path| path.file_name().unwrap().to_str().unwrap().to_owned());
+        assert_eq!(name("Assets/Logo.png").as_deref(), Some("LOGO.scale-200.PNG"));
+        assert_eq!(name("Assets/Plain.png").as_deref(), Some("Plain.png"), "the file wins");
+        assert_eq!(name("Assets/Missing.png"), None);
+        assert_eq!(name(r"..\\Assets\\Plain.png"), None);
+        assert_eq!(name(r"C:\\x.png"), None);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
