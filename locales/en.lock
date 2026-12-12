@@ -47,6 +47,8 @@ library-filter 989d02f5330c3896
 picker-filter 80134afefebcea04
 page-search 5ea89a416cb19e56
 page-search-none 4dcd87137090a887
+page-search-games a4628d84f5e23d6e
+page-search-own c1d32cd7db218a23
 page-search-key 372acc03e86db3be
 page-add-game eb2dc1618de01f79
 page-get-on 18e0b7e7e722e3ac
@@ -163,6 +165,12 @@ library-add 50840ee05d5f9da3
 library-add-game 22b588ee5dcbd1d0
 library-resize 4a85d0c0d8bf783d
 library-live 0d23cb4340f75b5e
+library-waiting ba945bb8a7139484
+library-update da64660325b30344
+library-no-trainer ddad5c256b5c7ebb
+library-engine-count 46271a5389e87673
+library-badges-dots f8348ba3688f0c9f
+library-badges-text 0f310ec6cbd883a9
 library-scanning-tag 0a06171298ec6e59
 library-scanning 9f16364e2b3cfaaa
 library-scanning-body 2aa43022548e7e4d
@@ -740,6 +748,10 @@ sidebar 2276b2acdef99e82
 sidebar-hint ec82d22a4fbe60b9
 sidebar-number 4400f825d7669d15
 sidebar-thumbnail 6398d41143a9df85
+badges 3b86cd4be02a27c8
+badges-hint 32073ce620e0c24d
+badges-text 92276065a92875fb
+badges-dots 39ef8f5ca6586981
 panels 4830f09bd20a9676
 panels-hint 7bde5953510650db
 panels-top 796dc4bddff1c856
@@ -1113,6 +1125,7 @@ wand-store-browser 52215ebfa61edb39
 wand-store-browser-hint 21652211b89906c2
 wand-engine 5a4e43ba9c333bc7
 wand-engine-hint 3bea1bbefedc47a8
+wand-engine-tag 537f42100766e00a
 wand-engine-about 0e00a339f9c73fa4
 wand-engine-needs-account cda3ccc14e5e4249
 wand-engine-needs-parts 35f6df77d0513305
@@ -1131,6 +1144,7 @@ tables-kind-about b34ff1c8eda8e67d
 tables-kind-off 2a1365725042be83
 tables-engine cd0e6b7abecca364
 tables-engine-hint fd1db7ac1e8aef52
+tables-engine-tag dce90e12b5b59925
 tables-engine-about 7891ca901e0413f2
 tables-engine-needs-install bac967ab6319649b
 tables-engine-needs-tables a4e54b395acef71b

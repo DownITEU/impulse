@@ -38,6 +38,8 @@ icons! {
     Info = "info",
     Lock = "lock",
     Code = "code",
+    BadgeDots = "badge-dots",
+    BadgeWords = "badge-words",
     Help = "help",
     Expand = "expand",
     Play = "play",

@@ -8,6 +8,7 @@ mod folder_rows;
 mod folders;
 mod fonts;
 mod language;
+mod layout;
 mod look;
 mod look_fields;
 mod mods;
@@ -47,29 +48,10 @@ use super::{
     },
 };
 pub use agreed::Owed;
+pub use layout::{Badges, Lead, Panels};
 use look::Look;
 pub use mods::ModsChoices;
 pub use toasts::{SHOW_FOR, ToastChoices};
-
-/// The leading item of a sidebar row.
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Lead {
-    Number,
-    #[default]
-    Thumbnail,
-}
-
-/// Where the map and session panels sit.
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Panels {
-    /// In a row over the cheat list.
-    #[default]
-    Top,
-    /// In a column beside it.
-    Side,
-}
 
 /// The cues that play, and the WAV the user chose for a cue in place of its tone. A slider and a number fire
 /// on every step of a drag, so they start off.
@@ -118,6 +100,7 @@ pub struct Prefs {
     #[serde(skip_serializing_if = "String::is_empty")]
     accent: String,
     pub lead: Lead,
+    pub badges: Badges,
     /// The game list's width as the user dragged it: 0 hides it, the rail's shows thumbnails only; `None` the default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar: Option<f32>,

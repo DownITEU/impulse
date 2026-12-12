@@ -219,6 +219,7 @@ mod tests {
             id: EngineId::new(name).unwrap(),
             source: source.clone(),
             name: plain(name),
+            tag: plain(name),
             hint: plain(""),
             about: plain(""),
             needs: Vec::new(),

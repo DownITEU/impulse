@@ -12,6 +12,7 @@ pub const KIND_OFF: Key = Key("tables-kind-off");
 pub const ENGINE: Key = Key("tables-engine");
 pub const ENGINE_HINT: Key = Key("tables-engine-hint");
 pub const ENGINE_ABOUT: Key = Key("tables-engine-about");
+pub const ENGINE_TAG: Key = Key("tables-engine-tag");
 pub const ENGINE_NEEDS: [Key; 2] = [Key("tables-engine-needs-install"), Key("tables-engine-needs-tables")];
 pub const FOLDER: Key = Key("tables-folder");
 pub const FOLDER_HINT: Key = Key("tables-folder-hint");

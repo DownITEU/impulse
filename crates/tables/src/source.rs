@@ -24,7 +24,7 @@ use crate::{
     cheat_engine::CheatEngine,
     index::{Entry, Index},
     sheet,
-    texts::{ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, KIND, KIND_ABOUT, KIND_OFF, LUA_ABOUT, NAME, app_text, text},
+    texts::{ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, ENGINE_TAG, KIND, KIND_ABOUT, KIND_OFF, LUA_ABOUT, NAME, app_text, text},
 };
 
 pub struct Tables {
@@ -38,9 +38,9 @@ impl Tables {
     /// Keeps its files under `root` (blocking: drops what no table names).
     /// What the user turns on or off as an engine.
     pub fn engine() -> model::Engine {
-        let (name, hint, about) = (app_text(ENGINE), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
+        let (name, tag, hint, about) = (app_text(ENGINE), app_text(ENGINE_TAG), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
         let needs = ENGINE_NEEDS.map(app_text).into();
-        model::Engine { id: crate::engine(), source: crate::source(), name, hint, about, needs }
+        model::Engine { id: crate::engine(), source: crate::source(), name, tag, hint, about, needs }
     }
 
     pub fn new(root: &Path) -> Self {

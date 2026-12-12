@@ -17,6 +17,7 @@ pub const STORE_BROWSER_HINT: Key = Key("wand-store-browser-hint");
 pub const ENGINE: Key = Key("wand-engine");
 pub const ENGINE_HINT: Key = Key("wand-engine-hint");
 pub const ENGINE_ABOUT: Key = Key("wand-engine-about");
+pub const ENGINE_TAG: Key = Key("wand-engine-tag");
 pub const ENGINE_NEEDS: [Key; 2] = [Key("wand-engine-needs-account"), Key("wand-engine-needs-parts")];
 pub const FOLDER: Key = Key("wand-folder");
 pub const FOLDER_HINT: Key = Key("wand-folder-hint");

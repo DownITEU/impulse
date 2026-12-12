@@ -16,7 +16,7 @@ use tweak_ui::{
 };
 
 use super::{
-    Lead, Panels, Prefs,
+    Badges, Lead, Panels, Prefs,
     look::BASE,
     view::{Menu, SettingsView, row},
 };
@@ -87,7 +87,7 @@ impl SettingsView {
     pub(super) fn appearance(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let knobs = look::knobs(cx).clone();
         let prefs = self.settings.read(cx).prefs();
-        let (lead, panels, banner) = (prefs.lead, prefs.panels, !prefs.no_banner);
+        let (lead, badges, panels, banner) = (prefs.lead, prefs.badges, prefs.panels, !prefs.no_banner);
         let theme = section(key::LOOK_THEME, cx)
             .child(item(t(cx, key::LOOK_PRESET), t(cx, key::LOOK_PRESET_HINT), cx).child(self.save_field(cx)))
             .child(self.cards(cx))
@@ -119,6 +119,13 @@ impl SettingsView {
                 [(key::SIDEBAR_NUMBER, Lead::Number), (key::SIDEBAR_THUMBNAIL, Lead::Thumbnail)],
                 lead,
                 |p, v| p.lead = v,
+                cx,
+            ))
+            .child(self.pref(
+                [key::BADGES, key::BADGES_HINT],
+                [(key::BADGES_TEXT, Badges::Text), (key::BADGES_DOTS, Badges::Dots)],
+                badges,
+                |p, v| p.badges = v,
                 cx,
             ))
             .child(self.pref(

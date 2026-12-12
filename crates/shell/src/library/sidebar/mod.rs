@@ -1,39 +1,42 @@
 //! The game list at the left: favorites first (those not installed after them), a filter, `+ ADD`; and the pane's
 //! notice before there is a game. Its edge sizes it: free, a rail of thumbnails, or hidden.
 
+mod badges;
+mod row;
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Weak},
     time::Duration,
 };
 
-use client::library::{Game, GameId, Support, by_name};
+use badges::{Engine, Look, Mark, Run, Words, hue, marks};
+use client::library::{Game, GameId, by_name};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, ObjectFit, Render, Role as Aria, SharedString, Stateful, Task, Window,
+    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Task, Window,
     component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
-    div, img,
+    div,
     prelude::*,
     px,
 };
+use i18n::Arg;
+use row::section_title;
 use tweak_ui::{
-    Radius, Role, Text, tokens,
-    widgets::{
-        Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, clipped, control, eyebrow, grip, icon, list_row, pressable, text,
-        text_field, tip,
-    },
+    Role, Text, tokens,
+    widgets::{Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, grip, icon, pressable, segmented, text, text_field, tip},
 };
 
 use model::{Failure, Ref};
 
 use super::{GamePicker, Library};
 use crate::{
-    settings::{Lead, Settings},
+    settings::{Badges, Lead, Settings},
     ui::{
         anchor,
         assets::Icon,
         input::{filter_input, slash},
         key, notice_card,
-        text::{failed, t},
+        text::{Texts, failed, t, text as said, tf},
     },
 };
 
@@ -54,6 +57,8 @@ pub struct Marks {
     /// The starred games, installed or not, each with the record it shows as while not listed.
     pub favorites: HashMap<GameId, Option<Ref>>,
     pub live: Option<GameId>,
+    /// A run under way, not live yet.
+    pub waiting: Option<GameId>,
 }
 
 type MarksOf = Box<dyn Fn(&App) -> Marks>;
@@ -61,9 +66,19 @@ type Touring = Box<dyn Fn(&App) -> bool>;
 
 /// A row as made on input; its number is its place across both sections, before any filter.
 enum Entry {
-    Game(Arc<Game>),
+    Game(Listed),
     /// An index into `away`.
     Away(usize),
+}
+
+/// A listed game with what its row says of it, made on input.
+struct Listed {
+    game: Arc<Game>,
+    marks: Vec<Mark>,
+    /// No engine on has a trainer for it.
+    faint: bool,
+    /// Its name and its marks' words: dots alone would say them by color.
+    label: SharedString,
 }
 
 /// A starred catalog game not installed.
@@ -71,6 +86,8 @@ struct Away {
     id: GameId,
     record: Ref,
     name: SharedString,
+    /// Its name and `Not installed`, made with the marks.
+    label: SharedString,
     /// Lower case, for the filter.
     search: String,
     thumbnail: Option<String>,
@@ -100,6 +117,12 @@ pub struct Sidebar {
     away_of: (Weak<Vec<model::Game>>, Vec<(GameId, Ref)>),
     /// Favorites (those not installed after them), then the rest.
     sections: [Vec<Entry>; 2],
+    /// The rows say their marks in words, taller; else in dots.
+    text: bool,
+    /// What the marks were made with: the badges' choice and the texts' revision.
+    badged: (Badges, u64),
+    /// A starred game's that is not installed, made with the others.
+    not_installed: [Mark; 1],
     /// As the user dragged it; the prefs keep it once it rests.
     width: f32,
     /// A width the prefs do not have yet.
@@ -123,7 +146,14 @@ impl Sidebar {
             cx.notify();
         })
         .detach();
-        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        cx.observe(&settings, |sidebar, _, cx| {
+            // A slider's drag or a game's pick changes no mark: the badges' choice or the language does.
+            if sidebar.badged != badging(&sidebar.settings, cx) {
+                sidebar.rebadge(cx);
+            }
+            cx.notify();
+        })
+        .detach();
         let (filter, typed) = filter_input(key::LIBRARY_FILTER, window, cx);
         typed.detach();
         let width = settings.read(cx).prefs().sidebar.unwrap_or(WIDTH);
@@ -143,6 +173,9 @@ impl Sidebar {
             away: Vec::new(),
             away_of: (Weak::new(), Vec::new()),
             sections: Default::default(),
+            text: false,
+            badged: (Badges::Text, 0),
+            not_installed: [Mark { word: SharedString::default(), role: Role::Neutral, framed: true }],
             width,
             unsaved: false,
             _save: Task::ready(()),
@@ -151,7 +184,7 @@ impl Sidebar {
         sidebar
     }
 
-    /// Takes the marks again: new favorites make the rows again, any change redraws them.
+    /// Takes the marks again: new favorites make the rows again, any change their marks.
     pub fn remark(&mut self, cx: &mut Context<Self>) {
         let marks = (self.marks_of)(cx);
         if marks == self.marks {
@@ -159,8 +192,9 @@ impl Sidebar {
         }
         let relist = marks.favorites != self.marks.favorites;
         self.marks = marks;
-        if relist {
-            self.relist(cx);
+        match relist {
+            true => self.relist(cx),
+            false => self.rebadge(cx),
         }
         cx.notify();
     }
@@ -168,16 +202,61 @@ impl Sidebar {
     fn relist(&mut self, cx: &App) {
         self.refresh_away(cx);
         let favorites = &self.marks.favorites;
-        let games = self.library.read(cx).games().iter().map(|game| Entry::Game(game.clone()));
+        let games = self
+            .library
+            .read(cx)
+            .games()
+            .iter()
+            .map(|game| Entry::Game(Listed { game: game.clone(), marks: Vec::new(), faint: false, label: SharedString::default() }));
         let (mut starred, rest): (Vec<_>, Vec<_>) =
-            games.partition(|entry| matches!(entry, Entry::Game(game) if favorites.contains_key(&game.id)));
+            games.partition(|entry| matches!(entry, Entry::Game(listed) if favorites.contains_key(&listed.game.id)));
         starred.extend((0..self.away.len()).map(Entry::Away));
         self.sections = [starred, rest];
+        self.rebadge(cx);
+    }
+
+    /// Makes every row's marks again, from the engines on, the run and the badges' choice.
+    fn rebadge(&mut self, cx: &App) {
+        let library = self.library.read(cx);
+        let switches = library.engines(cx);
+        let engines: Vec<Engine> = (0..)
+            .zip(switches.list())
+            .filter(|(_, (_, on))| *on)
+            .map(|(place, (engine, _))| Engine { id: engine.id.clone(), tag: said(cx, &engine.tag), role: hue(place) })
+            .collect();
+        self.badged = badging(&self.settings, cx);
+        self.text = engines.len() > 1 && self.badged.0 == Badges::Text;
+        self.not_installed[0].word = t(cx, key::TRAINER_NOT_INSTALLED);
+        for away in &mut self.away {
+            away.label = label(&away.name, &self.not_installed);
+        }
+        let words = Words {
+            live: t(cx, key::LIBRARY_LIVE),
+            waiting: t(cx, key::LIBRARY_WAITING),
+            update: t(cx, key::LIBRARY_UPDATE),
+            no_trainer: t(cx, key::LIBRARY_NO_TRAINER),
+        };
+        let look = Look { engines: &engines, words: &words, text: self.text, alone_marked: library.no_catalog() };
+        let count =
+            |tag: &str, held: usize| tf(cx, key::LIBRARY_ENGINE_COUNT, &[("engine", Arg::Str(tag)), ("count", Arg::Num(held as f64))]);
+        let (live, waiting) = (self.marks.live.as_ref(), self.marks.waiting.as_ref());
+        for listed in self.sections.iter_mut().flatten().filter_map(|entry| match entry {
+            Entry::Game(listed) => Some(listed),
+            Entry::Away(_) => None,
+        }) {
+            let run = match Some(&listed.game.id) {
+                id if id == live => Run::Live,
+                id if id == waiting => Run::Waiting,
+                _ => Run::Idle,
+            };
+            (listed.marks, listed.faint) = marks(&listed.game, run, &look, count);
+            listed.label = label(&listed.game.name, &listed.marks);
+        }
     }
 
     fn search<'a>(&'a self, entry: &'a Entry) -> &'a str {
         match entry {
-            Entry::Game(game) => &game.search,
+            Entry::Game(listed) => &listed.game.search,
             Entry::Away(at) => &self.away[*at].search,
         }
     }
@@ -253,84 +332,13 @@ impl Sidebar {
                 id: id.clone(),
                 record: record.id.clone(),
                 name: record.name.clone().into(),
+                label: SharedString::default(),
                 search: record.name.to_lowercase(),
                 thumbnail: record.thumbnail.clone(),
             })
             .collect();
         self.away.sort_by(|a, b| by_name(&a.search, &b.search));
         self.away_of = (catalog, ids);
-    }
-
-    fn game_row(&self, number: usize, game: &Game, rail: bool, cx: &mut Context<Self>) -> AnyElement {
-        let warn = tokens(cx).color.warning.ink;
-        let (id, name) = (game.id.clone(), SharedString::from(&game.name));
-        let row = self
-            .row(number, &game.id, name.clone(), game.thumbnail.clone(), !game.any_trainer(), rail, cx)
-            .on_press(cx.listener(move |view, _, _, cx| view.library.update(cx, |library, cx| library.open(id.clone(), cx))));
-        if rail {
-            return row.tip(tip(name).side(Side::Right)).into_any_element();
-        }
-        row.when(self.marks.live.as_ref() == Some(&game.id), |row| row.child(live_label(cx)))
-            .when(game.support == Support::UpdatePending, |row| row.child(icon(Icon::Warn.path(), 14., warn)))
-            .into_any_element()
-    }
-
-    fn away_row(&self, number: usize, away: &Away, rail: bool, cx: &mut Context<Self>) -> AnyElement {
-        let tk = tokens(cx);
-        let (record, id) = (away.record.clone(), away.id.clone());
-        let row = self.row(number, &away.id, away.name.clone(), away.thumbnail.clone(), true, rail, cx).on_press(
-            cx.listener(move |view, _, _, cx| view.library.update(cx, |library, cx| library.browse(record.clone(), Some(id.clone()), cx))),
-        );
-        if rail {
-            return row.tip(tip(away.name.clone()).side(Side::Right)).into_any_element();
-        }
-        row.child(text(Text::Tag, t(cx, key::TRAINER_NOT_INSTALLED), cx).flex_none().text_color(tk.color.text_4)).into_any_element()
-    }
-
-    /// A row's mark, lead and name, or on the rail its thumbnail alone; `faint`: no trainer, or not installed.
-    #[expect(clippy::too_many_arguments, reason = "a row's game, its look and the list's shape")]
-    fn row(
-        &self,
-        number: usize,
-        game: &GameId,
-        name: SharedString,
-        thumbnail: Option<String>,
-        faint: bool,
-        rail: bool,
-        cx: &App,
-    ) -> Stateful<Div> {
-        let tk = tokens(cx);
-        let current = Some(game) == self.library.read(cx).open_id();
-        if rail {
-            let row =
-                list_row(("game", number), current, cx).size(px(CELL)).flex_none().justify_center().child(thumb(thumbnail, faint, 28., cx));
-            return control(row, Aria::Button, name, cx);
-        }
-        let name_color = match (current, faint) {
-            (true, _) => tk.color.accent.ink,
-            (false, true) => tk.color.text_4,
-            (false, false) => tk.color.text_2,
-        };
-        let lead = match self.settings.read(cx).prefs().lead {
-            Lead::Number => text(Text::Meta, format!("{number:02}"), cx)
-                .w(px(22.))
-                .flex_none()
-                .text_color(if current { tk.color.accent.ink } else { tk.color.text_4 })
-                .into_any_element(),
-            Lead::Thumbnail => thumb(thumbnail, faint, 22., cx).into_any_element(),
-        };
-        let row = list_row(("game", number), current, cx)
-            .h(px(36.))
-            .flex_none()
-            .px(tk.u(2.))
-            .gap(tk.u(2.5))
-            .child(div().w(px(8.)).flex_none().when(current, |cell| cell.child(div().size(px(6.)).flex_none().bg(tk.color.accent.base))))
-            .child(lead)
-            // 13 px, not the role's 14: a list of names reads tighter.
-            .child(
-                clipped(("game-name", number), Text::Name, name.clone()).text_size(tk.text(13.)).flex_1().min_w_0().text_color(name_color),
-            );
-        control(row, Aria::Button, name, cx)
     }
 
     /// `+ ADD` across the foot, or on the rail its `+` alone.
@@ -355,19 +363,37 @@ impl Sidebar {
         foot.child(anchor(anchor::ADD, add.justify_start().px(tk.u(4.)).child(name))).into_any_element()
     }
 
-    /// The count and the filter over the list.
+    /// The count, the badges' choice while two or more engines are on, and the filter over the list.
     fn head(&self, count: usize, cx: &App) -> Div {
         let tk = tokens(cx);
+        let choice = (self.library.read(cx).engines(cx).enabled().nth(1).is_some()).then(|| {
+            const BADGES: [Badges; 2] = [Badges::Dots, Badges::Text];
+            let at = BADGES.iter().position(|&badges| badges == self.settings.read(cx).prefs().badges).unwrap_or(1);
+            let settings = self.settings.clone();
+            let labels = [t(cx, key::LIBRARY_BADGES_DOTS), t(cx, key::LIBRARY_BADGES_TEXT)];
+            segmented("badges", t(cx, key::BADGES), labels, at, move |at, _, cx| {
+                settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.badges = BADGES[at], cx));
+            })
+            .icons([Icon::BadgeDots.path(), Icon::BadgeWords.path()])
+        });
         v_flex()
             .flex_none()
             .child(
-                h_flex().h(px(44.)).pl(tk.u(4.)).pr(tk.u(2.5)).justify_between().border_b_1().border_color(tk.color.stroke_1).child(
-                    h_flex()
-                        .gap(tk.u(1.75))
-                        .child(text(Text::Meta, t(cx, key::LIBRARY_GAMES), cx).text_color(tk.color.text_3))
-                        .child(text(Text::Meta, "/", cx).text_color(tk.color.text_4))
-                        .child(text(Text::Meta, count.to_string(), cx).text_color(tk.color.text_2)),
-                ),
+                h_flex()
+                    .h(px(44.))
+                    .pl(tk.u(4.))
+                    .pr(tk.u(2.5))
+                    .justify_between()
+                    .border_b_1()
+                    .border_color(tk.color.stroke_1)
+                    .child(
+                        h_flex()
+                            .gap(tk.u(1.75))
+                            .child(text(Text::Meta, t(cx, key::LIBRARY_GAMES), cx).text_color(tk.color.text_3))
+                            .child(text(Text::Meta, "/", cx).text_color(tk.color.text_4))
+                            .child(text(Text::Meta, count.to_string(), cx).text_color(tk.color.text_2)),
+                    )
+                    .children(choice),
             )
             .child(text_field(&self.filter, t(cx, key::LIBRARY_FILTER)).mx(tk.u(3.)).mt(tk.u(2.5)).mb(tk.u(1.5)).leading(slash(cx)))
     }
@@ -397,7 +423,7 @@ impl Render for Sidebar {
                 rows.push(section_title(title, shown.len(), cx).into_any_element());
             }
             rows.extend(shown.into_iter().map(|(number, entry)| match entry {
-                Entry::Game(game) => self.game_row(number, game, rail, cx),
+                Entry::Game(listed) => self.game_row(number, listed, rail, cx),
                 Entry::Away(at) => self.away_row(number, &self.away[*at], rail, cx),
             }));
         }
@@ -405,7 +431,7 @@ impl Render for Sidebar {
         if rows.is_empty() && self.sections.iter().any(|section| !section.is_empty()) {
             rows.push(
                 text(Text::Meta, t(cx, key::LIBRARY_NO_MATCH), cx)
-                    .px(tk.u(2.))
+                    .px(tk.u(4.))
                     .py(tk.u(2.5))
                     .text_color(tk.color.text_4)
                     .into_any_element(),
@@ -413,7 +439,8 @@ impl Render for Sidebar {
         }
         let top = tk.u(if rail { 2.5 } else { 1. });
         // The rail centers its cells whatever the density's margins.
-        let list = v_flex().id("games").flex_1().min_h_0().when(rail, |list| list.items_center()).when(!rail, |list| list.px(tk.u(2.)));
+        // Edge to edge open: the rows' wash fills the width.
+        let list = v_flex().id("games").flex_1().min_h_0().when(rail, |list| list.items_center());
         let list = list.pt(top).pb(tk.u(3.)).children(rows).overflow_y_scrollbar();
         let width = self.width(cx);
         bar(Edge::Right, cx)
@@ -429,6 +456,15 @@ impl Render for Sidebar {
     }
 }
 
+/// `name, Live, CE 2, Wand`: a row's accessible name.
+fn label(name: &str, marks: &[Mark]) -> SharedString {
+    marks.iter().fold(name.to_owned(), |label, mark| format!("{label}, {}", mark.word)).into()
+}
+
+fn badging(settings: &Entity<Settings>, cx: &App) -> (Badges, u64) {
+    (settings.read(cx).prefs().badges, cx.global::<Texts>().revision())
+}
+
 /// The list's edge, which the page lays over the pane's: dragged, it sizes the list. None while a tour shows the list.
 pub fn edge(sidebar: &Entity<Sidebar>, cx: &App) -> Option<impl IntoElement> {
     let this = sidebar.read(cx);
@@ -440,34 +476,6 @@ pub fn edge(sidebar: &Entity<Sidebar>, cx: &App) -> Option<impl IntoElement> {
     Some(grip("sidebar-edge", t(cx, key::LIBRARY_RESIZE), this.width(cx), span, move |width, _, cx| {
         sidebar.update(cx, |sidebar, cx| sidebar.resize(width, cx)).ok();
     }))
-}
-
-/// A game's art, `side` px square: the image rounds its own corners, as a parent's clip is square.
-fn thumb(url: Option<String>, faint: bool, side: f32, cx: &App) -> Div {
-    let tk = tokens(cx);
-    let radius = tk.radius(Radius::Sm);
-    div()
-        .size(px(side))
-        .flex_none()
-        .rounded(radius)
-        .bg(tk.color.hover)
-        .when_some(url, |lead, url| lead.child(img(url).size_full().rounded(radius).object_fit(ObjectFit::Cover).grayscale(faint)))
-}
-
-// Still: a loop would redraw the page every frame of a run.
-fn live_label(cx: &App) -> impl IntoElement {
-    text(Text::Tag, t(cx, key::LIBRARY_LIVE), cx).text_color(tokens(cx).color.accent.ink)
-}
-
-fn section_title(title: SharedString, count: usize, cx: &App) -> impl IntoElement {
-    let tk = tokens(cx);
-    h_flex()
-        .h(px(26.))
-        .flex_none()
-        .px(tk.u(2.))
-        .gap(tk.u(1.75))
-        .child(eyebrow(title, cx))
-        .child(text(Text::Eyebrow, format!("{count:02}"), cx).text_color(tk.color.text_4))
 }
 
 /// The pane before there is a game to open.

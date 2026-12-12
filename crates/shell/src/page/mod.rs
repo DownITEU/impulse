@@ -51,7 +51,7 @@ use crate::{
     plugins::{Plugins, PluginsView},
     remote::{Remote, RemoteView, Serve},
     resources::{Resources, ResourcesEvent, ResourcesView},
-    run::{Ask, Elevation, RunEvent, Runs},
+    run::{Ask, Elevation, RunEvent, Runs, State},
     settings::{Folders, Looked, PrefsFile, Settings, SettingsLink, SettingsTab, SettingsView, Tabs},
     setup::Setup,
     sounds::{Cues, SoundsView},
@@ -267,7 +267,9 @@ impl Page {
             let (trainers, runs) = (trainers.clone(), runs.clone());
             move |cx: &App| {
                 let favorites = trainers.read(cx).favorites().map(|(id, record)| (id.clone(), record)).collect();
-                Marks { favorites, live: runs.read(cx).live().cloned() }
+                let runs = runs.read(cx);
+                let waiting = runs.game().filter(|game| matches!(runs.state(game), State::Starting(_))).cloned();
+                Marks { favorites, live: runs.live().cloned(), waiting }
             }
         };
         let touring = {

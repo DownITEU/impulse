@@ -22,7 +22,7 @@ use client::{
     library::{self as listing, Choice, Forgotten, Game, GameId, Holds, Landing, Links, Picked, Selections, sources},
     storage::Paths,
 };
-use gpui_kit::{Context, Entity, EventEmitter, Task};
+use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use model::{Failure, FailureKind, ImportKind, Imported, Ref, SourceId};
 use scan::{catalog, listen, rescan};
 
@@ -177,6 +177,11 @@ impl Library {
     /// Why the catalog could not be read; none without a source of one.
     pub fn catalog_failure(&self) -> Option<&Failure> {
         self.catalog_failure.as_ref().filter(|_| !self.no_catalog())
+    }
+
+    /// The engines, as the list was last resolved against them: a switch relinks and notifies.
+    pub fn engines<'a>(&self, cx: &'a App) -> &'a Engines {
+        self.engines.read(cx)
     }
 
     /// No source has a catalog: the games are the launchers' alone.

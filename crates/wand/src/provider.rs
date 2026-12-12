@@ -95,9 +95,9 @@ impl Wand {
 
     /// What the user turns on or off as an engine.
     pub fn engine() -> model::Engine {
-        let (name, hint, about) = (app_text(ENGINE), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
+        let (name, tag, hint, about) = (app_text(ENGINE), app_text(ENGINE_TAG), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
         let needs = ENGINE_NEEDS.map(app_text).into();
-        model::Engine { id: crate::engine(), source: crate::source(), name, hint, about, needs }
+        model::Engine { id: crate::engine(), source: crate::source(), name, tag, hint, about, needs }
     }
 
     /// Turned off: the bridge lets its browser go and fails what waits on it; what this asks after fails at once.
