@@ -61,10 +61,11 @@ impl Help {
         self.dialog = show(listed(key::HELP, 560., cx.entity(), cx), window, cx);
     }
 
-    /// The startup notices are gone: a fresh install's onboarding runs, once.
+    /// The startup notices are gone: a fresh install's onboarding runs, once, with no way out but its end.
     pub fn onboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.onboard) {
-            self.start(&tours::ONBOARDING, window, cx);
+            self.close(window, cx);
+            self.tours.update(cx, |runner, cx| runner.start_required(&tours::ONBOARDING, cx));
         }
     }
 
