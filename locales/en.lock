@@ -1103,6 +1103,7 @@ tour-missing 62d9968f5e3abb78
 tour-onboarding-title 7b9eb755b5b7f1a4
 tour-onboarding-keywords c7d84358ab1c5d8e
 tour-onboarding-search e7b7f69b4ad10adb
+tour-onboarding-search-own 14a04dd110a2c2a2
 tour-onboarding-add 0a66b801f5090026
 tour-onboarding-links 86031552d651e095
 tour-onboarding-log 119f7071da27c541
@@ -1120,7 +1121,7 @@ tour-map-pin-here eb876d55c3906a15
 tour-map-packs d636fd0f312f9263
 tour-map-again c3f7cab83e51aaaa
 answer-missing-game-title a1fd3dee57cd0a7e
-answer-missing-game-body 64e165af541f48ca
+answer-missing-game-body b8c2674f0e4dd786
 answer-missing-game-keywords 4b815f850d08f904
 answer-hotkeys-title 0868ccb953cb2880
 answer-hotkeys-body 0f8ce19133ec04a8

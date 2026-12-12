@@ -1209,6 +1209,7 @@ tour-missing = 畫面上找不到此項目：請略過此步驟或結束導覽�
 tour-onboarding-title = 快速入門
 tour-onboarding-keywords = 開始 入門 基本 導覽 歡迎 教學
 tour-onboarding-search = 在此搜尋任何支援修改器的遊戲，或在任意畫面按下 Ctrl K。
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = 清單中找不到您的遊戲嗎？可在這裡選擇遊戲執行檔手動新增。
 tour-onboarding-links = 加入我們的 Discord 掌握最新消息、在 GitHub 回報 Bug，或贊助支持 Impulse 開發。
 tour-onboarding-log = 遇到問題了嗎？這裡的日誌會記錄原因，回報問題時請一併附上。
@@ -1226,6 +1227,7 @@ tour-map-pin-here = 遊戲執行時，可在您所在的位置放置標記，也
 tour-map-packs = 地圖資料過時，或少了些細節嗎？匯入其他玩家製作的地圖包，就能加入他們的標記、隱藏遊戲中已移除的項目，並修正偏移的位置。您可在這裡匯入地圖包，或匯出自己的地圖包與他人分享。地圖包隨時都能關閉，而您自己的標記會保持原樣。
 tour-map-again = 您隨時都能從這裡再次開啟此導覽。
 answer-missing-game-title = 清單中找不到我的遊戲
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulse 會列出各平台啟動器已偵測到的遊戲。使用「搜尋」(Ctrl K) 可找到所有支援修改器的遊戲；若是從其他地方安裝的遊戲，可透過「新增遊戲」選擇其執行檔加入。
 answer-missing-game-keywords = 找不到 遺漏 清單 新增 exe 執行檔 偵測 安裝
 answer-hotkeys-title = 按下快捷鍵沒有反應

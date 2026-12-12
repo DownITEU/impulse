@@ -1210,6 +1210,7 @@ tour-missing = ส่วนนี้ไม่ได้อยู่บนหน�
 tour-onboarding-title = เริ่มต้นใช้งาน
 tour-onboarding-keywords = เริ่มต้น พื้นฐาน ภาพรวม แนะนำ ทัวร์ start tour
 tour-onboarding-search = ค้นหาเกมที่มีเทรนเนอร์ได้ที่นี่ หรือกด Ctrl K จากหน้าใดก็ได้
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = ไม่มีเกมในรายการ? เพิ่มได้ที่นี่โดยเลือกไฟล์ .exe ของเกม
 tour-onboarding-links = เข้า Discord เพื่อติดตามข่าวสาร แจ้งบั๊กบน GitHub หรือสนับสนุน Impulse
 tour-onboarding-log = เกิดข้อผิดพลาด? บันทึกตรงนี้จะบอกสาเหตุ กรุณาแนบไปด้วยเวลาแจ้งบั๊ก
@@ -1227,6 +1228,7 @@ tour-map-pin-here = ระหว่างที่เกมกำลังรั
 tour-map-packs = แผนที่เก่าไปแล้ว หรือขาดจุดเล็ก ๆ น้อย ๆ อยู่ไหม? แพ็กจากผู้เล่นอื่นจะช่วยเพิ่มหมุดของเขา ซ่อนหมุดที่ไม่มีในเกมแล้ว และย้ายหมุดที่คลาดเคลื่อน นำเข้าแพ็กได้ที่นี่ หรือส่งออกแพ็กของคุณเพื่อแชร์ต่อ คุณปิดใช้แพ็กเมื่อไหร่ก็ได้ โดยหมุดของคุณเองจะยังอยู่เหมือนเดิม
 tour-map-again = คุณสามารถกลับมาดูทัวร์นี้ได้จากตรงนี้ทุกเมื่อ
 answer-missing-game-title = ไม่มีเกมของฉันอยู่ในรายการ
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulse แสดงเกมที่ตัวเปิดเกมของคุณรู้จัก ช่องค้นหา (Ctrl K) ใช้หาเกมที่มีเทรนเนอร์ ส่วนเพิ่มเกมใช้เลือกไฟล์ .exe สำหรับเกมที่ติดตั้งไว้ที่อื่น
 answer-missing-game-keywords = ไม่พบ ไม่มีในรายการ เพิ่มเกม exe ไฟล์เกม ตรวจไม่เจอ list add
 answer-hotkeys-title = กดปุ่มลัดแล้วไม่ทำงาน

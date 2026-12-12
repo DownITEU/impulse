@@ -1272,6 +1272,7 @@ tour-missing = Этого элемента нет на экране: пропу�
 tour-onboarding-title = Начало работы
 tour-onboarding-keywords = старт начало основы обзор где тур добро пожаловать
 tour-onboarding-search = Здесь можно найти любую игру с трейнером. Или просто нажмите Ctrl K где угодно в окне.
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = Игры нет в списке? Добавьте её вручную, указав .exe файл.
 tour-onboarding-links = Заходите в Discord за новостями, сообщайте об ошибках на GitHub или станьте спонсором Impulse.
 tour-onboarding-log = Что-то пошло не так? Причина будет здесь, в логе. Прикладывайте его, когда сообщаете об ошибке.
@@ -1289,6 +1290,7 @@ tour-map-pin-here = Пока запущена игра, можно постав�
 tour-map-packs = Карта устарела или на ней не хватает мелочей? Пак от другого игрока добавит его точки, скроет исчезнувшие из игры и сдвинет сместившиеся. Импортируйте чужой пак здесь или экспортируйте свой, чтобы поделиться. Пак можно выключить в любой момент, и ваши собственные точки останутся на месте.
 tour-map-again = Этот тур можно пройти снова отсюда в любой момент.
 answer-missing-game-title = Моей игры нет в списке
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulse показывает игры, которые находит в ваших лаунчерах. Поиск (Ctrl K) находит любую игру с трейнером, а кнопка «Добавить игру» позволяет указать .exe игры, установленной отдельно.
 answer-missing-game-keywords = не найдена нет в списке добавить exe исполняемый файл найти установленные
 answer-hotkeys-title = Хоткеи не работают

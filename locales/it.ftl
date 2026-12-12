@@ -1234,6 +1234,7 @@ tour-missing = Non è visibile sullo schermo: salta questo passo o termina il to
 tour-onboarding-title = Primi passi
 tour-onboarding-keywords = inizia primo basi panoramica dove tour benvenuto
 tour-onboarding-search = Trova qui qualsiasi gioco con un trainer, oppure premi Ctrl K ovunque.
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = Manca un gioco dall'elenco? Aggiungilo qui tramite il suo eseguibile.
 tour-onboarding-links = Entra su Discord per seguire le novità, segnala bug su GitHub o sostieni Impulse diventando sponsor.
 tour-onboarding-log = Qualcosa è andato storto? Il log qui mostra il motivo. Allegalo quando segnali un problema.
@@ -1251,6 +1252,7 @@ tour-map-pin-here = Mentre il gioco è avviato, piazza un pin dove ti trovi, anc
 tour-map-packs = La mappa non è aggiornata o manca qualche dettaglio? Un pacchetto di un altro giocatore aggiunge i suoi pin, nasconde quelli spariti dal gioco e sposta quelli fuori posto. Importane uno qui oppure esporta il tuo per condividerlo. Puoi disattivare un pacchetto in qualsiasi momento e i tuoi pin restano invariati.
 tour-map-again = Puoi ripetere questo tour da qui in qualsiasi momento.
 answer-missing-game-title = Il mio gioco non è in elenco
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulse mostra i giochi rilevati dai tuoi launcher. Cerca (Ctrl K) trova qualsiasi gioco con un trainer; Aggiungi gioco permette di aggiungerne uno installato altrove tramite il suo eseguibile.
 answer-missing-game-keywords = non trovato manca elenco aggiungi exe eseguibile rileva installato
 answer-hotkeys-title = Le hotkey non fanno nulla

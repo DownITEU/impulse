@@ -1229,6 +1229,7 @@ tour-missing = यह स्क्रीन पर नहीं है: यह �
 tour-onboarding-title = शुरुआत करना
 tour-onboarding-keywords = start first basics overview where tour welcome शुरुआत परिचय टूर
 tour-onboarding-search = यहाँ ट्रेनर वाला कोई भी गेम खोजें, या कहीं भी Ctrl K दबाएँ।
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = सूची में कोई गेम नहीं दिख रहा? उसकी .exe फ़ाइल से यहाँ जोड़ें।
 tour-onboarding-links = खबरों से जुड़े रहने के लिए हमारे Discord से जुड़ें, GitHub पर बग रिपोर्ट करें, या स्पॉन्सर बनकर Impulse को सपोर्ट करें।
 tour-onboarding-log = कुछ गड़बड़ हो गई? यहाँ मौजूद लॉग बताता है क्यों। समस्या दर्ज करते समय कृपया इसे साथ जोड़ें।
@@ -1246,6 +1247,7 @@ tour-map-pin-here = गेम चलते समय, जहाँ आप खड
 tour-map-packs = क्या मैप पुराना हो गया है, या छोटी चीज़ें छूट गई हैं? किसी दूसरे खिलाड़ी का पैक उनके पिन जोड़ता है, गेम से हट चुके पिन छिपाता है और खिसक चुके पिन को सही जगह ले जाता है। यहाँ कोई पैक इम्पोर्ट करें, या साझा करने के लिए अपना पैक एक्सपोर्ट करें। आप किसी भी समय पैक को बंद कर सकते हैं, और आपके अपने पिन वैसे ही बने रहेंगे।
 tour-map-again = आप यहाँ से किसी भी समय यह टूर फिर से शुरू कर सकते हैं।
 answer-missing-game-title = मेरा गेम सूची में नहीं है
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulse वे गेम दिखाता है जिन्हें आपके लॉन्चर जानते हैं। खोज (Ctrl K) से ट्रेनर वाला कोई भी गेम मिलता है; गेम जोड़ें कहीं और इंस्टॉल किए गए गेम को उसकी .exe फ़ाइल से जोड़ता है।
 answer-missing-game-keywords = not found missing list add exe executable detect installed नहीं मिला सूची जोड़ें
 answer-hotkeys-title = हॉटकी कुछ नहीं कर रहीं

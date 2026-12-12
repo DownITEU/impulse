@@ -1209,6 +1209,7 @@ tour-missing = 画面に表示されていません。このステップをス�
 tour-onboarding-title = はじめに
 tour-onboarding-keywords = 開始 初回 基本 概要 使い方 チュートリアル ガイド ツアー ようこそ
 tour-onboarding-search = トレーナー対応のゲームはここから探せます。どこからでも Ctrl K で開けます。
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = 一覧にゲームが見当たらない場合は、実行ファイル（.exe）から追加できます。
 tour-onboarding-links = 最新情報はDiscord、バグ報告はGitHubから。スポンサーとしてImpulseを支援することもできます。
 tour-onboarding-log = 問題が起きたときは、ここのログで原因を確認できます。バグ報告の際は添付してください。
@@ -1226,6 +1227,7 @@ tour-map-pin-here = ゲームの実行中は、現在の立ち位置にピンを
 tour-map-packs = マップが古かったり、細かい場所が抜けていたりしませんか？他のプレイヤーが作ったパックを使うと、ピンの追加、ゲームから消えたピンの非表示、ずれたピンの修正ができます。ここでインポートしたり、自分のマップをエクスポートして共有したりできます。パックはいつでもOFFにでき、カスタムピンはそのまま残ります。
 tour-map-again = このツアーはいつでもここからやり直せます。
 answer-missing-game-title = 一覧にゲームが表示されない
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulseにはランチャーに登録されているゲームが表示されます。検索（Ctrl K）ではトレーナーがあるすべてのゲームを探せます。別の場所にインストールしたゲームは「ゲームを追加」から実行ファイル（.exe）を指定して追加できます。
 answer-missing-game-keywords = 見つからない ない 一覧 リスト 追加 exe 実行ファイル 検出 インストール
 answer-hotkeys-title = ホットキーが反応しない

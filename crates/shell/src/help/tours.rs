@@ -16,13 +16,17 @@ pub const NO_MODS: Fact = Fact("no-mods");
 pub const NO_REMOTE: Fact = Fact("no-remote");
 /// The map's `⋯` has no PIN HERE: the trainer does not place the player on it.
 pub const NO_PIN_HERE: Fact = Fact("no-pin-here");
+/// A source has a catalog: the search finds games the user does not have.
+pub const CATALOG: Fact = Fact("catalog");
+pub const NO_CATALOG: Fact = Fact("no-catalog");
 
 pub static ONBOARDING: Tour = Tour {
     id: "onboarding",
     start: MAIN,
     look: Look::NONE,
     steps: &[
-        Step::show("search", anchor::SEARCH),
+        Step::show("search", anchor::SEARCH).skip_if(NO_CATALOG),
+        Step::show("search-own", anchor::SEARCH).skip_if(CATALOG),
         Step::show("add", anchor::ADD).side(Side::Top),
         // Early: a tour skipped later still showed where Discord and support are.
         Step::show("links", anchor::LINKS).side(Side::Top),
@@ -66,6 +70,7 @@ pub static TOURS: [Guided; 2] = [
         keywords: Some(key::TOUR_ONBOARDING_KEYWORDS),
         steps: &[
             key::TOUR_ONBOARDING_SEARCH,
+            key::TOUR_ONBOARDING_SEARCH_OWN,
             key::TOUR_ONBOARDING_ADD,
             key::TOUR_ONBOARDING_LINKS,
             key::TOUR_ONBOARDING_LOG,

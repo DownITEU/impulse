@@ -1207,6 +1207,7 @@ tour-missing = 화면에 표시되어 있지 않습니다: 이 단계를 건너�
 tour-onboarding-title = 시작하기
 tour-onboarding-keywords = 시작 처음 기본 개요 둘러보기 가이드 환영
 tour-onboarding-search = 여기에서 트레이너가 있는 게임을 찾거나, 어디서든 Ctrl K를 누르세요.
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = 목록에 없는 게임이 있나요? 여기에서 실행 파일로 직접 추가하세요.
 tour-onboarding-links = Discord에 참여해 새 소식을 확인하고, GitHub에서 버그를 제보하거나, 후원으로 Impulse를 응원하세요.
 tour-onboarding-log = 문제가 생겼나요? 여기 로그에서 원인을 확인할 수 있습니다. 이슈를 등록할 때 첨부해 주세요.
@@ -1224,6 +1225,7 @@ tour-map-pin-here = 게임 실행 중에 서 있는 위치에 바로 핀을 찍�
 tour-map-packs = 맵 정보가 오래되었거나 세부 요소가 빠져 있나요? 다른 플레이어가 만든 팩을 적용하면 새 핀을 추가하고, 게임에서 사라진 핀을 숨기며, 위치가 바뀐 핀을 옮길 수 있습니다. 여기에서 팩을 가져오거나 내 맵을 내보내 공유해 보세요. 팩은 언제든지 끌 수 있으며, 내 핀은 그대로 유지됩니다.
 tour-map-again = 여기에서 언제든지 이 둘러보기를 다시 시작할 수 있습니다.
 answer-missing-game-title = 내 게임이 목록에 없습니다
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulse는 런처가 인식하는 게임을 표시합니다. 검색(Ctrl K)으로 트레이너가 있는 모든 게임을 찾을 수 있고, 게임 추가로 다른 곳에 설치된 게임의 실행 파일을 선택해 추가할 수 있습니다.
 answer-missing-game-keywords = 없음 누락 목록 추가 exe 실행 파일 감지 설치
 answer-hotkeys-title = 단축키가 작동하지 않습니다

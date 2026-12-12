@@ -1207,6 +1207,7 @@ tour-missing = Elemen tidak terlihat di layar: lewati langkah ini atau akhiri tu
 tour-onboarding-title = Memulai
 tour-onboarding-keywords = mulai awal dasar ringkasan mana tur selamat datang
 tour-onboarding-search = Cari game apa saja yang memiliki trainer di sini, atau tekan Ctrl K di mana saja.
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = Game tidak ada di daftar? Tambahkan di sini melalui file executable-nya.
 tour-onboarding-links = Gabung ke Discord kami untuk mengikuti kabar terbaru, laporkan bug di GitHub, atau dukung Impulse dengan menjadi sponsor.
 tour-onboarding-log = Ada yang bermasalah? Log ini menunjukkan penyebabnya. Lampirkan saat melaporkan masalah.
@@ -1224,6 +1225,7 @@ tour-map-pin-here = Saat game berjalan, pasang pin di posisi Anda berdiri, lengk
 tour-map-packs = Peta belum diperbarui atau ada detail kecil yang terlewat? Paket dari pemain lain menambah pin mereka, menyembunyikan pin yang sudah dihapus dari game, dan menggeser pin yang berpindah. Impor paket di sini, atau ekspor paket Anda untuk dibagikan. Anda bisa menonaktifkan paket kapan saja, dan pin Anda sendiri tetap utuh.
 tour-map-again = Anda dapat mengulangi tur ini dari sini kapan saja.
 answer-missing-game-title = Game saya tidak ada di daftar
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulse mencantumkan game yang terdeteksi dari launcher Anda. Cari (Ctrl K) menemukan game apa pun yang memiliki trainer; Tambah game menambahkan game yang terinstal di tempat lain melalui file executable-nya.
 answer-missing-game-keywords = tidak ditemukan hilang daftar tambah exe executable deteksi terinstal
 answer-hotkeys-title = Hotkey tidak berfungsi

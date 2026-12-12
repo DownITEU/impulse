@@ -1225,6 +1225,7 @@ tour-missing = Şu an ekranda değil: bu adımı atla ya da turu bitir.
 tour-onboarding-title = Başlangıç
 tour-onboarding-keywords = başlangıç ilk temel genel bakış tur hoş geldin
 tour-onboarding-search = Trainerı olan herhangi bir oyunu burada bul ya da her yerden Ctrl K tuşlarına bas.
+# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
 tour-onboarding-add = Listede bir oyun eksik mi? .exe dosyasını seçerek buradan ekle.
 tour-onboarding-links = Haberleri takip etmek için Discord sunucumuza katıl, hataları GitHub'da bildir veya sponsor olarak Impulse'u destekle.
 tour-onboarding-log = Bir şeyler ters mi gitti? Buradaki log nedenini gösterir. Hata bildirirken lütfen onu da ekle.
@@ -1242,6 +1243,7 @@ tour-map-pin-here = Oyun çalışırken bulunduğun yere işaret bırakabilir, i
 tour-map-packs = Harita güncel değil mi ya da küçük ayrıntılar mı eksik? Başka bir oyuncunun paketi kendi işaretlerini ekler, oyundan kalkmış olanları gizler ve yeri değişenleri taşır. Buradan bir paket içe aktarabilir ya da paylaşmak için kendininkini dışa aktarabilirsin. Bir paketi istediğin zaman kapatabilirsin; kendi işaretlerin olduğu gibi kalır.
 tour-map-again = Bu tura istediğin zaman buradan yeniden başlayabilirsin.
 answer-missing-game-title = Oyunum listede yok
+# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
 answer-missing-game-body = Impulse, başlatıcılarının bildiği oyunları listeler. Arama (Ctrl K) trainerı olan tüm oyunları bulur; Oyun ekle ile başka bir yere kurulu oyunu .exe dosyasından ekleyebilirsin.
 answer-missing-game-keywords = bulunamadı eksik liste ekle exe çalıştırılabilir algıla kurulu
 answer-hotkeys-title = Kısayollar çalışmıyor
