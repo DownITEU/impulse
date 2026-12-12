@@ -45,6 +45,7 @@ pub const BADGES: Key = Key("badges");
 pub const BADGES_HINT: Key = Key("badges-hint");
 pub const BADGES_TEXT: Key = Key("badges-text");
 pub const BADGES_DOTS: Key = Key("badges-dots");
+pub const BADGES_HIDDEN: Key = Key("badges-hidden");
 pub const PANELS: Key = Key("panels");
 pub const PANELS_HINT: Key = Key("panels-hint");
 pub const PANELS_TOP: Key = Key("panels-top");

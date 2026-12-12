@@ -167,8 +167,13 @@ library-waiting ba945bb8a7139484
 library-update da64660325b30344
 library-no-trainer ddad5c256b5c7ebb
 library-engine-count 46271a5389e87673
-library-badges-dots f8348ba3688f0c9f
-library-badges-text 0f310ec6cbd883a9
+library-menu 9bd6721d793a6bcf
+library-sort a39d05caf9b8e3c2
+library-sort-played 6a20bf9d5fe09711
+library-sort-most f4ef5c45db6e4ed6
+library-sort-name e1a76a64efa82409
+library-sort-name-back 8b69785731775513
+library-trainer-only bf07a7b55717f097
 library-scanning-tag 0a06171298ec6e59
 library-scanning 9f16364e2b3cfaaa
 library-scanning-body 2aa43022548e7e4d
@@ -766,6 +771,7 @@ badges 3b86cd4be02a27c8
 badges-hint 32073ce620e0c24d
 badges-text 92276065a92875fb
 badges-dots 39ef8f5ca6586981
+badges-hidden c764b0de30bc60d1
 panels 4830f09bd20a9676
 panels-hint 7bde5953510650db
 panels-top 796dc4bddff1c856

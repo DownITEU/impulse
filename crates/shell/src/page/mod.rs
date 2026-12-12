@@ -267,10 +267,12 @@ impl Page {
         let marks = {
             let (trainers, runs) = (trainers.clone(), runs.clone());
             move |cx: &App| {
-                let favorites = trainers.read(cx).favorites().map(|(id, record)| (id.clone(), record)).collect();
+                let profiles = trainers.read(cx).profiles();
+                let favorites = profiles.favorites().map(|(id, record)| (id.clone(), record)).collect();
+                let played = profiles.played().map(|(id, played)| (id.clone(), played)).collect();
                 let runs = runs.read(cx);
                 let waiting = runs.game().filter(|game| matches!(runs.state(game), State::Starting(_))).cloned();
-                Marks { favorites, live: runs.live().cloned(), waiting }
+                Marks { favorites, played, live: runs.live().cloned(), waiting }
             }
         };
         let touring = {
@@ -414,6 +416,7 @@ impl Page {
     /// Closes what lies over the page: its menus, dialogs and the log.
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hero.update(cx, |hero, cx| hero.close(cx));
+        self.sidebar.update(cx, |sidebar, cx| sidebar.close(cx));
         self.help.update(cx, |help, cx| help.close(window, cx));
         self.picker.update(cx, |picker, cx| picker.dismiss(window, cx));
         self.settings_view.update(cx, |view, cx| view.close(window, cx));

@@ -48,7 +48,7 @@ use super::{
     },
 };
 pub use agreed::Owed;
-pub use layout::{Badges, Lead, Panels};
+pub use layout::{Badges, Lead, Panels, Sort};
 use look::Look;
 pub use mods::ModsChoices;
 pub use toasts::{SHOW_FOR, ToastChoices};
@@ -101,6 +101,9 @@ pub struct Prefs {
     accent: String,
     pub lead: Lead,
     pub badges: Badges,
+    pub sort: Sort,
+    /// The game list leaves out games no engine on has a trainer for, but the starred ones.
+    pub with_trainer_only: bool,
     /// The game list's width as the user dragged it: 0 hides it, the rail's shows thumbnails only; `None` the default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar: Option<f32>,

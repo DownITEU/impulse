@@ -121,13 +121,7 @@ impl SettingsView {
                 |p, v| p.lead = v,
                 cx,
             ))
-            .child(self.pref(
-                [key::BADGES, key::BADGES_HINT],
-                [(key::BADGES_TEXT, Badges::Text), (key::BADGES_DOTS, Badges::Dots)],
-                badges,
-                |p, v| p.badges = v,
-                cx,
-            ))
+            .child(self.pref([key::BADGES, key::BADGES_HINT], Badges::CHOICES, badges, |p, v| p.badges = v, cx))
             .child(self.pref(
                 [key::PANELS, key::PANELS_HINT],
                 [(key::PANELS_TOP, Panels::Top), (key::PANELS_SIDE, Panels::Side)],
@@ -277,10 +271,10 @@ impl SettingsView {
     }
 
     /// A pref of two choices, each a name and its value.
-    fn pref<T: Copy + PartialEq + 'static>(
+    fn pref<T: Copy + PartialEq + 'static, const N: usize>(
         &self,
         [name, about]: [Key; 2],
-        choices: [(Key, T); 2],
+        choices: [(Key, T); N],
         current: T,
         set: fn(&mut Prefs, T),
         cx: &mut Context<Self>,

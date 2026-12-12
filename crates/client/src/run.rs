@@ -119,9 +119,10 @@ pub fn close(rival: &Rival) -> Result<()> {
     Ok(agent::end(&agent::all(rival)?)?)
 }
 
-/// Counts a run that went live; the mods it starts with, when the game keeps them.
-pub fn opened(game: &mut GameProfile, trainer: &mut TrainerProfile) -> Option<Values> {
+/// Counts a run that went live at `now` (Unix seconds); the mods it starts with, when the game keeps them.
+pub fn opened(game: &mut GameProfile, trainer: &mut TrainerProfile, now: u64) -> Option<Values> {
     game.sessions += 1;
+    game.played_at = now;
     trainer.save_mods.then(|| trainer.values.clone())
 }
 
@@ -258,12 +259,13 @@ mod tests {
     fn a_run_keeps_its_mods_only_when_the_game_saves_them() {
         let left = || Some(Values::from([("god".to_owned(), 1.)]));
         let (mut game, mut trainer) = (GameProfile::default(), TrainerProfile::default());
-        assert_eq!(opened(&mut game, &mut trainer), None);
+        assert_eq!(opened(&mut game, &mut trainer, 7), None);
         closed(&mut game, &mut trainer, 30, left());
         assert!(trainer.values.is_empty());
         trainer.save_mods = true;
         closed(&mut game, &mut trainer, 12, left());
-        assert_eq!((game.sessions, game.played, game.last), (1, 42, 12));
-        assert_eq!(opened(&mut game, &mut trainer), left());
+        assert_eq!((game.sessions, game.played, game.last, game.played_at), (1, 42, 12, 7));
+        assert_eq!(opened(&mut game, &mut trainer, 9), left());
+        assert_eq!(game.played_at, 9);
     }
 }

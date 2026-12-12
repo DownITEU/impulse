@@ -54,6 +54,8 @@ pub struct GameProfile {
     /// Seconds live: in all runs, and in the last one.
     pub played: u64,
     pub last: u64,
+    /// When the last run went live, in seconds since the Unix epoch; 0 never.
+    pub played_at: u64,
     /// The overlay drawn inside this game (IN-GAME) or not (OVER THE GAME); `None`: the app's choice. `overlay`.
     #[serde(skip_serializing_if = "Option::is_none")]
     overlay_in_game: Option<bool>,
@@ -90,6 +92,7 @@ impl GameProfile {
         self.favorite |= other.favorite;
         self.sessions += other.sessions;
         self.played += other.played;
+        self.played_at = self.played_at.max(other.played_at);
         if self.last == 0 {
             self.last = other.last;
         }
@@ -191,6 +194,11 @@ impl Profiles {
     pub fn favorites(&self) -> impl Iterator<Item = (&GameId, Option<Ref>)> {
         let record = |id: &GameId, profile: &GameProfile| id.as_record().or_else(|| Ref::parse(profile.record.as_deref()?));
         self.kept.games.iter().filter(|(_, profile)| profile.favorite).map(move |(id, profile)| (id, record(id, profile)))
+    }
+
+    /// Each game Impulse ran, in no order: when its last run went live and its seconds live.
+    pub fn played(&self) -> impl Iterator<Item = (&GameId, (u64, u64))> {
+        self.kept.games.iter().filter(|(_, game)| game.sessions > 0).map(|(id, game)| (id, (game.played_at, game.played)))
     }
 
     /// Takes each game to the row its key moved to (`Library::moved_to`), merged in key order with what the row has;

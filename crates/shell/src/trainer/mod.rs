@@ -6,6 +6,7 @@ mod title;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use client::{
@@ -193,9 +194,9 @@ impl Trainers {
         self.profiles.game(game)
     }
 
-    /// The starred games, each with the record it shows as while not listed.
-    pub fn favorites(&self) -> impl Iterator<Item = (&GameId, Option<Ref>)> {
-        self.profiles.favorites()
+    /// What the user keeps about every game: the starred ones, those Impulse ran.
+    pub fn profiles(&self) -> &Profiles {
+        &self.profiles
     }
 
     /// The shown copy's trainer profile; a blank one without a copy.
@@ -369,7 +370,8 @@ impl Trainers {
     pub fn run_opened(&mut self, game: &GameId, cx: &mut Context<Self>) -> Option<Values> {
         cx.notify();
         let trainer = self.shelf.sheet(game)?.trainer.clone();
-        self.profiles.edit_run(game, &trainer, run::opened)
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        self.profiles.edit_run(game, &trainer, |game, trainer| run::opened(game, trainer, now))
     }
 
     /// Keeps a run's time and what it leaves on.
