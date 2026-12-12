@@ -83,6 +83,7 @@ pub(super) async fn rescan(library: &WeakEntity<Library>, mut games: Arc<Vec<mod
             let current = library.picked.version() == version;
             if current {
                 library.set(list, cx);
+                library.landed(cx);
             }
             Some(current)
         });

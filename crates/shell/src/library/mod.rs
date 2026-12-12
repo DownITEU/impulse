@@ -12,6 +12,7 @@ mod tables;
 mod tables_list;
 
 use std::{
+    mem,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -22,6 +23,7 @@ use client::{
     library::{self as listing, Choice, Forgotten, Game, GameId, Holds, Landing, Links, Picked, Selections, sources},
     storage::Paths,
 };
+use futures::channel::oneshot;
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use model::{Failure, FailureKind, ImportKind, Imported, Ref, SourceId};
 use scan::{catalog, listen, rescan};
@@ -56,12 +58,15 @@ pub enum LibraryEvent {
 }
 
 /// What `+ ADD` found for an executable.
+#[derive(Clone)]
 pub struct Found {
     pub exe: PathBuf,
     /// The catalog: the list is scanned again with it.
     pub games: Arc<Vec<model::Game>>,
     /// Indices into `games` of those that keep their executable where `exe` is.
     pub owners: Vec<usize>,
+    /// The name it takes as a game of its own.
+    pub named: String,
 }
 
 pub struct Library {
@@ -100,6 +105,8 @@ pub struct Library {
     _imports: Task<()>,
     // A newer scan's list or `installs.json` is never overwritten by an older one.
     scan_seq: u64,
+    /// Games added since the last scan landed: told by the next one whether it lists them.
+    adding: Vec<(GameId, oneshot::Sender<Option<GameId>>)>,
 }
 
 impl EventEmitter<LibraryEvent> for Library {}
@@ -145,6 +152,7 @@ impl Library {
             shown_as: None,
             _browsing: None,
             scan_seq: 0,
+            adding: Vec::new(),
         }
     }
 
@@ -348,39 +356,47 @@ impl Library {
         cx.spawn(async move |_, _| {
             let games = catalog(registry.as_ref()).await.unwrap_or_default();
             unblock(move || {
-                let owners = sources::owners(&games, &exe);
-                Found { exe, games: Arc::new(games), owners }
+                let (owners, named) = (sources::owners(&games, &exe), sources::own_name(&exe));
+                Found { exe, games: Arc::new(games), owners, named }
             })
             .await
         })
     }
 
     /// Adds `games[at]` with its executable and opens it; a listed game takes it as its source. No `at`: a game of its
-    /// own, with no record.
-    pub fn add(&mut self, exe: PathBuf, games: Arc<Vec<model::Game>>, at: Option<usize>, cx: &mut Context<Self>) {
+    /// own, with no record. Its id once it is listed and open.
+    pub fn add(&mut self, exe: PathBuf, games: Arc<Vec<model::Game>>, at: Option<usize>, cx: &mut Context<Self>) -> Task<Option<GameId>> {
         // A row added from this path keeps it, its executable changed since or not.
         let id = GameId::exe(&exe);
-        if self.game(&id).is_some() {
-            return self.open(id, cx);
-        }
         let record = at.map(|at| &games[at].id);
-        if let Some(id) = record.and_then(|record| self.row_of(record)).cloned() {
-            self.pick(id.clone(), exe, record, cx);
-            return self.open(id, cx);
+        let row = match self.game(&id) {
+            Some(_) => Some(id.clone()),
+            None => record.and_then(|record| self.row_of(record)).cloned(),
+        };
+        if let Some(row) = row {
+            if row != id {
+                self.pick(row.clone(), exe, record, cx);
+            }
+            self.open(row.clone(), cx);
+            return Task::ready(Some(row));
         }
         self.picked.set(&id, exe, record);
-        cx.spawn(async move |library, cx| {
-            rescan(&library, games, cx).await;
-            library
-                .update(cx, |library, cx| {
-                    // Gone if the file went meanwhile.
-                    if library.game(&id).is_some() {
-                        library.open(id, cx);
-                    }
-                })
-                .ok();
-        })
-        .detach();
+        let (told, landed) = oneshot::channel();
+        self.adding.push((id, told));
+        // A newer scan may take this one's place: whichever lands tells.
+        cx.spawn(async move |library, cx| rescan(&library, games, cx).await).detach();
+        cx.spawn(async move |_, _| landed.await.ok().flatten())
+    }
+
+    /// A scan with every pick landed: the games added before it open, and their adds learn whether their file was there.
+    fn landed(&mut self, cx: &mut Context<Self>) {
+        for (id, told) in mem::take(&mut self.adding) {
+            let listed = self.game(&id).is_some();
+            if listed {
+                self.open(id.clone(), cx);
+            }
+            told.send(listed.then_some(id)).ok();
+        }
     }
 
     /// Adds `exe` as the catalog record `record` of the list shown now: a list made meanwhile may hold it elsewhere.
@@ -388,7 +404,7 @@ impl Library {
         let Some(list) = &self.list else { return };
         let Some(at) = list.catalog.iter().position(|game| game.id == *record) else { return };
         let games = list.catalog.clone();
-        self.add(exe, games, Some(at), cx);
+        self.add(exe, games, Some(at), cx).detach();
     }
 
     /// Shows `list` with the trainers chosen now: a scan that ran meanwhile has the old choice. What is kept by a

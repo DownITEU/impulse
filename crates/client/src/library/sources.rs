@@ -104,6 +104,11 @@ pub fn exe(install: &Install) -> Option<&Path> {
 
 pub use launchers::{install, shortcut};
 
+/// The name `exe` takes as a game of its own, by the rows' rule (blocking: it reads the folder).
+pub fn own_name(exe: &Path) -> String {
+    super::facts::name(None, install(None, exe).as_ref().map(|found| &found.install))
+}
+
 /// The catalog games that keep their executable where `exe` is, by index (blocking).
 pub fn owners(games: &[model::Game], exe: &Path) -> Vec<usize> {
     let owners: HashSet<&Ref> = launchers::owners(games, exe).into_iter().map(|(game, _)| &game.id).collect();

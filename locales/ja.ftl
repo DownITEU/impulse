@@ -294,6 +294,21 @@ picker-trainer = 同じゲームの別ストア版を優先し、その後は名
 picker-in-use = 使用中
 picker-find-title = ゲームを検索
 picker-find = すべてのトレーナーを名前で検索 · ↑ ↓ で選択、ENTERで開く
+# add-program = Program
+# add-trainer = Trainer
+# add-change = Change
+# add-yes = Add
+# add-named-catalog = Named { $name }, from the catalog
+# add-named-folder = Named { $name }, from its folder
+# add-match-name = { $engine }: { $name }
+# add-match = the catalog's match
+# add-no-trainer = no trainer yet
+# add-in-library = in your library
+# add-find = Find it in the catalog...
+# add-find-hint = nothing matched: choose it by name
+# add-import-hint = a { $files } file you downloaded
+# add-none = None for now
+# add-none-hint = add one later on its page
 
 ## Drop
 

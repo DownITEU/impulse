@@ -83,6 +83,7 @@ icons! {
     Github = "github",
     Discord = "discord",
     Download = "download",
+    File = "file",
     FileImport = "file-import",
     FilePlus = "file-plus",
     Place = "place",
