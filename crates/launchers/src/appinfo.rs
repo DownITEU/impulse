@@ -9,7 +9,7 @@ use std::{
 
 use model::AppKind;
 
-use crate::{inside, vdf::Node};
+use crate::{inside, steam_art, vdf::Node};
 
 // The two layouts; 29 keeps key names in a table at the file's end.
 const V28: u32 = 0x0756_4428;
@@ -30,6 +30,7 @@ pub struct About {
     pub kind: AppKind,
     /// The executable its plain start runs, relative to its install.
     pub exe: Option<String>,
+    pub assets: steam_art::Assets,
 }
 
 /// What Steam's app cache says of each of `apps` (blocking): one walk of the file.
@@ -45,7 +46,7 @@ fn about(info: &Node) -> About {
     let starts = starts.filter_map(|(_, option)| Some((only_32_bit(option), inside(option.str("executable")?)?)));
     // Steam on 64-bit Windows passes over a 32-bit one when another is there; of equals, the first.
     let exe = starts.min_by_key(|(only_32_bit, _)| *only_32_bit).map(|(_, exe)| exe);
-    About { kind: if extra { AppKind::Extra } else { AppKind::Game }, exe }
+    About { kind: if extra { AppKind::Extra } else { AppKind::Game }, exe, assets: steam_art::read(info) }
 }
 
 fn only_32_bit(option: &Node) -> bool {
@@ -234,11 +235,11 @@ pub(crate) mod tests {
         }
     }
 
-    fn tree(entries: Vec<(&str, Node)>) -> Node {
+    pub(crate) fn tree(entries: Vec<(&str, Node)>) -> Node {
         Node::Map(entries.into_iter().map(|(key, node)| (key.to_owned(), node)).collect())
     }
 
-    fn text(value: &str) -> Node {
+    pub(crate) fn text(value: &str) -> Node {
         Node::Str(value.to_owned())
     }
 
@@ -254,7 +255,7 @@ pub(crate) mod tests {
     }
 
     /// A Steam folder in the temp folder, `label` apart, whose app cache holds each app's `appinfo`.
-    fn cache(label: &str, apps: Vec<(u32, Node)>) -> PathBuf {
+    pub(crate) fn cache(label: &str, apps: Vec<(u32, Node)>) -> PathBuf {
         let steam = env::temp_dir().join(format!("impulse-{label}-{}", std::process::id()));
         fs::create_dir_all(steam.join("appcache")).unwrap();
         fs::write(steam.join(r"appcache\appinfo.vdf"), appinfo(apps)).unwrap();

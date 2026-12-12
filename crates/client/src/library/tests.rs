@@ -3,19 +3,11 @@ use std::{env, fs, path::PathBuf, process};
 use model::{AppKind, StoreId};
 
 use super::{picked::Pick, rows::list, *};
-use crate::{media, storage::Paths};
+use crate::storage::Paths;
 
 /// An install from `origin` at `location`, of the records `matches` at their builds.
 pub(crate) fn found(origin: Origin, location: &str, matches: &[(&Ref, Option<u32>)]) -> Found {
-    let install = Install {
-        origin,
-        aliases: Vec::new(),
-        location: location.into(),
-        alternates: Vec::new(),
-        label: None,
-        kind: AppKind::Game,
-        exe: None,
-    };
+    let install = Install::new(origin, location.into());
     Found {
         install,
         matches: matches.iter().map(|(record, build)| Match { record: (*record).clone(), build: *build, app: None }).collect(),
@@ -419,7 +411,7 @@ fn an_install_no_record_names_is_a_game_by_its_launchers_name_but_a_tool_is_not_
     let shown: Vec<_> = list.games.iter().map(|game| (game.name.as_ref(), game.record_id())).collect();
     assert_eq!(shown, [("UNNAMED GAME", None)]);
     assert!(list.games[0].support == Support::NoTrainer);
-    assert_eq!(list.games[0].hero.as_deref(), Some(media::steam_hero(9).as_str()), "Steam's art by the app's own id");
+    assert_eq!(list.games[0].hero, Some(model::Image::Url(launchers::steam_hero(9))), "Steam's art by the app's own id");
     let finds = list.finds();
     let unnamed = &finds[searched(&finds, "unnamed")[0]];
     let found = (unnamed.row.as_ref(), unnamed.at, unnamed.name.as_str(), unnamed.store.as_str());

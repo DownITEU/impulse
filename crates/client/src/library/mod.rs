@@ -17,7 +17,7 @@ pub mod titles;
 use std::{cmp::Ordering, collections::HashMap, iter, mem, path::Path, sync::Arc};
 
 use launchers::Found;
-use model::{EngineId, Imported, Install, MapOffer, Match, Offer, Origin, Ref, SourceId};
+use model::{EngineId, Image, Imported, Install, MapOffer, Match, Offer, Origin, Ref, SourceId};
 
 pub use choice::{Choice, Tab};
 pub use find::{Find, rank};
@@ -68,8 +68,10 @@ pub struct Game {
     pub support: Support,
     pub mods: u32,
     pub stamp: Stamp,
-    pub hero: Option<String>,
-    pub thumbnail: Option<String>,
+    pub hero: Option<Image>,
+    /// The banner's when the hero does not load.
+    pub spare: Option<Image>,
+    pub thumbnail: Option<Image>,
     /// The catalog's record it shows, for asking for the trainer and the maps; `None`: no catalog names the install.
     pub record: Option<Arc<model::Game>>,
     /// The engine in use; `None` until the list resolved it: its own trainer's.

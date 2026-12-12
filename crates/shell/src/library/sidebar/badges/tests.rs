@@ -33,6 +33,7 @@ fn game(tabs: Vec<Tab>, in_use: Option<&str>, support: Support) -> Game {
         mods: 0,
         stamp: Default::default(),
         hero: None,
+        spare: None,
         thumbnail: None,
         record: None,
         engine: in_use.map(|id| EngineId::new(id).unwrap()),

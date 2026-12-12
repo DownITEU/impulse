@@ -7,7 +7,7 @@ use std::{
 };
 
 use launchers::Found;
-use model::{AppKind, Install, Match, Origin, Ref, StoreId};
+use model::{AntiCheat, AppKind, Art, Image, Install, Match, Origin, Ref, StoreId};
 use serde::{Deserialize, Serialize};
 
 use super::GameId;
@@ -35,7 +35,47 @@ struct Kept {
     extra: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     exe: Option<String>,
+    /// Pictures as text: a URL, else a file's path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hero: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
+    /// `TAGS`' names: a name this build does not know is left out, never the whole list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    anti_cheat: Vec<String>,
     matches: Vec<KeptMatch>,
+}
+
+// The file's names, apart from the enum's: a rename in code never empties a kept list.
+const TAGS: [(AntiCheat, &str); 13] = [
+    (AntiCheat::EasyAntiCheat, "eac"),
+    (AntiCheat::BattlEye, "battleye"),
+    (AntiCheat::EaAntiCheat, "ea"),
+    (AntiCheat::PunkBuster, "punkbuster"),
+    (AntiCheat::GameGuard, "gameguard"),
+    (AntiCheat::Xigncode, "xigncode"),
+    (AntiCheat::Ace, "ace"),
+    (AntiCheat::Equ8, "equ8"),
+    (AntiCheat::NetEase, "netease"),
+    (AntiCheat::BlackCipher, "blackcipher"),
+    (AntiCheat::Ricochet, "ricochet"),
+    (AntiCheat::HackShield, "hackshield"),
+    (AntiCheat::Vac, "vac"),
+];
+
+fn text(image: &Option<Image>) -> Option<String> {
+    match image.as_ref()? {
+        Image::Url(url) => Some(url.clone()),
+        Image::File(path) => path.to_str().map(str::to_owned),
+    }
+}
+
+fn image(text: &Option<String>) -> Option<Image> {
+    let text = text.as_deref()?;
+    let web = ["https://", "http://"].iter().any(|scheme| text.starts_with(scheme));
+    if web { Some(Image::Url(text.to_owned())) } else { Path::new(text).is_absolute().then(|| Image::File(text.into())) }
 }
 
 #[derive(PartialEq, Serialize, Deserialize)]
@@ -58,19 +98,24 @@ impl Kept {
             label: install.label.clone(),
             extra: install.kind == AppKind::Extra,
             exe: install.exe.clone(),
+            cover: text(&install.art.cover),
+            hero: text(&install.art.hero),
+            icon: text(&install.art.icon),
+            anti_cheat: install.anti_cheat.iter().filter_map(|of| Some(TAGS.iter().find(|(tag, _)| tag == of)?.1.to_owned())).collect(),
             matches: matches.collect(),
         })
     }
 
     fn found(&self) -> Option<Found> {
         let install = Install {
-            origin: Origin::Launcher(StoreId::parse(&self.store_id)?),
             aliases: self.aliases.iter().filter_map(|id| StoreId::parse(id)).collect(),
-            location: self.location.clone(),
             alternates: self.alternates.clone(),
             label: self.label.clone(),
             kind: if self.extra { AppKind::Extra } else { AppKind::Game },
             exe: self.exe.clone(),
+            art: Art { cover: image(&self.cover), hero: image(&self.hero), icon: image(&self.icon) },
+            anti_cheat: self.anti_cheat.iter().filter_map(|name| Some(TAGS.iter().find(|(_, tag)| tag == name)?.0)).collect(),
+            ..Install::new(Origin::Launcher(StoreId::parse(&self.store_id)?), self.location.clone())
         };
         let matched = |m: &KeptMatch| Some(Match { record: Ref::parse(&m.record)?, build: m.build, app: m.app.clone() });
         Some(Found { install, matches: self.matches.iter().filter_map(matched).collect() })
@@ -140,13 +185,18 @@ mod tests {
         keep(&paths, &[]);
         assert!(kept(&paths).as_deref().is_some_and(|list| list.is_empty()));
         let install = Install {
-            origin: Origin::Launcher(StoreId::parse("epic:ns:item:app").unwrap()),
             aliases: vec![StoreId::parse("epic:app").unwrap()],
-            location: r"C:\Games\Enshrouded".into(),
             alternates: vec![r"E:\Library\Enshrouded".into()],
             label: Some("Enshrouded".into()),
             kind: AppKind::Extra,
             exe: Some("enshrouded.exe".into()),
+            art: Art {
+                cover: Some(Image::File(r"C:\Steam\cover.jpg".into())),
+                hero: Some(Image::Url("https://cdn/h.jpg".into())),
+                icon: None,
+            },
+            anti_cheat: vec![AntiCheat::EasyAntiCheat, AntiCheat::Vac],
+            ..Install::new(Origin::Launcher(StoreId::parse("epic:ns:item:app").unwrap()), r"C:\Games\Enshrouded".into())
         };
         let matched = |id: &str, build, app: Option<&str>| Match { record: Ref::parse(id).unwrap(), build, app: app.map(str::to_owned) };
         let matches = vec![matched("wand:1", Some(1793791052), Some("NoEAC")), matched("wand:2", None, None)];
@@ -160,6 +210,19 @@ mod tests {
 
         fs::write(paths.installs(), r#"{"version": 2, "installs": [{"game": "wand:1"}]}"#).unwrap();
         assert!(kept(&paths).is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_anti_cheat_or_picture_this_build_cannot_read_is_left_out_not_the_install() {
+        let dir = env::temp_dir().join(format!("impulse-installs-tags-{}", process::id()));
+        let paths = Paths::new(dir.clone());
+        fs::create_dir_all(&dir).unwrap();
+        let kept_file = r#"{"version": 2, "found": [{"store_id": "steam:1", "location": "C:\\G", "cover": "relative.jpg",
+            "anti_cheat": ["vac", "from-a-newer-build"], "matches": []}]}"#;
+        fs::write(paths.installs(), kept_file).unwrap();
+        let install = &kept(&paths).unwrap()[0].install;
+        assert_eq!((&install.art, install.anti_cheat.as_slice()), (&Art::default(), &[AntiCheat::Vac][..]));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

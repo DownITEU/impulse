@@ -13,7 +13,7 @@ The installed games, from each launcher's own records, and the start of a game.
 - `store_links` takes links from a remote catalog: a store app's route only while Windows has a handler for its scheme, else an `https://` page on a known store host; never another scheme, route or host, nor odd characters.
 - The trainer's start arguments are remote text: a control character in ones a command line gets is an error; each store takes them its own way (`start.rs`, its tests hold each), never through a shell.
 - A standalone launcher file is the catalog's: never run. EA and standalone games are not started.
-- Every `Match` is made by `matched` (the build as Wand reads each kind) and every `Found` install goes through `with_final_path` (the location's final path among its `alternates`).
+- Every `Match` is made by `matched` (the build as Wand reads each kind) and every `Found` install goes through `settled` (`with_final_path`: the location's final path among its `alternates`; and its anti-cheat read).
 
 ## Traps
 - A store id is shared by a game's editions and by a collection's games: a record the launcher's name does not name gives way only to one with the same files (`same_install`); a collection's games all stay, one install's matches.
@@ -23,6 +23,7 @@ The installed games, from each launcher's own records, and the start of a game.
 - A GDK stub run directly exits: a picked executable under a package the user has starts through the package.
 - A start returns once the shell has it, not when the game runs: the wait after it is needed. `ShellExecuteW` succeeds above 32.
 - Wand reads the disk and registry as the user, not SYSTEM: its path resolves and file times are the user's, as ours.
+- Newer Steam apps keep library art under a hashed folder (`appinfo` `library_assets_full`): the plain CDN path 404s; `shared.steamstatic.com/store_item_assets` serves both.
 
 ## Decisions
 - Installs match Wand's: one launcher install per game, of the store id its record lists first; Wand's installed gate (no build from the version file, not one), but a package's file that is there and refuses reading (a protected Xbox folder) is one, its build unknown. Unlike Wand, a record naming no version file is one, since another release's trainer may serve it.
@@ -31,3 +32,4 @@ The installed games, from each launcher's own records, and the start of a game.
 - An `Install`'s label is only what the launcher records (Rockstar records none); a folder's name is a fallback of whoever shows it.
 - Installs at one location are one `Found`, the first launcher's in `discover`'s order: its id keys the row's state, so a trainer's rank never changes it.
 - An Xbox family is a game when one of its packages is a Gaming Services one; a Steam app of an unknown type is a game: a wrong `Extra` hides a game.
+- An install's art is its launcher's own, the file in Steam's `librarycache` first; anti-cheat comes from Steam's app record and marker names in a few named folders, never a walk.

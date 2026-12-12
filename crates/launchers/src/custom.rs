@@ -7,9 +7,9 @@ use std::{
     slice,
 };
 
-use model::{AppKind, Game, Install, Origin};
+use model::{Game, Install, Origin};
 
-use super::{Found, matched, present, with_final_path};
+use super::{Found, matched, present, settled};
 
 /// Folders above a picked executable tried as the install or its package: `Binaries\Win64\x.exe` is three down.
 const DEPTH: usize = 5;
@@ -51,16 +51,10 @@ pub fn install(game: Option<&Game>, exe: &Path) -> Option<Found> {
     }
     let owner = game.and_then(|game| owners(slice::from_ref(game), exe).pop());
     let location = owner.map(|(_, dir)| dir).or_else(|| exe.parent().map(Path::to_owned))?;
-    let origin = Origin::Picked(exe.to_owned());
-    let install = with_final_path(Install {
-        origin,
-        aliases: Vec::new(),
-        location,
-        alternates: Vec::new(),
-        label: None,
-        kind: AppKind::Game,
-        exe: None,
-    });
+    let install = settled(
+        Install::new(Origin::Picked(exe.to_owned()), location),
+        &game.and_then(|game| game.exe.as_deref()).into_iter().collect::<Vec<_>>(),
+    );
     Some(Found { matches: game.map(|game| matched(game, &install)).into_iter().collect(), install })
 }
 

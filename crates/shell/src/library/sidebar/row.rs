@@ -9,13 +9,14 @@ use gpui_kit::{
     prelude::*,
     px,
 };
+use model::Image;
 use tweak_ui::{
     Radius, Role, Text, tokens,
     widgets::{Press, Side, WithTip, badge, clipped, control, dot, eyebrow, flush_row, list_row, ring, text, tip},
 };
 
 use super::{Away, CELL, Listed, Sidebar, badges::Mark};
-use crate::settings::Lead;
+use crate::{settings::Lead, ui::art};
 
 const TALL: f32 = 48.;
 const ROW: f32 = 36.;
@@ -30,7 +31,7 @@ struct Face<'a> {
     name: SharedString,
     /// Its accessible name: the name and its marks' words.
     label: SharedString,
-    thumbnail: Option<String>,
+    thumbnail: Option<&'a Image>,
     /// No trainer, or not installed.
     faint: bool,
     marks: &'a [Mark],
@@ -44,7 +45,7 @@ impl Sidebar {
             game: &game.id,
             name: name.clone(),
             label: listed.label.clone(),
-            thumbnail: game.thumbnail.clone(),
+            thumbnail: game.thumbnail.as_ref(),
             faint: listed.faint,
             marks: &listed.marks,
         };
@@ -65,7 +66,7 @@ impl Sidebar {
             game: &away.id,
             name: away.name.clone(),
             label: away.label.clone(),
-            thumbnail: away.thumbnail.clone(),
+            thumbnail: away.thumbnail.as_ref(),
             faint: true,
             marks: if text_marks { &self.not_installed } else { &[] },
         };
@@ -150,15 +151,12 @@ fn dots(marks: &[Mark], cx: &App) -> Option<Div> {
 }
 
 /// A game's art, `side` px square: the image rounds its own corners, as a parent's clip is square.
-fn thumb(url: Option<String>, faint: bool, side: f32, cx: &App) -> Div {
+fn thumb(image: Option<&Image>, faint: bool, side: f32, cx: &App) -> Div {
     let tk = tokens(cx);
     let radius = tk.radius(Radius::Sm);
-    div()
-        .size(px(side))
-        .flex_none()
-        .rounded(radius)
-        .bg(tk.color.hover)
-        .when_some(url, |lead, url| lead.child(img(url).size_full().rounded(radius).object_fit(ObjectFit::Cover).grayscale(faint)))
+    div().size(px(side)).flex_none().rounded(radius).bg(tk.color.hover).when_some(image, |lead, image| {
+        lead.child(img(art::source(image)).size_full().rounded(radius).object_fit(ObjectFit::Cover).grayscale(faint))
+    })
 }
 
 pub(super) fn section_title(title: SharedString, count: usize, cx: &App) -> impl IntoElement {

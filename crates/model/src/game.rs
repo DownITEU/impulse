@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{EngineId, MapOffer, Origin, Ref, StoreId};
+use crate::{AntiCheat, Art, EngineId, MapOffer, Origin, Ref, StoreId};
 
 /// A game a source knows; the store releases of one title are separate games.
 #[derive(Clone)]
@@ -74,6 +74,27 @@ pub struct Install {
     pub kind: AppKind,
     /// The start executable, relative to `location`, when the launcher names one.
     pub exe: Option<String>,
+    /// The launcher's own pictures of it.
+    pub art: Art,
+    /// Sorted, without repeats.
+    pub anti_cheat: Vec<AntiCheat>,
+}
+
+impl Install {
+    /// A game at `location`, nothing else known yet.
+    pub fn new(origin: Origin, location: PathBuf) -> Self {
+        Self {
+            origin,
+            location,
+            aliases: Vec::new(),
+            alternates: Vec::new(),
+            label: None,
+            kind: AppKind::Game,
+            exe: None,
+            art: Art::default(),
+            anti_cheat: Vec::new(),
+        }
+    }
 }
 
 /// What a launcher says an app is.

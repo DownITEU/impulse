@@ -184,8 +184,7 @@ mod tests {
         let image = Some(me.file_name().unwrap().to_string_lossy().into_owned());
         let target = Target { image, minimum_age, pick: Pick::Biggest, arguments: None };
         let location = PathBuf::from(me.parent().unwrap());
-        let install =
-            Install { origin, aliases: Vec::new(), location, alternates: Vec::new(), label: None, kind: model::AppKind::Game, exe: None };
+        let install = Install::new(origin, location);
         let runner = Arc::new(Prepare(probe.clone()));
         (install, Plan { target, launch, launch_arguments: None, launch_within: None, rival: None, runner })
     }

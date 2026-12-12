@@ -8,13 +8,16 @@ use std::{
 };
 
 use launchers::Found;
-use model::{AppKind, Ref, StoreId};
+use model::{AppKind, Image, Ref, StoreId};
 
 use super::{
     Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, facts, installs, picked::Pick, sources, store, title,
     trainer_id,
 };
-use crate::{media::Media, storage::Paths};
+use crate::{
+    media::{self, Media, Squares},
+    storage::Paths,
+};
 
 /// The list the last scan's installs make, shown while the launchers are read again; `None` before a first scan
 /// (blocking).
@@ -56,7 +59,20 @@ pub fn scan(all: &Arc<Vec<model::Game>>, picked: &PickedSnapshot, paths: &Paths)
         log::debug!("moved: {from} -> {to}");
     }
     let keep = (!all.is_empty()).then(|| Installs(found.clone()));
+    squares(&found, &Media::Pictures.dir(paths));
     (list(all, found, picks, moves, paths), keep)
+}
+
+/// Makes the square of each game's local cover not made yet: `list` only finds them, so the kept list at start never
+/// waits on a decode (blocking: a decode each).
+fn squares(found: &[Found], cache: &Path) {
+    let started = Instant::now();
+    let covers = found.iter().filter(|found| found.install.kind == AppKind::Game).filter_map(|found| match &found.install.art.cover {
+        Some(Image::File(cover)) => Some(cover),
+        _ => None,
+    });
+    let made = covers.filter_map(|cover| media::square(cache, cover, Squares::Make)).count();
+    log::debug!("squares: {made} in {:?}", started.elapsed());
 }
 
 /// The rows `found` and `picks` make with `all`: a pick goes to the row it is kept by (or that row's install `moves`
@@ -198,6 +214,7 @@ pub(super) fn game(id: GameId, entry: Option<model::Game>, install: Option<Found
         mods: 0,
         stamp: Stamp::default(),
         hero: facts.hero,
+        spare: facts.spare,
         thumbnail: facts.thumbnail,
         record: entry.map(Arc::new),
         engine: None,

@@ -4,17 +4,26 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use model::{Install, StoreId};
+use model::{Art, Image, Install, StoreId};
 
 use super::{
     appinfo, found,
     registry::{CURRENT_USER, LOCAL_MACHINE, View, value},
-    same_path,
+    same_path, steam_art,
     vdf::{self, Node},
 };
 
 const FULLY_INSTALLED: u32 = 4;
 pub const CLIENT: &str = "steam.exe";
+// Serves plain and hashed asset paths alike; the older cloudflare host 404s for hashed ones.
+const ASSETS: &str = "https://shared.steamstatic.com/store_item_assets/steam/apps";
+// Icons are not under `ASSETS`.
+const ICONS: &str = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps";
+
+/// The app's wide library art on Steam's CDN, at its plain path: newer apps keep theirs under a hashed folder only.
+pub fn hero(app: u32) -> String {
+    format!("{ASSETS}/{app}/library_hero.jpg")
+}
 
 pub fn apps() -> Vec<Install> {
     let Some(root) = install_dir() else {
@@ -25,11 +34,28 @@ pub fn apps() -> Vec<Install> {
     let described = appinfo::describe(&root, &installs.iter().filter_map(app).collect::<HashSet<_>>());
     // Two libraries may hold the same app.
     for install in &mut installs {
-        if let Some(about) = app(install).and_then(|app| described.get(&app)) {
+        if let Some((app, about)) = app(install).and_then(|app| Some((app, described.get(&app)?))) {
             (install.kind, install.exe) = (about.kind, about.exe.clone());
+            install.anti_cheat.clone_from(&about.assets.anti_cheat);
+            install.art = art(&root, app, &about.assets);
         }
     }
     installs
+}
+
+/// The app's pictures: Steam's own file in its `librarycache` when it is there, else the CDN's.
+fn art(root: &Path, app: u32, assets: &steam_art::Assets) -> Art {
+    let cache = root.join("appcache").join("librarycache").join(app.to_string());
+    let image = |name: &str, url: String| {
+        let file = cache.join(name);
+        if file.is_file() { Image::File(file) } else { Image::Url(url) }
+    };
+    let asset = |path: &Option<String>| path.as_deref().map(|path| image(path, format!("{ASSETS}/{app}/{path}")));
+    Art {
+        cover: asset(&assets.capsule),
+        hero: asset(&assets.hero),
+        icon: assets.icon.as_deref().map(|hash| image(&format!("{hash}.jpg"), format!("{ICONS}/{app}/{hash}.jpg"))),
+    }
 }
 
 fn registered_dirs() -> [Option<PathBuf>; 2] {
@@ -139,6 +165,26 @@ mod tests {
         let libs: Vec<_> = compat_libraries("/run/media/me/Games::/home/me/.local/share/Steam").collect();
         assert_eq!(libs, [PathBuf::from(r"Z:\run\media\me\Games"), PathBuf::from(r"Z:\home\me\.local\share\Steam")]);
         assert_eq!(compat_libraries("").count(), 0);
+    }
+
+    #[test]
+    fn art_is_the_cached_file_when_there_and_else_the_cdn() {
+        let root = std::env::temp_dir().join(format!("impulse-steam-art-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let cache = root.join("appcache").join("librarycache").join("5");
+        fs::create_dir_all(&cache).unwrap();
+        fs::write(cache.join("library_600x900.jpg"), []).unwrap();
+        let assets = steam_art::Assets {
+            capsule: Some("library_600x900.jpg".into()),
+            hero: Some("abc123/library_hero.jpg".into()),
+            icon: Some("8dbc".into()),
+            anti_cheat: Vec::new(),
+        };
+        let made = art(&root, 5, &assets);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(made.cover, Some(Image::File(cache.join("library_600x900.jpg"))));
+        assert_eq!(made.hero, Some(Image::Url(format!("{ASSETS}/5/abc123/library_hero.jpg"))));
+        assert_eq!(made.icon, Some(Image::Url(format!("{ICONS}/5/8dbc.jpg"))));
     }
 
     #[test]

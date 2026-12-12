@@ -3,6 +3,7 @@
 //! and offline; an empty file marks what the server does not have.
 
 pub mod limit;
+mod square;
 
 use std::{
     fs,
@@ -11,8 +12,11 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, bail};
-use model::FailureKind;
+use model::{FailureKind, Image};
 use sha2::{Digest, Sha256};
+
+use square::is_square;
+pub use square::{Squares, square};
 
 use crate::{
     Registry,
@@ -91,10 +95,6 @@ fn name(url: &str) -> String {
     format!("{}~{}", slug(url), hex(&Sha256::digest(url.as_bytes())[..8]))
 }
 
-pub fn steam_hero(app: u32) -> String {
-    format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app}/library_hero.jpg")
-}
-
 pub enum Fetched<T = Vec<u8>> {
     Ready(T),
     /// Not on the server: remembered, never asked again.
@@ -136,6 +136,23 @@ pub fn tile(cache: &Path, url: &str, registry: &Registry) -> Fetched {
 /// `url`'s kept bytes, never asked for (blocking); `None` when not kept or absent.
 pub fn cached(cache: &Path, url: &str) -> Option<Vec<u8>> {
     fs::read(file(cache, url)).ok().filter(|bytes| !bytes.is_empty())
+}
+
+/// What the remote panel may have of `image` (blocking): a URL's kept bytes, or a square; never another file of this PC.
+pub fn panel_art(cache: &Path, image: &Image) -> Option<Vec<u8>> {
+    match image {
+        Image::Url(url) => cached(cache, url),
+        Image::File(path) if is_square(cache, path) => fs::read(path).ok().filter(|bytes| !bytes.is_empty()),
+        Image::File(_) => None,
+    }
+}
+
+/// Whether `image` can show (blocking): a file still there, a URL the server did not answer 404 for.
+pub fn usable(cache: &Path, image: &Image) -> bool {
+    match image {
+        Image::Url(url) => !known_missing(cache, url),
+        Image::File(path) => path.is_file(),
+    }
 }
 
 /// `url`'s file on disk, downloaded first when it is not there (blocking).

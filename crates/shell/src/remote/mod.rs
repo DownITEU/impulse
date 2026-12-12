@@ -27,6 +27,7 @@ use crate::{
     ui::text::Texts,
 };
 use access::Access;
+use model::Image;
 pub use view::RemoteView;
 use views::{Dirty, Shown};
 
@@ -253,13 +254,13 @@ impl Remote {
             Ask::Art { game, reply } => {
                 let (pictures, url) = (self.pictures.clone(), self.art(game, cx));
                 // From the cache only: the panel shows no art rather than download it.
-                let read = blocking::unblock(move || media::cached(&pictures, &url?));
+                let read = blocking::unblock(move || media::panel_art(&pictures, &url?));
                 cx.background_spawn(async move { drop(reply.send(read.await)) }).detach();
             }
         }
     }
 
-    fn art(&self, handle: u32, cx: &App) -> Option<String> {
+    fn art(&self, handle: u32, cx: &App) -> Option<Image> {
         self.library.read(cx).game(self.handles.game(handle)?)?.thumbnail.clone()
     }
 }

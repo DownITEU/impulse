@@ -6,12 +6,13 @@ use std::{io::Cursor, path::PathBuf, sync::Arc};
 use anyhow::{Result, bail};
 use futures::future::BoxFuture;
 use gpui_kit::{
-    App, Global, RenderImage,
+    App, Global, ImageSource, RenderImage,
     http_client::{AsyncBody, HttpClient, Request, Response, Url, http::HeaderValue},
 };
 use image::{DynamicImage, Frame, ImageFormat, ImageReader, Limits};
 
 use client::{Registry, media};
+use model::Image;
 
 /// The registry for the fetches that run off the UI thread: read it on the UI thread, move the `Arc` into the closure.
 pub struct Router(Arc<Registry>);
@@ -50,6 +51,14 @@ impl HttpClient for CdnClient {
             let bytes = blocking::unblock(move || media::load(&cache, &url, &registry)).await?;
             Ok(Response::new(AsyncBody::from_bytes(bytes.into())))
         })
+    }
+}
+
+/// What `img` draws of `image`: a file goes as a path, since a Windows path also parses as a URI.
+pub fn source(image: &Image) -> ImageSource {
+    match image {
+        Image::Url(url) => url.clone().into(),
+        Image::File(path) => path.clone().into(),
     }
 }
 

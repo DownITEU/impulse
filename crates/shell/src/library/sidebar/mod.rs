@@ -26,7 +26,7 @@ use tweak_ui::{
     widgets::{Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, grip, icon, pressable, segmented, text, text_field, tip},
 };
 
-use model::{Failure, Ref};
+use model::{Failure, Image, Ref};
 
 use super::{GamePicker, Library};
 use crate::{
@@ -90,7 +90,7 @@ struct Away {
     label: SharedString,
     /// Lower case, for the filter.
     search: String,
-    thumbnail: Option<String>,
+    thumbnail: Option<Image>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -334,7 +334,7 @@ impl Sidebar {
                 name: record.name.clone().into(),
                 label: SharedString::default(),
                 search: record.name.to_lowercase(),
-                thumbnail: record.thumbnail.clone(),
+                thumbnail: record.thumbnail.clone().map(Image::Url),
             })
             .collect();
         self.away.sort_by(|a, b| by_name(&a.search, &b.search));

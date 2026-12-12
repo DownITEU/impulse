@@ -156,6 +156,7 @@ mod tests {
             mods: 0,
             stamp: Default::default(),
             hero: None,
+            spare: None,
             thumbnail: None,
             record: Some(Arc::new(record())),
             engine: None,

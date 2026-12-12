@@ -24,11 +24,13 @@ use crate::{
     settings::Settings,
     trainer::{Trainers, title},
     ui::{
+        art,
         assets::Icon,
         key,
         text::{t, text as said, tf},
     },
 };
+use model::Image;
 
 /// The bar over the banner: the run's button and the game's actions.
 pub struct Hero {
@@ -327,7 +329,7 @@ pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, meta: Option<An
     let base = tk.stage.base;
     let has_trainer = game.support != Support::NoTrainer;
     let cover = || div().absolute().top_0().left_0().size_full();
-    let art = move |url: String| img(url).size_full().object_fit(ObjectFit::Cover).grayscale(!has_trainer);
+    let art = move |image: &Image| img(art::source(image)).size_full().object_fit(ObjectFit::Cover).grayscale(!has_trainer);
     div()
         .relative()
         .min_h(px(230.))
@@ -343,13 +345,13 @@ pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, meta: Option<An
         .border_b_1()
         .border_color(tk.color.stroke_1)
         .when(art_shown, |hero| {
-            hero.when_some(game.hero.clone(), |hero, url| {
-                // Not every Steam app has hero art; the title thumbnail always exists.
-                let spare = game.thumbnail.clone();
+            hero.when_some(game.hero.as_ref(), |hero, image| {
+                // The first load of a hero the server lacks; later lists leave it out.
+                let spare = game.spare.clone();
                 // A cache per game: `img`'s global one keeps every banner decoded until quit.
                 let cache = image_cache(retain_all(SharedString::from(game.id.to_string()))).size_full();
-                hero.child(cover().child(cache.child(art(url).with_fallback(move || match spare.clone() {
-                    Some(url) => art(url).into_any_element(),
+                hero.child(cover().child(cache.child(art(image).with_fallback(move || match &spare {
+                    Some(image) => art(image).into_any_element(),
                     None => div().into_any_element(),
                 }))))
             })

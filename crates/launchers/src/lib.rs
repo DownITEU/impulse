@@ -1,5 +1,6 @@
 //! Installed games, found through each launcher's own records.
 
+mod anti_cheat;
 mod appinfo;
 mod custom;
 mod ea;
@@ -11,6 +12,7 @@ mod shortcut;
 mod standalone;
 mod start;
 mod steam;
+mod steam_art;
 mod store;
 mod ubisoft;
 mod vdf;
@@ -25,11 +27,12 @@ use std::{
     time::Instant,
 };
 
-use model::{AppKind, Game, Install, Match, Origin, Ref, StoreId};
+use model::{Game, Install, Match, Origin, Ref, StoreId};
 
 pub use custom::{install, owners};
 pub use shortcut::shortcut;
 pub use start::start;
+pub use steam::hero as steam_hero;
 pub use store::{store_links, store_name};
 
 /// What the launchers record (`discover`).
@@ -67,8 +70,7 @@ fn probe(found: &Discovery, games: &[Game], by_store_id: &HashMap<String, Vec<&G
 
 /// A launcher's install of `id` at `location`, a game until told otherwise; `None` for an id with no store.
 fn found(id: &str, location: PathBuf) -> Option<Install> {
-    let origin = Origin::Launcher(StoreId::parse(id)?);
-    Some(Install { origin, aliases: Vec::new(), location, alternates: Vec::new(), label: None, kind: AppKind::Game, exe: None })
+    Some(Install::new(Origin::Launcher(StoreId::parse(id)?), location))
 }
 
 /// A launcher's start executable as a path inside the install: relative, never a step up, never a URI (Steam's
@@ -154,13 +156,19 @@ fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovere
         }
     }
     let shown = |at: usize, matches: &[(&Game, Match)]| !matches.is_empty() || (at < discovered.len() && lead[at] == at);
-    installs
+    let started = Instant::now();
+    let out: Vec<Found> = installs
         .iter()
         .zip(matches)
         .enumerate()
         .filter(|(at, (_, matches))| shown(*at, matches))
-        .map(|(_, (install, matches))| Found { install: with_final_path((*install).clone()), matches: ranked(matches) })
-        .collect()
+        .map(|(_, (install, matches))| {
+            let exes: Vec<&str> = matches.iter().filter_map(|(game, _)| game.exe.as_deref()).collect();
+            Found { install: settled((*install).clone(), &exes), matches: ranked(matches) }
+        })
+        .collect();
+    log::debug!("final paths and anti-cheat: {} installs read in {:?}", out.len(), started.elapsed());
+    out
 }
 
 /// An install's records, the shown one first: the one whose trainer knows the build, else one with a trainer, else
@@ -190,6 +198,17 @@ fn matched(game: &Game, install: &Install) -> Match {
     let build = game.exe.as_deref().and_then(|exe| version::build(&install.location, exe, package.is_some()));
     let app = package.and_then(|id| game.package_apps.iter().find(|(of, _)| of.as_str().eq_ignore_ascii_case(id.as_str())));
     Match { record: game.id.clone(), build, app: app.map(|(_, app)| app.clone()) }
+}
+
+/// An install's last step: its final path (`with_final_path`) and the anti-cheat its folders show, merged into what the
+/// launcher recorded. `record_exes` are the version files of the records it matches (blocking).
+fn settled(install: Install, record_exes: &[&str]) -> Install {
+    let mut install = with_final_path(install);
+    let disk = anti_cheat::read(&install, record_exes);
+    install.anti_cheat.extend(disk);
+    install.anti_cheat.sort();
+    install.anti_cheat.dedup();
+    install
 }
 
 /// The location's final path is one of its folders too, for the process search: a library behind a junction, a
@@ -250,7 +269,7 @@ fn present(path: &Path) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use model::SourceId;
+    use model::{AntiCheat, SourceId};
 
     use super::*;
 
@@ -353,6 +372,17 @@ pub(crate) mod tests {
         assert!(!final_real.to_string_lossy().starts_with(r"\\?\"), "{final_real:?}");
         assert!(install.alternates.iter().any(|folder| same_path(folder, &final_real)), "{:?}", install.alternates);
         fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_settled_install_merges_the_disks_anti_cheat_into_the_launchers_sorted() {
+        let base = std::env::temp_dir().join(format!("impulse-settled-{}", std::process::id()));
+        fs::create_dir_all(base.join("EasyAntiCheat")).unwrap();
+        fs::write(base.join("BEService.exe"), []).unwrap();
+        let recorded = Install { anti_cheat: vec![AntiCheat::Vac, AntiCheat::BattlEye], ..found("steam:1", base.clone()).unwrap() };
+        let settled = settled(recorded, &[]);
+        fs::remove_dir_all(&base).unwrap();
+        assert_eq!(settled.anti_cheat, [AntiCheat::EasyAntiCheat, AntiCheat::BattlEye, AntiCheat::Vac]);
     }
 
     #[test]

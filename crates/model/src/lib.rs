@@ -1,5 +1,6 @@
 //! What the UI, a run and the sources share, in no source's terms.
 
+mod art;
 mod chord;
 mod cloud;
 mod engine;
@@ -17,6 +18,7 @@ mod text;
 mod trainer;
 pub mod trouble;
 
+pub use art::{AntiCheat, Art, Image};
 pub use chord::{Chord, Held, mouse};
 pub use cloud::{Cloud, CloudAccount, Consent, Object};
 pub use engine::Engine;
