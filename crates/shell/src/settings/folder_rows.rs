@@ -3,16 +3,18 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{App, Context, Div, Entity, Focusable, SharedString, Window, component::input::InputEvent, div, prelude::*};
+use gpui_kit::{
+    App, Context, Div, Entity, Focusable, SharedString, Window,
+    component::{h_flex, input::InputEvent},
+    div,
+    prelude::*,
+};
 use tweak_ui::{
-    Role, Text, tokens,
-    widgets::{Dropdown, MenuEvent, Press, Size, Variant, button, icon, icon_button, text as drawn},
+    Text, tokens,
+    widgets::{Dropdown, MenuEvent, Press, clipped, icon, icon_button},
 };
 
-use super::{
-    Folders, SettingsView, label,
-    view::{Menu, row},
-};
+use super::{Folders, SettingsView, label, view::Menu};
 use crate::ui::{
     assets::Icon,
     input::{choose_folder, field, input},
@@ -45,13 +47,6 @@ impl SettingsView {
         let text = path.to_string_lossy().into_owned();
         self.fields[at].update(cx, |input, cx| input.set_value(text.clone(), window, cx));
         self.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
-    }
-
-    /// What the sources need on this PC: OPEN shows the components dialog over Settings.
-    pub(super) fn setup_row(&self, cx: &mut Context<Self>) -> Div {
-        let open = button("setup-open", t(cx, key::SETUP_OPEN), Variant::Outline, Role::Neutral, Size::Sm, cx)
-            .on_press(cx.listener(|view, _, window, cx| (view.setup.clone())(window, cx)));
-        row(t(cx, key::SETUP_TITLE), "", cx).child(open)
     }
 
     pub(super) fn folder_rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
@@ -109,11 +104,15 @@ impl SettingsView {
             .ok();
         };
         let select = Dropdown::new(move |_| face, name.clone(), choices, current, on_event).editable(&state.focus_handle(cx)).open(open);
-        let status = match &folder.status {
-            Ok(found) => drawn(Text::Code, text(cx, found), cx).text_color(tk.color.accent.ink),
-            Err(failure) => drawn(Text::Code, said(cx, failure), cx).text_color(tk.color.warning.ink),
+        let (mark, ink, status) = match &folder.status {
+            Ok(found) => (Icon::Check, tk.color.success.ink, text(cx, found)),
+            Err(failure) => (Icon::Warn, tk.color.warning.ink, said(cx, failure)),
         };
-        let tk = tokens(cx);
-        div().flex().flex_col().gap(tk.u(2.)).py(tk.u(3.)).child(label(name, text(cx, &folder.hint), cx)).child(select).child(status)
+        let head = h_flex()
+            .gap(tk.u(1.5))
+            .child(label(name, text(cx, &folder.hint), cx).flex_1().min_w_0())
+            .child(icon(mark.path(), 14., ink))
+            .child(clipped(("folder-status", at), Text::Meta, status).text_color(ink).min_w_0().max_w(gpui_kit::relative(0.5)));
+        div().flex().flex_col().gap(tk.u(2.)).py(tk.u(2.5)).child(head).child(select)
     }
 }

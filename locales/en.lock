@@ -76,10 +76,7 @@ page-table-removed 99ebf7ec1c19cb0c
 page-undo 586ccf016bde6800
 page-table-mods 612662de884272e2
 page-table-wait 6b5ed59b7a519b02
-page-overlay-default f3d561046beadda4
-page-overlay-in-game 412cb1dea339a6c1
-page-overlay-over 3fb3e1d7f9e0767c
-page-overlay-off 49f75db6c9f558c3
+page-overlay-default a6f2bfd91e44be5a
 page-custom ac83e933b42addf6
 page-live 9f08bd26b116e6ac
 page-active 9137db1cd7fc0003
@@ -156,7 +153,6 @@ setup-progress-open 1e840277d4592ecf
 setup-check 78c645cdb10d9bf9
 setup-checking cc21a88451b1106c
 setup-current 58f36d12f7a6c4a2
-setup-open 0abfdfcb08d9a258
 page-minimize 763d095d31abede4
 page-maximize 351adbe6f8cb69f4
 page-restore aed085d5b3b97b46
@@ -219,8 +215,8 @@ sources-table-delete-serves 40d928392372e4a2
 sources-table-delete-serves-none 1ca9fbee8e4bf6f3
 sources-table-delete-goes 84611010f6f02466
 sources-table-not-deleted b22c854c2dd7d177
-sources-table-code-trusted e1fd62ddc6a73543
-sources-table-code-off ffda95d2189a907b
+sources-table-code-trusted c8f345f45f8a2a97
+sources-table-code-off 23a108c25fea0137
 sources-table-code-trust 4c6073c0cf18f1bf
 sources-table-code-keep-off 2835e2c25cddba74
 sources-table-code-failed c232bb3c1653c120
@@ -734,11 +730,12 @@ settings-sync 62e364aa84684208
 settings-plugins 1761a412042c7dc0
 settings-about c2b487e575c0ad60
 sources-engines c5ecf27ff75b9843
+sources-folders 9f49fb53f3cffd8f
 sources-off-kept fd07eff6c6ac2a37
 sources-last-on 7f299a3ca96e8072
 sources-held 51b38cc3b2f2246a
 accent 6775b08970a6d9d4
-accent-hint 63bc25cd2177a325
+accent-hint 30231c832d305be1
 sidebar 2276b2acdef99e82
 sidebar-hint ec82d22a4fbe60b9
 sidebar-number 4400f825d7669d15

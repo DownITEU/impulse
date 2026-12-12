@@ -74,7 +74,6 @@ pub const SETUP_PROGRESS_OPEN: Key = Key("setup-progress-open");
 pub const SETUP_CHECK: Key = Key("setup-check");
 pub const SETUP_CHECKING: Key = Key("setup-checking");
 pub const SETUP_CURRENT: Key = Key("setup-current");
-pub const SETUP_OPEN: Key = Key("setup-open");
 
 pub const PAGE_SEARCH: Key = Key("page-search");
 pub const PAGE_SEARCH_NONE: Key = Key("page-search-none");
@@ -108,9 +107,6 @@ pub const PAGE_UNDO: Key = Key("page-undo");
 pub const PAGE_TABLE_MODS: Key = Key("page-table-mods");
 pub const PAGE_TABLE_WAIT: Key = Key("page-table-wait");
 pub const PAGE_OVERLAY_DEFAULT: Key = Key("page-overlay-default");
-pub const PAGE_OVERLAY_IN_GAME: Key = Key("page-overlay-in-game");
-pub const PAGE_OVERLAY_OVER: Key = Key("page-overlay-over");
-pub const PAGE_OVERLAY_OFF: Key = Key("page-overlay-off");
 pub const PAGE_CUSTOM: Key = Key("page-custom");
 pub const PAGE_LIVE: Key = Key("page-live");
 pub const PAGE_ACTIVE: Key = Key("page-active");

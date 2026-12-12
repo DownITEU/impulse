@@ -8,7 +8,7 @@ macro_rules! icons {
         pub enum Icon { $($name),* }
 
         impl Icon {
-            pub fn path(self) -> &'static str {
+            pub const fn path(self) -> &'static str {
                 match self { $(Self::$name => concat!("icons/", $file, ".svg")),* }
             }
         }
@@ -24,6 +24,8 @@ macro_rules! icons {
 
 icons! {
     Settings = "settings",
+    Keyboard = "keyboard",
+    Volume = "volume",
     Phone = "phone",
     Warn = "warn",
     Pin = "pin",

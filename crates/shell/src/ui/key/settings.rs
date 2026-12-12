@@ -6,6 +6,7 @@ pub const SETTINGS: Key = Key("settings");
 pub const SETTINGS_APPEARANCE: Key = Key("settings-appearance");
 pub const SETTINGS_SOURCES: Key = Key("settings-sources");
 pub const SOURCES_ENGINES: Key = Key("sources-engines");
+pub const SOURCES_FOLDERS: Key = Key("sources-folders");
 pub const SOURCES_OFF_KEPT: Key = Key("sources-off-kept");
 pub const SOURCES_LAST_ON: Key = Key("sources-last-on");
 pub const SOURCES_HELD: Key = Key("sources-held");

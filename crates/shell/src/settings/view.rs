@@ -1,10 +1,8 @@
-//! The SETTINGS dialog: its tabs, APPEARANCE (`appearance.rs`), SOURCES and APP here; the others are views of their own slices.
-
-use std::rc::Rc;
+//! Settings: a rail beside the active page. Other slices supply their own pages.
 
 use gpui_kit::{
-    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, IntoElement, Render, SharedString, Window,
-    component::{h_flex, input::InputState, scroll::ScrollableElement},
+    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, SharedString, Window,
+    component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
     px,
@@ -12,18 +10,27 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Shade, WithTip, badge, clipped, dialog, hint, icon, switch, tabs, text, tip},
+    widgets::{DialogHandle, Shade, WithTip, badge, clipped, dialog, hint, icon, rows, switch, tabs, text, tip},
 };
 
-use super::{Folders, Prefs, Settings, Shown, fonts::Face, look_fields::LookFields};
-use crate::engines::Engines;
-use crate::ui::{
-    assets::Icon,
-    dialog::{Kept, headed, show},
-    key,
-    text::t,
+use super::{Folders, Prefs, Settings, Shown, appearance::section, fonts::Face, look_fields::LookFields};
+use crate::{
+    engines::Engines,
+    setup::{self, Setup},
+    ui::{
+        assets::Icon,
+        dialog::{Kept, headed, show},
+        key, section_head,
+        text::t,
+    },
 };
 use client::looks::Refused;
+
+/// Links from outside Settings.
+pub enum Destination {
+    Sync,
+    Tables,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
@@ -39,17 +46,17 @@ pub enum Tab {
     About,
 }
 
-const TABS: [(Key, Tab); 10] = [
-    (key::SETTINGS_APPEARANCE, Tab::Appearance),
-    (key::SETTINGS_SOURCES, Tab::Sources),
-    (key::SETTINGS_OVERLAY, Tab::Overlay),
-    (key::SETTINGS_HOTKEYS, Tab::Hotkeys),
-    (key::SETTINGS_SOUNDS, Tab::Sounds),
-    (key::SETTINGS_APP, Tab::App),
-    (key::SETTINGS_RESOURCES, Tab::Resources),
-    (key::SETTINGS_SYNC, Tab::Sync),
-    (key::SETTINGS_PLUGINS, Tab::Plugins),
-    (key::SETTINGS_ABOUT, Tab::About),
+const TABS: [(Tab, Key, &str); 10] = [
+    (Tab::Appearance, key::SETTINGS_APPEARANCE, "icons/palette.svg"),
+    (Tab::Sources, key::SETTINGS_SOURCES, "icons/cpu.svg"),
+    (Tab::Overlay, key::SETTINGS_OVERLAY, Icon::Layers.path()),
+    (Tab::Hotkeys, key::SETTINGS_HOTKEYS, Icon::Keyboard.path()),
+    (Tab::Sounds, key::SETTINGS_SOUNDS, Icon::Volume.path()),
+    (Tab::App, key::SETTINGS_APP, Icon::Settings.path()),
+    (Tab::Resources, key::SETTINGS_RESOURCES, "icons/hard-drive.svg"),
+    (Tab::Sync, key::SETTINGS_SYNC, Icon::Cloud.path()),
+    (Tab::Plugins, key::SETTINGS_PLUGINS, Icon::Code.path()),
+    (Tab::About, key::SETTINGS_ABOUT, Icon::Info.path()),
 ];
 
 /// The dialog's open list: a folder row's picks, the languages, the stages or a font picker's families.
@@ -69,9 +76,6 @@ pub(super) struct Folds {
     pub advanced: bool,
 }
 
-/// What opens a dialog of another slice, given from above.
-type Opener = dyn Fn(&mut Window, &mut App);
-
 /// The tabs other slices draw.
 pub struct Tabs {
     pub overlay: AnyView,
@@ -90,8 +94,8 @@ const SIZE: (f32, f32) = (1032., 718.);
 /// A page's widest: a row's name and its control stay in one glance.
 const PAGE: f32 = 760.;
 
-/// The dialog opened or showed another tab: what it shows may be read again.
-pub struct Looked;
+/// The page now visible, or `None` when Settings closed.
+pub struct Looked(pub Option<Tab>);
 
 pub struct SettingsView {
     pub(super) settings: Entity<Settings>,
@@ -109,8 +113,8 @@ pub struct SettingsView {
     tabs: Tabs,
     tab: Tab,
     dialog: Option<DialogHandle>,
-    /// Opens the components dialog over this one.
-    pub(super) setup: Rc<Opener>,
+    setup: Entity<Setup>,
+    scroll: ScrollHandle,
 }
 
 impl EventEmitter<Looked> for SettingsView {}
@@ -121,10 +125,22 @@ impl SettingsView {
         folders: Entity<Folders>,
         engines: Entity<Engines>,
         tabs: Tabs,
-        setup: impl Fn(&mut Window, &mut App) + 'static,
+        setup: Entity<Setup>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        cx.observe(&setup, |view, _, cx| {
+            if view.tab == Tab::Sources && view.is_open(cx) {
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.observe_window_activation(window, |view, window, cx| {
+            if window.is_window_active() && view.tab == Tab::Sources && view.is_open(cx) {
+                view.setup.update(cx, |setup, cx| setup.refresh(cx));
+            }
+        })
+        .detach();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
         cx.observe(&folders, |_, _, cx| cx.notify()).detach();
         cx.observe(&engines, |_, _, cx| cx.notify()).detach();
@@ -143,7 +159,8 @@ impl SettingsView {
             tabs,
             tab: Tab::Appearance,
             dialog: None,
-            setup: Rc::new(setup),
+            setup,
+            scroll: ScrollHandle::new(),
         };
         view.fields_follow(window, cx);
         view
@@ -158,22 +175,51 @@ impl SettingsView {
             return;
         }
         // What the last look left open or refused is cleared as the next opens: the card drew it through its exit.
-        (self.menu, self.refused, self.renaming) = (None, None, None);
+        (self.refused, self.renaming) = (None, None);
         let view = cx.entity();
         let card = move |handle: &DialogHandle, _: &mut Window, cx: &mut App| {
             headed(t(cx, key::SETTINGS), SIZE.0, Some(handle), view.clone(), cx).h(px(SIZE.1)).max_h_full()
         };
-        self.dialog = show(dialog(t(cx, key::SETTINGS), card), window, cx);
+        let closed = cx.weak_entity();
+        let settings = dialog(t(cx, key::SETTINGS), card).on_close(move |_, cx| {
+            closed
+                .update(cx, |view, cx| {
+                    if !view.is_open(cx) {
+                        cx.emit(Looked(None));
+                    }
+                })
+                .ok();
+        });
+        self.dialog = show(settings, window, cx);
         // An update may have installed a newer version since the last look.
         self.folders.update(cx, |folders, cx| folders.scan(cx));
         self.fields_follow(window, cx);
-        cx.emit(Looked);
-        cx.notify();
+        self.show_tab(self.tab, cx);
     }
 
-    pub fn open_at(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_at(&mut self, link: Destination, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab = match link {
+            Destination::Sync => Tab::Sync,
+            Destination::Tables => Tab::Sources,
+        };
+        if self.is_open(cx) {
+            self.show_tab(self.tab, cx);
+        } else {
+            self.open(window, cx);
+        }
+        if matches!(link, Destination::Tables) {
+            self.scroll.scroll_to_top_of_item(1);
+        }
+    }
+
+    fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
-        self.open(window, cx);
+        self.menu = None;
+        self.scroll.set_offset(Default::default());
+        if tab == Tab::Sources {
+            self.setup.update(cx, |setup, cx| setup.refresh(cx));
+        }
+        cx.emit(Looked(Some(tab)));
         cx.notify();
     }
 
@@ -185,32 +231,43 @@ impl SettingsView {
         self.settings.update(cx, |settings, cx| settings.edit(change, cx));
     }
 
-    fn tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let at = TABS.iter().position(|&(_, tab)| tab == self.tab).unwrap_or_default();
-        let plugins = TABS.iter().position(|&(_, tab)| tab == Tab::Plugins).unwrap_or_default();
+    fn rail(&self, cx: &Context<Self>) -> Div {
+        let tk = tokens(cx);
+        let index = |tab| TABS.iter().position(|&(id, ..)| id == tab).unwrap_or_default();
         let (alpha, view) = (t(cx, key::ALPHA), cx.weak_entity());
-        let strip = tabs("settings-tabs", t(cx, key::SETTINGS), TABS.map(|(name, _)| t(cx, name)), at, move |at, _, cx| {
-            view.update(cx, |view, cx| {
-                view.tab = TABS[at].1;
-                cx.emit(Looked);
-                cx.notify();
-            })
-            .ok();
+        let labels = TABS.map(|(_, name, _)| t(cx, name));
+        let rail = tabs("settings-tabs", t(cx, key::SETTINGS), labels, index(self.tab), move |at, _, cx| {
+            view.update(cx, |view, cx| view.show_tab(TABS[at].0, cx)).ok();
         })
-        .compact()
-        .badge(plugins, alpha.clone(), badge(alpha, Role::Warning));
-        div().flex_none().px(tokens(cx).u(2.)).child(strip)
+        .vertical()
+        .icons(TABS.map(|(_, _, glyph)| glyph))
+        .badge(index(Tab::Plugins), alpha.clone(), badge(alpha, Role::Warning).small());
+        v_flex()
+            .flex_none()
+            .w(px(226.))
+            .px(tk.u(3.))
+            .py(tk.u(4.))
+            .bg(tk.color.sunken)
+            .border_r_1()
+            .border_color(tk.color.stroke_1)
+            .child(rail.flex_1().min_h_0())
     }
 
-    /// Where each source's files are, and the components the catalog's trainers need.
     fn sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .child(self.engine_rows(cx))
-            .children(self.folder_rows(cx))
-            .child(self.setup_row(cx).border_b_0())
-            .child(self.tabs.tables.clone())
+        let engines = self.engine_rows(cx);
+        let folders = self.folder_rows(cx);
+        let count = self.setup.read(cx).parts().len();
+        let tk = tokens(cx);
+        let folders = (!folders.is_empty()).then(|| section(key::SOURCES_FOLDERS, cx).children(folders));
+        let components = (count > 0).then(|| {
+            v_flex()
+                .pb(tk.u(2.))
+                .border_b_1()
+                .border_color(tk.color.stroke_1)
+                .child(section_head(key::SETUP_TITLE, count, cx).children(setup::updates(&self.setup, cx)))
+                .child(rows().flush().rows(setup::rows(&self.setup, |_| true, cx)))
+        });
+        v_flex().child(engines).children(folders).children(components)
     }
 
     fn app(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -247,22 +304,37 @@ impl SettingsView {
 
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = match self.tab {
+            Tab::Appearance => self.appearance(cx).into_any_element(),
+            Tab::Sources => self.sources(cx).into_any_element(),
+            Tab::Overlay => self.tabs.overlay.clone().into_any_element(),
+            Tab::Hotkeys => self.tabs.hotkeys.clone().into_any_element(),
+            Tab::Sounds => self.tabs.sounds.clone().into_any_element(),
+            Tab::App => self.app(cx).into_any_element(),
+            Tab::Resources => self.tabs.resources.clone().into_any_element(),
+            Tab::Sync => self.tabs.sync.clone().into_any_element(),
+            Tab::Plugins => self.tabs.plugins.clone().into_any_element(),
+            Tab::About => self.tabs.about.clone().into_any_element(),
+        };
         let tk = tokens(cx);
-        let page = div().flex().flex_col().w_full().max_w(px(PAGE)).px(tk.u(9.)).pt(tk.u(3.)).pb(tk.u(7.));
-        div().flex().flex_col().flex_1().min_h_0().child(self.tabs(cx)).child(
-            div().id("settings-page").flex_1().min_h_0().overflow_y_scrollbar().child(page.child(match self.tab {
-                Tab::Appearance => self.appearance(cx).into_any_element(),
-                Tab::Sources => self.sources(cx).into_any_element(),
-                Tab::Overlay => self.tabs.overlay.clone().into_any_element(),
-                Tab::Hotkeys => self.tabs.hotkeys.clone().into_any_element(),
-                Tab::Sounds => self.tabs.sounds.clone().into_any_element(),
-                Tab::App => self.app(cx).into_any_element(),
-                Tab::Resources => self.tabs.resources.clone().into_any_element(),
-                Tab::Sync => self.tabs.sync.clone().into_any_element(),
-                Tab::Plugins => self.tabs.plugins.clone().into_any_element(),
-                Tab::About => self.tabs.about.clone().into_any_element(),
-            })),
-        )
+        let block = || v_flex().flex_none().w_full().max_w(px(PAGE));
+        let page = v_flex()
+            .id("settings-page")
+            .size_full()
+            .items_center()
+            .px(tk.u(8.))
+            .pt(tk.u(3.))
+            .pb(tk.u(7.))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .child(block().child(body))
+            .when(self.tab == Tab::Sources, |page| page.child(block().child(self.tabs.tables.clone())));
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(self.rail(cx))
+            .child(div().relative().flex_1().min_w_0().child(page).vertical_scrollbar(&self.scroll))
     }
 }
 

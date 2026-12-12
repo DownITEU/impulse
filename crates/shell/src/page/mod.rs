@@ -52,7 +52,7 @@ use crate::{
     remote::{Remote, RemoteView, Serve},
     resources::{Resources, ResourcesEvent, ResourcesView},
     run::{Ask, Elevation, RunEvent, Runs},
-    settings::{Folders, Looked, PrefsFile, Settings, SettingsTab, SettingsView, Tabs},
+    settings::{Folders, Looked, PrefsFile, Settings, SettingsLink, SettingsTab, SettingsView, Tabs},
     setup::Setup,
     sounds::{Cues, SoundsView},
     sources::Sources,
@@ -157,7 +157,8 @@ impl Page {
             let signed_out = signed_out.clone();
             let sign_in: SignIn = Rc::new(move |window, cx| signed_out.update(cx, |notice, cx| notice.open(window, cx)));
             let (settings, registry, engines) = (settings.clone(), registry.clone(), switches.clone());
-            let parts = Parts { settings, registry, engines, setup, folders: folders.clone(), account: account.clone(), sign_in };
+            let parts =
+                Parts { settings, registry, engines, setup: setup.clone(), folders: folders.clone(), account: account.clone(), sign_in };
             cx.new(|cx| FirstRunView::new(first_run.clone(), parts, window, cx))
         };
         let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, &sources, cx));
@@ -230,15 +231,14 @@ impl Page {
             about: cx.new(|_| AboutView::new(update_panel.into())).into(),
             tables: cx.new(|cx| TablesList::new(library.clone(), cx)).into(),
         };
-        let open_setup = move |window: &mut Window, cx: &mut App| setup_notice.update(cx, |notice, cx| notice.open(window, cx));
-        let settings_view = cx.new(|cx| SettingsView::new(settings.clone(), folders, switches, tabs, open_setup, window, cx));
+        let settings_view = cx.new(|cx| SettingsView::new(settings.clone(), folders, switches, tabs, setup, window, cx));
         // The sync's chip beside the map, and the Resources row that names it, lead to its tab.
-        cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsTab::Sync, window, cx)).detach();
-        cx.subscribe_in(&resources_view, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsTab::Sync, window, cx)).detach();
+        cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::Sync, window, cx)).detach();
+        cx.subscribe_in(&resources_view, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::Sync, window, cx)).detach();
         let table_select = {
             let page = cx.weak_entity();
             let open_sources: OpenSources = Rc::new(move |window, cx| {
-                page.update(cx, |page, cx| page.open_at(SettingsTab::Sources, window, cx)).ok();
+                page.update(cx, |page, cx| page.open_at(SettingsLink::Tables, window, cx)).ok();
             });
             cx.new(|cx| TableSelect::new(library.clone(), trainers.clone(), runs.clone(), open_sources, cx))
         };
@@ -298,9 +298,13 @@ impl Page {
             code_notice.update(cx, |notice, cx| notice.settle(window, cx));
         })
         .detach();
-        cx.subscribe(&settings_view, move |page, _, _: &Looked, cx| {
-            page.resources.update(cx, |resources, cx| resources.measure(cx));
-            plugins.update(cx, |plugins, cx| plugins.refresh(cx));
+        cx.subscribe(&settings_view, move |page, _, &Looked(tab), cx| {
+            setup_notice.update(cx, |notice, _| notice.inline(tab == Some(SettingsTab::Sources)));
+            match tab {
+                Some(SettingsTab::Resources) => page.resources.update(cx, |resources, cx| resources.measure(cx)),
+                Some(SettingsTab::Plugins) => plugins.update(cx, |plugins, cx| plugins.refresh(cx)),
+                _ => {}
+            }
         })
         .detach();
         let hud = cx.new(|cx| {
@@ -368,10 +372,10 @@ impl Page {
         }
     }
 
-    /// Settings on `tab`; not over a game, where a dialog of the window would hide behind it.
-    fn open_at(&mut self, tab: SettingsTab, window: &mut Window, cx: &mut Context<Self>) {
+    /// Over a game a dialog of the window would hide behind it.
+    fn open_at(&mut self, link: SettingsLink, window: &mut Window, cx: &mut Context<Self>) {
         if !self.layer.read(cx).is_over() {
-            self.settings_view.update(cx, |view, cx| view.open_at(tab, window, cx));
+            self.settings_view.update(cx, |view, cx| view.open_at(link, window, cx));
         }
     }
 

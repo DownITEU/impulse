@@ -1,5 +1,4 @@
-//! A part's row: its name, state, download or update, progress and where else to get it. The components' dialog
-//! and the first run draw the same rows.
+//! Component rows shared by the first run, Sources and the missing-components notice.
 
 use gpui_kit::{
     App, Context, Div, Entity, SharedString, Stateful, Window,
@@ -13,7 +12,7 @@ use tweak_ui::{
     widgets::{Press, Size, Variant, button, progress, text},
 };
 
-use super::{Getting, Setup};
+use super::{Check, Getting, Setup};
 use crate::ui::{
     dialog::link,
     key,
@@ -24,6 +23,27 @@ use crate::ui::{
 pub fn rows(setup: &Entity<Setup>, keep: impl Fn(&Part) -> bool, cx: &App) -> Vec<Div> {
     let parts = setup.read(cx).parts();
     parts.iter().enumerate().filter(|(_, part)| keep(part)).map(|(at, part)| row(setup, at, part, cx)).collect()
+}
+
+/// Only installed components can be checked for updates.
+pub fn updates(entity: &Entity<Setup>, cx: &App) -> Option<Div> {
+    let setup = entity.read(cx);
+    if setup.missing() || !setup.parts().iter().any(|part| part.found.is_some()) {
+        return None;
+    }
+    let tk = tokens(cx);
+    let note = match &setup.check {
+        Check::Failed(failure) => Some((failed(cx, key::SETUP_WHY, failure), tk.color.warning.ink)),
+        Check::Done if !setup.newer() => Some((t(cx, key::SETUP_CURRENT), tk.color.text_3)),
+        _ => None,
+    };
+    let running = matches!(setup.check, Check::Running);
+    let label = if running { key::SETUP_CHECKING } else { key::SETUP_CHECK };
+    let entity = entity.clone();
+    let check = button("setup-check", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx)
+        .on_press_unless(running || setup.probing(), move |_, _, cx| entity.update(cx, |setup, cx| setup.check(cx)));
+    let note = note.map(|(line, color)| text(Text::Meta, line, cx).text_color(color).min_w_0());
+    Some(h_flex().gap(tk.u(3.)).min_w_0().children(note).child(check))
 }
 
 /// A button that runs `run` on `part`.

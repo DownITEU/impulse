@@ -10,18 +10,15 @@ use i18n::Arg;
 use model::{Imported, Trust};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, Size, Variant, WithTip, button, dialog, hint, icon, icon_button, text, tip},
+    widgets::{DialogHandle, Press, Size, Variant, WithTip, button, clipped, dialog, hint, icon, icon_button, rows, text, tip},
 };
 
 use super::{Library, ask_trust, save_trust, tables::toast_failure};
-use crate::{
-    settings::row,
-    ui::{
-        assets::Icon,
-        dialog::{Kept, card, message, show},
-        key,
-        text::{day, t, tf},
-    },
+use crate::ui::{
+    assets::Icon,
+    dialog::{Kept, card, message, show},
+    key, section_head,
+    text::{day, t, tf},
 };
 
 /// The imported tables, newest first, each with what it serves and its actions.
@@ -54,12 +51,32 @@ impl TablesList {
             imported.imported.and_then(|secs| day(cx, secs)).map(|day| tf(cx, key::CHEATS_TABLE_IMPORTED, &[("day", Arg::Str(&day))]));
         let file =
             imported.file.as_ref().and_then(|file| file.file_name()).map(|name| SharedString::from(name.to_string_lossy().into_owned()));
-        let code = imported.code.as_ref().map(|code| match code.trust {
-            Trust::Trusted => t(cx, key::SOURCES_TABLE_CODE_TRUSTED),
-            Trust::Unasked | Trust::KeptOff => t(cx, key::SOURCES_TABLE_CODE_OFF),
-        });
-        let parts: Vec<SharedString> = [Some(serves), when, file, code].into_iter().flatten().collect();
+        let parts: Vec<SharedString> = [Some(serves), when, file].into_iter().flatten().collect();
         parts.join(" · ").into()
+    }
+
+    fn row(&self, index: usize, imported: &Imported, cx: &Context<Self>) -> gpui_kit::Div {
+        let tk = tokens(cx);
+        let code = imported.code.as_ref().map(|code| {
+            let (label, ink) = match code.trust {
+                Trust::Trusted => (key::SOURCES_TABLE_CODE_TRUSTED, tk.color.success.ink),
+                Trust::Unasked | Trust::KeptOff => (key::SOURCES_TABLE_CODE_OFF, tk.color.text_3),
+            };
+            clipped(("table-code", index), Text::Meta, t(cx, label)).text_color(ink).flex_none().max_w(gpui_kit::relative(0.5))
+        });
+        let name = clipped(("table-name", index), Text::Name, imported.name.clone()).text_color(tk.color.text_1).min_w_0();
+        let info = v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap(tk.u(1.))
+            .child(h_flex().gap(tk.u(2.)).child(name).children(code))
+            .child(clipped(("table-info", index), Text::Hint, self.about(imported, cx)).text_color(tk.color.text_3));
+        h_flex()
+            .gap(tk.u(3.))
+            .py(tk.u(3.))
+            .child(icon("icons/file-text.svg", 17., tk.color.text_3))
+            .child(info)
+            .child(h_flex().flex_none().gap(tk.u(1.)).children(self.actions(index, imported, cx)))
     }
 
     fn actions(&self, index: usize, imported: &Imported, cx: &Context<Self>) -> Vec<AnyElement> {
@@ -154,33 +171,24 @@ impl Render for TablesList {
 
         let import = button("sources-tables-import", t(cx, key::PAGE_TABLE_IMPORT), Variant::Outline, Role::Neutral, Size::Sm, cx)
             .on_press(move |_, _, cx| crate::library::import(&library, None, source.clone(), None, cx));
-        let header = h_flex()
-            .gap(tk.u(2.))
-            .items_center()
-            .child(text(Text::Heading, t(cx, key::PAGE_TABLES), cx).text_color(tk.color.text_1))
-            .child(text(Text::Meta, imports.len().to_string(), cx).text_color(tk.color.text_3))
-            .child(div().flex_1())
-            .child(import);
-
+        let header = section_head(key::PAGE_TABLES, imports.len(), cx).child(import);
         let body = if imports.is_empty() {
-            v_flex()
-                .items_center()
-                .gap(tk.u(1.))
-                .py(tk.u(8.))
-                .child(text(Text::Name, t(cx, key::SOURCES_TABLES_EMPTY), cx).text_color(tk.color.text_2))
-                .child(hint(t(cx, key::SOURCES_TABLES_EMPTY_HINT), cx))
+            h_flex()
+                .gap(tk.u(3.))
+                .py(tk.u(3.))
+                .child(icon(Icon::FilePlus.path(), 18., tk.color.text_3))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(tk.u(1.))
+                        .child(text(Text::Name, t(cx, key::SOURCES_TABLES_EMPTY), cx).text_color(tk.color.text_2))
+                        .child(hint(t(cx, key::SOURCES_TABLES_EMPTY_HINT), cx)),
+                )
                 .into_any_element()
         } else {
-            let rows: Vec<AnyElement> = imports
-                .iter()
-                .enumerate()
-                .map(|(index, imported)| {
-                    let controls = h_flex().gap(tk.u(1.)).flex_none().children(self.actions(index, imported, cx));
-                    row(imported.name.clone(), self.about(imported, cx), cx).child(controls).into_any_element()
-                })
-                .collect();
-            v_flex().children(rows).into_any_element()
+            rows().flush().rows(imports.iter().enumerate().map(|(at, table)| self.row(at, table, cx))).into_any_element()
         };
-        v_flex().gap(tk.u(2.)).child(header).child(body).into_any_element()
+        v_flex().child(header).child(body).into_any_element()
     }
 }

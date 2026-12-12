@@ -4,7 +4,7 @@
 use gpui_kit::{App, Div, ElementId, Global, ParentElement, SharedString, Stateful, Styled, px};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Size, Variant, panel, pressable, text},
+    widgets::{Size, Variant, badge, eyebrow, panel, pressable, text},
 };
 
 pub mod anchor;
@@ -27,6 +27,18 @@ impl Global for Look {}
 /// A status bar button: a ghost one, as low as the bar's text.
 pub fn status_button(id: impl Into<ElementId>, name: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
     pressable(id, name, Variant::Ghost, Role::Neutral, Size::Sm, cx).h(px(22.)).px(tokens(cx).u(1.5))
+}
+
+/// A collection's title and count, with its action at the far end.
+pub fn section_head(name: i18n::Key, count: usize, cx: &App) -> Div {
+    let tk = tokens(cx);
+    gpui_kit::component::h_flex()
+        .pt(tk.u(4.5))
+        .pb(tk.u(1.))
+        .gap(tk.u(2.))
+        .child(eyebrow(text::t(cx, name), cx))
+        .child(badge(count.to_string(), Role::Neutral).small())
+        .child(gpui_kit::div().flex_1())
 }
 
 /// A pane's centred notice: a tag, a title and a line under it.

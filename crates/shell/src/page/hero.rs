@@ -227,7 +227,7 @@ impl Hero {
             .align(Align::End)
             .width(px(MENU))
             .open(self.menu);
-        let menu = if held { menu } else { menu.group(0, t(cx, key::PAGE_MENU_GAME), None) };
+        let menu = menu.group(0, t(cx, if held { key::PAGE_OVERLAY } else { key::PAGE_MENU_GAME }), None);
         let menu = match head {
             Some(head) if !held => menu.group(engine, head, None),
             _ => menu,
@@ -261,9 +261,9 @@ const MENU: f32 = 300.;
 /// The game's own overlay mode: the OVERLAY tab's, IN-GAME, OVER THE GAME, OFF.
 const OVERLAY_MODES: [(Option<OverlayMode>, Key); 4] = [
     (None, key::PAGE_OVERLAY_DEFAULT),
-    (Some(OverlayMode::InGame), key::PAGE_OVERLAY_IN_GAME),
-    (Some(OverlayMode::Over), key::PAGE_OVERLAY_OVER),
-    (Some(OverlayMode::Off), key::PAGE_OVERLAY_OFF),
+    (Some(OverlayMode::InGame), key::OVERLAY_MODE_IN_GAME),
+    (Some(OverlayMode::Over), key::OVERLAY_MODE_OVER),
+    (Some(OverlayMode::Off), key::OFF),
 ];
 
 /// The modes the menu lists: never OVER THE GAME under Wine, where it does not work.
