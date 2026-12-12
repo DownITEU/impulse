@@ -73,6 +73,7 @@ trouble-network-blocked-title = Impulse 访问网络被拦截
 trouble-network-blocked = 防火墙或杀毒软件拦截了连接（Windows 错误 10013）。请在其中放行 Impulse.exe，然后重启 Impulse。
 library-filter = 筛选
 picker-filter = 游戏名称
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = 搜索 { $trainers } 个修改器
 page-search-none = 搜索修改器
@@ -292,8 +293,11 @@ picker-prompt = 选择游戏的 .exe
 picker-trainer-title = 选择修改器
 picker-trainer = 先列其他商店的，再按名称排：其他版本的修改器可能不适用
 picker-in-use = 使用中
+# outdated, English now: Search
 picker-find-title = 查找游戏
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = 按名称查找所有修改器 · ↑ ↓ 选择，回车打开
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

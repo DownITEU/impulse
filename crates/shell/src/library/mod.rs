@@ -34,10 +34,10 @@ use crate::{
     sources::{Sources, SourcesChanged},
 };
 pub use code::{ask_trust, save_trust};
-pub use importing::{Changes, Doing, Done, Importing};
-pub use picker::GamePicker;
+pub use importing::{Changes, Doing, Done, Importing, import};
+pub use picker::{Command, Commands, GamePicker};
 pub use sidebar::{Marks, Sidebar, catalog_failed, edge as sidebar_edge, vacant};
-pub use source_menu::{SourceMenu, import, pick_source, source_options, version_rows};
+pub use source_menu::{SourceMenu, pick_source, source_options, version_rows};
 pub use tables::{remove_from_game, replace_file};
 pub use tables_list::TablesList;
 

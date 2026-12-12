@@ -287,11 +287,7 @@ impl Hero {
     /// dotted, the others locked while a run holds the game.
     fn tabs(&self, game: &Game, cx: &Context<Self>) -> Option<impl IntoElement> {
         let tk = tokens(cx);
-        let on: Vec<_> = self.engines.read(cx).enabled().collect();
-        if on.len() < 2 || !game.installed() {
-            return None;
-        }
-        let current = on.iter().position(|engine| Some(&engine.id) == game.engine.as_ref()).unwrap_or_default();
+        let (on, current) = self.engines.read(cx).tabs(game)?;
         let runs = self.runs.read(cx);
         let (held, live) = (runs.holds(&game.id), runs.is_live(&game.id));
         let (library, id, ids) = (self.library.clone(), game.id.clone(), on.iter().map(|engine| engine.id.clone()).collect::<Vec<_>>());

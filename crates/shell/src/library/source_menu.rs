@@ -1,7 +1,5 @@
 //! The hero's `⋯`: switches the open game's sources.
 
-use std::path::PathBuf;
-
 use client::{
     Load,
     library::{
@@ -9,12 +7,13 @@ use client::{
         sources::{Entry, Label, entries},
     },
 };
-use gpui_kit::{App, Context, Entity, FileFilter, PathPromptOptions, SharedString, Window};
+use gpui_kit::{App, Entity, SharedString, Window};
 use i18n::Arg;
-use model::{SourceId, TrainerVersion};
+use model::TrainerVersion;
 
 use super::{
     GamePicker, Library,
+    importing::import,
     picker::{picked_file, prompt},
     tables::remove_from_game,
 };
@@ -106,43 +105,4 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
         }
         Entry::Use(false) | Entry::Version | Entry::Overlay => {}
     }
-}
-
-/// Imports `file` (asked for when `None`) through `source` as `id`'s trainer (as no game's for `None`); its dialog
-/// tells how it goes. Nothing once `source` is gone.
-pub fn import(library: &Entity<Library>, id: Option<GameId>, source: SourceId, file: Option<PathBuf>, cx: &mut App) {
-    if let Some(file) = file {
-        library.update(cx, |library, cx| library.import(id, &source, file, cx));
-        return;
-    }
-    pick_file(library, &source.clone(), move |library, file, cx| library.import(id, &source, file, cx), cx);
-}
-
-/// The file picker on `source`'s kind of file, then `then` with the one picked; nothing when cancelled or the kind is
-/// gone.
-pub(super) fn pick_file(
-    library: &Entity<Library>,
-    source: &SourceId,
-    then: impl FnOnce(&mut Library, PathBuf, &mut Context<Library>) + 'static,
-    cx: &mut App,
-) {
-    let Some((_, kind)) = library.read(cx).import_kinds().iter().find(|(kind, _)| kind == source) else { return };
-    let filter = FileFilter { name: text(cx, &kind.name), extensions: kind.extensions.iter().cloned().map(SharedString::from).collect() };
-    let prompt = Some(t(cx, key::LIBRARY_IMPORT_PICK));
-    let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter: Some(filter) });
-    let library = library.downgrade();
-    cx.spawn(async move |cx| {
-        let file = match picked.await {
-            Ok(Ok(Some(mut files))) => files.pop(),
-            Ok(Err(e)) => {
-                log::warn!("file picker: {e:#}");
-                None
-            }
-            _ => None,
-        };
-        if let Some(file) = file {
-            library.update(cx, |library, cx| then(library, file, cx)).ok();
-        }
-    })
-    .detach();
 }

@@ -73,6 +73,7 @@ trouble-network-blocked-title = Impulse 的網路連線遭到封鎖
 trouble-network-blocked = 防火牆或防毒軟體封鎖了連線（Windows 錯誤 10013）。請在該程式中允許 Impulse.exe，然後重新啟動 Impulse。
 library-filter = 篩選
 picker-filter = 遊戲名稱
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = 搜尋 { $trainers } 個修改器
 page-search-none = 搜尋修改器
@@ -292,8 +293,11 @@ picker-prompt = 選擇遊戲的 .exe 檔案
 picker-trainer-title = 選擇修改器
 picker-trainer = 優先顯示其他商店版本，再依名稱排序：其他版本的修改器可能不相容
 picker-in-use = 使用中
+# outdated, English now: Search
 picker-find-title = 尋找遊戲
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = 依名稱搜尋所有修改器 · ↑ ↓ 選擇，Enter 開啟
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

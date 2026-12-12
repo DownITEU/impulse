@@ -1,15 +1,16 @@
 //! `+ ADD`: a game by its executable, then its trainer when there is a choice (`add`). The name list (`list`) tells
 //! which of several catalog games it is, finds one for it by name, chooses a listed game's trainer, and is the search
-//! (Ctrl+K).
+//! (Ctrl+K), with the open game's actions (`actions`) and the pages given from above.
 
+mod actions;
 mod add;
 mod list;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 use anyhow::Result;
 use futures::channel::oneshot;
-use gpui_kit::{App, Context, Entity, IntoElement, PathPromptOptions, Render, Window, div};
+use gpui_kit::{App, Context, Entity, IntoElement, PathPromptOptions, Render, SharedString, Window, div};
 use i18n::Key;
 use model::Ref;
 use tweak_ui::widgets::{DialogHandle, dialog};
@@ -28,8 +29,23 @@ enum Shown {
     Add(Adding),
 }
 
+pub type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A row of the search that does something instead of naming a game; found by its name or its tag.
+pub struct Command {
+    pub name: SharedString,
+    pub tag: SharedString,
+    /// Runs once the dialog closed.
+    pub run: Run,
+}
+
+/// Rows the search lists after the games, made each time it opens.
+pub type Commands = Box<dyn Fn(&App) -> Vec<Command>>;
+
 pub struct GamePicker {
     library: Entity<Library>,
+    /// The places from above: Settings' pages.
+    pages: Commands,
     /// What the last dialog showed: it stays for the card's exit, and the next one replaces it.
     shown: Option<Shown>,
     dialog: Option<DialogHandle>,
@@ -38,8 +54,8 @@ pub struct GamePicker {
 }
 
 impl GamePicker {
-    pub fn new(library: Entity<Library>) -> Self {
-        Self { library, shown: None, dialog: None, asked: 0 }
+    pub fn new(library: Entity<Library>, pages: Commands) -> Self {
+        Self { library, pages, shown: None, dialog: None, asked: 0 }
     }
 
     pub fn is_open(&self, cx: &App) -> bool {

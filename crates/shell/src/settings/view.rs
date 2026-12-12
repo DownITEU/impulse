@@ -28,8 +28,12 @@ use client::looks::Refused;
 
 /// Links from outside Settings.
 pub enum Destination {
-    Sync,
+    Tab(Tab),
     Tables,
+}
+
+impl Destination {
+    pub const SYNC: Self = Self::Tab(Tab::Sync);
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -58,6 +62,13 @@ const TABS: [(Tab, Key, &str); 10] = [
     (Tab::Plugins, key::SETTINGS_PLUGINS, Icon::Code.path()),
     (Tab::About, key::SETTINGS_ABOUT, Icon::Info.path()),
 ];
+
+impl Tab {
+    /// Every page with its name, in the rail's order.
+    pub fn all() -> impl Iterator<Item = (Tab, Key)> {
+        TABS.iter().map(|&(tab, name, _)| (tab, name))
+    }
+}
 
 /// The dialog's open list: a folder row's picks, the languages, the stages or a font picker's families.
 #[derive(Clone, Copy, PartialEq)]
@@ -199,7 +210,7 @@ impl SettingsView {
 
     pub fn open_at(&mut self, link: Destination, window: &mut Window, cx: &mut Context<Self>) {
         self.tab = match link {
-            Destination::Sync => Tab::Sync,
+            Destination::Tab(tab) => tab,
             Destination::Tables => Tab::Sources,
         };
         if self.is_open(cx) {

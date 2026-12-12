@@ -73,6 +73,7 @@ trouble-network-blocked-title = Impulse ถูกบล็อกไม่ให�
 trouble-network-blocked = ไฟร์วอลล์หรือโปรแกรมป้องกันไวรัสบล็อกไว้ (ข้อผิดพลาด Windows 10013) อนุญาต Impulse.exe ในโปรแกรมนั้น แล้วรีสตาร์ท Impulse
 library-filter = กรอง
 picker-filter = ชื่อเกม
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = ค้นหาจาก { $trainers } เทรนเนอร์
 page-search-none = ค้นหาเทรนเนอร์
@@ -292,8 +293,11 @@ picker-prompt = เลือก .exe ของเกม
 picker-trainer-title = เลือกเทรนเนอร์
 picker-trainer = ร้านอื่นของเกมก่อน แล้วตามชื่อ: เทรนเนอร์ของบิลด์อื่นอาจใช้ไม่ได้
 picker-in-use = ใช้อยู่
+# outdated, English now: Search
 picker-find-title = ค้นหาเกม
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = เทรนเนอร์ทั้งหมดตามชื่อ · ↑ ↓ เลือก, Enter เปิด
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

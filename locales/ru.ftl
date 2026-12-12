@@ -73,6 +73,7 @@ trouble-network-blocked-title = Доступ Impulse в интернет заб�
 trouble-network-blocked = Брандмауэр или антивирус блокирует подключение (ошибка Windows 10013). Добавьте Impulse.exe в исключения и перезапустите Impulse.
 library-filter = поиск игр
 picker-filter = название игры
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = { $count ->
     [one] поиск по { $trainers } трейнеру
@@ -307,8 +308,11 @@ picker-prompt = Выберите .exe игры
 picker-trainer-title = Выберите трейнер
 picker-trainer = Сначала другие магазины, потом по названию: трейнер для другой версии может не подойти
 picker-in-use = Используется
+# outdated, English now: Search
 picker-find-title = Найти игру
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = Все трейнеры по названию · ↑ ↓ выбрать, Enter открыть
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

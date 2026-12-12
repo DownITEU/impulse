@@ -3,7 +3,10 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use blocking::unblock;
-use client::engines::{self, Refused};
+use client::{
+    engines::{self, Refused},
+    library::Game,
+};
 use gpui_kit::{Context, Task};
 use model::{Engine, EngineId};
 
@@ -37,6 +40,16 @@ impl Engines {
     /// Those on, in order.
     pub fn enabled(&self) -> impl Iterator<Item = &Engine> {
         self.list.iter().filter(|(_, on)| *on).map(|(engine, _)| engine)
+    }
+
+    /// The engines `game` shows as tabs, and the one in use among them: two or more on, for an installed game.
+    pub fn tabs(&self, game: &Game) -> Option<(Vec<&Engine>, usize)> {
+        let on: Vec<_> = self.enabled().collect();
+        if on.len() < 2 || !game.installed() {
+            return None;
+        }
+        let current = on.iter().position(|engine| Some(&engine.id) == game.engine.as_ref()).unwrap_or_default();
+        Some((on, current))
     }
 
     /// A switch runs, or one asked waits for it.

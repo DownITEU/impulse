@@ -73,6 +73,7 @@ trouble-network-blocked-title = Impulse diblokir dari internet
 trouble-network-blocked = Firewall atau antivirus memblokirnya (error Windows 10013). Izinkan Impulse.exe di sana, lalu mulai ulang Impulse.
 library-filter = filter
 picker-filter = nama game
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = cari { $trainers } trainer
 page-search-none = cari trainer
@@ -292,8 +293,11 @@ picker-prompt = Pilih file .exe game
 picker-trainer-title = Pilih trainer
 picker-trainer = Toko lain terlebih dahulu, lalu berdasarkan nama: trainer untuk build lain mungkin tidak cocok
 picker-in-use = Sedang dipakai
+# outdated, English now: Search
 picker-find-title = Cari game
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = Semua trainer menurut nama · ↑ ↓ untuk memilih, Enter untuk membuka
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

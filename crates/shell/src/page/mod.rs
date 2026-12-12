@@ -184,7 +184,8 @@ impl Page {
             ResourcesEvent::Cleared(_) => {}
         })
         .detach();
-        let picker = cx.new(|_| GamePicker::new(library.clone()));
+        let pages = keys::settings_pages(cx.weak_entity());
+        let picker = cx.new(|_| GamePicker::new(library.clone(), pages));
         let drops = {
             let page = cx.weak_entity();
             let covered: Covered = Box::new(move |window, cx| page.upgrade().is_none_or(|page| page.read(cx).covered(window, cx)));
@@ -233,8 +234,8 @@ impl Page {
         };
         let settings_view = cx.new(|cx| SettingsView::new(settings.clone(), folders, switches, tabs, setup, window, cx));
         // The sync's chip beside the map, and the Resources row that names it, lead to its tab.
-        cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::Sync, window, cx)).detach();
-        cx.subscribe_in(&resources_view, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::Sync, window, cx)).detach();
+        cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::SYNC, window, cx)).detach();
+        cx.subscribe_in(&resources_view, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::SYNC, window, cx)).detach();
         let table_select = {
             let page = cx.weak_entity();
             let open_sources: OpenSources = Rc::new(move |window, cx| {

@@ -73,6 +73,7 @@ trouble-network-blocked-title = O acesso do Impulse à internet está bloqueado
 trouble-network-blocked = Um firewall ou antivírus está bloqueando o acesso (erro 10013 do Windows). Libere o Impulse.exe lá e reinicie o Impulse.
 library-filter = filtrar
 picker-filter = nome do jogo
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = { $count ->
     [0] buscar { $trainers } trainers
@@ -300,8 +301,11 @@ picker-prompt = Selecione o .exe do jogo
 picker-trainer-title = Escolher um trainer
 picker-trainer = Primeiro as outras lojas, depois por nome: um trainer de outra versão pode não servir
 picker-in-use = Em uso
+# outdated, English now: Search
 picker-find-title = Buscar um jogo
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = Todos os trainers por nome · ↑ ↓ para escolher, Enter para abrir
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

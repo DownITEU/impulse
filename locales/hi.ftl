@@ -73,6 +73,7 @@ trouble-network-blocked-title = Impulse इंटरनेट से ब्ल�
 trouble-network-blocked = कोई फ़ायरवॉल या एंटीवायरस इसे ब्लॉक कर रहा है (Windows त्रुटि 10013)। वहाँ Impulse.exe को अनुमति दें, फिर Impulse फिर से शुरू करें।
 library-filter = फ़िल्टर करें
 picker-filter = गेम का नाम
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = { $trainers } ट्रेनर खोजें
 page-search-none = ट्रेनर खोजें
@@ -292,8 +293,11 @@ picker-prompt = गेम की .exe फ़ाइल चुनें
 picker-trainer-title = ट्रेनर चुनें
 picker-trainer = पहले इसके दूसरे स्टोर, फिर नाम से: किसी दूसरे बिल्ड का ट्रेनर शायद न चले
 picker-in-use = इस्तेमाल में
+# outdated, English now: Search
 picker-find-title = गेम खोजें
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = नाम के अनुसार सभी ट्रेनर · चुनने के लिए ↑ ↓, खोलने के लिए Enter
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

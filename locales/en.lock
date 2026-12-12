@@ -45,6 +45,7 @@ trouble-network-blocked-title d7ae6e84aff939fb
 trouble-network-blocked 13d071fdf17d4ab1
 library-filter 989d02f5330c3896
 picker-filter 80134afefebcea04
+picker-find-filter 5339f1ec4108f064
 page-search 5ea89a416cb19e56
 page-search-none 4dcd87137090a887
 page-search-games a4628d84f5e23d6e
@@ -247,8 +248,9 @@ picker-prompt 1937ee69f2897cbe
 picker-trainer-title cc6c934eb8e56b50
 picker-trainer e42b1049113f1340
 picker-in-use 857fd2360ba80f8a
-picker-find-title 89c55a5049ee0b8b
-picker-find dea60170febb45aa
+picker-find-title 58e9cdd8719e49c3
+picker-find b14ec861fabc8ec8
+picker-switch 4b70afee5ee31536
 add-program fd4e92ae3c67aa50
 add-trainer b5612e80c1925ef0
 add-change ad80276ef5872506

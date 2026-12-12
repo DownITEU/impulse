@@ -1,14 +1,18 @@
 //! An import or a replace's check under way, then how it ended, while its dialog shows it: one at a time, a newer one
-//! dropping the older.
+//! dropping the older. The file picker before it, for every caller (`⋯`, `+ Add`, the search).
 
 use std::{collections::HashSet, path::PathBuf};
 
 use client::library::{Choice, GameId};
 use futures::{StreamExt, stream::BoxStream};
-use gpui_kit::{Context, Task};
+use gpui_kit::{App, Context, Entity, FileFilter, PathPromptOptions, SharedString, Task};
 use model::{Draft, Failure, FailureKind, ImportStage, ImportStep, Imported, Ref, SourceId};
 
 use super::{Library, LibraryEvent};
+use crate::ui::{
+    key,
+    text::{t, text},
+};
 
 pub struct Importing {
     pub file: PathBuf,
@@ -160,4 +164,43 @@ impl Library {
             cx.notify();
         }
     }
+}
+
+/// Imports `file` (asked for when `None`) through `source` as `id`'s trainer (as no game's for `None`); its dialog
+/// tells how it goes. Nothing once `source` is gone.
+pub fn import(library: &Entity<Library>, id: Option<GameId>, source: SourceId, file: Option<PathBuf>, cx: &mut App) {
+    if let Some(file) = file {
+        library.update(cx, |library, cx| library.import(id, &source, file, cx));
+        return;
+    }
+    pick_file(library, &source.clone(), move |library, file, cx| library.import(id, &source, file, cx), cx);
+}
+
+/// The file picker on `source`'s kind of file, then `then` with the one picked; nothing when cancelled or the kind is
+/// gone.
+pub(super) fn pick_file(
+    library: &Entity<Library>,
+    source: &SourceId,
+    then: impl FnOnce(&mut Library, PathBuf, &mut Context<Library>) + 'static,
+    cx: &mut App,
+) {
+    let Some((_, kind)) = library.read(cx).import_kinds().iter().find(|(kind, _)| kind == source) else { return };
+    let filter = FileFilter { name: text(cx, &kind.name), extensions: kind.extensions.iter().cloned().map(SharedString::from).collect() };
+    let prompt = Some(t(cx, key::LIBRARY_IMPORT_PICK));
+    let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter: Some(filter) });
+    let library = library.downgrade();
+    cx.spawn(async move |cx| {
+        let file = match picked.await {
+            Ok(Ok(Some(mut files))) => files.pop(),
+            Ok(Err(e)) => {
+                log::warn!("file picker: {e:#}");
+                None
+            }
+            _ => None,
+        };
+        if let Some(file) = file {
+            library.update(cx, |library, cx| then(library, file, cx)).ok();
+        }
+    })
+    .detach();
 }

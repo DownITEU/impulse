@@ -73,6 +73,7 @@ trouble-network-blocked-title = Impulse'un internet erişimi engellendi
 trouble-network-blocked = Bir güvenlik duvarı ya da antivirüs bağlantıyı engelliyor (Windows hatası 10013). Orada Impulse.exe için izin ver, sonra Impulse'u yeniden başlat.
 library-filter = filtrele
 picker-filter = oyun adı
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = { $trainers } trainer içinde ara
 page-search-none = trainer ara
@@ -292,8 +293,11 @@ picker-prompt = Oyunun .exe dosyasını seç
 picker-trainer-title = Trainer seç
 picker-trainer = Önce diğer mağazalar, sonra ada göre: başka sürüm için trainer uymayabilir
 picker-in-use = Kullanımda
+# outdated, English now: Search
 picker-find-title = Oyun bul
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = Tüm trainerlar ada göre · ↑ ↓ seç, Enter ile aç
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

@@ -16,7 +16,7 @@ use tweak_ui::{
     widgets::{Toasts, note, toast},
 };
 
-use super::{Library, LibraryEvent, source_menu::pick_file};
+use super::{Library, LibraryEvent, importing::pick_file};
 use crate::ui::{
     key,
     text::{app_text, failed, t, tf},
@@ -60,6 +60,11 @@ pub fn remove_from_game(library: &Entity<Library>, game: &GameId, trainer: &Ref,
 }
 
 impl Library {
+    /// A run holds `game`: its trainers and engine do not change under it.
+    pub fn held(&self, game: &GameId) -> bool {
+        self.holds.holds(game)
+    }
+
     /// Uses `engine`'s trainer for `game`.
     pub fn activate(&mut self, game: &GameId, engine: &EngineId, cx: &mut Context<Self>) {
         if !self.holds.holds(game) {

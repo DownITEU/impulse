@@ -73,6 +73,7 @@ trouble-network-blocked-title = Impulse의 인터넷 연결이 차단되었습�
 trouble-network-blocked = 방화벽이나 백신 프로그램이 연결을 차단하고 있습니다(Windows 오류 10013). 해당 프로그램에서 Impulse.exe를 허용한 뒤 Impulse를 다시 시작하세요.
 library-filter = 필터
 picker-filter = 게임 이름
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = 트레이너 { $trainers }개 검색
 page-search-none = 트레이너 검색
@@ -292,8 +293,11 @@ picker-prompt = 게임의 .exe 파일을 선택하세요
 picker-trainer-title = 트레이너 선택
 picker-trainer = 다른 스토어 버전을 먼저 표시하고 그다음 이름순으로 표시합니다: 다른 빌드의 트레이너는 맞지 않을 수 있습니다
 picker-in-use = 사용 중
+# outdated, English now: Search
 picker-find-title = 게임 찾기
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = 모든 트레이너 이름순 · ↑ ↓ 선택, Enter 열기
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

@@ -73,6 +73,7 @@ trouble-network-blocked-title = Impulseのインターネット接続がブロ�
 trouble-network-blocked = ファイアウォールまたはウイルス対策ソフトによってブロックされています（Windowsエラー 10013）。Impulse.exe を許可してから、Impulseを再起動してください。
 library-filter = フィルター
 picker-filter = ゲーム名
+# picker-find-filter = game, setting or action
 # Optional selector: $count
 page-search = { $trainers } 件のトレーナーを検索
 page-search-none = トレーナーを検索
@@ -292,8 +293,11 @@ picker-prompt = ゲームの.exeを選択
 picker-trainer-title = トレーナーを選択
 picker-trainer = 同じゲームの別ストア版を優先し、その後は名前順に表示します：異なるビルド用のトレーナーは動作しない場合があります
 picker-in-use = 使用中
+# outdated, English now: Search
 picker-find-title = ゲームを検索
+# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = すべてのトレーナーを名前で検索 · ↑ ↓ で選択、ENTERで開く
+# picker-switch = Switch to { $engine }
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change

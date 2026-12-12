@@ -1,9 +1,16 @@
-//! The page's own keys, seen whatever has the focus, and what covers the page from them.
+//! The page's own keys, seen whatever has the focus, and what covers the page from them; the search's pages.
 
-use gpui_kit::{App, Context, KeystrokeEvent, Modifiers, Window};
+use std::rc::Rc;
+
+use gpui_kit::{App, Context, KeystrokeEvent, Modifiers, WeakEntity, Window};
 use tweak_ui::widgets::Dialogs;
 
 use super::Page;
+use crate::{
+    library::{Command, Commands},
+    settings::{SettingsLink, SettingsTab},
+    ui::{key, text::t},
+};
 
 impl Page {
     /// Something over the page has the input: the game, a dialog, a tour, the log or the map.
@@ -37,4 +44,19 @@ impl Page {
             self.help.update(cx, |help, cx| help.open(window, cx));
         }
     }
+}
+
+/// Settings' pages for the search, each tagged as Settings' and opening it there.
+pub(super) fn settings_pages(page: WeakEntity<Page>) -> Commands {
+    Box::new(move |cx| {
+        let tag = t(cx, key::SETTINGS);
+        let command = |(tab, name)| {
+            let page = page.clone();
+            let run = move |window: &mut Window, cx: &mut App| {
+                page.update(cx, |page, cx| page.open_at(SettingsLink::Tab(tab), window, cx)).ok();
+            };
+            Command { name: t(cx, name), tag: tag.clone(), run: Rc::new(run) }
+        };
+        SettingsTab::all().map(command).collect()
+    })
 }

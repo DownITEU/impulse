@@ -9,6 +9,7 @@ pub const TROUBLE_NETWORK_BLOCKED_TITLE: Key = Key("trouble-network-blocked-titl
 pub const TROUBLE_NETWORK_BLOCKED: Key = Key("trouble-network-blocked");
 pub const LIBRARY_FILTER: Key = Key("library-filter");
 pub const PICKER_FILTER: Key = Key("picker-filter");
+pub const PICKER_FIND_FILTER: Key = Key("picker-find-filter");
 
 pub const DISCLAIMER_TITLE: Key = Key("disclaimer-title");
 pub const DISCLAIMER_LEAD: Key = Key("disclaimer-lead");
@@ -191,6 +192,7 @@ pub const PICKER_TRAINER: Key = Key("picker-trainer");
 pub const PICKER_IN_USE: Key = Key("picker-in-use");
 pub const PICKER_FIND_TITLE: Key = Key("picker-find-title");
 pub const PICKER_FIND: Key = Key("picker-find");
+pub const PICKER_SWITCH: Key = Key("picker-switch");
 pub const ADD_PROGRAM: Key = Key("add-program");
 pub const ADD_TRAINER: Key = Key("add-trainer");
 pub const ADD_CHANGE: Key = Key("add-change");
