@@ -295,7 +295,9 @@ impl Hero {
                 library.update(cx, |library, cx| library.activate(&id, engine, cx));
             }
         };
-        let mut strip = tabs("engines", t(cx, key::PAGE_ENGINES), on.iter().map(|engine| said(cx, &engine.name)), current, pick).boxed();
+        let mut strip = tabs("engines", t(cx, key::PAGE_ENGINES), on.iter().map(|engine| said(cx, &engine.name)), current, pick)
+            .boxed()
+            .on_media(self.covered(game, cx));
         for (at, engine) in on.iter().enumerate() {
             let mods = game
                 .tabs

@@ -159,14 +159,16 @@ fn a_package_whose_etag_changes_midway_is_refused() {
     let range = |from, len| {
         calls.set(calls.get() + 1);
         let etag = if calls.get() <= 1 { "a" } else { "b" };
-        Ok(fetch::Response { status: 206, etag: Some(etag.into()), body: memory(&zip)(from, len)?, edge: String::new() })
+        Ok(fetch::Response { status: 206, etag: Some(etag.into()), body: memory(&zip)(from, len)?, edge: String::new(), wait: None })
     };
     let error = extract(pinned(range), zip.len() as u64, &dest, |_, _| true).unwrap_err();
     assert!(format!("{error:#}").contains("changed while it was read"), "{error:#}");
 
-    let same = |from, len| Ok(fetch::Response { status: 206, etag: Some("a".into()), body: memory(&zip)(from, len)?, edge: String::new() });
+    let same = |from, len| {
+        Ok(fetch::Response { status: 206, etag: Some("a".into()), body: memory(&zip)(from, len)?, edge: String::new(), wait: None })
+    };
     assert_eq!(extract(pinned(same), zip.len() as u64, &dest, |_, _| true).unwrap().len(), 4);
-    let other = |_, _| Ok(fetch::Response { status: 200, etag: None, body: Vec::new(), edge: String::new() });
+    let other = |_, _| Ok(fetch::Response { status: 200, etag: None, body: Vec::new(), edge: String::new(), wait: None });
     assert!(pinned(other)(0, 1).is_err(), "a range answered by anything but a 206");
     fs::remove_dir_all(&dest).unwrap();
 }

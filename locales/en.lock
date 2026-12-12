@@ -795,6 +795,9 @@ close-to-tray-hint bdf945f02a1d1b4e
 hide-from-capture e46efa830e9c32a8
 hide-from-capture-hint 7ba723e5c159d520
 hide-from-capture-inside 05cd963889b0a42c
+proxy 7418491f3cc43a72
+proxy-hint 91ad2fcc685e32ad
+proxy-placeholder 32c181e4fbd43ef3
 folder-path 407ea17f1fe24a15
 folder-select dfb1b126f08163cc
 folder-choices 67afaaee9e343930
@@ -1074,6 +1077,7 @@ update-state-current 330ef0e931f6208f
 update-state-skipped a0157c5459d91c3a
 update-state-checking f70761040d48218d
 update-state-available d09a6cc98a1a7750
+update-state-available-unreached 934a472a9bd325d4
 update-state-downloading 8fa7deab5be1346a
 update-state-ready 4c3deb1ec31974d7
 update-check-failed 6dd944a1b6c470b1

@@ -13,7 +13,7 @@ use tweak_ui::{
     widgets::{DialogHandle, Shade, WithTip, badge, clipped, dialog, hint, icon, rows, switch, tabs, text, tip},
 };
 
-use super::{Folders, Prefs, Settings, Shown, appearance::section, fonts::Face, look_fields::LookFields};
+use super::{Folders, Prefs, Settings, Shown, appearance::section, fonts::Face, look_fields::LookFields, proxy::proxy_field};
 use crate::{
     engines::Engines,
     setup::{self, Setup},
@@ -115,6 +115,7 @@ pub struct SettingsView {
     // The folder rows' path fields, one per row of `folders`.
     pub(super) fields: Vec<Entity<InputState>>,
     pub(super) look_fields: LookFields,
+    pub(super) proxy: Entity<InputState>,
     pub(super) menu: Option<Menu>,
     /// Why the last look was not saved or renamed.
     pub(super) refused: Option<Refused>,
@@ -157,12 +158,14 @@ impl SettingsView {
         cx.observe(&engines, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&folders, window, |view, folders, &Shown(at), window, cx| view.folder_shown(folders, at, window, cx)).detach();
         let look_fields = LookFields::new(window, cx);
+        let proxy = proxy_field(window, cx);
         let view = Self {
             settings,
             folders,
             engines,
             fields: Vec::new(),
             look_fields,
+            proxy,
             menu: None,
             refused: None,
             renaming: None,
@@ -174,6 +177,7 @@ impl SettingsView {
             scroll: ScrollHandle::new(),
         };
         view.fields_follow(window, cx);
+        view.proxy_follows(window, cx);
         view
     }
 
@@ -205,6 +209,7 @@ impl SettingsView {
         // An update may have installed a newer version since the last look.
         self.folders.update(cx, |folders, cx| folders.scan(cx));
         self.fields_follow(window, cx);
+        self.proxy_follows(window, cx);
         self.show_tab(self.tab, cx);
     }
 
@@ -304,12 +309,10 @@ impl SettingsView {
             .child(toggle("unconfirmed-ask", key::RUN_UNCONFIRMED_ASK, key::RUN_UNCONFIRMED_ASK_HINT, None, ask_unconfirmed, |p, on| {
                 p.skip_unconfirmed_warning = !on
             }))
-            .child(
-                toggle("hide-from-capture", key::HIDE_FROM_CAPTURE, key::HIDE_FROM_CAPTURE_HINT, inside, hidden, |p, on| {
-                    p.hide_from_capture = on
-                })
-                .border_b_0(),
-            )
+            .child(toggle("hide-from-capture", key::HIDE_FROM_CAPTURE, key::HIDE_FROM_CAPTURE_HINT, inside, hidden, |p, on| {
+                p.hide_from_capture = on
+            }))
+            .child(self.proxy_row(cx).border_b_0())
     }
 }
 

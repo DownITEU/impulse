@@ -6,7 +6,7 @@ mod feed;
 mod install;
 
 pub use changelog::{Section, base, sections};
-pub use feed::{Channel, Check, Fetched, Release, check, newer, parse};
+pub use feed::{Channel, Check, Fetched, Limited, Release, check, newer, parse};
 pub use install::{cleanup, download, restart, restart_elevated, restarted, swap};
 pub use semver::Version;
 

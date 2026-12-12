@@ -1628,6 +1628,7 @@ dependencies = [
  "base64 0.22.1",
  "blocking",
  "disk",
+ "fetch",
  "futures",
  "getrandom 0.4.3",
  "log",
@@ -1917,9 +1918,11 @@ name = "fetch"
 version = "0.10.1"
 dependencies = [
  "anyhow",
+ "log",
  "model",
  "ureq",
  "url",
+ "windows-registry 0.6.1",
 ]
 
 [[package]]
@@ -7408,6 +7411,7 @@ dependencies = [
  "chrono",
  "client",
  "disk",
+ "fetch",
  "firewall",
  "futures",
  "gpui-kit",

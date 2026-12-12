@@ -1,22 +1,31 @@
-//! Public files over HTTPS: a blocking GET for CDNs (catalog, art, trainer DLLs).
+//! Public files over HTTPS: a blocking GET for CDNs (catalog, art, trainer DLLs), through the proxy in force.
 
 use std::{
     io::{self, Read},
-    sync::{LazyLock, OnceLock},
-    time::Duration,
+    sync::OnceLock,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Result, anyhow, bail, ensure};
 use model::trouble::{self, Trouble};
-use ureq::{Agent, RequestBuilder, config::AutoHeaderValue, http::HeaderValue, typestate::WithoutBody};
+use ureq::{
+    Agent, RequestBuilder,
+    config::{AutoHeaderValue, ConfigBuilder},
+    http::HeaderValue,
+    typestate::{AgentScope, WithoutBody},
+};
 use url::{Host, Url};
 
 mod guarded;
+mod proxy;
 
 pub use guarded::{Refused, guarded};
+pub use proxy::{Proxied, set_proxy};
 
 // Public CDNs send no CORS headers, so the null-origin bridge cannot read them.
-static AGENT: LazyLock<Agent> = LazyLock::new(|| {
+static AGENT: Proxied = Proxied::new(config);
+
+fn config() -> ConfigBuilder<AgentScope> {
     Agent::config_builder()
         .http_status_as_error(false)
         // Redirect hops are checked by hand so HTTPS never downgrades to HTTP.
@@ -30,9 +39,7 @@ static AGENT: LazyLock<Agent> = LazyLock::new(|| {
         .max_idle_connections(16)
         .max_idle_connections_per_host(12)
         .max_idle_age(Duration::from_secs(90))
-        .build()
-        .into()
-});
+}
 
 // A domain and the User-Agent its requests carry instead (`name_as`).
 static NAMED: OnceLock<(String, String)> = OnceLock::new();
@@ -51,15 +58,27 @@ pub struct Response {
     pub body: Vec<u8>,
     /// Who answered an error (`server`, `cf-ray`, `cf-cache-status`), for the log; empty for a success.
     pub edge: String,
+    /// A refusal's wait before the next request: `retry-after`, or a spent rate limit's `x-ratelimit-reset`.
+    pub wait: Option<Duration>,
 }
 
 impl Response {
     fn of(answer: &Answer, body: Vec<u8>) -> Self {
         let (status, headers) = (answer.status().as_u16(), answer.headers());
-        let etag = headers.get("etag").and_then(|v| v.to_str().ok()).map(|v| v.trim_start_matches("W/").trim_matches('"').to_owned());
-        let named = |name| headers.get(name).and_then(|v| v.to_str().ok()).map(|v| format!("{name} {v}"));
+        let header = |name| headers.get(name).and_then(|v| v.to_str().ok());
+        let etag = header("etag").map(|v| v.trim_start_matches("W/").trim_matches('"').to_owned());
+        let named = |name| header(name).map(|v| format!("{name} {v}"));
         let edge = if status < 400 { Vec::new() } else { ["server", "cf-ray", "cf-cache-status"].into_iter().filter_map(named).collect() };
-        Self { status, etag, body, edge: edge.join(", ") }
+        let seconds = |name| header(name).and_then(|v| v.trim().parse::<u64>().ok());
+        let wait = match status {
+            403 | 429 => seconds("retry-after").map(Duration::from_secs).or_else(|| {
+                let reset = seconds("x-ratelimit-reset").filter(|_| seconds("x-ratelimit-remaining") == Some(0))?;
+                let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+                Some(Duration::from_secs(reset).saturating_sub(now))
+            }),
+            _ => None,
+        };
+        Self { status, etag, body, edge: edge.join(", "), wait }
     }
 }
 
@@ -73,7 +92,7 @@ pub fn name_as(domain: &str, agent: &str) {
 
 /// A GET of `url`, its User-Agent as [`name_as`] gave its host.
 fn ask(url: &Url) -> RequestBuilder<WithoutBody> {
-    let request = AGENT.get(url.as_str());
+    let request = AGENT.agent().get(url.as_str());
     match (NAMED.get(), url.host_str()) {
         (Some((domain, agent)), Some(host)) if under(host, domain) => request.header("User-Agent", agent),
         _ => request,
@@ -196,7 +215,7 @@ fn send(url: &str, etag: Option<&str>, bare: bool) -> Result<(Url, Answer)> {
     follow(first, check, |hop, first| {
         let none = || AutoHeaderValue::None;
         let request = if bare {
-            AGENT.get(hop.as_str()).config().user_agent(none()).accept(none()).accept_encoding(none()).build()
+            AGENT.agent().get(hop.as_str()).config().user_agent(none()).accept(none()).accept_encoding(none()).build()
         } else {
             ask(hop)
         };
@@ -302,21 +321,60 @@ mod tests {
     }
 
     #[test]
+    fn a_chosen_proxy_carries_requests_but_this_machines() {
+        let (proxy, asked) = serve(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        set_proxy(proxy.trim_start_matches("http://").trim_end_matches("/file")).unwrap();
+        let (url, server) = serve(OK);
+        let direct = get(&url, None).map(|response| response.status);
+        let proxied = get("https://example.com/feed", None).map(|response| response.status);
+        set_proxy("").unwrap();
+        assert_eq!(direct.unwrap(), 200);
+        assert!(server.join().unwrap().starts_with("get /file"));
+        let asked = asked.join().unwrap();
+        assert!(proxied.is_err() && asked.starts_with("connect example.com:443"), "{proxied:?} {asked}");
+    }
+
+    #[test]
+    fn a_rate_limited_refusal_says_how_long_to_wait() {
+        let refused = |answer: &[u8]| {
+            let (url, server) = serve(answer);
+            let response = get(&url, None).unwrap();
+            server.join().unwrap();
+            (response.status, response.wait.map(|wait| wait.as_secs().div_ceil(60)))
+        };
+        assert_eq!(refused(b"HTTP/1.1 429 Too Many\r\nRetry-After: 120\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), (429, Some(2)));
+        let reset = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() + 600;
+        let spent = format!(
+            "HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: {reset}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        assert_eq!(refused(spent.as_bytes()), (403, Some(10)));
+        let forbidden = b"HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 12\r\nX-RateLimit-Reset: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        assert_eq!(refused(forbidden), (403, None));
+    }
+
+    #[test]
     fn a_host_is_under_its_domain_and_its_subdomains_only() {
         assert!(under("wemod.com", "wemod.com") && under("storage-cdn.wemod.com", "wemod.com"));
         assert!(!under("notwemod.com", "wemod.com") && !under("wemod.com.evil.io", "wemod.com"));
     }
 
     /// Serves one request with `answer`, giving back what was asked.
-    fn serve(answer: &'static [u8]) -> (String, thread::JoinHandle<String>) {
+    fn serve(answer: &[u8]) -> (String, thread::JoinHandle<String>) {
+        let answer = answer.to_vec();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/file", listener.local_addr().unwrap());
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut asked = [0; 1024];
-            let read = stream.read(&mut asked).unwrap();
-            stream.write_all(answer).unwrap();
-            String::from_utf8_lossy(&asked[..read]).to_lowercase()
+            let (mut asked, mut chunk) = (Vec::new(), [0; 1024]);
+            // A head may come in pieces.
+            while !asked.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut chunk).unwrap() {
+                    0 => break,
+                    read => asked.extend_from_slice(&chunk[..read]),
+                }
+            }
+            stream.write_all(&answer).unwrap();
+            String::from_utf8_lossy(&asked).to_lowercase()
         });
         (url, server)
     }

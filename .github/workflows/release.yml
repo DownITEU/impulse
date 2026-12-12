@@ -53,6 +53,8 @@ jobs:
           # A secret saved with a BOM or a space still builds, and Google refuses it (invalid_client).
           if ($env:IMPULSE_GOOGLE_CLIENT_SECRET -cnotmatch '^GOCSPX-[A-Za-z0-9_-]+\z') { throw 'IMPULSE_GOOGLE_CLIENT_SECRET is not a bare GOCSPX- secret' }
           cargo build --release
+          # Installs up to 0.10 read an update's executable up to 64 MiB only.
+          if ((Get-Item target/release/Impulse.exe).Length -gt 64MB) { throw 'Impulse.exe passes 64 MiB: installs up to 0.10 cannot update to it' }
 
       - name: Publish
         shell: pwsh
@@ -64,6 +66,7 @@ jobs:
           if ($tag.Contains('-')) { $flags = @('--prerelease', '--latest=false') }
           # The zip alone: builds up to 0.8.1 look only for Impulse.exe and update through 0.9.0, the last release with it.
           Compress-Archive -Path target/release/Impulse.exe -DestinationPath target/release/Impulse.zip -CompressionLevel Optimal
+          if ((Get-Item target/release/Impulse.zip).Length -gt 64MB) { throw 'Impulse.zip passes 64 MiB: installs up to 0.10 cannot update to it' }
           # gh uploads assets to a draft before publishing the immutable release.
           gh release create $tag target/release/Impulse.zip --verify-tag --title $tag --notes-file release-notes.md @flags
 

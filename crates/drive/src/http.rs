@@ -1,8 +1,9 @@
-use std::{sync::LazyLock, time::Duration};
+use std::time::Duration;
 
+use fetch::Proxied;
 use model::{Failure, FailureKind};
 use serde_json::Value;
-use ureq::{Agent, Body, http::Response};
+use ureq::{Agent, Body, config::ConfigBuilder, http::Response, typestate::AgentScope};
 
 /// The most a reply may weigh.
 const MAX_BODY: u64 = 64 << 20;
@@ -11,7 +12,10 @@ const STALL: Duration = Duration::from_secs(30);
 
 pub(crate) type Answer = Response<Body>;
 
-static AGENT: LazyLock<Agent> = LazyLock::new(|| {
+/// Through the same proxy as `fetch`.
+static AGENT: Proxied = Proxied::new(config);
+
+fn config() -> ConfigBuilder<AgentScope> {
     Agent::config_builder()
         .http_status_as_error(false)
         // Never followed: the sign-in's token goes to the host asked, no other.
@@ -19,9 +23,7 @@ static AGENT: LazyLock<Agent> = LazyLock::new(|| {
         .timeout_resolve(Some(STALL))
         .timeout_connect(Some(STALL))
         .timeout_per_read(Some(STALL))
-        .build()
-        .into()
-});
+}
 
 pub(crate) struct Reply {
     pub status: u16,
@@ -40,7 +42,7 @@ pub(crate) fn run(request: impl FnOnce(&Agent) -> Result<Answer, ureq::Error>) -
 
 /// Makes a request; its body is the caller's to read.
 pub(crate) fn send(request: impl FnOnce(&Agent) -> Result<Answer, ureq::Error>) -> Result<Answer, Failure> {
-    request(&AGENT).map_err(unreachable)
+    request(&AGENT.agent()).map_err(unreachable)
 }
 
 pub(crate) fn read(mut answer: Answer) -> Result<Reply, Failure> {

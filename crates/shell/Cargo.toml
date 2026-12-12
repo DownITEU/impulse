@@ -11,6 +11,7 @@ workspace = true
 capture.workspace = true
 client.workspace = true
 disk.workspace = true
+fetch.workspace = true
 firewall.workspace = true
 i18n.workspace = true
 journal.workspace = true

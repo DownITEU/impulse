@@ -12,6 +12,7 @@ mod layout;
 mod look;
 mod look_fields;
 mod mods;
+mod proxy;
 mod toasts;
 mod view;
 
@@ -153,6 +154,10 @@ pub struct Prefs {
     /// A release feed in place of the project's own: whoever runs it publishes what Impulse installs.
     pub update_feed: Option<String>,
     pub cues: Sounds,
+    /// The proxy downloads and Drive take (`fetch::set_proxy`); empty follows the system's. `Settings::set_proxy` alone
+    /// changes it: it puts it in force.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    proxy: String,
 }
 
 impl Prefs {
@@ -178,8 +183,11 @@ impl Prefs {
 pub struct PrefsFile(Stored<Prefs>);
 
 impl PrefsFile {
+    /// Loads the file and puts its proxy in force before anything is downloaded.
     pub fn open(paths: &Paths) -> Self {
-        Self(Stored::load(paths.settings()))
+        let prefs = Stored::<Prefs>::load(paths.settings());
+        proxy::use_proxy(&prefs.proxy);
+        Self(prefs)
     }
 
     /// Nothing was ever agreed to: the first run shows, and no engine is built before its choice.
