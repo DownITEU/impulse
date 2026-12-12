@@ -1,7 +1,10 @@
 //! The remote panel's devices: a one-time code the window shows, which a device trades for a token it keeps as a
-//! cookie. Only the token's hash is kept. Pairing runs on the monotonic clock.
+//! cookie. Only the token's hash is kept. Pairing runs on the monotonic clock. And the networks it may listen on.
 
-use std::time::{Duration, Instant};
+use std::{
+    net::Ipv4Addr,
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -14,6 +17,15 @@ const APP: &str = "ImpulseApp";
 /// Wrong codes in a row that lock pairing for `LOCK`.
 const TRIES: u32 = 5;
 const LOCK: Duration = Duration::from_secs(60);
+
+/// An address this PC has on a private network, with its adapter's name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Network {
+    pub adapter: String,
+    pub ip: Ipv4Addr,
+    /// The one the route outside takes: the server's unless another is chosen.
+    pub routed: bool,
+}
 
 /// The code on screen and the wrong tries against it.
 #[derive(Default)]

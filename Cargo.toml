@@ -63,6 +63,7 @@ h2 = "0.4"
 httparse = "1"
 http = "1"
 icu_normalizer = "2"
+if-addrs = "0.15"
 image = { version = "0.25", default-features = false }
 log = "0.4"
 markdown = "1.0.0"

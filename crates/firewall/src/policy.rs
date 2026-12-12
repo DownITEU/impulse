@@ -1,5 +1,7 @@
-//! The policy as COM gives it: the profiles the computer is on and the enabled inbound rules that cover a program's
-//! TCP port.
+//! The policy as COM gives it: the profiles the computer is on (the address's network's alone when known) and the
+//! enabled inbound rules that cover a program's TCP port.
+
+use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
 use windows::{
@@ -18,18 +20,18 @@ use windows::{
     core::{BSTR, HSTRING, Interface},
 };
 
-use super::{DOMAIN, PRIVATE, PUBLIC, Policy, Profile, Rule, Scope};
+use super::{DOMAIN, PRIVATE, PUBLIC, Policy, Profile, Rule, Scope, network};
 
 /// Rules fetched per call.
 const BATCH: usize = 64;
 
 /// COM on this thread while it lives: made first, so the policy's objects are released before it.
-struct Com {
+pub(super) struct Com {
     owned: bool,
 }
 
 impl Com {
-    fn start() -> Result<Self> {
+    pub(super) fn start() -> Result<Self> {
         // SAFETY: plain COM init on this thread; a success is balanced in `drop`.
         let started = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         // The pool thread already has another apartment: the policy works in either.
@@ -50,12 +52,18 @@ impl Drop for Com {
     }
 }
 
-pub(super) fn read(program: &str, port: u16) -> Result<Policy> {
+pub(super) fn read(program: &str, address: SocketAddr) -> Result<Policy> {
     let _com = Com::start()?;
     // SAFETY: COM is started on this thread for the policy's whole life.
     let policy: INetFwPolicy2 = unsafe { CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER) }.context("open the policy")?;
     // SAFETY: a property read on a live policy.
-    let current = unsafe { policy.CurrentProfileTypes() }.context("read the profiles")?;
+    let mut current = unsafe { policy.CurrentProfileTypes() }.context("read the profiles")?;
+    if let SocketAddr::V4(at) = address
+        && let Some(kind) = network::kind(*at.ip()).filter(|kind| current & kind != 0)
+    {
+        current = kind;
+    }
+    let port = address.port();
     let active = [DOMAIN, PRIVATE, PUBLIC].into_iter().filter(|kind| current & kind != 0).map(|kind| profile(&policy, kind));
     let active = active.collect::<Result<_>>()?;
     // SAFETY: the collection's enumerator, of a live policy.

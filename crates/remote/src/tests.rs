@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    net::{SocketAddr, TcpListener as StdListener},
+    net::{Ipv4Addr, SocketAddr, TcpListener as StdListener},
 };
 
 use async_io::block_on;
@@ -110,4 +110,10 @@ fn a_paired_device_gets_the_page_in_the_theme() {
         // A build without the panel answers 503 to both.
         assert!(paired.starts_with("HTTP/1.1 503") || paired.contains(r#"<html style="--unit:4px;""#), "{paired}");
     });
+}
+
+#[test]
+fn a_chosen_address_is_the_one_served() {
+    let server = Server::bind(Some(Ipv4Addr::LOCALHOST)).unwrap();
+    assert_eq!(server.address().ip(), Ipv4Addr::LOCALHOST);
 }

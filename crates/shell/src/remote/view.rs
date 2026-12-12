@@ -1,10 +1,14 @@
-//! The REMOTE PANEL dialog: the server on or off, its address and pairing QR code, the paired devices, what to check.
+//! The REMOTE PANEL dialog: the server on or off, its network, address and pairing QR code, the paired devices, what to
+//! check.
 
-use std::sync::Arc;
+use std::{iter, net::Ipv4Addr, sync::Arc};
 
+use client::remote::Network;
 use firewall::Reach;
 use gpui_kit::{
-    App, Bounds, ClipboardItem, Context, Entity, IntoElement, Render, Task, Window, black, canvas,
+    App, Bounds, ClipboardItem, Context, Entity, IntoElement, Render, SharedString, Task, Window,
+    base::Align,
+    black, canvas,
     component::{h_flex, scroll::ScrollableElement, v_flex},
     div, fill, point,
     prelude::*,
@@ -14,7 +18,9 @@ use i18n::{Arg, Key};
 use qrcodegen::QrCode;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, Size, Variant, WithTip, button, callout, hint, icon, icon_button, name, switch, text, tip},
+    widgets::{
+        DialogHandle, Dropdown, MenuEvent, Press, Size, Variant, WithTip, button, callout, hint, icon, icon_button, name, switch, text, tip,
+    },
 };
 
 use super::{Remote, access};
@@ -25,6 +31,7 @@ use crate::{
         dialog::{Kept, listed, show},
         flash::flash,
         key,
+        select::select_face,
         text::{t, tf},
     },
 };
@@ -42,20 +49,29 @@ pub struct RemoteView {
     dialog: Option<DialogHandle>,
     // The address was just copied; dropping it hides the confirmation.
     copied: Option<Task<()>>,
+    /// The network's menu is open.
+    menu: bool,
 }
 
 impl RemoteView {
     pub fn new(remote: Entity<Remote>, settings: Entity<Settings>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&remote, |_, _, cx| cx.notify()).detach();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        // Back from Windows' settings, the network may be Private now.
+        // Back from Windows' settings, the network may be Private now, or another one.
         cx.observe_window_activation(window, |view, window, cx| {
             if window.is_window_active() && view.dialog.is_open(cx) {
-                view.remote.update(cx, |remote, cx| remote.check_firewall(cx));
+                view.check(cx);
             }
         })
         .detach();
-        Self { remote, settings, dialog: None, copied: None }
+        Self { remote, settings, dialog: None, copied: None, menu: false }
+    }
+
+    fn check(&self, cx: &mut Context<Self>) {
+        self.remote.update(cx, |remote, cx| {
+            remote.check_firewall(cx);
+            remote.list_networks(cx);
+        });
     }
 
     pub fn serving(&self, cx: &App) -> bool {
@@ -66,8 +82,45 @@ impl RemoteView {
         if self.dialog.is_open(cx) {
             return;
         }
-        self.remote.update(cx, |remote, cx| remote.check_firewall(cx));
+        self.check(cx);
         self.dialog = show(listed(key::REMOTE, 560., cx.entity(), cx), window, cx);
+    }
+
+    /// The network the server listens on, when there is one to choose: an address chosen before, or one the route
+    /// does not take.
+    fn network(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let (networks, chosen) = (self.remote.read(cx).networks(), self.settings.read(cx).prefs().remote_address);
+        if chosen.is_none() && networks.iter().all(|network| network.routed) {
+            return None;
+        }
+        let named = |network: &Network| {
+            let address = network.ip.to_string();
+            tf(cx, key::REMOTE_NETWORK_ADAPTER, &[("adapter", Arg::Str(&network.adapter)), ("address", Arg::Str(&address))])
+        };
+        let auto = match networks.iter().find(|network| network.routed) {
+            Some(routed) => tf(cx, key::REMOTE_NETWORK_AUTO_ON, &[("network", Arg::Str(&named(routed)))]),
+            None => t(cx, key::REMOTE_NETWORK_AUTO),
+        };
+        // One this PC lost stays listed, as chosen: the server takes the route's until it is back.
+        let lost = chosen.filter(|ip| networks.iter().all(|network| network.ip != *ip));
+        let options = iter::once((None, auto))
+            .chain(networks.iter().map(|network| (Some(network.ip), named(network))))
+            .chain(lost.map(|ip| (Some(ip), SharedString::from(ip.to_string()))));
+        let (ips, labels): (Vec<Option<Ipv4Addr>>, Vec<SharedString>) = options.unzip();
+        let at = ips.iter().position(|ip| *ip == chosen).unwrap_or(0);
+        let (settings, view) = (self.settings.clone(), cx.weak_entity());
+        let on_event = move |event, _: &mut Window, cx: &mut App| {
+            if let MenuEvent::Pick(at) = event {
+                settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.remote_address = ips[at], cx));
+            }
+            _ = view.update(cx, |view, cx| {
+                view.menu = matches!(event, MenuEvent::Open(true));
+                cx.notify();
+            });
+        };
+        let name = t(cx, key::REMOTE_NETWORK);
+        let select = Dropdown::new(|label| select_face("remote-network", label, cx).w(px(240.)), name.clone(), labels, at, on_event);
+        Some(row(name, t(cx, key::REMOTE_NETWORK_HINT), cx).child(select.align(Align::End).open(self.menu)))
     }
 
     /// What keeps phones out, with the way to let them in; nothing while they reach the server.
@@ -155,6 +208,7 @@ impl Render for RemoteView {
             .px(tk.u(4.5))
             .py(tk.u(2.5))
             .child(row(t(cx, key::REMOTE_SWITCH), t(cx, key::REMOTE_HINT), cx).child(switch))
+            .children(on.then(|| self.network(cx)).flatten())
             .children(pairing)
             .children(self.firewall(cx))
             .when(remote.failed(), |body| body.child(note(key::REMOTE_FAILED, tk.color.warning.ink, 2.5)))

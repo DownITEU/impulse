@@ -932,6 +932,11 @@ remote-address 632bfd7868e6e3c1
 remote-address-hint 4ebd9711245cc461
 remote-copy-link cf2521c99cfc494b
 remote-failed accbde124deadfa0
+remote-network 0e78078eb3bbb0d5
+remote-network-hint 064dd8469fb0db5e
+remote-network-auto 0231117387f6f0be
+remote-network-auto-on cd53afc4e84ea45b
+remote-network-adapter aacfa710c914a9a9
 remote-devices 8be03239b07b6025
 remote-devices-hint f24845f6b4fd203e
 remote-no-devices a717316a46c21b39

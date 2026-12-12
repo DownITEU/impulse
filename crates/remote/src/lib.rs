@@ -8,7 +8,7 @@ mod socket;
 use std::{
     future::Future,
     io,
-    net::{SocketAddr, TcpListener as StdListener},
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener as StdListener},
     time::Duration,
 };
 
@@ -16,6 +16,8 @@ use async_io::Timer;
 use async_net::TcpListener;
 use client::api::ServerSide;
 use futures::{FutureExt, StreamExt, future, select, stream::FuturesUnordered};
+
+pub use address::networks;
 
 const CONNECTIONS: usize = 16;
 /// The panel's port, or one of the next free ones.
@@ -30,11 +32,15 @@ pub struct Server {
 }
 
 impl Server {
-    /// Listens on this machine's LAN address, on `PORT` or one of the next free ones.
-    pub fn bind() -> io::Result<Self> {
-        let ip = address::lan()?;
-        let free = (PORT..PORT + PORTS).find_map(|port| StdListener::bind((ip, port)).ok());
-        Self::over(free.ok_or_else(|| io::Error::new(io::ErrorKind::AddrInUse, "no free port"))?)
+    /// Listens on `chosen` while this PC has it, else on the LAN address the route picks; on `PORT` or one of the next
+    /// free ones.
+    pub fn bind(chosen: Option<Ipv4Addr>) -> io::Result<Self> {
+        let listen = |ip: IpAddr| (PORT..PORT + PORTS).find_map(|port| StdListener::bind((ip, port)).ok());
+        let listener = match chosen.and_then(|ip| listen(ip.into())) {
+            Some(listener) => listener,
+            None => listen(address::lan()?).ok_or_else(|| io::Error::new(io::ErrorKind::AddrInUse, "no free port"))?,
+        };
+        Self::over(listener)
     }
 
     fn over(listener: StdListener) -> io::Result<Self> {

@@ -86,9 +86,12 @@ fn main() {
         };
         // The remote panel's server on the LAN address.
         #[cfg(feature = "remote")]
-        let serve: Option<shell::Serve> = Some(|side| {
-            let server = remote::Server::bind()?;
-            Ok((server.address(), Box::pin(server.serve(side))))
+        let serve = Some(shell::Serve {
+            bind: |side, chosen| {
+                let server = remote::Server::bind(chosen)?;
+                Ok((server.address(), Box::pin(server.serve(side))))
+            },
+            networks: remote::networks,
         });
         #[cfg(not(feature = "remote"))]
         let serve = None;

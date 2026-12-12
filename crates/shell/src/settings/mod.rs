@@ -17,6 +17,7 @@ mod view;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    net::Ipv4Addr,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -119,6 +120,9 @@ pub struct Prefs {
     pub language: Option<String>,
     /// The remote panel's server listens; off by default.
     pub remote: bool,
+    /// The address it listens on, of the user's choice; `None` the one the route picks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_address: Option<Ipv4Addr>,
     /// The risk of trainers, everyone's to agree to. Its old name on disk: an older build reads it as accepted.
     #[serde(rename = "disclaimer_seen")]
     pub risk_agreed: bool,

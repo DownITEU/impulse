@@ -2,9 +2,10 @@
 //! in, and the page where the network's profile is chosen.
 
 mod elevate;
+mod network;
 mod policy;
 
-use std::path::Path;
+use std::{net::SocketAddr, path::Path};
 
 pub use elevate::{allow, open_network_settings};
 
@@ -24,9 +25,10 @@ pub enum Reach {
     Public,
 }
 
-/// What the policy says of `program` listening on TCP `port`; `None` when it cannot be read.
-pub fn reach(program: &Path, port: u16) -> Option<Reach> {
-    match policy::read(&program.to_string_lossy(), port) {
+/// What the policy says of `program` listening on TCP `address`, by its network's profile (every active one when that
+/// cannot be told); `None` when it cannot be read.
+pub fn reach(program: &Path, address: SocketAddr) -> Option<Reach> {
+    match policy::read(&program.to_string_lossy(), address) {
         Ok(policy) => Some(judge(&policy)),
         Err(e) => {
             log::warn!("firewall policy not read: {e:#}");
@@ -138,9 +140,12 @@ mod tests {
     #[test]
     #[ignore]
     fn reads_this_machines_policy() {
-        let asked = std::env::var("IMPULSE_FIREWALL").expect("IMPULSE_FIREWALL=<exe>:<port>");
-        let (exe, port) = asked.rsplit_once(':').expect("<exe>:<port>");
-        println!("{asked}: {:?}", reach(Path::new(exe), port.parse().expect("a port")));
+        let asked = std::env::var("IMPULSE_FIREWALL").expect("IMPULSE_FIREWALL=<exe>@<ip>:<port>");
+        let (exe, address) = asked.rsplit_once('@').expect("<exe>@<ip>:<port>");
+        let address: SocketAddr = address.parse().expect("an address");
+        let SocketAddr::V4(v4) = address else { panic!("an IPv4 address") };
+        let _com = policy::Com::start();
+        println!("{asked}: {:?}, the network's profile {:?}", reach(Path::new(exe), address), network::kind(*v4.ip()));
     }
 
     #[test]

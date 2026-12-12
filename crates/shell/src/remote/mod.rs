@@ -6,13 +6,20 @@ mod command;
 mod view;
 mod views;
 
-use std::{collections::HashMap, io, iter, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
+use std::{
+    collections::HashMap,
+    io, iter, mem,
+    net::{Ipv4Addr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+    time::Instant,
+};
 
 use client::{
     api::{Ask, ServerSide, Views, coalesce, link},
     library::GameId,
     media::{self, Media},
-    remote::{CODE_LIFE, Device, Devices, Pairing},
+    remote::{CODE_LIFE, Device, Devices, Network, Pairing},
     storage::{Paths, Stored},
 };
 use futures::{FutureExt, StreamExt, future::BoxFuture};
@@ -36,9 +43,18 @@ fn serves(prefs: &Prefs) -> bool {
     prefs.remote && prefs.risk_agreed
 }
 
-/// What `app` hands over to serve the panel: where it listens and the serving future, for the server's side of a
-/// link. A build without the server has none.
-pub type Serve = fn(ServerSide) -> io::Result<(SocketAddr, BoxFuture<'static, ()>)>;
+/// Where the server listens, and the future that serves.
+type Serving = (SocketAddr, BoxFuture<'static, ()>);
+
+/// What `app` hands over to serve the panel. A build without the server has none.
+#[derive(Clone, Copy)]
+pub struct Serve {
+    /// Listens for the server's side of a link on the chosen address while this PC has it, else on the one the route
+    /// picks.
+    pub bind: fn(ServerSide, Option<Ipv4Addr>) -> io::Result<Serving>,
+    /// This PC's private networks (blocking).
+    pub networks: fn() -> Vec<Network>,
+}
 
 pub struct Remote {
     serve: Serve,
@@ -49,6 +65,11 @@ pub struct Remote {
     devices: Stored<Devices>,
     handles: Handles,
     state: State,
+    /// The address the user chose; `None` the route's.
+    chosen: Option<Ipv4Addr>,
+    networks: Vec<Network>,
+    /// The newest listing: an older one that ends later must not win.
+    listing: Task<()>,
 }
 
 enum State {
@@ -60,7 +81,7 @@ enum State {
 struct On {
     /// `http://<address>`: shown as it is, and with the pairing code in the QR code.
     link: SharedString,
-    port: u16,
+    address: SocketAddr,
     access: Access,
     views: Views,
     pairing: Pairing,
@@ -82,10 +103,15 @@ impl Remote {
         paths: &Paths,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&settings, |remote, settings, cx| match (serves(settings.read(cx).prefs()), matches!(remote.state, State::Off)) {
-            (true, true) => remote.start(cx),
-            (false, false) => remote.stop(cx),
-            _ => remote.touch(Dirty::THEME, cx),
+        cx.observe(&settings, |remote, settings, cx| {
+            let prefs = settings.read(cx).prefs();
+            let changed = mem::replace(&mut remote.chosen, prefs.remote_address) != prefs.remote_address;
+            match (serves(prefs), matches!(remote.state, State::Off)) {
+                (true, true) => remote.start(cx),
+                (true, false) if changed => remote.follow(cx),
+                (false, false) => remote.stop(cx),
+                _ => remote.touch(Dirty::THEME, cx),
+            }
         })
         .detach();
         // A language, an override or a source's catalogs: the views' words and the panel's captions follow.
@@ -124,7 +150,8 @@ impl Remote {
             remote.touch(dirty, cx);
         })
         .detach();
-        let on = serves(settings.read(cx).prefs());
+        let prefs = settings.read(cx).prefs();
+        let on = serves(prefs);
         let mut remote = Self {
             serve,
             library,
@@ -134,11 +161,54 @@ impl Remote {
             devices: Stored::load(paths.remote_devices()),
             handles: Handles::default(),
             state: State::Off,
+            chosen: prefs.remote_address,
+            networks: Vec::new(),
+            listing: Task::ready(()),
         };
         if on {
             remote.start(cx);
         }
         remote
+    }
+
+    /// This PC's private networks, as last listed.
+    pub fn networks(&self) -> &[Network] {
+        &self.networks
+    }
+
+    /// Lists the networks again, off the UI thread: one may have come or gone.
+    pub fn list_networks(&mut self, cx: &mut Context<Self>) {
+        let list = self.serve.networks;
+        self.listing = cx.spawn(async move |remote, cx| {
+            let networks = blocking::unblock(list).await;
+            remote
+                .update(cx, |remote, cx| {
+                    remote.networks = networks;
+                    remote.follow(cx);
+                    cx.notify();
+                })
+                .ok();
+        });
+    }
+
+    /// Where the server belongs, as last listed: the chosen address while this PC has it, else the route's.
+    fn target(&self) -> Option<Ipv4Addr> {
+        let has = |ip: &Ipv4Addr| self.networks.iter().any(|network| network.ip == *ip);
+        self.chosen.filter(has).or_else(|| self.networks.iter().find(|network| network.routed).map(|network| network.ip))
+    }
+
+    /// Starts again when the server is off its target or failed. A phone pairs again on the new address: its cookie is
+    /// the old one's. One on the same address keeps it: the old listener is dropped later, and holds its port till then.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let moved = match &self.state {
+            State::Off => return,
+            State::Failed => true,
+            State::On(on) => self.target().is_some_and(|ip| on.address.ip() != ip),
+        };
+        if moved {
+            self.stop(cx);
+            self.start(cx);
+        }
     }
 
     pub fn failed(&self) -> bool {
@@ -172,7 +242,7 @@ impl Remote {
 
     fn start(&mut self, cx: &mut Context<Self>) {
         let (server, views, mut asks) = link();
-        match (self.serve)(server) {
+        match (self.serve.bind)(server, self.chosen) {
             Ok((address, serving)) => {
                 let answers = cx.spawn(async move |remote, cx| {
                     while let Some(ask) = asks.next().await {
@@ -195,7 +265,7 @@ impl Remote {
                 log::info!("remote: serving on {address}");
                 self.state = State::On(Box::new(On {
                     link: format!("http://{address}").into(),
-                    port: address.port(),
+                    address,
                     access: Access::default(),
                     views,
                     pairing: Pairing::default(),
