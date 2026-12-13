@@ -20,13 +20,9 @@ use std::{rc::Rc, sync::Arc};
 
 use self::tables::{OpenSources, TableSelect};
 
-use client::{
-    Registry,
-    library::{Game, Holds},
-    storage::Paths,
-};
+use client::{Registry, library::Holds, storage::Paths};
 use gpui_kit::{
-    App, Context, Entity, IntoElement, Render, ScrollHandle, StyleRefinement, Window,
+    App, Context, Entity, IntoElement, Render, StyleRefinement, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -67,6 +63,7 @@ use header::{bare_header, header, pulse, search_box};
 use hero::Hero;
 use hosted::HostedGame;
 use import_dialog::ImportDialog;
+use pane::Pane;
 use setup_notice::SetupNotice;
 use signed_out::SignedOut;
 use status::status_bar;
@@ -80,9 +77,8 @@ pub struct Page {
     hotkeys: Entity<Hotkeys>,
     sidebar: Entity<Sidebar>,
     picker: Entity<GamePicker>,
-    settings: Entity<Settings>,
     settings_view: Entity<SettingsView>,
-    table_select: Entity<TableSelect>,
+    pane: Entity<Pane>,
     /// None in a build without the remote panel's server.
     remote_view: Option<Entity<RemoteView>>,
     help: Entity<Help>,
@@ -99,8 +95,6 @@ pub struct Page {
     resources: Entity<Resources>,
     cheat_list: Entity<CheatList>,
     hero: Entity<Hero>,
-    /// The open game's pane: the hero's bar stays over it.
-    scroll: ScrollHandle,
     updates: Entity<Updates>,
     // The notices open their own dialogs; the page keeps the last of the chain, which holds those before it. The
     // header opens the sign-in again.
@@ -216,7 +210,6 @@ impl Page {
         .detach();
         let cheat_list =
             cx.new(|cx| CheatList::new(library.clone(), trainers.clone(), runs.clone(), hotkeys.clone(), picker.clone(), window, cx));
-        cx.observe(&cheat_list, |_, _, cx| cx.notify()).detach();
         let cues = cx.new(|cx| Cues::new(&runs, &trainers, &settings, cx));
         let updates = cx.new(|cx| Updates::new(settings.clone(), runs.clone(), &paths, cx));
         cx.observe(&updates, |_, _, cx| cx.notify()).detach();
@@ -288,6 +281,24 @@ impl Page {
             cx.observe(&help, |_, _, cx| cx.notify()).detach();
             Sidebar::new(library.clone(), settings.clone(), picker.clone(), marks, touring, actions, window, cx)
         });
+        let pane = cx.new(|cx| {
+            let (library, trainers, runs, hotkeys, settings) =
+                (library.clone(), trainers.clone(), runs.clone(), hotkeys.clone(), settings.clone());
+            Pane::new(
+                library,
+                trainers,
+                runs,
+                hotkeys,
+                settings,
+                &maps,
+                map.clone(),
+                cheat_list.clone(),
+                hero.clone(),
+                table_select,
+                &sidebar,
+                cx,
+            )
+        });
         // Held by the subscription: nothing else calls it.
         let code_notice = cx.new(|cx| CodeNotice::new(library.clone(), runs.clone(), window, cx));
         cx.subscribe_in(&update_notice, window, move |page, _, _: &Settled, window, cx| {
@@ -340,7 +351,6 @@ impl Page {
             library,
             trainers,
             runs,
-            settings,
             settings_view,
             remote_view,
             help,
@@ -355,8 +365,7 @@ impl Page {
             resources,
             cheat_list,
             hero,
-            table_select,
-            scroll: ScrollHandle::new(),
+            pane,
             updates,
             signed_out,
             first_run,
@@ -394,10 +403,6 @@ impl Page {
     /// Whether the page is over a game: `Root` draws no stage then.
     pub fn layer(&self) -> &Entity<Layer> {
         &self.layer
-    }
-
-    fn game(&self, cx: &App) -> Option<Arc<Game>> {
-        self.library.read(cx).opened().cloned()
     }
 
     /// The open map shows over the page; over a game it is in a dock.
@@ -469,7 +474,7 @@ impl Render for Page {
                     .child(
                         self.sidebar.clone().cached(StyleRefinement::default().w(px(self.sidebar.read(cx).width(cx))).h_full().flex_none()),
                     )
-                    .child(self.pane(window, cx))
+                    .child(self.pane.clone().cached(StyleRefinement::default().flex_1().min_w_0().h_full()))
                     // After the pane, whose hitboxes would cover it.
                     .children(sidebar_edge(&self.sidebar, cx))
                     .when(self.log.read(cx).is_open(), |body| {

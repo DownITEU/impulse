@@ -1,10 +1,12 @@
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, HashMap},
     env, fs,
     io::Write,
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     rc::Rc,
+    time::SystemTime,
 };
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -23,11 +25,9 @@ pub type Slots = BTreeMap<usize, Option<Vec<u16>>>;
 /// By game id, then cheat id.
 pub type Custom = HashMap<String, HashMap<String, Slots>>;
 
-/// The hotkeys the user changed in Wand, from the profile with the newest session (blocking).
+/// The hotkeys the user changed in Wand (blocking).
 pub fn hotkeys() -> Result<Custom> {
-    let stores = global_stores()?;
-    let expiry = |store: &Value| store["token"]["expiresAt"].as_f64().unwrap_or(f64::MIN);
-    stores.iter().max_by(|a, b| expiry(a).total_cmp(&expiry(b))).map_or(Ok(Custom::new()), custom)
+    global_store()?.as_ref().map_or(Ok(Custom::new()), custom)
 }
 
 /// Lays the user's Wand hotkeys over the trainer's.
@@ -50,22 +50,25 @@ fn profiles() -> Vec<PathBuf> {
     PROFILES.iter().map(|profile| root.join(profile).join(r"Local Storage\leveldb")).collect()
 }
 
-/// Each profile's store; a profile's error only when none could be read.
-pub(crate) fn global_stores() -> Result<Vec<Value>> {
+/// The store of the profile Wand wrote last, another only when that one has none; an error only when none could be read.
+pub(crate) fn global_store() -> Result<Option<Value>> {
     env::var_os("APPDATA").context("APPDATA is not set")?;
-    let mut found = Vec::new();
+    let mut dirs = profiles();
+    // A stale profile's logs replay into ~100 MB in memory: it is read only as a fallback.
+    dirs.sort_by_cached_key(|dir| Reverse(written(dir)));
     let mut failed = None;
-    for dir in profiles() {
+    for dir in dirs {
         match read_profile(&dir) {
-            Ok(Some(store)) => found.push(store),
+            Ok(Some(store)) => return Ok(Some(store)),
             Ok(None) => {}
             Err(e) => failed = Some(e),
         }
     }
-    match failed {
-        Some(e) if found.is_empty() => Err(e),
-        _ => Ok(found),
-    }
+    failed.map_or(Ok(None), Err)
+}
+
+fn written(dir: &Path) -> Option<SystemTime> {
+    fs::read_dir(dir).ok()?.filter_map(|entry| entry.ok()?.metadata().ok()?.modified().ok()).max()
 }
 
 // Staged into MemEnv instead of temp_dir so live LevelDB files (including credentials) never hit disk a second time.

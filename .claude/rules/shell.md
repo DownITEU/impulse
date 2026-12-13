@@ -24,8 +24,9 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - A new known failure: a `model::Trouble`, reported where it is seen, worded there; its dialog opens over anything.
 
 ## Traps
-- `Page` is drawn cached: an entity it reads must be observed; a changed global reaches it only through `cx.refresh_windows()`.
+- `Page` and its `Pane` are drawn cached: an entity they read must be observed; a changed global reaches them only through `cx.refresh_windows()`.
 - A view's notify redraws every view above it; a child not drawn `cached` is made again with its parent; a cached view's box is the style given to `cached` alone.
+- A view that reads an entity in `render` is redrawn on its every notify, hovers included (the fork's `Frame::readers`): the pane copies the sidebar's width through an observer.
 - The cheat list's menu, flash and editor hold an index: `CheatList::drop_state` on any trainer or game change.
 - `reload` (caches cleared) stops the run first.
 - `keycap` and `clipped` cut text only inside a parent with `min_w_0`.

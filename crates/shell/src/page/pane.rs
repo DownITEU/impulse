@@ -1,9 +1,10 @@
 //! The open game's pane under the hero's bar: its banner, the cheat list, the map panel and the session, as `Panels`
-//! lays them out.
+//! lays them out. Its own view, drawn cached: a hover in the sidebar, the title bar or the status bar redraws the page
+//! around it, not the cheat list.
 
 use client::library::Game;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Window,
+    App, Context, Div, Entity, IntoElement, Render, ScrollHandle, Window, canvas,
     component::{h_flex, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
@@ -11,15 +12,17 @@ use gpui_kit::{
 };
 
 use super::{
-    Page,
-    hero::{banner, pinned},
+    hero::{Hero, alone, banner, pinned},
+    tables::TableSelect,
 };
 use crate::{
-    hotkeys::hotkeys_scope,
-    library::vacant,
-    map::{map_panel, paneled},
-    run::session_panel,
-    settings::Panels,
+    cheats::CheatList,
+    hotkeys::{Hotkeys, hotkeys_scope},
+    library::{Library, Sidebar, vacant},
+    map::{MapView, Maps, map_panel, paneled},
+    run::{Runs, session_panel},
+    settings::{Panels, Settings},
+    trainer::Trainers,
 };
 
 // Below this pane width the side panels drop under the cheat list.
@@ -27,11 +30,68 @@ const WIDE_PANE: f32 = 900.;
 const SIDE_WIDTH: f32 = 280.;
 const SESSION_WIDTH: f32 = 300.;
 
-impl Page {
-    pub(super) fn pane(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+pub(super) struct Pane {
+    library: Entity<Library>,
+    trainers: Entity<Trainers>,
+    runs: Entity<Runs>,
+    hotkeys: Entity<Hotkeys>,
+    settings: Entity<Settings>,
+    map: Entity<MapView>,
+    cheat_list: Entity<CheatList>,
+    hero: Entity<Hero>,
+    table_select: Entity<TableSelect>,
+    /// The sidebar's width, copied by an observer: read in `render`, every hover of the sidebar would redraw the pane.
+    sidebar: f32,
+    /// The hero's bar stays over it.
+    scroll: ScrollHandle,
+}
+
+impl Pane {
+    #[expect(clippy::too_many_arguments, reason = "the slices the pane draws, and the sidebar beside it")]
+    pub(super) fn new(
+        library: Entity<Library>,
+        trainers: Entity<Trainers>,
+        runs: Entity<Runs>,
+        hotkeys: Entity<Hotkeys>,
+        settings: Entity<Settings>,
+        maps: &Entity<Maps>,
+        map: Entity<MapView>,
+        cheat_list: Entity<CheatList>,
+        hero: Entity<Hero>,
+        table_select: Entity<TableSelect>,
+        sidebar: &Entity<Sidebar>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(&library, |_, _, cx| cx.notify()).detach();
+        cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
+        cx.observe(&runs, |_, _, cx| cx.notify()).detach();
+        cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
+        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        // The map panel reads the open game's offers and the titles to link.
+        cx.observe(maps, |_, _, cx| cx.notify()).detach();
+        cx.observe(&cheat_list, |_, _, cx| cx.notify()).detach();
+        cx.observe(sidebar, |pane, sidebar, cx| {
+            let width = sidebar.read(cx).width(cx);
+            if pane.sidebar != width {
+                pane.sidebar = width;
+                cx.notify();
+            }
+        })
+        .detach();
+        let sidebar = sidebar.read(cx).width(cx);
+        Self { library, trainers, runs, hotkeys, settings, map, cheat_list, hero, table_select, sidebar, scroll: ScrollHandle::new() }
+    }
+
+    fn session(&self, game: &Game, strip: bool, cx: &App) -> Div {
+        session_panel(self.runs.read(cx), self.trainers.read(cx), game, strip, hotkeys_scope(&self.hotkeys, &game.id, cx), cx)
+    }
+}
+
+impl Render for Pane {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tweak_ui::tokens(cx);
-        let Some(game) = self.game(cx) else {
-            return div().flex_1().p(tk.u(6.)).child(vacant(self.library.read(cx), cx)).into_any_element();
+        let Some(game) = self.library.read(cx).opened().cloned() else {
+            return div().size_full().p(tk.u(6.)).child(vacant(self.library.read(cx), cx)).into_any_element();
         };
         let cheats = self.cheat_list.clone().into_any_element();
         let mapped = paneled(&self.map, cx);
@@ -48,7 +108,7 @@ impl Page {
                 body.flex_col().child(row).child(cheats)
             }
             Panels::Side => {
-                let wide = window.viewport_size().width >= px(self.sidebar.read(cx).width(cx) + WIDE_PANE);
+                let wide = window.viewport_size().width >= px(self.sidebar + WIDE_PANE);
                 let side = match wide {
                     true => v_flex().flex_none(),
                     false => h_flex().items_start(),
@@ -63,18 +123,23 @@ impl Page {
         let meta = tables.then(|| self.table_select.clone().into_any_element());
         let banner = banner(&game, self.trainers.read(cx), !self.settings.read(cx).prefs().no_banner, meta, cx);
         let pane = v_flex().id("pane").size_full().overflow_y_scroll().track_scroll(&self.scroll).child(banner).child(body.flex_none());
+        let (scroll, was) = (self.scroll.clone(), alone(&self.scroll, cx));
+        // The scroll is clamped in prepaint, after `was` (a grown window): a changed answer draws the pane once more.
+        let recheck = canvas(
+            move |_, window, cx| {
+                if alone(&scroll, cx) != was {
+                    window.request_animation_frame();
+                }
+            },
+            |_, _, _, _| {},
+        );
         div()
             .relative()
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .size_full()
             .child(pane)
-            .child(pinned(&self.hero, &self.scroll, cx))
+            .child(recheck.absolute().size_0())
+            .child(pinned(&self.hero, was, cx))
             .vertical_scrollbar(&self.scroll)
             .into_any_element()
-    }
-
-    fn session(&self, game: &Game, strip: bool, cx: &App) -> Div {
-        session_panel(self.runs.read(cx), self.trainers.read(cx), game, strip, hotkeys_scope(&self.hotkeys, &game.id, cx), cx)
     }
 }

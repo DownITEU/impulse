@@ -449,12 +449,17 @@ pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, meta: Option<An
         .child(title(trainers, game, Text::Display, meta, cx).relative())
 }
 
-/// `hero`'s bar over the pane `scroll` scrolls, where the banner leaves it room; once the banner has gone from under it,
-/// a strip of its own that the pane scrolls beneath (`banner` is the pane's first child).
-pub fn pinned(hero: &Entity<Hero>, scroll: &ScrollHandle, cx: &App) -> Div {
+/// The banner has gone from under the hero's bar, by the last layout of the pane `scroll` scrolls (`banner` is its first
+/// child).
+pub fn alone(scroll: &ScrollHandle, cx: &App) -> bool {
     let tk = tokens(cx);
     let strip = tk.u(BAR_PAD) * 2. + px(tk.character.controls[Size::Lg as usize].height);
-    let alone = scroll.bounds_for_item(0).is_some_and(|banner| banner.size.height + scroll.offset().y < strip);
+    scroll.bounds_for_item(0).is_some_and(|banner| banner.size.height + scroll.offset().y < strip)
+}
+
+/// `hero`'s bar over the pane, where the banner leaves it room; once the banner has gone from under it (`alone`), a strip
+/// of its own that the pane scrolls beneath.
+pub fn pinned(hero: &Entity<Hero>, alone: bool, cx: &App) -> Div {
     let face = if alone { bar(Edge::Bottom, cx).block_mouse_except_scroll() } else { div() };
     face.absolute().top_0().left_0().right_0().child(hero.clone())
 }
