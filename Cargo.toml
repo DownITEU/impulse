@@ -72,6 +72,8 @@ raw-window-handle = "0.6"
 resvg = { version = "0.46", default-features = false }
 rustc-hash = "2"
 qrcodegen = "1.8"
+# rustls' version: one crypto stack.
+ring = { version = "0.17", default-features = false }
 roxmltree = "0.21"
 rusty-leveldb = "4.0.2"
 semver = "1"

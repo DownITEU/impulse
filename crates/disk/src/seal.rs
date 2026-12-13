@@ -11,13 +11,23 @@ use windows_sys::Win32::{
 
 /// Writes `value` as JSON encrypted for this Windows user, through `replace`.
 pub fn write_sealed<T: Serialize>(file: &Path, value: &T) -> Result<()> {
-    let sealed = dpapi(&serde_json::to_vec(value)?, true).context("Windows did not encrypt it")?;
+    let sealed = protect(&serde_json::to_vec(value)?).context("Windows did not encrypt it")?;
     crate::replace(file, &sealed)
 }
 
 /// What `write_sealed` wrote; None when it is missing, damaged or another Windows user's.
 pub fn read_sealed<T: DeserializeOwned>(file: &Path) -> Option<T> {
-    serde_json::from_slice(&dpapi(&fs::read(file).ok()?, false)?).ok()
+    serde_json::from_slice(&unprotect(&fs::read(file).ok()?)?).ok()
+}
+
+/// `data` encrypted for this Windows user (DPAPI, no extra entropy).
+pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
+    dpapi(data, true)
+}
+
+/// What `protect`, or any app of this Windows user's with no extra entropy, encrypted; None when it cannot be opened.
+pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
+    dpapi(data, false)
 }
 
 fn dpapi(data: &[u8], seal: bool) -> Option<Vec<u8>> {

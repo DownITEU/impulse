@@ -15,7 +15,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-pub use seal::{read_sealed, write_sealed};
+pub use seal::{protect, read_sealed, unprotect, write_sealed};
 pub use stored::{Stored, VERSION, read, write_json, write_versioned};
 
 /// How `replace`'s temporary files start: a folder sweep leaves them alone.

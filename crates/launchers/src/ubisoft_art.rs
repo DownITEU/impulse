@@ -2,29 +2,79 @@
 
 use std::{
     collections::{HashMap, hash_map::Entry},
-    env, fs,
-    path::PathBuf,
+    env,
+    fs::File,
+    io::Read,
+    iter,
+    path::{Path, PathBuf},
+    str,
 };
 
+use anyhow::{Context, Result};
 use model::{Art, Image};
+use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use serde::Deserialize;
 
-const CACHE: &str = r"Ubisoft Game Launcher\cache\configuration\configurations";
+const LAUNCHER: &str = "Ubisoft Game Launcher";
+const CACHE: &str = r"cache\configuration\configurations";
 const ASSETS: &str = "https://ubistatic3-a.akamaihd.net/orbit/uplay_launcher_3_0/assets/";
 const MAX_FILE: u64 = 64 << 20;
+const MAX_KEY: u64 = 4 << 10;
 const MAX_ASSET: usize = 200;
 
 /// The art of each of `ids` (Ubisoft's product ids) the launcher's cache describes (blocking). Empty when the cache is
 /// missing, too large or unreadable.
 pub fn read(ids: &[u32]) -> HashMap<u32, Art> {
-    let Some(path) = env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(CACHE)) else {
+    let Some(dir) = env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(LAUNCHER)) else {
         return HashMap::new();
     };
-    match fs::metadata(&path) {
-        Ok(meta) if meta.is_file() && meta.len() <= MAX_FILE => {}
-        _ => return HashMap::new(),
+    cache(&dir).map(|bytes| parse(&bytes, ids)).unwrap_or_default()
+}
+
+/// The product cache in the launcher's folder `dir`: encrypted (`.vdat`) since the 2026-10 client, which deletes the
+/// plain file; a plain one is read only without a `.vdat`, as one beside it is stale.
+fn cache(dir: &Path) -> Option<Vec<u8>> {
+    let plain = dir.join(CACHE);
+    let encrypted = plain.with_extension("vdat");
+    if encrypted.try_exists().is_ok_and(|found| !found) {
+        return small(&plain, MAX_FILE);
     }
-    fs::read(path).map(|bytes| parse(&bytes, ids)).unwrap_or_default()
+    let opened = small(&encrypted, MAX_FILE).context("unreadable").and_then(|vdat| decrypt(&vdat, &dir.join("store")));
+    opened.inspect_err(|e| log::debug!("Ubisoft's product cache not read: {e:#}")).ok()
+}
+
+fn small(path: &Path, max: u64) -> Option<Vec<u8>> {
+    let file = File::open(path).ok()?;
+    let mut data = Vec::with_capacity(usize::try_from(file.metadata().ok()?.len().min(max)).ok()?);
+    file.take(max + 1).read_to_end(&mut data).ok()?;
+    (data.len() as u64 <= max).then_some(data)
+}
+
+/// A `.vdat`'s plaintext: its envelope (field 1) holds a header (1) and the AES-256-GCM ciphertext (2); the header's
+/// key (2) names the key's file in `store` (2), the nonce (3) and the tag (4). The key is DPAPI's, the user's.
+fn decrypt(vdat: &[u8], store: &Path) -> Result<Vec<u8>> {
+    let envelope = bytes(vdat, 1).context("no envelope")?;
+    let key = bytes(bytes(envelope, 1).context("no header")?, 2).context("no key")?;
+    // It becomes a file name.
+    let id = bytes(key, 2).filter(|id| id.len() == 32 && id.iter().all(u8::is_ascii_alphanumeric)).context("bad key id")?;
+    let nonce = bytes(key, 3).and_then(|nonce| Nonce::try_assume_unique_for_key(nonce).ok()).context("bad nonce")?;
+    let tag = bytes(key, 4).filter(|tag| tag.len() == AES_256_GCM.tag_len()).context("bad tag")?;
+    let file = store.join(format!("{}.bin", str::from_utf8(id)?));
+    let secret = small(&file, MAX_KEY).and_then(|sealed| disk::unprotect(&sealed)).context("key not opened")?;
+    let secret = UnboundKey::new(&AES_256_GCM, &secret).ok().context("not an AES-256 key")?;
+    let mut data = [bytes(envelope, 2).context("no ciphertext")?, tag].concat();
+    let len = LessSafeKey::new(secret).open_in_place(nonce, Aad::empty(), &mut data).ok().context("not authentic")?.len();
+    data.truncate(len);
+    Ok(data)
+}
+
+/// The first field `number` of `message` holding bytes, read up to the first malformed byte.
+fn bytes(message: &[u8], number: u64) -> Option<&[u8]> {
+    let mut fields = Reader(message);
+    iter::from_fn(|| fields.field()).find_map(|field| match field {
+        (found, Field::Bytes(value)) if found == number => Some(value),
+        _ => None,
+    })
 }
 
 /// The art of each of `ids` the cache `bytes` describe: the top level's field 1 is a product. Reading stops at the
@@ -153,6 +203,8 @@ impl<'a> Reader<'a> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn varint(mut value: u64) -> Vec<u8> {
@@ -237,5 +289,49 @@ mod tests {
         let file = [record(5, YAML), [varint(2 << 3), varint(1)].concat(), damaged, record(11, YAML)].concat();
         let art = parse(&file, &[5, 11]);
         assert!(art.contains_key(&5) && art[&11].cover.is_some(), "{:?}", art.keys());
+    }
+
+    const KEY_ID: &str = "0123456789abcdef0123456789ABCDEF";
+
+    fn vdat(plain: &[u8], key: &[u8; 32], id: &str) -> Vec<u8> {
+        let (mut data, nonce) = (plain.to_vec(), [7; 12]);
+        let sealing = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key).unwrap());
+        let tag = sealing.seal_in_place_separate_tag(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut data).unwrap();
+        let key = [bytes_field(2, id.as_bytes()), bytes_field(3, &nonce), bytes_field(4, tag.as_ref())].concat();
+        let header = [[varint(1 << 3), varint(1)].concat(), bytes_field(2, &key)].concat();
+        bytes_field(1, &[bytes_field(1, &header), bytes_field(2, &data)].concat())
+    }
+
+    #[test]
+    fn the_encrypted_cache_wins_over_a_plain_one_and_a_damaged_one_gives_no_art() {
+        let dir = env::temp_dir().join(format!("impulse-ubisoft-{}", std::process::id()));
+        let put = |path: &str, data: &[u8]| {
+            let path = dir.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, data).unwrap();
+        };
+        let ids = |dir: &Path| {
+            let mut ids: Vec<u32> = cache(dir).map(|bytes| parse(&bytes, &[11, 22]).into_keys().collect()).unwrap_or_default();
+            ids.sort_unstable();
+            ids
+        };
+        let key = [9; 32];
+        put(&format!(r"store\{KEY_ID}.bin"), &disk::protect(&key).unwrap());
+        put(CACHE, &record(22, YAML));
+        let encrypted = format!("{CACHE}.vdat");
+        put(&encrypted, &vdat(&record(11, YAML), &key, KEY_ID));
+        assert_eq!(ids(&dir), [11]);
+        let mut damaged = vdat(&record(11, YAML), &key, KEY_ID);
+        *damaged.last_mut().unwrap() ^= 1;
+        for bad in [damaged, vdat(&record(11, YAML), &[8; 32], KEY_ID)] {
+            put(&encrypted, &bad);
+            assert_eq!(ids(&dir), [0; 0], "the stale plain file is not read instead");
+        }
+        let outside = format!("{}../x", &KEY_ID[..28]);
+        let error = decrypt(&vdat(&record(11, YAML), &key, &outside), &dir.join("store")).unwrap_err();
+        assert_eq!((outside.len(), error.to_string().as_str()), (32, "bad key id"));
+        fs::remove_file(dir.join(&encrypted)).unwrap();
+        assert_eq!(ids(&dir), [22]);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }
