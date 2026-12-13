@@ -10,7 +10,6 @@ mod glance;
 mod hud;
 mod in_game;
 mod inside;
-mod keys;
 mod layout;
 mod notes;
 mod over;
@@ -35,17 +34,17 @@ use gpui_kit::{App, AppContext as _, AsyncWindowContext, Context, Entity, EventE
 pub use hud::{Entered, Hud, bind_keys};
 pub use in_game::InGame;
 use in_game::InGameEvent;
-use keyhook::{Key, Trigger};
-use keys::{Keys, Slot};
 use over::{enter, fullscreen, leave, see_through, update_layer};
 pub use settings::OverlaySettings;
 use topmost::{Away, Watch};
 use unavailable::Unavailable;
 
-use client::storage::Paths;
+use client::bindings::Global;
+use model::{Key, Trigger};
 
 use crate::{
-    input::{self, Action, Input, Owner, Scope},
+    hotkeys::{GlobalsChanged, Hotkeys},
+    input::{self, Action, Bound, Input, Owner, Scope},
     placement::reveal,
     run::{RunEvent, Runs},
     settings::Settings,
@@ -69,7 +68,7 @@ enum Ask {
     Foreground,
     /// A run started or ended.
     Recheck,
-    Extra(Slot),
+    Extra(Global),
     /// Inside: Impulse's window was asked for (the taskbar, the tray).
     Shown,
     /// Inside: the game's frame has a new size.
@@ -78,7 +77,7 @@ enum Ask {
     Lost,
 }
 
-struct Pressed(Slot);
+struct Pressed(Global);
 
 /// The live game as the HUD sees it; emitted on change.
 #[derive(Clone, Copy, PartialEq)]
@@ -93,7 +92,8 @@ pub(super) enum Playing {
 pub(super) struct Layer {
     mode: Mode,
     playing: Playing,
-    keys: Keys,
+    /// `Hotkeys`' app keys, read again as they change.
+    keys: Vec<(Global, Key)>,
     asks: mpsc::UnboundedSender<Ask>,
     hwnd: Option<isize>,
     watch: Option<Watch>,
@@ -113,7 +113,7 @@ pub(super) struct Layer {
 
 impl Layer {
     pub fn new(
-        paths: &Paths,
+        hotkeys: &Entity<Hotkeys>,
         runs: &Entity<Runs>,
         settings: &Entity<Settings>,
         input: Entity<Input>,
@@ -137,7 +137,13 @@ impl Layer {
             excluded = hidden;
         })
         .detach();
-        let keys = Keys::load(paths);
+        let keys = Self::keys_of(hotkeys.read(cx));
+        cx.subscribe(hotkeys, |layer, hotkeys, _: &GlobalsChanged, cx| {
+            layer.keys = Self::keys_of(hotkeys.read(cx));
+            layer.bind_keys(cx);
+            cx.notify();
+        })
+        .detach();
         if hwnd.is_some() {
             let asks = asks.clone();
             cx.spawn(async move |layer, cx| match unblock(move || watch(&asks)).await {
@@ -246,9 +252,9 @@ impl Layer {
         let _ = self.asks.unbounded_send(Ask::Enter);
     }
 
-    /// As `slot`'s key: a click that does what it does.
-    pub fn press(&self, slot: Slot) {
-        let _ = self.asks.unbounded_send(Ask::Extra(slot));
+    /// As `global`'s key: a click that does what it does.
+    pub fn press(&self, global: Global) {
+        let _ = self.asks.unbounded_send(Ask::Extra(global));
     }
 
     /// The live game's overlay is OFF.
@@ -257,7 +263,7 @@ impl Layer {
     }
 
     pub fn hotkey(&self) -> Key {
-        self.keys.hotkey()
+        self.key(Global::Overlay).unwrap_or(Global::Overlay.default_key())
     }
 
     /// The game in front was in exclusive fullscreen as the overlay went over it: the layer may not show over it.
@@ -265,22 +271,12 @@ impl Layer {
         self.exclusive
     }
 
-    pub fn set_hotkey(&mut self, key: Key, cx: &mut Context<Self>) {
-        if key != self.hotkey() {
-            self.keys.set_hotkey(key);
-            self.bind_keys(cx);
-            cx.notify();
-        }
+    pub fn key(&self, global: Global) -> Option<Key> {
+        self.keys.iter().find(|(bound, _)| *bound == global).map(|&(_, key)| key)
     }
 
-    pub fn key(&self, slot: Slot) -> Option<Key> {
-        self.keys.key(slot)
-    }
-
-    pub fn set_key(&mut self, slot: Slot, key: Option<Key>, cx: &mut Context<Self>) {
-        self.keys.set_key(slot, key);
-        self.bind_keys(cx);
-        cx.notify();
+    fn keys_of(hotkeys: &Hotkeys) -> Vec<(Global, Key)> {
+        Global::ALL.into_iter().filter_map(|global| Some((global, hotkeys.global(global)?))).collect()
     }
 
     /// The overlay's and the extras' keys act while the live game is in front or the HUD is up, and only then are
@@ -289,13 +285,13 @@ impl Layer {
         if self.in_game.read(cx).off() {
             return self.input.update(cx, |input, cx| input.bind(Owner::Overlay, Vec::new(), cx));
         }
-        let extras = Slot::ALL.into_iter().filter_map(|slot| Some((self.keys.key(slot)?, Ask::Extra(slot))));
-        let bound = iter::once((self.keys.hotkey(), Ask::Toggle)).chain(extras).map(|(key, ask)| {
+        let extras = self.keys.iter().filter(|(global, _)| !global.required()).map(|&(global, key)| (key, Ask::Extra(global)));
+        let bound = iter::once((self.hotkey(), Ask::Toggle)).chain(extras).map(|(key, ask)| {
             let asks = self.asks.clone();
             let press: Action = Arc::new(move || {
                 let _ = asks.unbounded_send(ask);
             });
-            (Trigger::Key(key), Scope::Hud, press)
+            Bound { trigger: Trigger::Key(key), scope: Scope::Hud, hide: false, action: press, release: None }
         });
         let bound = bound.collect();
         self.input.update(cx, |input, cx| input.bind(Owner::Overlay, bound, cx));

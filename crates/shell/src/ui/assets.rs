@@ -35,6 +35,8 @@ icons! {
     ChevronRight = "chevron-right",
     ChevronLeft = "chevron-left",
     EyeOff = "eye-off",
+    HandGrab = "hand-grab",
+    Unlink = "unlink",
     Info = "info",
     Lock = "lock",
     Code = "code",

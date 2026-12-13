@@ -115,8 +115,6 @@ page-live = ทำงาน
 page-active = เปิด { $active }/{ $total }
 page-idle = ว่าง
 page-log = บันทึก
-page-binding = กดปุ่ม · Esc ยกเลิก · Bksp ค่าเริ่มต้น
-page-binding-unbind = กดปุ่ม · Esc ยกเลิก · Bksp ค่าเริ่มต้น · Del ถอดปุ่ม
 page-hotkeys-on = ปุ่มลัด เปิด
 page-hotkeys-off = ปุ่มลัด ปิด
 disclaimer-title = ก่อนเริ่มใช้
@@ -363,6 +361,10 @@ cheats-loading = กำลังโหลดรายการสูตรโก
 cheats-shown = { $shown } ม็อด
 # cheats-filtered = { $shown } of { $total } mods
 # cheats-hidden = List options · { $count } hidden
+# cheats-clashes = { $count ->
+#     [one] List options · 1 hotkey clashes
+#    *[other] List options · { $count } hotkeys clash
+# }
 # cheats-all-hidden = All categories are hidden
 # cheats-no-visible-match = No matches in visible categories
 cheats-no-match = ไม่มีม็อดที่ตรงกับตัวกรอง
@@ -402,6 +404,8 @@ cheats-reset = รีเซ็ต
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
+# cheats-menu-unset-hotkeys = Unset all hotkeys
+# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
 # cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = เก็บม็อดที่เปิดอยู่ตอนนี้เป็นชุด
 cheats-edit = แก้ไข
@@ -437,12 +441,30 @@ hotkeys-enabled = ปุ่มลัด
 hotkeys-enabled-hint = ปุ่มลัดของเทรนเนอร์ระหว่างรัน
 hotkeys-works-in = ใช้ได้ใน
 hotkeys-works-in-hint = ในเกม: เฉพาะตอนเกมอยู่หน้าสุด
+# outdated, English now: Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint = Esc ยกเลิก · Bksp ค่าเริ่มต้น · Del ถอดปุ่ม
-hotkeys-clash = { $keys } ถูกใช้โดย { $name }
-hotkeys-clash-overlay = { $keys } สงวนไว้สำหรับโอเวอร์เลย์
-hotkeys-keep = เก็บทั้งสอง
-hotkeys-rebind = กำหนดใหม่
-hotkeys-shared-tip = สูตรโกงอื่นใช้ปุ่มลัดนี้ด้วย: ทำงานทั้งคู่
+# hotkeys-bind-hint-required = Esc cancel · Bksp default
+# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+# hotkeys-menu = Hotkey
+# hotkeys-change = Change keys
+# hotkeys-unset = Unset
+# hotkeys-default = Default: { $keys }
+# hotkeys-none = none
+# hotkeys-unset-other = Unset { $name }
+# hotkeys-block = Don't pass to the game
+# hotkeys-blocked-tip = The game does not get this press
+# hotkeys-hold = Only while held
+# hotkeys-held-tip = On only while held
+# hotkeys-blocked-held-tip = On only while held · The game does not get this press
+# hotkeys-app = App hotkeys
+# hotkeys-app-hint = the overlay's and the map's keys
+# hotkeys-group-pins = Map pins
+# hotkeys-pin-here-hint = drops a pin where you stand
+# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
+# hotkeys-reset-app = Reset app hotkeys
+# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
+# hotkeys-unset-app = Unset app hotkeys
+# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
 
 ## Trainer
 
@@ -1542,6 +1564,8 @@ sync-kind-maps = ความคืบหน้าแผนที่และห
 sync-kind-maps-hint = หมุดที่พบ หมุดของคุณ กลุ่ม ไอคอน
 sync-kind-files = รูปภาพและคลิป
 sync-kind-files-hint = สื่อบนหมุดของคุณ
+# sync-kind-keys = Hotkeys
+# sync-kind-keys-hint = the app's and each trainer's keys
 sync-connected = เชื่อมต่อ Google Drive แล้ว
 sync-disconnect = ตัดการเชื่อมต่อ
 sync-state-synced = ซิงค์แล้ว

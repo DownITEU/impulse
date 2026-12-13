@@ -15,7 +15,10 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - A caption is `t(cx, key::X)`. A kept text follows a language change; a new `Texts` in the same language reloads nothing.
 - Sources come only through `Arc<Registry>`, in `content_locale(cx)`: `Cached(Some)` shows at once, `Fresh(Err)` never empties a copy, a failure shows as `why`.
 - Cheat values go one way: `Runs` → `Trainers`, one writer per run, in order, each answered before the next. One run at a time.
-- A hook handler only forwards to a channel: no GPUI call, no lock. `Hotkeys` never names the overlay (`Input::taken`).
+- A hook handler only forwards to a channel: no GPUI call, no lock. `Hotkeys` owns every key, the app's and the trainers', and never names the overlay: `Layer` reads the app's on `GlobalsChanged`.
+- Two hotkeys that fire on one press are a clash shown on both caps, never refused: `model::Trigger::co_fires` is the one test, the same the matcher acts on.
+- A cheat's key hidden from the game (`Bound::hide`) is hidden only while the live game is in front, judged as it fires: another app in front still gets it.
+- A held toggle (`Bound::release`) goes off at its key's up, and at every rebind before the new keys: none stays on with no up to end it.
 - Speed: what repaints often is its own entity; nothing `notify`s the page per frame or per record; rows are made on input, never in `render`; nothing loops while a run lasts; only lifecycle events (`changes_state`) rearm or republish. `Remote` publishes on the owners' events, never their notifies, once per burst.
 - Nothing reaches an account before its source's consent: `agreements.rs` alone opens it, from `Prefs` (`Settings::agreed`); what is owed and its record are `Settings`' (`owed`, `agree`), asked by the first run on a first start and by the agreements' dialog after; the risk agreement (everyone's) gates the remote panel. The sign-in password lives only in its field. Only `http(s)` links open.
 - A tour's target is a `ui::anchor` const; the view names no tour. Its texts are `tour-{id}-{step}`, in the steps' order.

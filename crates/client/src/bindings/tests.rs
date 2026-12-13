@@ -1,0 +1,236 @@
+use std::{fs, path::PathBuf};
+
+use model::{Args, Kind, Shown};
+
+use super::*;
+
+fn cheat(id: &str, hotkeys: Vec<Option<Chord>>) -> Cheat {
+    Cheat {
+        id: id.into(),
+        key: None,
+        name: String::new(),
+        category: String::new(),
+        category_name: None,
+        kind: Kind::Number,
+        args: Args::default(),
+        hotkeys,
+        instructions: None,
+        description: None,
+        parent: None,
+        shown: Shown::default(),
+    }
+}
+
+fn chord(vks: &[u16]) -> Chord {
+    Chord::from_vks(vks).unwrap()
+}
+
+fn dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("impulse-bindings-{name}-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn slot(trainer: &Ref, cheat: &str, slot: usize) -> Target {
+    Target::Cheat { trainer: trainer.clone(), cheat: cheat.into(), slot }
+}
+
+#[test]
+fn choices_lay_over_the_source_and_survive_a_reload() {
+    let dir = dir("reload");
+    let paths = Paths::new(dir.clone());
+    let mut store = Store::load(&paths);
+    let (g, f1) = (Ref::parse("s:g").unwrap(), chord(&[112]));
+    let a = cheat("a/b", vec![Some(f1)]);
+    assert!(store.enabled());
+    assert_eq!(store.slots(&g, &a), [Some(f1), None]);
+    store.choose(&slot(&g, "a/b", 0), Choice::Unbound);
+    store.choose(&slot(&g, "a/b", 1), Choice::Bound(chord(&[17, 113])));
+    store.set_game_only(true);
+    store.set_enabled(false);
+    let reloaded = Store::load(&paths);
+    assert_eq!(reloaded.slots(&g, &a), [None, Some(chord(&[17, 113]))], "a cheat id with a slash reads back");
+    assert!(reloaded.game_only() && !reloaded.enabled() && reloaded.chose(&Scope::Trainer(g.clone())));
+    store.choose(&slot(&g, "a/b", 0), Choice::Default);
+    store.choose(&slot(&g, "a/b", 1), Choice::Default);
+    assert!(!Store::load(&paths).chose(&Scope::Trainer(g.clone())), "back to the source's keys is no choice");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_hidden_press_is_kept_per_slot_until_a_reset() {
+    let dir = dir("blocks");
+    let paths = Paths::new(dir.clone());
+    let mut store = Store::load(&paths);
+    let g = Ref::parse("s:g").unwrap();
+    store.set_blocks(&g, "a", 1, true);
+    store.set_holds(&g, "a", 1, true);
+    store.set_holds(&g, "a", 1, false);
+    let reloaded = Store::load(&paths);
+    assert!(reloaded.flags(&g, "a", 1).block && !reloaded.flags(&g, "a", 0).block);
+    assert!(!reloaded.flags(&g, "a", 1).hold, "one flag set leaves the other as it was");
+    assert!(reloaded.chose(&Scope::Trainer(g.clone())), "a reset is offered for it");
+    store.reset(&Scope::Trainer(g.clone()));
+    assert!(!store.flags(&g, "a", 1).any());
+    store.set_blocks(&g, "a", 1, true);
+    store.reset_trainers();
+    assert!(!store.flags(&g, "a", 1).any());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_reset_brings_the_defaults_back_and_an_unset_turns_them_off() {
+    let dir = dir("reset");
+    let mut store = Store::load(&Paths::new(dir.clone()));
+    let (g, f1, f2) = (Ref::parse("s:g").unwrap(), chord(&[112]), chord(&[113]));
+    let a = cheat("a", vec![Some(f1), None]);
+    let trainer = Scope::Trainer(g.clone());
+    store.choose(&slot(&g, "a", 1), Choice::Bound(f2));
+    store.unset(&trainer);
+    assert_eq!(store.slots(&g, &a), [None, None], "nothing bound, a newer cheat's default neither");
+    assert_eq!(store.slots(&g, &cheat("new", vec![Some(f2)])), [None, None]);
+    store.choose(&slot(&g, "a", 0), Choice::Bound(f2));
+    assert_eq!(store.slots(&g, &a), [Some(f2), None], "a choice after it binds");
+    store.choose(&slot(&g, "a", 0), Choice::Default);
+    assert_eq!(store.slots(&g, &a), [Some(f1), None], "the default asked for comes back alone");
+    store.reset(&trainer);
+    assert_eq!(store.slots(&g, &a), [Some(f1), None]);
+    assert!(!store.chose(&trainer));
+
+    store.choose(&slot(&g, "a", 1), Choice::Bound(f2));
+    store.reset_trainers();
+    assert_eq!(store.slots(&g, &a), [Some(f1), None]);
+    assert!(!store.customized());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_overlays_own_key_is_never_without_one() {
+    let dir = dir("global");
+    let mut store = Store::load(&Paths::new(dir.clone()));
+    let overlay = Target::Global(Global::Overlay);
+    assert!(!store.choose(&overlay, Choice::Unbound));
+    assert!(!store.choose(&overlay, Choice::Bound(chord(&[112]))), "an app's key takes a modifier");
+    assert!(store.choose(&overlay, Choice::Bound(chord(&[0xA2, 0x70]))));
+    assert_eq!(store.global(Global::Overlay), Key::from_vks([0xA2, 0x70]));
+    store.unset(&Scope::Global);
+    assert_eq!(store.global(Global::Overlay), Some(Global::Overlay.default_key()));
+    assert_eq!(store.global(Global::Minimap), None);
+    assert!(store.chose(&Scope::Global));
+    store.reset(&Scope::Global);
+    assert_eq!(store.global(Global::Minimap), Some(Global::Minimap.default_key()));
+    assert!(!store.chose(&Scope::Global));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn clashes_name_both_holders_and_never_another_trainers() {
+    let dir = dir("clashes");
+    let mut store = Store::load(&Paths::new(dir.clone()));
+    let (g, h) = (Ref::parse("s:g").unwrap(), Ref::parse("s:h").unwrap());
+    let (f1, ctrl_shift_m) = (chord(&[112]), chord(&[0xA2, 0xA0, 0x4D]));
+    let cheats = [cheat("a", vec![Some(f1)]), cheat("b", vec![Some(f1), Some(ctrl_shift_m)])];
+    let slots: Vec<_> = cheats.iter().map(|cheat| store.slots(&g, cheat)).collect();
+    let other = [cheat("c", vec![Some(f1)])];
+    let other_slots = [store.slots(&h, &other[0])];
+    let clashes = store.clashes([(&g, &cheats[..], &slots[..]), (&h, &other[..], &other_slots[..])]);
+    assert_eq!(clashes.of(&slot(&g, "a", 0)), [slot(&g, "b", 0)]);
+    assert_eq!(clashes.of(&slot(&g, "b", 1)), [Target::Global(Global::Minimap)], "Ctrl+Shift+M is the minimap's");
+    assert_eq!(clashes.of(&Target::Global(Global::Minimap)), [slot(&g, "b", 1)]);
+    assert!(clashes.of(&slot(&h, "c", 0)).is_empty(), "two trainers never run together");
+
+    store.choose(&Target::Global(Global::ZoomIn), Choice::Bound(ctrl_shift_m));
+    let clashes = store.clashes([]);
+    assert_eq!(clashes.of(&Target::Global(Global::ZoomIn)), [Target::Global(Global::Minimap)]);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Each PC takes in the other's document, as a sync round does.
+fn exchange(a: &mut Store, b: &mut Store) {
+    let (from_a, from_b) = (a.document(), b.document());
+    a.merge(&[from_b]).unwrap();
+    b.merge(&[from_a]).unwrap();
+}
+
+#[test]
+fn two_pcs_end_with_the_same_keys_the_later_choice_winning() {
+    let (da, db) = (dir("wire-a"), dir("wire-b"));
+    let (mut a, mut b) = (Store::load(&Paths::new(da.clone())), Store::load(&Paths::new(db.clone())));
+    let g = Ref::parse("s:g").unwrap();
+    let x = cheat("x", vec![Some(chord(&[112])), Some(chord(&[113]))]);
+    a.choose(&slot(&g, "x", 0), Choice::Bound(chord(&[114])));
+    a.choose(&Target::Global(Global::Minimap), Choice::Unbound);
+    exchange(&mut a, &mut b);
+    assert_eq!(b.slots(&g, &x), [Some(chord(&[114])), Some(chord(&[113]))]);
+    assert_eq!(b.global(Global::Minimap), None);
+    assert!(!b.merge(&[a.document()]).unwrap(), "what it holds changes nothing");
+    assert_eq!(a.document(), b.document(), "the same keys are the same bytes");
+
+    b.choose(&slot(&g, "x", 0), Choice::Default);
+    b.set_blocks(&g, "x", 1, true);
+    exchange(&mut a, &mut b);
+    assert_eq!(a.slots(&g, &x), [Some(chord(&[112])), Some(chord(&[113]))], "the later choice wins, back to the default too");
+    assert!(a.flags(&g, "x", 1).block);
+    fs::remove_dir_all(&da).unwrap();
+    fs::remove_dir_all(&db).unwrap();
+}
+
+#[test]
+fn an_unset_on_one_pc_drops_what_the_other_chose_before_it_only() {
+    let (da, db) = (dir("unset-a"), dir("unset-b"));
+    let (mut a, mut b) = (Store::load(&Paths::new(da.clone())), Store::load(&Paths::new(db.clone())));
+    let g = Ref::parse("s:g").unwrap();
+    let x = cheat("x", vec![Some(chord(&[112])), Some(chord(&[113]))]);
+    b.choose(&slot(&g, "x", 0), Choice::Bound(chord(&[114])));
+    exchange(&mut a, &mut b);
+    a.unset(&Scope::Trainer(g.clone()));
+    a.choose(&slot(&g, "x", 1), Choice::Bound(chord(&[115])));
+    exchange(&mut a, &mut b);
+    assert_eq!(b.slots(&g, &x), [None, Some(chord(&[115]))]);
+    assert_eq!(b.document(), a.document());
+
+    a.reset_trainers();
+    exchange(&mut a, &mut b);
+    assert_eq!(b.slots(&g, &x), [Some(chord(&[112])), Some(chord(&[113]))], "a reset of every trainer travels too");
+    assert!(!b.customized());
+    fs::remove_dir_all(&da).unwrap();
+    fs::remove_dir_all(&db).unwrap();
+}
+
+#[test]
+fn a_reset_of_every_trainer_drops_what_it_covers_from_both_pcs() {
+    let (da, db) = (dir("floor-a"), dir("floor-b"));
+    let (mut a, mut b) = (Store::load(&Paths::new(da.clone())), Store::load(&Paths::new(db.clone())));
+    let g = Ref::parse("s:g").unwrap();
+    a.choose(&slot(&g, "x", 0), Choice::Bound(chord(&[114])));
+    a.unset(&Scope::Trainer(g.clone()));
+    exchange(&mut a, &mut b);
+    b.reset_trainers();
+    b.choose(&slot(&g, "y", 0), Choice::Bound(chord(&[115])));
+    exchange(&mut a, &mut b);
+    assert_eq!(a.document(), b.document(), "no masked choice is left behind on either");
+    assert!(!a.merge(&[a.document(), b.document()]).unwrap(), "taken again, nothing changes");
+    assert!(readable(&a.document()).is_ok() && readable(br#"{"v":1}"#).is_err());
+    fs::remove_dir_all(&da).unwrap();
+    fs::remove_dir_all(&db).unwrap();
+}
+
+#[test]
+fn documents_taken_in_any_order_or_again_give_the_same_bytes() {
+    let dirs = [dir("order-1"), dir("order-2"), dir("order-3"), dir("order-4"), dir("order-5")];
+    let mut pcs: Vec<Store> = dirs.iter().map(|dir| Store::load(&Paths::new(dir.clone()))).collect();
+    let g = Ref::parse("s:g").unwrap();
+    pcs[0].unset(&Scope::Trainer(g.clone()));
+    let unset = pcs[0].document();
+    pcs[1].merge(std::slice::from_ref(&unset)).unwrap();
+    pcs[1].reset_trainers();
+    let reset = pcs[1].document();
+    pcs[2].merge(std::slice::from_ref(&reset)).unwrap();
+    pcs[2].choose(&slot(&g, "y", 0), Choice::Bound(chord(&[115])));
+    let bound = pcs[2].document();
+    pcs[3].merge(&[unset.clone(), reset.clone(), bound.clone()]).unwrap();
+    assert!(!pcs[3].merge(&[unset.clone(), reset.clone(), bound.clone()]).unwrap(), "taken again, nothing changes");
+    pcs[4].merge(&[unset, bound, reset]).unwrap();
+    assert_eq!(pcs[3].document(), pcs[4].document());
+    dirs.iter().for_each(|dir| fs::remove_dir_all(dir).unwrap());
+}

@@ -23,6 +23,11 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - Sync merges, it never overwrites: each PC writes only its own bundle and merges the others' (last stamp wins, a delete at an equal one); a bundle of a newer `v` is left as it is; the `Cursor` moves on only after a merge is on disk. A file no map names leaves the store only after `GRACE_MS`, in a round that took everything whole.
 - A map's first load takes over 0.7's folder or the older file whole; the older files are never written or removed. An export holds no account id.
 
+### Hotkeys
+- `bindings.json` takes over `hotkeys.json` and `overlay.json` once, only when it is missing (not unreadable); the older files are never written.
+- A choice is a stamped record over the source's default; a reset or an unset moves a layer's `since` (and `blank`), never removes records, so a merge can order them. Stamps only grow (`storage::stamp`).
+- The sync carries each PC's `keys-<device>.json` (`bindings::wire`): the layers, never `enabled` nor `game_only`. Its bytes are sorted (an unchanged document is not sent); a newer `v` of this PC's own is never written over.
+
 ## Decisions
 - A game's state keyed by a record's id (an older build's, a browsed game's) moves to its row's id when a list holds the record (`Library::row_of`, `picks_moved`), through the loaded owners, each file copied once to `<name>.v2.json` first: a versioned step would hide every other file from an older build, `disk::VERSION` being one. `installs.json`, a cache, took a new field instead.
 - An install's state moves to its new folder only on a scan's evidence (`installs::moved`: the kept install's folder gone from a parent still there, one new install of its app), never because the list lacks a row: an unplugged drive, an unreadable library or a second copy look the same in the list.

@@ -14,7 +14,7 @@ paths:
 - `InGame` asks for the canvas off the UI thread; any `Err` falls back to over the game quietly. A generation bumps whenever the canvas drops, so a late answer is dropped. Under Wine the overlay never goes over the game: a canvas refused or not ready 10 s after it came opens the `Unavailable` dialog, which offers OFF for that game.
 - `Glance` alone tells the live map to follow the player, and only while a map pane's dock shows. Its rect is read on the mirror's start, `Resized` and `Playing`, never per frame.
 - The map never names the overlay: the `Hud` hands `Maps` the shot (PIN HERE WITH A SHOT) and keeps SHOW ON MAP's `Spot` until `Maps::reveal` takes it.
-- A dock's settings write their owners' state (prefs, `LiveMap`, `Layer`'s keys), never a copy. Dock layout is one for all games (`docks.json`).
+- A dock's settings write their owners' state (prefs, `LiveMap`, `Hotkeys`' keys), never a copy. Dock layout is one for all games (`docks.json`).
 - A new dock: a `Spec` in `DOCKS` (`layout.rs`), an arm in `Hud::render`, its `Tweaks` in `Hud`'s list by dock id.
 
 ## Traps

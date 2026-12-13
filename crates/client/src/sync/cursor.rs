@@ -21,6 +21,8 @@ pub struct Cursor {
     pub(super) seen: HashMap<String, String>,
     /// The digest of the maps this PC last wrote.
     pub(super) written: String,
+    /// The digest of the hotkeys this PC last wrote.
+    pub(super) keys_written: String,
     /// Objects not taken, by handle: they are not fetched again until their bytes or this build change.
     pub(super) skipped: HashMap<String, Skipped>,
     /// The store's files no map names, by handle: since when (ms), as rounds found them.

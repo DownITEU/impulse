@@ -115,8 +115,6 @@ page-live = 実行中
 page-active = { $active }/{ $total } 有効
 page-idle = 待機中
 page-log = ログ
-page-binding = キーを押してください · ESC キャンセル · BKSP デフォルトに戻す
-page-binding-unbind = キーを押してください · ESC キャンセル · BKSP デフォルトに戻す · DEL 割り当て解除
 page-hotkeys-on = ホットキー ON
 page-hotkeys-off = ホットキー OFF
 disclaimer-title = ご利用の前に
@@ -363,6 +361,10 @@ cheats-loading = チート項目の一覧を読み込み中
 cheats-shown = { $shown } 件のチート項目
 # cheats-filtered = { $shown } of { $total } mods
 # cheats-hidden = List options · { $count } hidden
+# cheats-clashes = { $count ->
+#     [one] List options · 1 hotkey clashes
+#    *[other] List options · { $count } hotkeys clash
+# }
 # cheats-all-hidden = All categories are hidden
 # cheats-no-visible-match = No matches in visible categories
 cheats-no-match = 条件に一致するチート項目がありません
@@ -402,6 +404,8 @@ cheats-reset = リセット
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
+# cheats-menu-unset-hotkeys = Unset all hotkeys
+# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
 # cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = 現在有効になっているチート項目をコレクションとして保存します。
 cheats-edit = 編集
@@ -437,12 +441,30 @@ hotkeys-enabled = ホットキー
 hotkeys-enabled-hint = ゲーム実行中のトレーナーのホットキー
 hotkeys-works-in = 有効範囲
 hotkeys-works-in-hint = ゲーム内：ゲームが最前面にある場合のみ有効
+# outdated, English now: Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint = ESC キャンセル · BKSP デフォルトに戻す · DEL 割り当て解除
-hotkeys-clash = { $keys } は { $name } で使用されています
-hotkeys-clash-overlay = { $keys } はオーバーレイ用に予約されています
-hotkeys-keep = 重複を許可
-hotkeys-rebind = 再割り当て
-hotkeys-shared-tip = 別のチート項目にもこのホットキーが割り当てられています：両方が作動します
+# hotkeys-bind-hint-required = Esc cancel · Bksp default
+# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+# hotkeys-menu = Hotkey
+# hotkeys-change = Change keys
+# hotkeys-unset = Unset
+# hotkeys-default = Default: { $keys }
+# hotkeys-none = none
+# hotkeys-unset-other = Unset { $name }
+# hotkeys-block = Don't pass to the game
+# hotkeys-blocked-tip = The game does not get this press
+# hotkeys-hold = Only while held
+# hotkeys-held-tip = On only while held
+# hotkeys-blocked-held-tip = On only while held · The game does not get this press
+# hotkeys-app = App hotkeys
+# hotkeys-app-hint = the overlay's and the map's keys
+# hotkeys-group-pins = Map pins
+# hotkeys-pin-here-hint = drops a pin where you stand
+# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
+# hotkeys-reset-app = Reset app hotkeys
+# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
+# hotkeys-unset-app = Unset app hotkeys
+# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
 
 ## Trainer
 
@@ -1538,6 +1560,8 @@ sync-kind-maps = マップの進捗とピン
 sync-kind-maps-hint = 発見済みのピン、カスタムピン、グループ、アイコン
 sync-kind-files = 画像とクリップ
 sync-kind-files-hint = ピンに添付したメディア
+# sync-kind-keys = Hotkeys
+# sync-kind-keys-hint = the app's and each trainer's keys
 sync-connected = Google Drive · 接続済み
 sync-disconnect = 接続を解除
 sync-state-synced = 同期済み

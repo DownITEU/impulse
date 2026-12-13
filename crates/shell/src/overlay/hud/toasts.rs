@@ -1,16 +1,16 @@
 //! The TOASTS dock: where the notes over the game slide in, shown by a sample of those on; its settings say which show
 //! and how long.
 
-use client::map::state::Tally;
+use client::{bindings::Global, map::state::Tally};
 use gpui_kit::{App, Div, Entity, prelude::*};
 use i18n::Arg;
 use tweak_ui::widgets::{Side, edge_stack};
 
 use crate::{
+    hotkeys::key_text,
     map::Went,
     overlay::{
-        Layer, Slot,
-        caps::key_text,
+        Layer,
         docks::{Tweaks, pref, stops_row, switch_row},
         notes::{self, Kind},
     },
@@ -44,7 +44,7 @@ pub(super) fn tweaks(settings: &Entity<Settings>) -> Tweaks {
 /// The kinds on, as they show, on the side they come from, with the layer's keys.
 pub(super) fn sample(choices: ToastChoices, left: bool, layer: &Layer, cx: &App) -> Div {
     let (name, group) = (t(cx, key::OVERLAY_NEARBY_SAMPLE_NAME), t(cx, key::OVERLAY_NEARBY_SAMPLE_GROUP));
-    let back = layer.key(Slot::TeleportBack).map(|key| key_text(Some(key)));
+    let back = layer.key(Global::TeleportBack).map(|key| key_text(Some(key)));
     let toasts: Vec<_> = Kind::ALL
         .into_iter()
         .filter(|kind| kind.on(choices))

@@ -10,7 +10,7 @@ mod pins;
 mod toasts;
 mod track;
 
-use client::{library::Game, storage::Paths};
+use client::{bindings::Global, library::Game, storage::Paths};
 use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Hsla, IntoElement, KeyBinding, Render, StyleRefinement, Window, actions,
     component::{h_flex, v_flex},
@@ -27,7 +27,7 @@ use gear::Gear;
 use mods::Mods;
 
 use super::{
-    Layer, Pressed, Slot,
+    Layer, Pressed,
     docks::{self, Docked, Docks, Tweaks},
     glance::Glance,
     in_game::InGame,
@@ -128,12 +128,12 @@ impl Hud {
         let nearby = cx.new(|cx| NearbyToast::new(maps.clone(), layer.clone(), true, cx));
         let track = cx.new(|cx| TrackStrip::new(maps.clone(), layer.clone(), true, cx));
         let warning = cx.new(|_| Warning::new(settings.clone()));
-        let gear = Gear::new(&layer, &hotkeys, &trainers, cx);
+        let gear = Gear::new(&hotkeys, cx);
         let tweaks = [
             (MODS, mods::tweaks(settings)),
-            (MINIMAP, minimap::tweaks(&layer, &hotkeys, &trainers, live_map.clone(), cx)),
-            (NEARBY, nearby::tweaks(&layer, &hotkeys, &trainers, settings, cx)),
-            (TRACKING, track::tweaks(&layer, &hotkeys, &trainers, cx)),
+            (MINIMAP, minimap::tweaks(&hotkeys, live_map.clone(), cx)),
+            (NEARBY, nearby::tweaks(&hotkeys, settings, cx)),
+            (TRACKING, track::tweaks(&hotkeys, cx)),
             (TOASTS, toasts::tweaks(settings)),
         ];
         // The focus must not stay in a gone dialog or editor.
@@ -169,17 +169,19 @@ impl Hud {
             }
         })
         .detach();
-        cx.subscribe_in(&layer, window, |hud, _, &Pressed(slot), window, cx| match slot {
-            Slot::Minimap => hud.minimap_key(cx),
-            Slot::ZoomIn => hud.maps.update(cx, |maps, cx| maps.zoom_minimap(ZOOM_STEP, cx)),
-            Slot::ZoomOut => hud.maps.update(cx, |maps, cx| maps.zoom_minimap(-ZOOM_STEP, cx)),
-            Slot::PinHere => hud.pin_here(false, cx),
-            Slot::PinShot => hud.pin_here(true, cx),
-            Slot::MarkNearby => hud.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),
-            Slot::ShowNearby => hud.show_nearby(window, cx),
-            Slot::TeleportNearby => hud.maps.update(cx, |maps, cx| maps.teleport_nearby(cx)),
-            Slot::TeleportBack => hud.maps.update(cx, |maps, cx| maps.teleport_back(cx)),
-            Slot::TrackNext => hud.maps.update(cx, |maps, cx| maps.track_next(cx)),
+        cx.subscribe_in(&layer, window, |hud, _, &Pressed(global), window, cx| match global {
+            // The layer runs its own key.
+            Global::Overlay => {}
+            Global::Minimap => hud.minimap_key(cx),
+            Global::ZoomIn => hud.maps.update(cx, |maps, cx| maps.zoom_minimap(ZOOM_STEP, cx)),
+            Global::ZoomOut => hud.maps.update(cx, |maps, cx| maps.zoom_minimap(-ZOOM_STEP, cx)),
+            Global::PinHere => hud.pin_here(false, cx),
+            Global::PinShot => hud.pin_here(true, cx),
+            Global::MarkNearby => hud.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),
+            Global::ShowNearby => hud.show_nearby(window, cx),
+            Global::TeleportNearby => hud.maps.update(cx, |maps, cx| maps.teleport_nearby(cx)),
+            Global::TeleportBack => hud.maps.update(cx, |maps, cx| maps.teleport_back(cx)),
+            Global::TrackNext => hud.maps.update(cx, |maps, cx| maps.track_next(cx)),
         })
         .detach();
         cx.observe_in(&docks, window, |hud, _, window, cx| {

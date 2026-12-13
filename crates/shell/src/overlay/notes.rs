@@ -4,17 +4,17 @@
 
 use std::sync::Arc;
 
-use client::map::state::Tally;
+use client::{bindings::Global, map::state::Tally};
 use gpui_kit::{App, AppContext, Context, Entity, RenderImage, SharedString};
 use i18n::{Arg, Key};
 use tweak_ui::widgets::{EdgeToast, EdgeToasts, Side, Trail, edge_toast};
 
 use super::{
-    Layer, Playing, Slot,
-    caps::key_text,
+    Layer, Playing,
     docks::{Docks, Spec},
 };
 use crate::{
+    hotkeys::key_text,
     map::{Maps, MapsEvent, Went},
     settings::{Settings, ToastChoices},
     ui::{
@@ -127,7 +127,7 @@ impl Notes {
     fn heard(&mut self, event: &MapsEvent, cx: &mut Context<Self>) {
         let (kind, toast) = match event {
             MapsEvent::Teleported { went, back } => {
-                let back = back.then(|| self.layer.read(cx).key(Slot::TeleportBack)).flatten();
+                let back = back.then(|| self.layer.read(cx).key(Global::TeleportBack)).flatten();
                 (Kind::Teleported, teleported(went, back.map(|key| key_text(Some(key))), cx))
             }
             MapsEvent::Found(found) => (Kind::Found, self::found(found.name.clone(), found.group.clone(), found.tally, cx)),

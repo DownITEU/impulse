@@ -115,8 +115,6 @@ page-live = लाइव
 page-active = { $active }/{ $total } चालू
 page-idle = निष्क्रिय
 page-log = लॉग
-page-binding = कुंजियाँ दबाएँ · Esc रद्द · Bksp डिफ़ॉल्ट
-page-binding-unbind = कुंजियाँ दबाएँ · Esc रद्द · Bksp डिफ़ॉल्ट · Del हटाएँ
 page-hotkeys-on = हॉटकी चालू
 page-hotkeys-off = हॉटकी बंद
 disclaimer-title = शुरू करने से पहले
@@ -363,6 +361,10 @@ cheats-loading = चीट सूची लोड हो रही है
 cheats-shown = { $shown } मॉड
 # cheats-filtered = { $shown } of { $total } mods
 # cheats-hidden = List options · { $count } hidden
+# cheats-clashes = { $count ->
+#     [one] List options · 1 hotkey clashes
+#    *[other] List options · { $count } hotkeys clash
+# }
 # cheats-all-hidden = All categories are hidden
 # cheats-no-visible-match = No matches in visible categories
 cheats-no-match = फ़िल्टर से कोई मॉड मेल नहीं खाता
@@ -402,6 +404,8 @@ cheats-reset = रीसेट करें
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
+# cheats-menu-unset-hotkeys = Unset all hotkeys
+# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
 # cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = अभी चालू मॉड को एक कलेक्शन के रूप में सेव करता है।
 cheats-edit = एडिट करें
@@ -437,12 +441,30 @@ hotkeys-enabled = हॉटकी
 hotkeys-enabled-hint = खेलते समय ट्रेनर की हॉटकी
 hotkeys-works-in = कहाँ काम करें
 hotkeys-works-in-hint = गेम में: केवल तभी जब गेम स्क्रीन के सामने हो
+# outdated, English now: Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint = Esc रद्द · Bksp डिफ़ॉल्ट · Del हटाएँ
-hotkeys-clash = { $keys } पहले से { $name } के पास है
-hotkeys-clash-overlay = { $keys } ओवरले के लिए रिज़र्व है
-hotkeys-keep = दोनों रखें
-hotkeys-rebind = दोबारा सेट करें
-hotkeys-shared-tip = एक और चीट पर भी यही हॉटकी है: दोनों एक साथ चलेंगे
+# hotkeys-bind-hint-required = Esc cancel · Bksp default
+# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+# hotkeys-menu = Hotkey
+# hotkeys-change = Change keys
+# hotkeys-unset = Unset
+# hotkeys-default = Default: { $keys }
+# hotkeys-none = none
+# hotkeys-unset-other = Unset { $name }
+# hotkeys-block = Don't pass to the game
+# hotkeys-blocked-tip = The game does not get this press
+# hotkeys-hold = Only while held
+# hotkeys-held-tip = On only while held
+# hotkeys-blocked-held-tip = On only while held · The game does not get this press
+# hotkeys-app = App hotkeys
+# hotkeys-app-hint = the overlay's and the map's keys
+# hotkeys-group-pins = Map pins
+# hotkeys-pin-here-hint = drops a pin where you stand
+# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
+# hotkeys-reset-app = Reset app hotkeys
+# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
+# hotkeys-unset-app = Unset app hotkeys
+# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
 
 ## Trainer
 
@@ -1561,6 +1583,8 @@ sync-kind-maps = मैप प्रगति और पिन
 sync-kind-maps-hint = मिले हुए पिन, आपके पिन, समूह, आइकन
 sync-kind-files = तस्वीरें और क्लिप
 sync-kind-files-hint = आपके पिन का मीडिया
+# sync-kind-keys = Hotkeys
+# sync-kind-keys-hint = the app's and each trainer's keys
 sync-connected = Google Drive, जुड़ा हुआ
 sync-disconnect = डिस्कनेक्ट करें
 sync-state-synced = सिंक हो गया

@@ -91,7 +91,7 @@ impl Render for SyncView {
             }),
             None => Task::ready(()),
         };
-        let ((held, held_bar), [maps, files]) = (self.held(cx), self.kinds(cx));
+        let ((held, held_bar), [maps, files, keys]) = (self.held(cx), self.kinds(cx));
         page.child(self.account(email, cx))
             .child(self.state(status, cx))
             .children(self.busy_bar(status, cx))
@@ -100,6 +100,7 @@ impl Render for SyncView {
             .children(held_bar)
             .child(maps)
             .child(files)
+            .child(keys)
             .child(self.auto_row(cx))
             .into_any_element()
     }
@@ -214,8 +215,8 @@ impl SyncView {
         (line, bar)
     }
 
-    /// The bar's legend: each kind with its size; the maps always go, the pictures and clips by their switch.
-    fn kinds(&self, cx: &App) -> [Div; 2] {
+    /// The bar's legend: each kind with its size; the maps always go, the pictures and clips and the hotkeys by their switch.
+    fn kinds(&self, cx: &App) -> [Div; 3] {
         let sync = self.sync.read(cx);
         let (stored, media, settings) = (sync.stored(), sync.media(cx), sync.settings().clone());
         let size = |bytes: fn(Held) -> u64| stored.map(|held| sized(cx, bytes(held))).unwrap_or_default();
@@ -228,7 +229,12 @@ impl SyncView {
         let files =
             entry(Some(files_shade(cx)), t(cx, key::SYNC_KIND_FILES), t(cx, key::SYNC_KIND_FILES_HINT), size(|held| held.files), cx)
                 .child(files_switch);
-        [maps, files]
+        let (on, settings) = (sync.keys(cx), sync.settings().clone());
+        let keys_switch = switch("sync-kind-keys", t(cx, key::SYNC_KIND_KEYS), on, cx).on_press(move |_, _, cx| {
+            settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.sync.keys = !on, cx));
+        });
+        let keys = entry(None, t(cx, key::SYNC_KIND_KEYS), t(cx, key::SYNC_KIND_KEYS_HINT), "".into(), cx).child(keys_switch);
+        [maps, files, keys]
     }
 
     /// Rounds by themselves, or SYNC NOW only.

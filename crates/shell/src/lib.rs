@@ -59,7 +59,6 @@ pub fn init(data_dir: &Path, registry: Arc<Registry>, fonts: Vec<(String, Vec<u8
     log_view::bind_keys(cx);
     map::bind_keys(cx);
     overlay::bind_keys(cx);
-    hotkeys::bind_keys(cx);
 }
 
 fn hwnd(window: &Window) -> Option<isize> {

@@ -19,7 +19,7 @@ mod trainer;
 pub mod trouble;
 
 pub use art::{AntiCheat, Art, Image};
-pub use chord::{Chord, Held, mouse};
+pub use chord::{Chord, Held, Key, Modifiers, Trigger, is_generic, mouse};
 pub use cloud::{Cloud, CloudAccount, Consent, Object};
 pub use engine::Engine;
 pub use failure::{Failure, FailureKind};

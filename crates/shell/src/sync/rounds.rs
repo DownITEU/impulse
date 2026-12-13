@@ -130,6 +130,8 @@ impl Syncer {
         (rounds.running, rounds.progress, rounds.due, rounds._timer) = (true, None, None, None);
         let mut cursor = rounds.cursor.take().unwrap_or_else(|| Cursor::open(&self.paths, &email));
         let media = self.media(cx).then(|| self.paths.map_media());
+        // Taken as the round starts: switched off meanwhile, the round still carries them.
+        let hotkeys = self.keys(cx).then(|| self.hotkeys.downgrade());
         let (store, maps, paths, era) = (self.store.clone(), self.maps.downgrade(), self.paths.clone(), self.era);
         self.rounds._round = Some(cx.spawn(async move |sync, cx| {
             let (mut ui, shown) = (cx.clone(), sync.clone());
@@ -141,10 +143,14 @@ impl Syncer {
                     })
                     .ok();
             };
+            let mut keys_cx = cx.clone();
+            let keys = hotkeys.map(|hotkeys| {
+                async move |documents: Vec<Vec<u8>>| hotkeys.update(&mut keys_cx, |hotkeys, cx| hotkeys.merge(&documents, cx))?
+            });
             let outcome = match unblock(move || state::known(&paths)).await {
                 Ok(known) => {
                     let local: Vec<Ref> = known.into_iter().map(|known| known.id).collect();
-                    sync::cycle(&*store, &mut cursor, &local, media, step, async |id, documents| {
+                    sync::cycle(&*store, &mut cursor, &local, media, keys, step, async |id, documents| {
                         maps.update(cx, |maps, cx| maps.merge(id, documents, cx))?.await
                     })
                     .await

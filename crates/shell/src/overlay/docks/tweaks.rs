@@ -18,7 +18,7 @@ use tweak_ui::{
 
 use super::{Docks, Spec};
 use crate::{
-    overlay::caps::{KeyCap, spec},
+    hotkeys::{GlobalCap, caption},
     settings::{Prefs, Settings},
     ui::{assets::Icon, key, menu::menu_title, text::t},
 };
@@ -103,8 +103,8 @@ pub fn stops_row<T: Copy + Into<u32> + 'static>(
     menu_control((ElementId::from(id), "name"), name, control, cx).into_any_element()
 }
 
-/// A hotkey of the overlay's: its name and its cap, which binds it.
-pub fn key_row(cap: &Entity<KeyCap>, cx: &App) -> AnyElement {
-    let (_, id, label) = spec(cap.read(cx).slot());
-    menu_control((ElementId::from(id), "name"), t(cx, label), cap.clone(), cx).into_any_element()
+/// One of the app's hotkeys: its name and its cap, which binds it.
+pub fn key_row(cap: &Entity<GlobalCap>, cx: &App) -> AnyElement {
+    let global = cap.read(cx).global();
+    menu_control((ElementId::from(global.name()), "name"), t(cx, caption(global)), cap.clone(), cx).into_any_element()
 }

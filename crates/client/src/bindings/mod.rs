@@ -1,114 +1,68 @@
-//! `hotkeys.json`: the user's own hotkey choices over the source's, and whether and where hotkeys fire.
+//! `bindings.json`: every hotkey the user chose over the defaults (the app's own, `Global`, and each trainer's cheats'),
+//! and whether and where hotkeys fire. Each choice is stamped, so another PC's copy can merge in by the later one.
 
-use std::collections::{BTreeMap, HashMap};
-
-use model::{Cheat, Chord, Kind, Ref};
-use serde::{Deserialize, Serialize};
-
-use crate::storage::{Paths, Stored};
-
+mod clashes;
+mod global;
+mod layer;
+mod legacy;
 mod numpad;
+mod wire;
 
+use model::{Cheat, Chord, Key, Kind, Ref};
+
+pub use clashes::Clashes;
+pub use global::Global;
+pub use layer::Flags;
 pub use numpad::Adapted;
+pub use wire::{VERSION as WIRE, readable};
 
-/// Slot: VKs, or `null` for unbound; a missing slot is the source's.
-type Slots = BTreeMap<usize, Option<Vec<u16>>>;
+use self::layer::{Kept, Layer, Record, Saved, slot_key};
+use crate::storage::{Paths, Stored, stamp};
 
-#[derive(Clone, Copy)]
+/// A hotkey of the app's or of a trainer's cheat. An id, not an index: a newer cheat list may arrive meanwhile.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum Target {
+    Global(Global),
+    Cheat { trainer: Ref, cheat: String, slot: usize },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Choice {
     Bound(Chord),
     Unbound,
-    /// Back to the source's binding.
+    /// Back to the default: the source's key or the app's own.
     Default,
 }
 
-impl Choice {
-    /// The chord `slot` of `cheat` ends up with.
-    pub fn chord(self, cheat: &Cheat, slot: usize) -> Option<Chord> {
-        match self {
-            Choice::Bound(chord) => Some(chord),
-            Choice::Unbound => None,
-            Choice::Default => cheat.hotkeys.get(slot).copied().flatten(),
-        }
-    }
-}
-
-/// Why a chord is not simply bound.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Clash {
-    /// Someone else's hotkey: nothing frees it.
-    Reserved,
-    /// The slots holding it as (cheat index, slot). A duplicate is allowed (`keep`) unless one is the bound cheat's own.
-    Slots { held: Vec<(usize, usize)>, keep: bool },
-}
-
-/// How a held chord is bound anyway.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Resolution {
-    /// Both fire.
-    Keep,
-    /// Every holder is left unbound.
-    Take,
-}
-
-/// The slots of `slots`, a sheet's hotkeys as they fire, other than `at` (cheat, slot) that hold `chord`'s keys.
-fn holders(slots: &[Vec<Option<Chord>>], at: (usize, usize), chord: Chord) -> impl Iterator<Item = (usize, usize)> {
-    let bound = slots.iter().enumerate().flat_map(|(cheat, row)| row.iter().enumerate().map(move |(slot, held)| (cheat, slot, held)));
-    bound
-        .filter(move |&(cheat, slot, held)| (cheat, slot) != at && held.is_some_and(|held| held.same_keys(chord)))
-        .map(|(cheat, slot, _)| (cheat, slot))
-}
-
-/// The slots whose chord another slot of the sheet holds too, by cheat then slot: all of them fire.
-pub fn shared(slots: &[Vec<Option<Chord>>]) -> Vec<Vec<bool>> {
-    let shares = |at, chord| holders(slots, at, chord).next().is_some();
-    let rows = slots.iter().enumerate();
-    rows.map(|(cheat, row)| row.iter().enumerate().map(|(slot, held)| held.is_some_and(|held| shares((cheat, slot), held))).collect())
-        .collect()
-}
-
-/// Why `chord` cannot go to the slot `at`: the overlay's key first, then a slot of the cheat itself.
-fn clash(slots: &[Vec<Option<Chord>>], at: (usize, usize), chord: Chord, reserved: impl Fn(Chord) -> bool) -> Option<Clash> {
-    if reserved(chord) {
-        return Some(Clash::Reserved);
-    }
-    let held: Vec<_> = holders(slots, at, chord).collect();
-    (!held.is_empty()).then(|| Clash::Slots { keep: held.iter().all(|&(cheat, _)| cheat != at.0), held })
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-struct Saved {
-    /// Hotkeys fire during a run.
-    enabled: bool,
-    /// Hotkeys fire only while the game owns the foreground window.
-    game_only: bool,
-    /// By trainer, then cheat id.
-    #[serde(with = "crate::storage::by_ref")]
-    trainers: HashMap<Ref, HashMap<String, Slots>>,
-}
-
-impl Default for Saved {
-    fn default() -> Self {
-        Self { enabled: true, game_only: false, trainers: HashMap::new() }
-    }
+/// A whole layer of keys: the app's own, or a trainer's.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Scope {
+    Global,
+    Trainer(Ref),
 }
 
 pub struct Store {
     saved: Stored<Saved>,
-    /// Per trainer, the session's last edit, from one count that never goes back: an older undo is stale.
-    edits: HashMap<Ref, u64>,
-    edit: u64,
+    /// The latest stamp given or seen: the next is past it.
+    clock: u64,
 }
 
 impl Store {
     pub fn load(paths: &Paths) -> Self {
-        Self { saved: Stored::load(paths.hotkeys()), edits: HashMap::new(), edit: 0 }
+        let file = paths.bindings();
+        let missing = file.try_exists().is_ok_and(|there| !there);
+        let mut saved = Stored::<Saved>::load(file);
+        if missing && let Some(taken) = legacy::take_over(paths) {
+            saved.edit(|saved| *saved = taken);
+            log::info!("the hotkeys of hotkeys.json and overlay.json taken over");
+        }
+        let clock = saved.latest();
+        Self { saved, clock }
     }
 
-    fn touch(&mut self, trainer: &Ref) {
-        self.edit += 1;
-        self.edits.insert(trainer.clone(), self.edit);
+    fn stamp(&mut self) -> u64 {
+        self.clock = stamp(self.clock);
+        self.clock
     }
 
     pub fn enabled(&self) -> bool {
@@ -127,108 +81,113 @@ impl Store {
         self.saved.edit(|saved| saved.game_only = on);
     }
 
-    /// Whether any slot holds a choice of the user's.
-    pub fn customized(&self) -> bool {
-        !self.saved.trainers.is_empty()
+    /// `global`'s key; the overlay's own always has one.
+    pub fn global(&self, global: Global) -> Option<Key> {
+        let key = self.saved.global.key(global.name(), global.default_key());
+        key.or_else(|| global.required().then(|| global.default_key()))
     }
 
-    /// Whether a slot of `trainer` holds a choice of the user's.
-    pub fn chose(&self, trainer: &Ref) -> bool {
-        self.saved.trainers.contains_key(trainer)
-    }
-
-    /// Forgets the keys the user chose for `trainer`.
-    pub fn forget(&mut self, trainer: &Ref) {
-        if self.saved.trainers.contains_key(trainer) {
-            self.saved.edit(|saved| saved.trainers.remove(trainer));
-            self.touch(trainer);
+    /// The cheat's slots: the source's keys with the user's choices over them.
+    pub fn slots(&self, trainer: &Ref, cheat: &Cheat) -> Vec<Option<Chord>> {
+        let default = |slot: usize| cheat.hotkeys.get(slot).copied().flatten();
+        let (slots, floor) = (0..cheat.kind.slots(), self.saved.trainers_since);
+        match self.saved.trainers.get(trainer) {
+            Some(layer) => slots.map(|slot| layer.chord(&slot_key(&cheat.id, slot), floor, default(slot))).collect(),
+            None => slots.map(default).collect(),
         }
     }
 
-    /// Every slot goes back to its source's key; the switches stay.
-    pub fn reset(&mut self) {
-        self.saved.edit(|saved| saved.trainers.clear());
-        self.edits.clear();
+    /// Hides a press of the cheat's `slot` from the game, or lets it through.
+    pub fn set_blocks(&mut self, trainer: &Ref, cheat: &str, slot: usize, block: bool) {
+        self.set_flags(trainer, cheat, slot, |flags| flags.block = block);
     }
 
-    /// The cheat's slots: the source's bindings with the user's choices laid over them. A default
-    /// holding the keys of a choice is dropped: a newer cheat list may bring it after the choice.
-    pub fn slots(&self, trainer: &Ref, cheat: &Cheat) -> Vec<Option<Chord>> {
-        let chosen = self.saved.trainers.get(trainer).and_then(|cheats| cheats.get(&cheat.id));
-        let choice = |slot: usize| chosen.and_then(|slots| slots.get(&slot)).map(|vks| vks.as_deref().and_then(Chord::from_vks));
-        let choices: Vec<_> = (0..cheat.kind.slots()).map(choice).collect();
-        let chosen_keys = |chord: Chord| choices.iter().flatten().flatten().any(|other| other.same_keys(chord));
-        choices
-            .iter()
-            .enumerate()
-            .map(|(slot, choice)| match choice {
-                Some(chord) => *chord,
-                None => cheat.hotkeys.get(slot).copied().flatten().filter(|chord| !chosen_keys(*chord)),
-            })
-            .collect()
+    /// Makes the cheat on only while its `slot`'s key is held, or a toggle again.
+    pub fn set_holds(&mut self, trainer: &Ref, cheat: &str, slot: usize, hold: bool) {
+        self.set_flags(trainer, cheat, slot, |flags| flags.hold = hold);
     }
 
-    fn choose(&mut self, trainer: &Ref, cheat: &str, slot: usize, choice: Choice) {
+    /// How the cheat's `slot` acts: hidden from the game, on only while held.
+    pub fn flags(&self, trainer: &Ref, cheat: &str, slot: usize) -> Flags {
+        let layer = self.saved.trainers.get(trainer);
+        layer.map(|layer| layer.flags(&slot_key(cheat, slot), self.saved.trainers_since)).unwrap_or_default()
+    }
+
+    fn set_flags(&mut self, trainer: &Ref, cheat: &str, slot: usize, change: impl FnOnce(&mut Flags)) {
+        let mut flags = self.flags(trainer, cheat, slot);
+        change(&mut flags);
+        flags.at = self.stamp();
         self.saved.edit(|saved| {
-            let cheats = saved.trainers.entry(trainer.clone()).or_default();
-            let slots = cheats.entry(cheat.to_owned()).or_default();
-            match choice {
-                Choice::Bound(chord) => slots.insert(slot, Some(chord.vks().map(u16::from).collect())),
-                Choice::Unbound => slots.insert(slot, None),
-                Choice::Default => slots.remove(&slot),
+            saved.trainers.entry(trainer.clone()).or_default().flags.insert(slot_key(cheat, slot), flags);
+        });
+    }
+
+    /// Binds `choice` to `target`; `false` when refused: an app's key takes a modifier and one key, and the overlay's
+    /// own is never unbound.
+    pub fn choose(&mut self, target: &Target, choice: Choice) -> bool {
+        let vks = |vks: &mut dyn Iterator<Item = u8>| Kept::Bound(vks.map(u16::from).collect());
+        let keys = match (target, choice) {
+            (_, Choice::Default) => Kept::Base,
+            (Target::Global(global), Choice::Unbound) if global.required() => return false,
+            (_, Choice::Unbound) => Kept::Unbound,
+            (Target::Global(_), Choice::Bound(chord)) => match Key::from_vks(chord.vks()) {
+                Some(key) => vks(&mut key.vks()),
+                None => return false,
+            },
+            (Target::Cheat { .. }, Choice::Bound(chord)) => vks(&mut chord.vks()),
+        };
+        let at = self.stamp();
+        self.saved.edit(|saved| {
+            let (layer, slot) = match target {
+                Target::Global(global) => (&mut saved.global, global.name().to_owned()),
+                Target::Cheat { trainer, cheat, slot } => (saved.trainers.entry(trainer.clone()).or_default(), slot_key(cheat, *slot)),
             };
-            if slots.is_empty() {
-                cheats.remove(cheat);
-            }
-            if cheats.is_empty() {
-                saved.trainers.remove(trainer);
+            layer.slots.insert(slot, Record { keys, at });
+        });
+        true
+    }
+
+    /// Every key of `scope` back to its default, here and, through sync, on the user's other PCs.
+    pub fn reset(&mut self, scope: &Scope) {
+        self.renew(scope, false);
+    }
+
+    /// Every key of `scope` unbound, and its defaults off: a trainer's newer cheats come without keys too. The overlay's
+    /// own keeps its key.
+    pub fn unset(&mut self, scope: &Scope) {
+        self.renew(scope, true);
+    }
+
+    fn renew(&mut self, scope: &Scope, blank: bool) {
+        let at = self.stamp();
+        self.saved.edit(|saved| match scope {
+            Scope::Global => saved.global = Layer::fresh(blank, at),
+            Scope::Trainer(trainer) => {
+                saved.trainers.insert(trainer.clone(), Layer::fresh(blank, at));
             }
         });
-        self.touch(trainer);
     }
 
-    /// Binds `choice` to the slot `at` (cheat, slot) of `cheats`, or says why not. A held chord is bound only by the
-    /// resolution that fits it, checked against the bindings as they are now: `Keep` where a duplicate is allowed, `Take`.
-    pub fn rebind(
-        &mut self,
-        trainer: &Ref,
-        cheats: &[Cheat],
-        at: (usize, usize),
-        choice: Choice,
-        resolution: Option<Resolution>,
-        reserved: impl Fn(Chord) -> bool,
-    ) -> Result<(), Clash> {
-        let (index, slot) = at;
-        let wanted = choice.chord(&cheats[index], slot);
-        let clash_now = |store: &Self| {
-            let slots: Vec<_> = cheats.iter().map(|cheat| store.slots(trainer, cheat)).collect();
-            wanted.and_then(|chord| clash(&slots, at, chord, &reserved))
-        };
-        match clash_now(self) {
-            None => {}
-            Some(Clash::Slots { keep: true, .. }) if resolution == Some(Resolution::Keep) => {}
-            Some(Clash::Slots { .. }) if resolution == Some(Resolution::Take) => {
-                // Unbinding a holder may show a default its choice hid: look again until none holds the chord.
-                while let Some(Clash::Slots { held, .. }) = clash_now(self) {
-                    for (cheat, slot) in held {
-                        self.choose(trainer, &cheats[cheat].id, slot, Choice::Unbound);
-                    }
-                }
-            }
-            Some(clash) => return Err(clash),
+    /// Every trainer's keys back to their defaults; the switches and the app's own keys stay.
+    pub fn reset_trainers(&mut self) {
+        let at = self.stamp();
+        self.saved.edit(|saved| {
+            saved.trainers.clear();
+            saved.trainers_since = at;
+        });
+    }
+
+    /// Whether a key of `scope` differs from its default.
+    pub fn chose(&self, scope: &Scope) -> bool {
+        match scope {
+            Scope::Global => self.saved.global.chose(0),
+            Scope::Trainer(trainer) => self.saved.trainers.get(trainer).is_some_and(|layer| layer.chose(self.saved.trainers_since)),
         }
-        let hidden = self.slots(trainer, &cheats[index]);
-        self.choose(trainer, &cheats[index].id, slot, choice);
-        // Moving off a choice may show a default it hid; one that clashes stays unbound. Unbinding one hides no other.
-        for other in (0..hidden.len()).filter(|&other| other != slot && hidden[other].is_none()) {
-            let slots: Vec<_> = cheats.iter().map(|cheat| self.slots(trainer, cheat)).collect();
-            if let Some(chord) = slots[index][other]
-                && clash(&slots, (index, other), chord, &reserved).is_some()
-            {
-                self.choose(trainer, &cheats[index].id, other, Choice::Unbound);
-            }
-        }
-        Ok(())
+    }
+
+    /// Whether a key of any trainer differs from its default.
+    pub fn customized(&self) -> bool {
+        self.saved.trainers.values().any(|layer| layer.chose(self.saved.trainers_since))
     }
 }
 
@@ -250,162 +209,4 @@ pub fn bound_caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use model::{Args, Kind, Shown};
-
-    use super::*;
-
-    fn cheat() -> Cheat {
-        Cheat {
-            id: "a".into(),
-            key: None,
-            name: String::new(),
-            category: String::new(),
-            category_name: None,
-            kind: Kind::Number,
-            args: Args::default(),
-            hotkeys: vec![Chord::from_vks(&[112])],
-            instructions: None,
-            description: None,
-            parent: None,
-            shown: Shown::default(),
-        }
-    }
-
-    #[test]
-    fn choices_lay_over_the_source_and_survive_a_reload() {
-        let dir = std::env::temp_dir().join(format!("impulse-hotkeys-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let paths = Paths::new(dir.clone());
-        let mut store = Store::load(&paths);
-        let g = Ref::parse("s:g").unwrap();
-        assert!(store.enabled());
-        assert_eq!(store.slots(&g, &cheat()), [Chord::from_vks(&[112]), None]);
-        store.choose(&g, "a", 0, Choice::Unbound);
-        store.choose(&g, "a", 1, Choice::Bound(Chord::from_vks(&[17, 113]).unwrap()));
-        store.set_game_only(true);
-        store.set_enabled(false);
-        let reloaded = Store::load(&paths);
-        assert_eq!(reloaded.slots(&g, &cheat()), [None, Chord::from_vks(&[17, 113])]);
-        assert!(reloaded.game_only() && !reloaded.enabled());
-        store.choose(&g, "a", 0, Choice::Default);
-        store.choose(&g, "a", 1, Choice::Default);
-        assert!(Store::load(&paths).saved.trainers.is_empty());
-        store.choose(&g, "a", 0, Choice::Unbound);
-        assert!(store.customized());
-        store.reset();
-        assert!(!store.customized() && store.game_only() && !store.enabled(), "the choices go, the switches stay");
-        assert_eq!(store.slots(&g, &cheat()), [Chord::from_vks(&[112]), None]);
-        store.choose(&g, "a", 1, Choice::Bound(Chord::from_vks(&[112]).unwrap()));
-        assert_eq!(store.slots(&g, &cheat()), [None, Chord::from_vks(&[112])]);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    fn chord(vks: &[u16]) -> Chord {
-        Chord::from_vks(vks).unwrap()
-    }
-
-    #[test]
-    fn a_chord_clashes_with_other_slots_or_the_reserved() {
-        let (f1, f2, f3) = (chord(&[112]), chord(&[113]), chord(&[114]));
-        let slots = vec![vec![Some(f1), None], vec![Some(f2)]];
-        assert_eq!(clash(&slots, (0, 1), f1, |_| false), Some(Clash::Slots { held: vec![(0, 0)], keep: false }));
-        assert_eq!(clash(&slots, (0, 1), f2, |_| false), Some(Clash::Slots { held: vec![(1, 0)], keep: true }));
-        assert_eq!(clash(&slots, (0, 0), f1, |_| false), None, "a slot does not hold against itself");
-        assert_eq!(clash(&slots, (0, 1), f3, |_| false), None);
-        assert_eq!(clash(&slots, (0, 1), f1, |_| true), Some(Clash::Reserved), "the overlay's key comes first");
-        let pair = vec![vec![Some(chord(&[17, 112]))]];
-        assert_eq!(clash(&pair, (1, 0), chord(&[112, 17]), |_| false), Some(Clash::Slots { held: vec![(0, 0)], keep: true }));
-    }
-
-    #[test]
-    fn caps_name_a_pair_s_direction_and_skip_an_unbound_slot() {
-        let (f1, f2) = (chord(&[112]), chord(&[113]));
-        assert_eq!(bound_caps(Kind::Slider, &[Some(f1), Some(f2)]), [format!("↓ {f1}"), format!("↑ {f2}")]);
-        assert_eq!(bound_caps(Kind::Selection, &[None, Some(f2)]), [format!("→ {f2}")]);
-        assert_eq!(bound_caps(Kind::Toggle, &[Some(f1)]), [f1.to_string()]);
-        assert!(bound_caps(Kind::Button, &[None]).is_empty());
-    }
-
-    #[test]
-    fn a_slot_is_shared_when_another_holds_its_keys() {
-        let (f1, f2) = (chord(&[112]), chord(&[113]));
-        let slots = vec![vec![Some(f1), None], vec![Some(f1), Some(f2)], vec![None]];
-        assert_eq!(shared(&slots), vec![vec![true, false], vec![true, false], vec![false]]);
-    }
-
-    #[test]
-    fn taking_a_chord_also_frees_a_default_its_holder_hid() {
-        let dir = std::env::temp_dir().join(format!("impulse-take-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let mut store = Store::load(&Paths::new(dir.clone()));
-        let g = Ref::parse("s:g").unwrap();
-        let f1 = chord(&[112]);
-        let cheats =
-            [Cheat { id: "d".into(), hotkeys: vec![Some(f1), None], ..cheat() }, Cheat { id: "e".into(), hotkeys: vec![], ..cheat() }];
-        let slots = |store: &Store| cheats.iter().map(|cheat| store.slots(&g, cheat)).collect::<Vec<_>>();
-        // The user's own F1 on slot 1 hides the source's F1 on slot 0.
-        store.choose(&g, "d", 1, Choice::Bound(f1));
-        assert_eq!(slots(&store), [[None, Some(f1)], [None, None]]);
-        assert_eq!(store.rebind(&g, &cheats, (1, 0), Choice::Bound(f1), Some(Resolution::Take), |_| false), Ok(()));
-        assert_eq!(slots(&store), [[None, None], [Some(f1), None]]);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_held_chord_is_bound_only_by_the_resolution_that_fits() {
-        let dir = std::env::temp_dir().join(format!("impulse-rebind-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let mut store = Store::load(&Paths::new(dir.clone()));
-        let g = Ref::parse("s:g").unwrap();
-        let (f1, f2) = (chord(&[112]), chord(&[113]));
-        let cheats = [cheat(), Cheat { id: "b".into(), hotkeys: vec![Some(f2)], ..cheat() }];
-        let slots = |store: &Store| cheats.iter().map(|cheat| store.slots(&g, cheat)).collect::<Vec<_>>();
-        let free = |_: Chord| false;
-
-        let other = Clash::Slots { held: vec![(0, 0)], keep: true };
-        assert_eq!(store.rebind(&g, &cheats, (1, 0), Choice::Bound(f1), None, free), Err(other));
-        assert_eq!(store.rebind(&g, &cheats, (1, 0), Choice::Bound(f1), Some(Resolution::Keep), free), Ok(()));
-        assert_eq!(slots(&store), [[Some(f1), None], [Some(f1), None]]);
-
-        let (own, both) = (Clash::Slots { held: vec![(0, 0), (1, 0)], keep: false }, Resolution::Keep);
-        assert_eq!(store.rebind(&g, &cheats, (0, 1), Choice::Bound(f1), Some(both), free), Err(own));
-        assert_eq!(store.rebind(&g, &cheats, (0, 1), Choice::Bound(f1), Some(Resolution::Take), free), Ok(()));
-        assert_eq!(slots(&store), [[None, Some(f1)], [None, None]]);
-
-        let reserved = |held: Chord| held == f2;
-        assert_eq!(store.rebind(&g, &cheats, (0, 0), Choice::Bound(f2), Some(Resolution::Take), reserved), Err(Clash::Reserved));
-        assert_eq!(store.rebind(&g, &cheats, (0, 1), Choice::Unbound, None, |_| true), Ok(()));
-        assert_eq!(store.rebind(&g, &cheats, (1, 0), Choice::Default, None, free), Ok(()));
-        assert_eq!(slots(&store), [[None, None], [Some(f2), None]]);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn unbinding_does_not_expose_a_clashing_hidden_default() {
-        let dir = std::env::temp_dir().join(format!("impulse-unhide-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let mut store = Store::load(&Paths::new(dir.clone()));
-        let g = Ref::parse("s:g").unwrap();
-        let (f1, f2) = (chord(&[112]), chord(&[113]));
-        // Explicit F1 on slot 1 saved before a newer release added default F1 on slot 0 and on cheat b.
-        store.choose(&g, "a", 1, Choice::Bound(f1));
-        store.choose(&g, "b", 0, Choice::Bound(f1));
-        let cheats =
-            [Cheat { id: "a".into(), hotkeys: vec![Some(f1), None], ..cheat() }, Cheat { id: "b".into(), hotkeys: vec![None], ..cheat() }];
-        let slots = |store: &Store| cheats.iter().map(|cheat| store.slots(&g, cheat)).collect::<Vec<_>>();
-        assert_eq!(slots(&store), [[None, Some(f1)], [Some(f1), None]]);
-
-        assert_eq!(store.rebind(&g, &cheats, (0, 1), Choice::Unbound, None, |_| false), Ok(()));
-        assert_eq!(slots(&store), [[None, None], [Some(f1), None]]);
-
-        // Same suppression when the exposed default would hit a reserved key.
-        store.choose(&g, "a", 0, Choice::Default);
-        store.choose(&g, "a", 1, Choice::Bound(f1));
-        assert_eq!(store.rebind(&g, &cheats, (0, 1), Choice::Bound(f2), None, |c| c == f1), Ok(()));
-        assert_eq!(slots(&store), [[None, Some(f2)], [Some(f1), None]]);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-}
+mod tests;

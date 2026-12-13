@@ -4,23 +4,20 @@
 use gpui_kit::{App, Entity, IntoElement, base::Align, prelude::*, px};
 use tweak_ui::widgets::{Side, popover};
 
+use client::bindings::Global;
+
 use crate::overlay::layout::EDGE;
 use crate::{
-    hotkeys::Hotkeys,
-    overlay::{
-        Layer,
-        caps::KeyCap,
-        docks::{TWEAKS_WIDTH, bar_button, bar_slot, key_row, list},
-    },
-    trainer::Trainers,
+    hotkeys::{GlobalCap, Hotkeys},
+    overlay::docks::{TWEAKS_WIDTH, bar_button, bar_slot, key_row, list},
     ui::{assets::Icon, key, text::t},
 };
 
-pub(super) struct Gear(Entity<KeyCap>);
+pub(super) struct Gear(Entity<GlobalCap>);
 
 impl Gear {
-    pub fn new(layer: &Entity<Layer>, hotkeys: &Entity<Hotkeys>, trainers: &Entity<Trainers>, cx: &mut App) -> Self {
-        Self(KeyCap::make(None, true, layer, hotkeys, trainers, cx))
+    pub fn new(hotkeys: &Entity<Hotkeys>, cx: &mut App) -> Self {
+        Self(GlobalCap::make(Global::Overlay, true, hotkeys, cx))
     }
 
     pub fn view(&self, cx: &App) -> impl IntoElement {

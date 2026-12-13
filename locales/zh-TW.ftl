@@ -115,8 +115,6 @@ page-live = 執行中
 page-active = { $active }/{ $total } 已開啟
 page-idle = 待機中
 page-log = 日誌
-page-binding = 請按下按鍵 · Esc 取消 · Bksp 恢復預設
-page-binding-unbind = 請按下按鍵 · Esc 取消 · Bksp 恢復預設 · Del 解除綁定
 page-hotkeys-on = 快捷鍵已開
 page-hotkeys-off = 快捷鍵已關
 disclaimer-title = 開始使用前
@@ -363,6 +361,10 @@ cheats-loading = 正在載入修改項目清單
 cheats-shown = { $shown } 個修改項目
 # cheats-filtered = { $shown } of { $total } mods
 # cheats-hidden = List options · { $count } hidden
+# cheats-clashes = { $count ->
+#     [one] List options · 1 hotkey clashes
+#    *[other] List options · { $count } hotkeys clash
+# }
 # cheats-all-hidden = All categories are hidden
 # cheats-no-visible-match = No matches in visible categories
 cheats-no-match = 沒有符合篩選條件的修改項目
@@ -402,6 +404,8 @@ cheats-reset = 重設
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
+# cheats-menu-unset-hotkeys = Unset all hotkeys
+# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
 # cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = 將目前開啟的修改項目儲存為一個組合。
 cheats-edit = 編輯
@@ -437,12 +441,30 @@ hotkeys-enabled = 快捷鍵
 hotkeys-enabled-hint = 遊戲執行期間的修改器快捷鍵
 hotkeys-works-in = 生效範圍
 hotkeys-works-in-hint = 僅遊戲中：只在遊戲視窗位於前景時生效
+# outdated, English now: Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint = Esc 取消 · Bksp 恢復預設 · Del 解除綁定
-hotkeys-clash = { $keys } 已被 { $name } 使用
-hotkeys-clash-overlay = { $keys } 已保留給重疊介面使用
-hotkeys-keep = 兩者保留
-hotkeys-rebind = 重新綁定
-hotkeys-shared-tip = 另一個修改項目也使用此快捷鍵：兩者會同時觸發
+# hotkeys-bind-hint-required = Esc cancel · Bksp default
+# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+# hotkeys-menu = Hotkey
+# hotkeys-change = Change keys
+# hotkeys-unset = Unset
+# hotkeys-default = Default: { $keys }
+# hotkeys-none = none
+# hotkeys-unset-other = Unset { $name }
+# hotkeys-block = Don't pass to the game
+# hotkeys-blocked-tip = The game does not get this press
+# hotkeys-hold = Only while held
+# hotkeys-held-tip = On only while held
+# hotkeys-blocked-held-tip = On only while held · The game does not get this press
+# hotkeys-app = App hotkeys
+# hotkeys-app-hint = the overlay's and the map's keys
+# hotkeys-group-pins = Map pins
+# hotkeys-pin-here-hint = drops a pin where you stand
+# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
+# hotkeys-reset-app = Reset app hotkeys
+# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
+# hotkeys-unset-app = Unset app hotkeys
+# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
 
 ## Trainer
 
@@ -1538,6 +1560,8 @@ sync-kind-maps = 地圖進度與標記
 sync-kind-maps-hint = 已找到的標記、自訂標記、群組與圖示
 sync-kind-files = 圖片與影片
 sync-kind-files-hint = 標記上的圖片與影片媒體
+# sync-kind-keys = Hotkeys
+# sync-kind-keys-hint = the app's and each trainer's keys
 sync-connected = Google Drive，已連結
 sync-disconnect = 中斷連結
 sync-state-synced = 已同步

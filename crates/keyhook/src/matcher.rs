@@ -1,32 +1,11 @@
 //! Matches chords and keys without multi-press or tap-only modes. App scope is handled by the caller.
 
-use model::Chord;
-
-use crate::{Key, Modifiers};
+use model::{Modifiers, Trigger};
 
 pub struct Binding<T> {
     pub action: T,
     /// Hides the key that completes the trigger from every other app.
     pub block: bool,
-}
-
-/// What fires a binding: a chord, or a hotkey, matched as RegisterHotKey did.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Trigger {
-    Chord(Chord),
-    Key(Key),
-}
-
-impl From<Chord> for Trigger {
-    fn from(chord: Chord) -> Self {
-        Self::Chord(chord)
-    }
-}
-
-impl From<Key> for Trigger {
-    fn from(key: Key) -> Self {
-        Self::Key(key)
-    }
 }
 
 /// Pure: fed key changes without repeats, it never reads the system.
@@ -109,9 +88,11 @@ impl<T> Matcher<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::key::CTRL_SHIFT_O;
+    use model::{Chord, Key};
 
+    use super::*;
+
+    const CTRL_SHIFT_O: Key = Key::new(Modifiers { control: true, shift: true, alt: false, win: false }, b'O');
     const LCTRL: u8 = 0xA2;
     const RCTRL: u8 = 0xA3;
     const LSHIFT: u8 = 0xA0;
@@ -185,6 +166,60 @@ mod tests {
         matcher.key(LCTRL, true, |_| true, |&action| fired.push(action));
         matcher.key(F1, true, |&action| action == 'a', |&action| fired.push(action));
         assert_eq!(fired, ['a']);
+    }
+
+    /// What fires as `vks` go down in order, then up, with `a` and `b` bound alone.
+    fn fired(a: Trigger, b: Trigger, vks: &[u8]) -> Vec<char> {
+        let mut matcher = Matcher::default();
+        matcher.bind(a, Binding { action: 'a', block: false });
+        matcher.bind(b, Binding { action: 'b', block: false });
+        let mut fired = Vec::new();
+        for &vk in vks {
+            matcher.key(vk, true, |_| true, |&action| fired.push(action));
+        }
+        for &vk in vks.iter().rev() {
+            matcher.key(vk, false, |_| true, |_| {});
+        }
+        fired
+    }
+
+    /// The ways to press it: a key's modifiers of either side.
+    fn presses(trigger: Trigger) -> Vec<Vec<u8>> {
+        let key = match trigger {
+            Trigger::Chord(chord) => return vec![chord.vks().collect()],
+            Trigger::Key(key) => key,
+        };
+        let vks: Vec<u8> = key.vks().collect();
+        let (modifiers, main) = vks.split_at(vks.len() - 1);
+        (0..1 << modifiers.len())
+            .map(|sides: usize| {
+                let right = |at: usize, vk: u8| if sides & (1 << at) != 0 { vk + 1 } else { vk };
+                modifiers.iter().enumerate().map(|(at, &vk)| right(at, vk)).chain(main.iter().copied()).collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn co_firing_is_what_the_matcher_does_with_the_two_alone() {
+        let chord = |vks: &[u16]| Trigger::Chord(Chord::from_vks(vks).unwrap());
+        let key = |vks: [u8; 2]| Trigger::Key(Key::from_vks(vks).unwrap());
+        let triggers = [
+            chord(&[0x70]),
+            chord(&[0xA2, 0x70]),
+            chord(&[0xA3, 0x70]),
+            chord(&[0xA0, 0x70]),
+            chord(&[0xA2, 0xA0, 0x70]),
+            chord(&[0x41, 0x70]),
+            key([0xA2, 0x70]),
+            key([0xA0, 0x70]),
+            Trigger::Key(Key::from_vks([0xA2, 0xA0, 0x70]).unwrap()),
+        ];
+        for a in triggers {
+            for b in triggers {
+                let both = |trigger| presses(trigger).iter().any(|vks| fired(a, b, vks).len() == 2);
+                assert_eq!(a.co_fires(b), both(a) || both(b), "{a:?} with {b:?}");
+            }
+        }
     }
 
     #[test]

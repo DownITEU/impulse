@@ -1,5 +1,6 @@
-//! Keeping the user's maps the same on their PCs through a store (their Google Drive): the account, when a round runs
-//! and how it went. A round merges into the maps through `Maps::merge`; this slice knows no board.
+//! Keeping the user's maps and hotkeys the same on their PCs through a store (their Google Drive): the account, when a
+//! round runs and how it went. A round merges into the maps through `Maps::merge` and the hotkeys through
+//! `Hotkeys::merge`; this slice knows no board.
 
 mod account;
 mod chip;
@@ -24,6 +25,7 @@ pub use self::{
     view::SyncView,
 };
 use crate::{
+    hotkeys::{Hotkeys, KeysEdited},
     map::{Maps, MapsEvent},
     settings::Settings,
     ui::key,
@@ -89,6 +91,7 @@ pub struct Syncer {
     store: Arc<dyn Cloud>,
     account: Arc<dyn CloudAccount>,
     maps: Entity<Maps>,
+    hotkeys: Entity<Hotkeys>,
     settings: Entity<Settings>,
     paths: Paths,
     /// The account's address: what `account` said when it could change, kept through a sign-in Google ended so the tab
@@ -114,6 +117,7 @@ impl Syncer {
         store: Arc<dyn Cloud>,
         account: Arc<dyn CloudAccount>,
         maps: Entity<Maps>,
+        hotkeys: Entity<Hotkeys>,
         settings: Entity<Settings>,
         paths: &Paths,
         cx: &mut Context<Self>,
@@ -124,12 +128,19 @@ impl Syncer {
             }
         })
         .detach();
+        cx.subscribe(&hotkeys, |sync, _, _: &KeysEdited, cx| {
+            if sync.keys(cx) {
+                sync.arm(EDITED, cx);
+            }
+        })
+        .detach();
         cx.observe(&settings, |sync, _, cx| sync.choices_changed(cx)).detach();
         let (email, media_seen) = (account.account(), settings.read(cx).prefs().sync.media);
         let mut sync = Self {
             store,
             account,
             maps,
+            hotkeys,
             settings,
             paths: paths.clone(),
             email,
@@ -159,6 +170,11 @@ impl Syncer {
     /// Pictures and clips go too.
     pub fn media(&self, cx: &gpui_kit::App) -> bool {
         self.settings.read(cx).prefs().sync.media
+    }
+
+    /// The hotkeys go too.
+    pub fn keys(&self, cx: &gpui_kit::App) -> bool {
+        self.settings.read(cx).prefs().sync.keys
     }
 
     pub fn refused(&self) -> Option<FailureKind> {

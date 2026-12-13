@@ -1,18 +1,14 @@
 //! The TRACKING dock's settings: its key.
 
+use client::bindings::Global;
 use gpui_kit::{App, Entity};
 
 use crate::{
-    hotkeys::Hotkeys,
-    overlay::{
-        Layer, Slot,
-        caps::KeyCap,
-        docks::{Tweaks, key_row},
-    },
-    trainer::Trainers,
+    hotkeys::{GlobalCap, Hotkeys},
+    overlay::docks::{Tweaks, key_row},
 };
 
-pub(super) fn tweaks(layer: &Entity<Layer>, hotkeys: &Entity<Hotkeys>, trainers: &Entity<Trainers>, cx: &mut App) -> Tweaks {
-    let cap = KeyCap::make(Some(Slot::TrackNext), true, layer, hotkeys, trainers, cx);
+pub(super) fn tweaks(hotkeys: &Entity<Hotkeys>, cx: &mut App) -> Tweaks {
+    let cap = GlobalCap::make(Global::TrackNext, true, hotkeys, cx);
     Tweaks::new(move |cx| vec![key_row(&cap, cx)])
 }

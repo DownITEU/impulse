@@ -7,6 +7,7 @@ mod migrate;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 pub use disk::{Stored, VERSION, read};
@@ -15,6 +16,12 @@ use model::{Ref, SourceId};
 pub use keys::{by_ref, name};
 pub(crate) use keys::{hex, random_hex, text_of};
 pub use migrate::migrate;
+
+/// Now in milliseconds, and past `previous`: an edit wins over what it changed even when the clock went back.
+pub(crate) fn stamp(previous: u64) -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64);
+    now.max(previous.saturating_add(1))
+}
 
 /// The copy a file keyed by `GameId` keeps before its first game moves from a record's key to an install's
 /// (`Stored::keep_copy`): an older build reads it.
@@ -38,11 +45,14 @@ entries! {
     settings: "settings.json",
     theme: "theme.json",
     looks: "looks.json",
+    bindings: "bindings.json",
+    // Older builds' hotkeys, taken over once by `bindings`.
     hotkeys: "hotkeys.json",
     games: "games.json",
     picked: "picked.json",
     installs: "installs.json",
     docks: "docks.json",
+    // Older builds' keys of the overlay, taken over once by `bindings`.
     overlay: "overlay.json",
     minimap: "minimap.json",
     player: "player.json",

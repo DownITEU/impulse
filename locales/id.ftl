@@ -115,8 +115,6 @@ page-live = Aktif
 page-active = { $active }/{ $total } aktif
 page-idle = Siaga
 page-log = Log
-page-binding = Tekan tombol · Esc batal · Bksp default
-page-binding-unbind = Tekan tombol · Esc batal · Bksp default · Del hapus
 page-hotkeys-on = Hotkey aktif
 page-hotkeys-off = Hotkey nonaktif
 disclaimer-title = Sebelum mulai
@@ -363,6 +361,10 @@ cheats-loading = Memuat daftar cheat
 cheats-shown = { $shown } mod
 # cheats-filtered = { $shown } of { $total } mods
 # cheats-hidden = List options · { $count } hidden
+# cheats-clashes = { $count ->
+#     [one] List options · 1 hotkey clashes
+#    *[other] List options · { $count } hotkeys clash
+# }
 # cheats-all-hidden = All categories are hidden
 # cheats-no-visible-match = No matches in visible categories
 cheats-no-match = Tidak ada mod yang cocok dengan filter
@@ -402,6 +404,8 @@ cheats-reset = Reset
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
+# cheats-menu-unset-hotkeys = Unset all hotkeys
+# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
 # cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = Menyimpan mod yang sedang aktif sebagai sebuah koleksi.
 cheats-edit = Edit
@@ -437,12 +441,30 @@ hotkeys-enabled = Hotkey
 hotkeys-enabled-hint = hotkey trainer selama bermain
 hotkeys-works-in = Berlaku di
 hotkeys-works-in-hint = dalam game: hanya saat jendela game berada di depan
+# outdated, English now: Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint = Esc batal · Bksp default · Del hapus
-hotkeys-clash = { $keys } sudah dipakai oleh { $name }
-hotkeys-clash-overlay = { $keys } dicadangkan untuk overlay
-hotkeys-keep = Simpan keduanya
-hotkeys-rebind = Atur ulang
-hotkeys-shared-tip = cheat lain juga memakai hotkey ini: keduanya akan terpicu
+# hotkeys-bind-hint-required = Esc cancel · Bksp default
+# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+# hotkeys-menu = Hotkey
+# hotkeys-change = Change keys
+# hotkeys-unset = Unset
+# hotkeys-default = Default: { $keys }
+# hotkeys-none = none
+# hotkeys-unset-other = Unset { $name }
+# hotkeys-block = Don't pass to the game
+# hotkeys-blocked-tip = The game does not get this press
+# hotkeys-hold = Only while held
+# hotkeys-held-tip = On only while held
+# hotkeys-blocked-held-tip = On only while held · The game does not get this press
+# hotkeys-app = App hotkeys
+# hotkeys-app-hint = the overlay's and the map's keys
+# hotkeys-group-pins = Map pins
+# hotkeys-pin-here-hint = drops a pin where you stand
+# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
+# hotkeys-reset-app = Reset app hotkeys
+# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
+# hotkeys-unset-app = Unset app hotkeys
+# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
 
 ## Trainer
 
@@ -1530,6 +1552,8 @@ sync-kind-maps = Progres peta dan pin
 sync-kind-maps-hint = pin ditemukan, pin Anda, grup, ikon
 sync-kind-files = Gambar dan klip
 sync-kind-files-hint = media pada pin Anda
+# sync-kind-keys = Hotkeys
+# sync-kind-keys-hint = the app's and each trainer's keys
 sync-connected = Google Drive terhubung
 sync-disconnect = Putuskan
 sync-state-synced = Tersinkron

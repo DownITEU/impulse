@@ -26,8 +26,6 @@ pub struct Row {
     pub section: SharedString,
     /// One cap per hotkey slot.
     pub keys: Vec<SharedString>,
-    /// Per slot: another slot of the game holds the same keys.
-    pub shared: Vec<bool>,
     pub tip: Option<SharedString>,
     pub options: Vec<SharedString>,
     /// The name of the cheat it waits on.
@@ -73,15 +71,13 @@ impl Printed {
             });
             if once { &mut writes } else { &mut inputs }.insert(index, input);
         }
-        let shared = bindings::shared(&sheet.hotkeys);
         let rows: Vec<Row> = sheet
             .cheats()
             .iter()
             .zip(&sheet.hotkeys)
-            .zip(shared)
             .enumerate()
-            .map(|(index, ((cheat, slots), shared))| {
-                let mut row = row(cheat, slots, shared, cx);
+            .map(|(index, (cheat, slots))| {
+                let mut row = row(cheat, slots, cx);
                 row.parent = sheet.parent(index).map(|at| sheet.cheats()[at].name.clone().into());
                 // A search for an action finds the row it is drawn on.
                 for action in sheet.actions(index) {
@@ -119,10 +115,8 @@ impl Printed {
     }
 
     pub fn recap(&mut self, sheet: &Sheet) {
-        let shared = bindings::shared(&sheet.hotkeys);
-        for (((row, cheat), slots), shared) in self.rows.iter_mut().zip(sheet.cheats()).zip(&sheet.hotkeys).zip(shared) {
+        for ((row, cheat), slots) in self.rows.iter_mut().zip(sheet.cheats()).zip(&sheet.hotkeys) {
             row.keys = caps(cheat.kind, slots);
-            row.shared = shared;
         }
     }
 
@@ -185,13 +179,12 @@ pub fn section(cheat: &Cheat, cx: &App) -> SharedString {
     }
 }
 
-fn row(cheat: &Cheat, slots: &[Option<Chord>], shared: Vec<bool>, cx: &App) -> Row {
+fn row(cheat: &Cheat, slots: &[Option<Chord>], cx: &App) -> Row {
     Row {
         name: cheat.name.clone().into(),
         search: cheat.name.to_lowercase(),
         section: section(cheat, cx),
         keys: caps(cheat.kind, slots),
-        shared,
         tip: cheat.instructions.clone().or_else(|| cheat.description.clone()).filter(|text| !text.is_empty()).map(SharedString::from),
         options: cheat.args.options.iter().cloned().map(SharedString::from).collect(),
         parent: None,

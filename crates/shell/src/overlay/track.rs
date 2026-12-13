@@ -13,11 +13,12 @@ use tweak_ui::{
     widgets::{Press, Size, Variant, clipped, dot, panel, pressable, text},
 };
 
-use super::{Layer, Slot, caps::key_hint};
+use super::{Layer, caps::key_hint};
 use crate::{
     map::{Maps, Tracking, Walked, reading},
     ui::{key, text::t},
 };
+use client::bindings::Global;
 
 const NEXT: &str = "track-next";
 /// Taller than a strip that says all.
@@ -41,7 +42,7 @@ impl TrackStrip {
 
     /// NEXT UNFOUND with its key at the end, a click in the dock.
     fn next(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        key_hint(&self.layer, Slot::TrackNext, NEXT, key::MAP_ROUTE_NEXT, (self.docked, true), cx)
+        key_hint(&self.layer, Global::TrackNext, NEXT, key::MAP_ROUTE_NEXT, (self.docked, true), cx)
     }
 
     fn stop(&self, cx: &Context<Self>) -> AnyElement {

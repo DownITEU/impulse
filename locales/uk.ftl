@@ -115,8 +115,6 @@ page-live = У грі
 page-active = { $active }/{ $total } активно
 page-idle = Очікує
 page-log = Лог
-page-binding = Натисніть клавіші · Esc скасувати · Bksp скинути
-page-binding-unbind = Натисніть клавіші · Esc скасувати · Bksp скинути · Del стерти
 page-hotkeys-on = Клавіші увімк
 page-hotkeys-off = Клавіші вимк
 disclaimer-title = Перед початком
@@ -368,6 +366,10 @@ cheats-shown = { $count ->
 }
 # cheats-filtered = { $shown } of { $total } mods
 # cheats-hidden = List options · { $count } hidden
+# cheats-clashes = { $count ->
+#     [one] List options · 1 hotkey clashes
+#    *[other] List options · { $count } hotkeys clash
+# }
 # cheats-all-hidden = All categories are hidden
 # cheats-no-visible-match = No matches in visible categories
 cheats-no-match = Модів не знайдено
@@ -407,6 +409,8 @@ cheats-reset = Скинути
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
+# cheats-menu-unset-hotkeys = Unset all hotkeys
+# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
 # cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = Збережіть у колекцію моди, які зараз увімкнено.
 cheats-edit = Змінити
@@ -447,12 +451,30 @@ hotkeys-enabled = Гарячі клавіші
 hotkeys-enabled-hint = гарячі клавіші трейнера під час гри
 hotkeys-works-in = Де діють
 hotkeys-works-in-hint = у режимі «У грі» клавіші діють, лише коли вікно гри активне
+# outdated, English now: Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint = Esc скасувати · Bksp скинути · Del стерти
-hotkeys-clash = { $keys } уже зайнято: { $name }
-hotkeys-clash-overlay = { $keys } зарезервовано для оверлея
-hotkeys-keep = Залишити обидва
-hotkeys-rebind = Перепризначити
-hotkeys-shared-tip = інший мод теж має цю гарячу клавішу: спрацюють обидва
+# hotkeys-bind-hint-required = Esc cancel · Bksp default
+# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+# hotkeys-menu = Hotkey
+# hotkeys-change = Change keys
+# hotkeys-unset = Unset
+# hotkeys-default = Default: { $keys }
+# hotkeys-none = none
+# hotkeys-unset-other = Unset { $name }
+# hotkeys-block = Don't pass to the game
+# hotkeys-blocked-tip = The game does not get this press
+# hotkeys-hold = Only while held
+# hotkeys-held-tip = On only while held
+# hotkeys-blocked-held-tip = On only while held · The game does not get this press
+# hotkeys-app = App hotkeys
+# hotkeys-app-hint = the overlay's and the map's keys
+# hotkeys-group-pins = Map pins
+# hotkeys-pin-here-hint = drops a pin where you stand
+# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
+# hotkeys-reset-app = Reset app hotkeys
+# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
+# hotkeys-unset-app = Unset app hotkeys
+# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
 
 ## Trainer
 
@@ -1595,6 +1617,8 @@ sync-kind-maps = Прогрес на картах і мітки
 sync-kind-maps-hint = знайдені мітки, ваші мітки, групи, значки
 sync-kind-files = Зображення й кліпи
 sync-kind-files-hint = медіафайли на ваших мітках
+# sync-kind-keys = Hotkeys
+# sync-kind-keys-hint = the app's and each trainer's keys
 sync-connected = Google Drive, підключено
 sync-disconnect = Відключити
 sync-state-synced = Синхронізовано

@@ -7,15 +7,12 @@ use tweak_ui::{
     widgets::{panel, text},
 };
 
+use client::bindings::Global;
+
 use crate::{
-    hotkeys::Hotkeys,
+    hotkeys::{GlobalCap, Hotkeys},
     map::LiveMap,
-    overlay::{
-        Layer, Slot,
-        caps::KeyCap,
-        docks::{Tweaks, key_row, switch_row},
-    },
-    trainer::Trainers,
+    overlay::docks::{Tweaks, key_row, switch_row},
     ui::{key, text::t},
 };
 
@@ -29,14 +26,8 @@ pub(super) fn no_live_map(cx: &App) -> Div {
     )
 }
 
-pub(super) fn tweaks(
-    layer: &Entity<Layer>,
-    hotkeys: &Entity<Hotkeys>,
-    trainers: &Entity<Trainers>,
-    live: Entity<LiveMap>,
-    cx: &mut App,
-) -> Tweaks {
-    let caps = [Slot::Minimap, Slot::ZoomIn, Slot::ZoomOut].map(|slot| KeyCap::make(Some(slot), true, layer, hotkeys, trainers, cx));
+pub(super) fn tweaks(hotkeys: &Entity<Hotkeys>, live: Entity<LiveMap>, cx: &mut App) -> Tweaks {
+    let caps = [Global::Minimap, Global::ZoomIn, Global::ZoomOut].map(|global| GlobalCap::make(global, true, hotkeys, cx));
     Tweaks::new(move |cx| {
         let (turns, accents) = (live.read(cx).heading_up(), live.read(cx).accents_nearby());
         let mut rows = vec![

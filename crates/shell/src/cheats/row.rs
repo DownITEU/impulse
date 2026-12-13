@@ -134,7 +134,7 @@ impl CheatList {
                     .when(!actions.is_empty(), |column| column.child(h_flex().flex_wrap().gap(px(6.)).pt(px(6.)).children(actions))),
             )
             .when(draw.caps, |cheat| {
-                let caps = caps(&self.hotkeys, &printed.game, sheet, index, &row.keys, &row.shared, cx);
+                let caps = caps(&self.hotkeys, sheet, index, &row.keys, cx);
                 cheat.child(match cap {
                     true => anchor(anchor::CAP, caps).into_any_element(),
                     false => caps.into_any_element(),
@@ -205,9 +205,8 @@ impl CheatList {
                     }
                 };
                 let Some(keys) = row.keys.first().filter(|_| draw.caps) else { return face.into_any_element() };
-                let shared = row.shared.first().copied().unwrap_or(false);
                 let hold = |cap| capped_with(face, cap, variant, role, SIZE, cx).into_any_element();
-                slot(&self.hotkeys, &printed.game, sheet, (index, 0), (keys, shared), hold, cx).into_any_element()
+                slot(&self.hotkeys, sheet, (index, 0), keys, hold, cx).into_any_element()
             })
             .collect()
     }

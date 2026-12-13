@@ -115,8 +115,6 @@ page-live = W grze
 page-active = { $active }/{ $total } wł.
 page-idle = Wył.
 page-log = Log
-page-binding = Naciśnij klawisze · Esc anuluj · Bksp przywróć
-page-binding-unbind = Naciśnij klawisze · Esc anuluj · Bksp przywróć · Del usuń
 page-hotkeys-on = Skróty wł.
 page-hotkeys-off = Skróty wył.
 disclaimer-title = Zanim zaczniesz
@@ -368,6 +366,10 @@ cheats-shown = { $count ->
 }
 # cheats-filtered = { $shown } of { $total } mods
 # cheats-hidden = List options · { $count } hidden
+# cheats-clashes = { $count ->
+#     [one] List options · 1 hotkey clashes
+#    *[other] List options · { $count } hotkeys clash
+# }
 # cheats-all-hidden = All categories are hidden
 # cheats-no-visible-match = No matches in visible categories
 cheats-no-match = Brak wyników
@@ -407,6 +409,8 @@ cheats-reset = Reset
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
+# cheats-menu-unset-hotkeys = Unset all hotkeys
+# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
 # cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = Do kolekcji trafią tylko włączone mody.
 cheats-edit = Edytuj
@@ -447,12 +451,30 @@ hotkeys-enabled = Skróty
 hotkeys-enabled-hint = skróty klawiszowe trainera w trakcie sesji
 hotkeys-works-in = Gdzie działają
 hotkeys-works-in-hint = „W grze” oznacza, że skróty działają tylko w aktywnym oknie gry
+# outdated, English now: Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint = Esc anuluj · Bksp przywróć · Del usuń
-hotkeys-clash = { $keys } jest już przypisany do: { $name }
-hotkeys-clash-overlay = { $keys } jest zarezerwowany dla nakładki
-hotkeys-keep = Zostaw oba
-hotkeys-rebind = Przypisz ponownie
-hotkeys-shared-tip = inny mod ma ten sam skrót: zadziałają oba
+# hotkeys-bind-hint-required = Esc cancel · Bksp default
+# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+# hotkeys-menu = Hotkey
+# hotkeys-change = Change keys
+# hotkeys-unset = Unset
+# hotkeys-default = Default: { $keys }
+# hotkeys-none = none
+# hotkeys-unset-other = Unset { $name }
+# hotkeys-block = Don't pass to the game
+# hotkeys-blocked-tip = The game does not get this press
+# hotkeys-hold = Only while held
+# hotkeys-held-tip = On only while held
+# hotkeys-blocked-held-tip = On only while held · The game does not get this press
+# hotkeys-app = App hotkeys
+# hotkeys-app-hint = the overlay's and the map's keys
+# hotkeys-group-pins = Map pins
+# hotkeys-pin-here-hint = drops a pin where you stand
+# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
+# hotkeys-reset-app = Reset app hotkeys
+# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
+# hotkeys-unset-app = Unset app hotkeys
+# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
 
 ## Trainer
 
@@ -1595,6 +1617,8 @@ sync-kind-maps = Postęp na mapach i pinezki
 sync-kind-maps-hint = znalezione pinezki, twoje pinezki, grupy, ikony
 sync-kind-files = Zdjęcia i klipy
 sync-kind-files-hint = multimedia przypisane do pinezek
+# sync-kind-keys = Hotkeys
+# sync-kind-keys-hint = the app's and each trainer's keys
 sync-connected = Google Drive, połączono
 sync-disconnect = Rozłącz
 sync-state-synced = Zsynchronizowano

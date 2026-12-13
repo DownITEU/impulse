@@ -1,9 +1,12 @@
 //! The list's ⚙ menu: which categories show, numpad keys moved for a keyboard without one, the resets.
 
 use client::{library::GameId, trainer::Sheet};
-use gpui_kit::{App, Context, IntoElement, SharedString, Window, base::Align, px};
+use gpui_kit::{App, Context, IntoElement, SharedString, Window, base::Align, prelude::*, px};
 use i18n::Arg;
-use tweak_ui::widgets::{Dropdown, MenuEvent, WithTip, tip};
+use tweak_ui::{
+    Role,
+    widgets::{Dropdown, MenuEvent, WithTip, badge, tip},
+};
 
 use super::{CheatList, Menu, Printed};
 use crate::ui::{
@@ -23,6 +26,7 @@ enum Pick {
     Categories(Vec<String>),
     Numpad,
     ResetHotkeys,
+    UnsetHotkeys,
     ResetFilters,
 }
 
@@ -35,13 +39,20 @@ impl CheatList {
         hidden_count: usize,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let label = match hidden_count {
-            0 => t(cx, key::CHEATS_MENU),
-            n => tf(cx, key::CHEATS_HIDDEN, &[("count", Arg::Num(n as f64))]),
+        let (hidden, hotkeys) = (&self.trainers.read(cx).trainer_profile(game).hidden, self.hotkeys.read(cx));
+        let clashes = hotkeys.clash_count(&sheet.trainer);
+        let label = match (clashes, hidden_count) {
+            (0, 0) => t(cx, key::CHEATS_MENU),
+            (0, n) => tf(cx, key::CHEATS_HIDDEN, &[("count", Arg::Num(n as f64))]),
+            (n, _) => tf(cx, key::CHEATS_CLASHES, &[("count", Arg::Num(n as f64))]),
         };
         let open = self.menu == Some(Menu::List);
-        let trigger = list_options("list-menu", &label, Icon::Settings, hidden_count > 0, open, cx);
-        let (hidden, hotkeys) = (&self.trainers.read(cx).trainer_profile(game).hidden, self.hotkeys.read(cx));
+        // The clashes' count takes the corner the filter's dot would.
+        let trigger =
+            list_options("list-menu", &label, Icon::Settings, hidden_count > 0 && clashes == 0, open, cx).when(clashes > 0, |trigger| {
+                let count = badge(clashes.to_string(), Role::Warning).small().absolute().top(px(-4.)).right(px(-4.));
+                trigger.relative().child(count)
+            });
         // Rows are made only while it is open.
         let mut rows = Vec::new();
         let mut items = Vec::new();
@@ -62,6 +73,9 @@ impl CheatList {
         let resets = rows.len();
         if open && hotkeys.chose(game, cx) {
             rows.push((Pick::ResetHotkeys, (key::CHEATS_MENU_RESET_HOTKEYS, "icons/undo-2.svg")));
+        }
+        if open && sheet.hotkeys.iter().flatten().any(Option::is_some) {
+            rows.push((Pick::UnsetHotkeys, (key::CHEATS_MENU_UNSET_HOTKEYS, Icon::Close.path())));
         }
         if open && hidden_count > 0 {
             rows.push((Pick::ResetFilters, (key::CHEATS_MENU_RESET_FILTERS, Icon::Eye.path())));
@@ -87,11 +101,15 @@ impl CheatList {
         menu.tip(tip(label))
     }
 
-    fn ask_reset_hotkeys(&self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Asks, then turns every key of the open game's trainer back to the trainer's own, or off (`unset`).
+    fn ask_hotkeys(&self, unset: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(game) = self.game(cx) else { return };
         let (hotkeys, id) = (self.hotkeys.clone(), game.id.clone());
-        let words = (key::CHEATS_MENU_RESET_HOTKEYS, key::CHEATS_RESET_HOTKEYS_ASK, key::CHEATS_RESET);
-        ask(words, &game.name, move |window, cx| hotkeys.update(cx, |hotkeys, cx| hotkeys.reset_game(&id, window, cx)), window, cx);
+        let words = match unset {
+            false => (key::CHEATS_MENU_RESET_HOTKEYS, key::CHEATS_RESET_HOTKEYS_ASK, key::CHEATS_RESET),
+            true => (key::CHEATS_MENU_UNSET_HOTKEYS, key::CHEATS_UNSET_HOTKEYS_ASK, key::HOTKEYS_UNSET),
+        };
+        ask(words, &game.name, move |_, cx| hotkeys.update(cx, |hotkeys, cx| hotkeys.renew_game(&id, unset, cx)), window, cx);
     }
 }
 
@@ -109,7 +127,8 @@ fn on_pick(game: &GameId, picks: Vec<Pick>, cx: &Context<CheatList>) -> impl Fn(
                     list.menu = None;
                     match picks.get(at) {
                         Some(Pick::Numpad) => list.hotkeys.update(cx, |hotkeys, cx| hotkeys.adapt_numpad(&game, window, cx)),
-                        Some(Pick::ResetHotkeys) => list.ask_reset_hotkeys(window, cx),
+                        Some(Pick::ResetHotkeys) => list.ask_hotkeys(false, window, cx),
+                        Some(Pick::UnsetHotkeys) => list.ask_hotkeys(true, window, cx),
                         Some(Pick::ResetFilters) => list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&game, None, cx)),
                         Some(Pick::Categories(_)) | None => {}
                     }

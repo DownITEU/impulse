@@ -1,49 +1,38 @@
 //! The Settings `OVERLAY` tab: the mode, the overlay's and the minimap's hotkeys, the exclusive question.
 
+use client::bindings::Global;
 use gpui_kit::{Context, Entity, IntoElement, Render, Window, div, prelude::*};
-use i18n::Key as Message;
 use tweak_ui::widgets::{Size, segmented, switch};
 
-use super::{
-    Layer, Slot,
-    caps::{KeyCap, spec},
-};
 use crate::{
-    hotkeys::Hotkeys,
+    hotkeys::{GlobalCap, Hotkeys, caption, hint},
     settings::{Settings, row},
-    trainer::Trainers,
     ui::{key, text::t},
 };
 
-/// The tab's hotkey rows: the overlay's own (`None`), then the minimap's and Nearby's; each with its hint. PIN HERE's are
-/// the map's. The HUD's docks have theirs in their own settings.
-const ROWS: [(Option<Slot>, Message); 9] = [
-    (None, key::OVERLAY_HOTKEY_HINT),
-    (Some(Slot::Minimap), key::OVERLAY_MINIMAP_HOTKEY_HINT),
-    (Some(Slot::ZoomIn), key::OVERLAY_ZOOM_IN_HOTKEY_HINT),
-    (Some(Slot::ZoomOut), key::OVERLAY_ZOOM_OUT_HOTKEY_HINT),
-    (Some(Slot::MarkNearby), key::OVERLAY_MARK_NEARBY_HOTKEY_HINT),
-    (Some(Slot::ShowNearby), key::OVERLAY_SHOW_NEARBY_HOTKEY_HINT),
-    (Some(Slot::TeleportNearby), key::OVERLAY_TELEPORT_NEARBY_HOTKEY_HINT),
-    (Some(Slot::TeleportBack), key::OVERLAY_TELEPORT_BACK_HOTKEY_HINT),
-    (Some(Slot::TrackNext), key::OVERLAY_TRACK_NEXT_HOTKEY_HINT),
+/// The tab's hotkey rows: the overlay's own, then the minimap's and Nearby's. PIN HERE's are the map's. The HUD's docks
+/// have theirs in their own settings, and the HOTKEYS tab all of them.
+const ROWS: [Global; 9] = [
+    Global::Overlay,
+    Global::Minimap,
+    Global::ZoomIn,
+    Global::ZoomOut,
+    Global::MarkNearby,
+    Global::ShowNearby,
+    Global::TeleportNearby,
+    Global::TeleportBack,
+    Global::TrackNext,
 ];
 
 pub struct OverlaySettings {
     settings: Entity<Settings>,
-    caps: [Entity<KeyCap>; ROWS.len()],
+    caps: [Entity<GlobalCap>; ROWS.len()],
 }
 
 impl OverlaySettings {
-    pub fn new(
-        layer: Entity<Layer>,
-        hotkeys: Entity<Hotkeys>,
-        trainers: Entity<Trainers>,
-        settings: Entity<Settings>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(hotkeys: Entity<Hotkeys>, settings: Entity<Settings>, cx: &mut Context<Self>) -> Self {
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        let caps = ROWS.map(|(slot, ..)| KeyCap::make(slot, false, &layer, &hotkeys, &trainers, cx));
+        let caps = ROWS.map(|global| GlobalCap::make(global, false, &hotkeys, cx));
         Self { settings, caps }
     }
 }
@@ -53,7 +42,8 @@ impl Render for OverlaySettings {
         let prefs = self.settings.read(cx).prefs();
         // On until DON'T SHOW AGAIN was pressed in the question itself.
         let (asked, in_game) = (!prefs.skip_exclusive_warning, prefs.overlay_in_game());
-        let keys = ROWS.into_iter().zip(&self.caps).map(|((slot, hint), cap)| row(t(cx, spec(slot).2), t(cx, hint), cx).child(cap.clone()));
+        let keys =
+            ROWS.into_iter().zip(&self.caps).map(|(global, cap)| row(t(cx, caption(global)), t(cx, hint(global)), cx).child(cap.clone()));
         // Under Wine the overlay is in-game only: no window over the game, so no mode to pick and no fullscreen to warn of.
         let wine = client::wine();
         div()

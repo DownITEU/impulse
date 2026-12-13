@@ -115,8 +115,6 @@ page-live = 실행 중
 page-active = { $active }/{ $total } 활성
 page-idle = 대기 중
 page-log = 로그
-page-binding = 키 입력 · Esc 취소 · Bksp 기본값
-page-binding-unbind = 키 입력 · Esc 취소 · Bksp 기본값 · Del 해제
 page-hotkeys-on = 단축키 켜짐
 page-hotkeys-off = 단축키 꺼짐
 disclaimer-title = 시작하기 전에
@@ -363,6 +361,10 @@ cheats-loading = 치트 목록 불러오는 중
 cheats-shown = 모드 { $shown }개
 # cheats-filtered = { $shown } of { $total } mods
 # cheats-hidden = List options · { $count } hidden
+# cheats-clashes = { $count ->
+#     [one] List options · 1 hotkey clashes
+#    *[other] List options · { $count } hotkeys clash
+# }
 # cheats-all-hidden = All categories are hidden
 # cheats-no-visible-match = No matches in visible categories
 cheats-no-match = 필터와 일치하는 모드가 없습니다
@@ -402,6 +404,8 @@ cheats-reset = 초기화
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
+# cheats-menu-unset-hotkeys = Unset all hotkeys
+# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
 # cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = 현재 켜져 있는 모드를 컬렉션으로 저장합니다.
 cheats-edit = 편집
@@ -437,12 +441,30 @@ hotkeys-enabled = 단축키
 hotkeys-enabled-hint = 실행 중 트레이너 단축키 사용
 hotkeys-works-in = 작동 범위
 hotkeys-works-in-hint = 게임 내: 게임 창이 활성 상태일 때만 작동
+# outdated, English now: Esc cancel · Bksp default · Del unset
 hotkeys-bind-hint = Esc 취소 · Bksp 기본값 · Del 해제
-hotkeys-clash = { $keys } 단축키는 { $name }에서 사용 중입니다
-hotkeys-clash-overlay = { $keys } 단축키는 오버레이용으로 예약되어 있습니다
-hotkeys-keep = 둘 다 유지
-hotkeys-rebind = 다시 지정
-hotkeys-shared-tip = 다른 치트도 이 단축키를 사용합니다: 누르면 함께 작동합니다
+# hotkeys-bind-hint-required = Esc cancel · Bksp default
+# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
+# hotkeys-menu = Hotkey
+# hotkeys-change = Change keys
+# hotkeys-unset = Unset
+# hotkeys-default = Default: { $keys }
+# hotkeys-none = none
+# hotkeys-unset-other = Unset { $name }
+# hotkeys-block = Don't pass to the game
+# hotkeys-blocked-tip = The game does not get this press
+# hotkeys-hold = Only while held
+# hotkeys-held-tip = On only while held
+# hotkeys-blocked-held-tip = On only while held · The game does not get this press
+# hotkeys-app = App hotkeys
+# hotkeys-app-hint = the overlay's and the map's keys
+# hotkeys-group-pins = Map pins
+# hotkeys-pin-here-hint = drops a pin where you stand
+# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
+# hotkeys-reset-app = Reset app hotkeys
+# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
+# hotkeys-unset-app = Unset app hotkeys
+# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
 
 ## Trainer
 
@@ -1530,6 +1552,8 @@ sync-kind-maps = 맵 진행 상황 및 핀
 sync-kind-maps-hint = 발견한 핀, 내 핀, 그룹, 아이콘
 sync-kind-files = 사진 및 클립
 sync-kind-files-hint = 핀에 추가한 미디어
+# sync-kind-keys = Hotkeys
+# sync-kind-keys-hint = the app's and each trainer's keys
 sync-connected = Google Drive 연결됨
 sync-disconnect = 연결 해제
 sync-state-synced = 동기화됨

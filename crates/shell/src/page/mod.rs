@@ -170,7 +170,9 @@ impl Page {
         cx.observe(&maps, |_, _, cx| cx.notify()).detach();
         let resources = cx.new(|cx| Resources::new(registry.clone(), &paths, &sources, maps.clone(), cx));
         let plugins = cx.new(|cx| Plugins::new(plugins, cx));
-        let sync = cx.new(|cx| Syncer::new(cloud.store, cloud.account, maps.clone(), settings.clone(), &paths, cx));
+        let input = cx.new(|cx| Input::new(&runs, cx));
+        let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input.clone(), window, cx));
+        let sync = cx.new(|cx| Syncer::new(cloud.store, cloud.account, maps.clone(), hotkeys.clone(), settings.clone(), &paths, cx));
         cx.subscribe(&sync, |page, _, _: &FilesCame, cx| page.maps.update(cx, |maps, cx| maps.files_came(cx))).detach();
         // Only a source the page reads from reloads it: a plugin's answer cache must not stop a live trainer.
         let plays = registry.clone();
@@ -189,15 +191,13 @@ impl Page {
             cx.new(|cx| Drops::new(library.clone(), runs.clone(), picker.clone(), covered, cx))
         };
         let in_game = cx.new(|cx| InGame::new(registry.clone(), &runs, &settings, &trainers, cx));
-        let input = cx.new(|cx| Input::new(&runs, cx));
-        let layer = cx.new(|cx| Layer::new(&paths, &runs, &settings, input.clone(), in_game.clone(), window, cx));
-        let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input, window, cx));
+        let layer = cx.new(|cx| Layer::new(&hotkeys, &runs, &settings, input, in_game.clone(), window, cx));
         cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
         let hero = cx.new(|cx| {
             let (ask, layer, picker, settings, engines) = (ask.clone(), layer.clone(), picker.clone(), settings.clone(), switches.clone());
             Hero::new(library.clone(), trainers.clone(), runs.clone(), ask, layer, picker, settings, engines, hotkeys.clone(), cx)
         });
-        let pin_caps = pin_caps(&layer, &hotkeys, &trainers, cx);
+        let pin_caps = pin_caps(&hotkeys, cx);
         let chip = cx.new(|cx| SyncChip::new(sync.clone(), cx));
         let map = cx.new(|cx| MapView::new(maps.clone(), &library, &paths, pin_caps, chip.clone().into(), window, cx));
         cx.subscribe_in(&map, window, |page, map, event: &MapEvent, window, cx| match event {
@@ -218,7 +218,7 @@ impl Page {
         let update_panel = cx.new(|cx| UpdatePanel::new(updates.clone(), settings.clone(), cx));
         let resources_view = cx.new(|cx| ResourcesView::new(resources.clone(), hotkeys.clone(), sync.clone(), cx));
         let tabs = Tabs {
-            overlay: cx.new(|cx| OverlaySettings::new(layer.clone(), hotkeys.clone(), trainers.clone(), settings.clone(), cx)).into(),
+            overlay: cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), cx)).into(),
             hotkeys: cx.new(|cx| HotkeySettings::new(hotkeys.clone(), cx)).into(),
             sounds: cx.new(|cx| SoundsView::new(settings.clone(), cues.clone(), cx)).into(),
             resources: resources_view.clone().into(),

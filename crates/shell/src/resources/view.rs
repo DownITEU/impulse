@@ -300,8 +300,8 @@ impl ResourcesView {
         ask(
             words,
             "",
-            move |window, cx| {
-                hotkeys.update(cx, |hotkeys, cx| hotkeys.reset(window, cx));
+            move |_, cx| {
+                hotkeys.update(cx, |hotkeys, cx| hotkeys.reset_trainers(cx));
                 resources.update(cx, |resources, cx| resources.refresh(cx));
             },
             window,
