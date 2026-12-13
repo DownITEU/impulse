@@ -49,6 +49,9 @@ pub enum Label {
     Hotkeys,
 }
 
+/// The settings that remain available while a run holds the install.
+pub const GAME_SETTINGS: [(Entry, Label); 2] = [(Entry::Overlay, Label::Overlay), (Entry::Hotkeys, Label::Hotkeys)];
+
 /// The menu in two groups: the game's (the launcher's install first, then the picked executable, what to do with one,
 /// its overlay), then the engine in use's: an importing engine's (`import`: its source and its kind's name) import and
 /// removal of the one in use, else the trainer's choice and its release. The entry in use, and where the engine's
@@ -75,8 +78,7 @@ pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, L
     if picked {
         entries.push((Entry::Forget, Label::Remove));
     }
-    entries.push((Entry::Overlay, Label::Overlay));
-    entries.push((Entry::Hotkeys, Label::Hotkeys));
+    entries.extend(GAME_SETTINGS);
     let engine = entries.len();
     let imported = game.trainer_from.as_ref().is_some_and(|from| from.record.is_none());
     match import {

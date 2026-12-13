@@ -4,11 +4,13 @@
 use std::rc::Rc;
 
 use client::library::{Choice, Game};
-use gpui_kit::{App, Context, Div, Entity, IntoElement, Render, SharedString, Window, base::Align, component::h_flex, prelude::*, px};
+use gpui_kit::{
+    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Window, base::Align, component::h_flex, prelude::*, px,
+};
 use i18n::Arg;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Dropdown, MenuEvent, icon, select, text},
+    widgets::{Dropdown, MenuEvent, WithTip, icon, select, text, tip},
 };
 
 use crate::{
@@ -48,7 +50,7 @@ impl TableSelect {
     }
 
     /// The select of `game`'s `tables`, the first in use when `current`, with the import and the list of all after them.
-    fn select(&self, game: &Game, tables: Vec<Choice>, current: bool, cx: &Context<Self>) -> Option<Dropdown> {
+    fn select(&self, game: &Game, tables: Vec<Choice>, current: bool, cx: &Context<Self>) -> Option<AnyElement> {
         let tk = tokens(cx);
         let source = game.engine.as_ref().and_then(|engine| self.library.read(cx).import_kind(engine)).map(|(source, _)| source.clone())?;
         let count = tables.len();
@@ -99,19 +101,24 @@ impl TableSelect {
             };
             remove_from_game(&library, &id, &trainer, window, cx);
         };
-        let remove = t(cx, key::PAGE_TABLE_REMOVE);
+        let (remove, held) = (t(cx, key::PAGE_TABLE_REMOVE), self.runs.read(cx).holds(&game.id));
         let mut menu = Dropdown::new(move |_| trigger, t(cx, key::PAGE_TABLES), options, if current { 0 } else { usize::MAX }, on_event)
             .group(0, t(cx, key::PAGE_TABLES_YOURS), None)
             .footer(count)
+            .icon(count, Icon::FileImport.path())
+            .icon(count + 1, Icon::Settings.path())
             .meta(count + 1, t(cx, key::PAGE_TABLE_SETTINGS))
             .on_act(on_act)
             .align(Align::Start)
-            .disabled(self.runs.read(cx).holds(&game.id))
+            .disabled(held)
             .open(self.open);
         for (at, meta) in metas.into_iter().enumerate() {
             menu = menu.meta(at, meta).actions(at, [(Icon::Close.path(), remove.clone())]);
         }
-        Some(menu)
+        Some(match held {
+            true => menu.tip(tip(t(cx, key::SOURCES_HELD))).into_any_element(),
+            false => menu.into_any_element(),
+        })
     }
 }
 

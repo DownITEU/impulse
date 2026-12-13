@@ -13,7 +13,7 @@ use gpui_kit::{
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, button, icon, panel, text, tile},
+    widgets::{Press, Size, Variant, button_with_icon, icon, panel, text, tile},
 };
 
 use super::CheatList;
@@ -32,8 +32,16 @@ impl CheatList {
         let (source, kind) = self.library.read(cx).import_kind(game.engine.as_ref()?)?;
         let tk = tokens(cx);
         let (library, id, source) = (self.library.clone(), game.id.clone(), source.clone());
-        let pick = button("import-table", t(cx, key::PAGE_TABLE_IMPORT), Variant::Solid, Role::Accent, Size::Md, cx)
-            .on_press(move |_, _, cx| import(&library, Some(id.clone()), source.clone(), None, cx));
+        let pick = button_with_icon(
+            "import-table",
+            t(cx, key::PAGE_TABLE_IMPORT),
+            Icon::FileImport.path(),
+            Variant::Solid,
+            Role::Accent,
+            Size::Md,
+            cx,
+        )
+        .on_press(move |_, _, cx| import(&library, Some(id.clone()), source.clone(), None, cx));
         Some(
             panel(cx)
                 .flex()

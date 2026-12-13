@@ -157,7 +157,7 @@ fn caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<SharedString> {
 /// Each unsupported line's kinds by its id.
 fn kinds(sheet: &Sheet, rows: &[Row]) -> HashMap<String, SharedString> {
     // As a filter matching every row: folds do not hide a line.
-    let lines = sheet.lines(Some(&|_| true), &HashSet::new(), &BTreeSet::new());
+    let lines = sheet.listing(Some(&|_| true), &HashSet::new(), &BTreeSet::new()).lines;
     let lines = lines.into_iter().filter_map(|line| match line {
         Line::Unsupported { id, rows: under, .. } => Some((id, under)),
         _ => None,

@@ -57,6 +57,16 @@ impl Outline {
     }
 }
 
+/// The lines a list draws and what they leave out.
+#[derive(Debug, PartialEq)]
+pub struct Listing<'a> {
+    pub lines: Vec<Line<'a>>,
+    /// Every row of the trainer but a value's actions, whatever the folds, the filter and the hidden sections.
+    pub total: usize,
+    /// The sections left out: those of the `hidden` ids that hold a row, outside Pinned.
+    pub hidden: usize,
+}
+
 /// A line of the list, in the order drawn.
 #[derive(Debug, PartialEq)]
 pub enum Line<'a> {
@@ -96,10 +106,8 @@ impl Sheet {
         self.pinned.contains(&self.family(index))
     }
 
-    /// The lines a list draws: Pinned (each pinned row with what nests under it), then each section in the trainer's
-    /// order but the `hidden` ones. `shows` filters the rows, and folds do not apply while it does; `opened` holds the
-    /// unsupported lines open.
-    pub fn lines(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>) -> Vec<Line<'_>> {
+    /// Pinned families first, then visible sections. Filtering ignores folds but not hidden sections.
+    pub fn listing(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>) -> Listing<'_> {
         let mut walk = Walk { sheet: self, shows, opened, lines: Vec::new(), open: Vec::new(), number: 0 };
         let mut pinned: Vec<usize> = self.own_rows().filter(|&index| self.in_pinned(index)).collect();
         // A family together, whatever lies between its rows in the trainer.
@@ -111,8 +119,10 @@ impl Sheet {
             }
             walk.close();
         }
+        let mut skipped = 0;
         for (id, rows) in self.buckets() {
             if hidden.contains(id) {
+                skipped += 1;
                 // Numbered still: a row keeps its number whatever is hidden.
                 walk.number += rows.len();
                 continue;
@@ -135,7 +145,7 @@ impl Sheet {
                 walk.close();
             }
         }
-        walk.lines
+        Listing { lines: walk.lines, total: walk.number, hidden: skipped }
     }
 
     /// Each section in the trainer's order, Pinned left out: its id, the row that names it and how many rows it holds.

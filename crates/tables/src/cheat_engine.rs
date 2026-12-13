@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     engine::EXE,
-    texts::{FOLDER, FOLDER_EMPTY, FOLDER_HINT, PART_ABOUT, PART_SITE, text},
+    texts::{FOLDER, FOLDER_EMPTY, FOLDER_HINT, FOLDER_OURS, PART_ABOUT, PART_SITE, text},
 };
 
 const FILE: &str = "ce.json";
@@ -95,8 +95,11 @@ impl CheatEngine {
 
     /// The user's install in `dir`: never one of our copies, which go when they please.
     fn resolve(&self, dir: &Path) -> Option<Install> {
-        let ours = fs::canonicalize(dir).ok().zip(fs::canonicalize(&self.copies).ok()).is_some_and(|(dir, ours)| dir.starts_with(ours));
-        resolve(dir).filter(|_| !ours)
+        resolve(dir).filter(|_| !self.is_ours(dir))
+    }
+
+    fn is_ours(&self, dir: &Path) -> bool {
+        fs::canonicalize(dir).ok().zip(fs::canonicalize(&self.copies).ok()).is_some_and(|(dir, ours)| dir.starts_with(ours))
     }
 
     /// What Settings shows (blocking).
@@ -123,7 +126,11 @@ impl CheatEngine {
                 chosen.edit(|saved| saved.folder = (!newest).then(|| path.clone()));
             }
         }
-        describe(Some(path), found, &installs)
+        let mut folder = describe(Some(path.clone()), found, &installs);
+        if folder.selected.is_none() && self.is_ours(&path) {
+            folder.status = Err(Failure::new(FailureKind::SetupNeeded).saying(text(FOLDER_OURS)));
+        }
+        folder
     }
 
     pub fn part(&self) -> Part {

@@ -8,6 +8,7 @@ reveal = Показати пароль
 previous = Назад
 next = Далі
 close = Закрити
+# clear-filter = Clear filter
 cancel = Скасувати
 # done = Done
 # day ={ $day } { $month ->
@@ -82,7 +83,9 @@ page-add-manually = Додати гру вручну...
 page-signed-out = Ви не ввійшли
 page-admin = Запущено від імені адміністратора: ігри, запущені так само, теж підключаться
 page-overlay = Оверлей
+# page-overlay-mode = Overlay mode
 # page-hotkeys = Hotkeys
+# page-inherited = { $value } · Default
 page-star = Додати до обраного
 page-unstar = Прибрати з обраного
 page-folder = Відкрити папку гри
@@ -95,7 +98,7 @@ page-source = Параметри гри
 # page-tabs-locked = The engine can't change during a run
 # page-tables = Tables
 # page-tables-yours = Your tables
-# page-table-import = + Import table…
+# page-table-import = Import table…
 # page-table-all = All tables
 # page-table-settings = Settings
 # page-table-remove = Remove from this game
@@ -192,7 +195,10 @@ page-restore = Відновити
 library-favorites = Обране
 library-games = Ігри
 library-no-match = Ігор не знайдено
-library-add = + Додати
+# library-filtered = { $shown } of { $total }
+# library-no-trainers = Hidden by the trainer filter
+# library-show-all = Include all games
+library-add = Додати
 library-add-game = Додати гру
 library-resize = Змінити розмір списку ігор
 library-live = У грі
@@ -202,8 +208,10 @@ library-live = У грі
 # library-engine-count = { $engine } { $count }
 # library-menu = List options
 # library-actions = Game actions
+# library-start-alone = Start without mods
 # library-sort = Sort
 # library-sort-played = Last played
+# library-played-on = Last played { $date }
 # library-sort-most = Most played
 # library-sort-name = Name A-Z
 # library-sort-name-back = Name Z-A
@@ -215,6 +223,7 @@ library-empty-tag = [ Немає ігор ]
 library-empty = Встановлених ігор не знайдено
 library-empty-body = Impulse перевіряє, чи є у вас ігри з трейнерами в Steam, Epic, GOG, Ubisoft, Xbox, Rockstar та EA.
 library-source-exe = EXE  { $file }
+# outdated, English now: Add .exe
 library-source-add = + Додати .exe
 library-source-change = Змінити .exe
 library-source-remove = Відв'язати .exe
@@ -227,6 +236,7 @@ library-source-own-trainer = Свій трейнер
 # import-title = Importing { $name }
 # import-replace-title = Replace { $name }?
 # import-done = { $name } imported
+# import-unlinked = { $name } imported, not set as this game's trainer
 # import-failed = Not imported
 # import-replace-failed = The new file was not used
 # import-copied = { $done } of { $total }
@@ -281,18 +291,9 @@ library-source-own-trainer = Свій трейнер
 # code-keep-off = Keep them off
 # code-trust = Trust this table
 library-source-version = Версія
-library-version-row = { $date } · { $count ->
-    [one] { $count } мод
-    [few] { $count } моди
-    [many] { $count } модів
-   *[other] { $count } мода
-}
-library-version-latest = { $date } · { $count ->
-    [one] { $count } мод
-    [few] { $count } моди
-    [many] { $count } модів
-   *[other] { $count } мода
-} · остання
+# library-version-current-latest = Latest
+# library-version-newest = { $date } (latest)
+# library-version-undated = Undated
 library-version-loading = Завантаження...
 library-version-none = Версій не вказано
 
@@ -311,6 +312,8 @@ picker-find-title = Знайти гру
 # outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = Усі трейнери за назвою · ↑ ↓ обрати, Enter відкрити
 # picker-switch = Switch to { $engine }
+# picker-recent = Recent
+# picker-none = Nothing found
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change
@@ -363,6 +366,10 @@ cheats-shown = { $count ->
     [many] { $shown } модів
    *[other] { $shown } мода
 }
+# cheats-filtered = { $shown } of { $total } mods
+# cheats-hidden = List options · { $count } hidden
+# cheats-all-hidden = All categories are hidden
+# cheats-no-visible-match = No matches in visible categories
 cheats-no-match = Модів не знайдено
 cheats-updated = Гру оновлено
 cheats-updated-body = Трейнер ще не підтримує цю версію гри. Деякі моди можуть не працювати, доки трейнер не оновлять.
@@ -387,14 +394,20 @@ cheats-save = Зберегти
 cheats-saved = Збережено { $saved }
 cheats-save-tip = Моди, які залишаться ввімкненими наприкінці сесії, автоматично ввімкнуться наступного разу.
 cheats-reset = Скинути
+# cheats-reset-all = Reset all
+# cheats-clear-saved = Clear saved
 # cheats-menu = List options
 # cheats-menu-categories = Categories
 # cheats-menu-keyboard = Keyboard
 # cheats-menu-numpad = Move numpad keys to Alt + digits
+# cheats-numpad-moved = { $count ->
+#     [one] Moved { $count } key off the numpad
+#    *[other] Moved { $count } keys off the numpad
+# }
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
-cheats-no-collections = Немає колекцій
+# cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = Збережіть у колекцію моди, які зараз увімкнено.
 cheats-edit = Змінити
 cheats-delete = Видалити
@@ -444,6 +457,10 @@ hotkeys-shared-tip = інший мод теж має цю гарячу клав�
 ## Trainer
 
 trainer-none = Немає трейнера
+# outdated, English now: { $count ->
+#     [one] { $count } mod
+#    *[other] { $count } mods
+# }
 trainer-mods = { $count ->
     [one] { $count } мод
     [few] { $count } моди
@@ -942,10 +959,12 @@ close-to-tray = Згортати в трей
 close-to-tray-hint = закриття вікна ховає Impulse; вийти можна через значок у треї
 hide-from-capture = Не показувати в записах
 hide-from-capture-hint = вікна Impulse не буде на знімках екрана, записах і стрімах
+# outdated, English now: hides the window only: the in-game overlay is still captured
 hide-from-capture-inside = оверлей усередині гри — частина картинки гри: ховається лише вікно Impulse, а не те, що воно малює всередині гри
 # proxy = Proxy
 # proxy-hint = for downloads, updates and Drive; empty follows the system's
 # proxy-placeholder = host:port
+# proxy-refused = Not a proxy address: the last one stays in use
 folder-path = шлях до папки
 folder-select = Виберіть папку
 folder-choices = Знайдені папки
@@ -1094,6 +1113,8 @@ remote-failed = не вдалося знайти мережеву адресу �
 # remote-network-auto = Automatic
 # remote-network-auto-on = Automatic ({ $network })
 # remote-network-adapter = { $adapter } · { $address }
+# remote-network-lost = Not on this PC now
+# remote-network-lost-on = Not on this PC now: serving on { $network }
 remote-devices = Пристрої
 remote-devices-hint = прив'язані телефони й браузери. Якщо забрати доступ, пристрій одразу від'єднається
 remote-no-devices = пристроїв поки немає
@@ -1359,6 +1380,7 @@ wand-part-browser-about = Браузер Microsoft для входу в облі
 # tables-folder = Cheat Engine folder
 # tables-folder-hint = where cheat tables' Cheat Engine is copied from
 # tables-folder-empty = no Cheat Engine in this folder
+# tables-folder-ours = this is Impulse's own copy, pick the Cheat Engine install
 # tables-part-about = runs cheat tables, about 90 MB
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table

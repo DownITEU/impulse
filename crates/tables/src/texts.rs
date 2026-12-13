@@ -17,6 +17,7 @@ pub const ENGINE_NEEDS: [Key; 2] = [Key("tables-engine-needs-install"), Key("tab
 pub const FOLDER: Key = Key("tables-folder");
 pub const FOLDER_HINT: Key = Key("tables-folder-hint");
 pub const FOLDER_EMPTY: Key = Key("tables-folder-empty");
+pub const FOLDER_OURS: Key = Key("tables-folder-ours");
 pub const PART_ABOUT: Key = Key("tables-part-about");
 pub const PART_SITE: Key = Key("tables-part-site");
 pub const READ_FAILED: Key = Key("tables-read-failed");

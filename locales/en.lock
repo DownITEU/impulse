@@ -6,6 +6,7 @@ reveal e0b6af2d60b98ffd
 previous f0dd18192c45946e
 next b3de60c27dcae4ce
 close 25eda3add1976756
+clear-filter 3096a7ab0a094cc1
 cancel c61e6b2877e1833c
 done 731b9fa05132b9b4
 day fa0b30eed7bf9409
@@ -54,7 +55,9 @@ page-add-manually 90ddfdf339769109
 page-signed-out fb3e1b868e36de19
 page-admin e44e9c1fd82db4af
 page-overlay 308024dbf57c3a36
+page-overlay-mode 632bedd8273deea5
 page-hotkeys 7db974cc73840b12
+page-inherited 7a52b6c3d44eec8b
 page-star 0dae1e2d87b5b807
 page-unstar e3cd42327c1eba5e
 page-folder d171d5ae54067941
@@ -67,7 +70,7 @@ page-tab-mods 7b69ff8c674a52f1
 page-tabs-locked d075f96b2590ce8c
 page-tables fefd64f040b1c032
 page-tables-yours c1625132a1271d74
-page-table-import c3c2c00a9f487b38
+page-table-import 8b461266777e462f
 page-table-all 8ecd29c15b08aad4
 page-table-settings 36fa2e8b95ddec9d
 page-table-remove 546b9a69f56d741b
@@ -160,7 +163,10 @@ page-restore aed085d5b3b97b46
 library-favorites 6421eb2921821154
 library-games aa0ec83153dde1ec
 library-no-match 733b32808d6f83ca
-library-add 50840ee05d5f9da3
+library-filtered 8ef4695da2811875
+library-no-trainers 6796b642d368ce31
+library-show-all 89a513b5552ce273
+library-add 4a134ba272b0b484
 library-add-game 22b588ee5dcbd1d0
 library-resize 4a85d0c0d8bf783d
 library-live 0d23cb4340f75b5e
@@ -170,8 +176,10 @@ library-no-trainer ddad5c256b5c7ebb
 library-engine-count 46271a5389e87673
 library-menu 9bd6721d793a6bcf
 library-actions 344679ab6f33cb5c
+library-start-alone 3fb902fd93e1bac5
 library-sort a39d05caf9b8e3c2
 library-sort-played 6a20bf9d5fe09711
+library-played-on 9944dd98179a1bce
 library-sort-most f4ef5c45db6e4ed6
 library-sort-name e1a76a64efa82409
 library-sort-name-back 8b69785731775513
@@ -183,7 +191,7 @@ library-empty-tag 6a4e2880f07a4774
 library-empty dee6e3283762602b
 library-empty-body 863e3e88ad7c0133
 library-source-exe 6a8f84b65806f112
-library-source-add 5b261f0759679cc5
+library-source-add 9d97755186fbaa34
 library-source-change 3864104aacfa8932
 library-source-remove 752c37069cefbf22
 library-source-trainer e7785ac39ddb5b76
@@ -195,6 +203,7 @@ library-held fc26486d09eda84c
 import-title deb2f5d793eab094
 import-replace-title 8f15067ab51169fd
 import-done 6c13faef179e9eaf
+import-unlinked 892d657258cccf3f
 import-failed 29a0585b8b7fa422
 import-replace-failed 6cbc769b686c5382
 import-copied db108ad833b4d883
@@ -240,8 +249,9 @@ code-hint 7978666e44cb2792
 code-keep-off ed78f008f0c71c05
 code-trust e1d48c68c56ee314
 library-source-version 30fb66f957ba03e2
-library-version-row 01a4ccb5ce54efde
-library-version-latest 48dc7196b5e630af
+library-version-current-latest 7692543d6b0cf6fb
+library-version-newest f130e791a96344cf
+library-version-undated ebf54e0a4e7b860b
 library-version-loading 18786bf03452ea83
 library-version-none cd5ddc4959444e38
 picker-title 9065c7edb803d487
@@ -255,6 +265,8 @@ picker-in-use 857fd2360ba80f8a
 picker-find-title 58e9cdd8719e49c3
 picker-find b14ec861fabc8ec8
 picker-switch 4b70afee5ee31536
+picker-recent dc35bf02b7ed2e31
+picker-none 9b9b8eb0f55acf4c
 add-program fd4e92ae3c67aa50
 add-trainer b5612e80c1925ef0
 add-change ad80276ef5872506
@@ -295,6 +307,10 @@ cheats-not-installed 5f7927ae119a6c4a
 cheats-loading-tag d931b26c551f7f1e
 cheats-loading 974449a2614cb839
 cheats-shown 1e17741335de3582
+cheats-filtered 817f7a3ea2b0182d
+cheats-hidden 758a2c6d344376c3
+cheats-all-hidden 2f83d63ed87c8722
+cheats-no-visible-match 1d8147fdc6c0b8e6
 cheats-no-match f42931fe9fc374aa
 cheats-updated ea5ccc67108b3f11
 cheats-updated-body 601ec61d0eb2d44e
@@ -315,14 +331,17 @@ cheats-save fd712c74849dcd27
 cheats-saved 02583249293c355c
 cheats-save-tip c297a39f77c077a8
 cheats-reset 1e95a2c9e99cd99f
+cheats-reset-all 05ac1361c9218590
+cheats-clear-saved 94b405f1ac43516c
 cheats-menu 6f6786de503eaf7c
 cheats-menu-categories d585e2a43cf2307b
 cheats-menu-keyboard 84beb6b30a4635a1
 cheats-menu-numpad 21adbaf18ec8494d
+cheats-numpad-moved cb29fed77a752ebd
 cheats-menu-reset-hotkeys ba4e19517538ddc6
 cheats-menu-reset-filters bc6865ac0933cce8
 cheats-reset-hotkeys-ask b6256e6d8134c31b
-cheats-no-collections 93dc105c66357934
+cheats-collections-empty 9cdad824c8035f40
 cheats-collect-tip 63850df4be0c1390
 cheats-edit 2beacba779ef6e15
 cheats-delete 34997dd324dc00a7
@@ -360,7 +379,7 @@ hotkeys-keep 3411e13c0ec4d909
 hotkeys-rebind 98b5ccf024a9bf1e
 hotkeys-shared-tip cecb3a9e998d9c4a
 trainer-none bcc88139f6a71914
-trainer-mods 5cade8b2bb1cdb0f
+trainer-mods faafa5e7612a8b9c
 trainer-from 6e0e78d917ac4708
 trainer-version 05e851a6d89bb600
 trainer-version-unknown 42cd1cf10a436065
@@ -802,10 +821,11 @@ close-to-tray 6dd38c8533789cd4
 close-to-tray-hint bdf945f02a1d1b4e
 hide-from-capture e46efa830e9c32a8
 hide-from-capture-hint 7ba723e5c159d520
-hide-from-capture-inside 05cd963889b0a42c
+hide-from-capture-inside 4ed3d03d3e2114f8
 proxy 7418491f3cc43a72
 proxy-hint 91ad2fcc685e32ad
 proxy-placeholder 32c181e4fbd43ef3
+proxy-refused db0c5700124c16dc
 folder-path 407ea17f1fe24a15
 folder-select dfb1b126f08163cc
 folder-choices 67afaaee9e343930
@@ -948,6 +968,8 @@ remote-network-hint 064dd8469fb0db5e
 remote-network-auto 0231117387f6f0be
 remote-network-auto-on cd53afc4e84ea45b
 remote-network-adapter aacfa710c914a9a9
+remote-network-lost a136679a26872011
+remote-network-lost-on 8b7f68298b8d859e
 remote-devices 8be03239b07b6025
 remote-devices-hint f24845f6b4fd203e
 remote-no-devices a717316a46c21b39
@@ -1190,6 +1212,7 @@ tables-engine-needs-tables a4e54b395acef71b
 tables-folder d94aebbbb7d000b1
 tables-folder-hint 2c017e8f57906ed3
 tables-folder-empty 53b3849537c8a009
+tables-folder-ours 6192dd7dd3030e04
 tables-part-about 660a81ce4a921776
 tables-part-site 136701fe03c0a55f
 tables-read-failed b66bac40cd5b1483

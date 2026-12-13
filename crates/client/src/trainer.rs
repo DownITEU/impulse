@@ -7,8 +7,8 @@ mod shelf;
 use std::collections::{HashMap, HashSet};
 
 use model::{Args, Cheat, Chord, Kind, Plan, Ref, Trainer};
-pub use outline::Line;
 use outline::Outline;
+pub use outline::{Line, Listing};
 pub use shelf::Shelf;
 
 use crate::{

@@ -47,9 +47,9 @@ fn game(tabs: Vec<Tab>, in_use: Option<&str>, support: Support) -> Game {
     }
 }
 
-fn shown(game: &Game, run: Run, engines: &[Engine], text: bool, alone_marked: bool) -> (Vec<(String, Role, bool)>, bool) {
+fn shown(game: &Game, run: Run, engines: &[Engine], alone_marked: bool) -> (Vec<(String, Role, bool)>, bool) {
     let words = words();
-    let look = Look { engines, words: &words, text, alone_marked };
+    let look = Look { engines, words: &words, alone_marked };
     let (marks, faint) = marks(game, run, &look, |tag, held| SharedString::from(format!("{tag} {held}")));
     (marks.into_iter().map(|Mark { word, role, framed }| (word.to_string(), role, framed)).collect(), faint)
 }
@@ -61,7 +61,7 @@ fn both() -> [Engine; 2] {
 #[test]
 fn the_run_comes_first_then_the_engine_in_use_washed_then_the_others_framed() {
     let game = game(vec![tab("wand", 1), tab("tables", 2)], Some("tables"), Support::Ready);
-    let (marks, faint) = shown(&game, Run::Live, &both(), true, false);
+    let (marks, faint) = shown(&game, Run::Live, &both(), false);
     let expected = [("Live", Role::Accent, false), ("CE 2", Role::Info, false), ("Wand", Role::Mark, true)];
     assert_eq!(marks, expected.map(|(word, role, framed)| (word.to_owned(), role, framed)));
     assert!(!faint);
@@ -70,7 +70,7 @@ fn the_run_comes_first_then_the_engine_in_use_washed_then_the_others_framed() {
 #[test]
 fn a_waiting_run_and_an_update_come_before_the_engines() {
     let game = game(vec![tab("wand", 1)], Some("wand"), Support::UpdatePending);
-    let (marks, _) = shown(&game, Run::Waiting, &both(), false, false);
+    let (marks, _) = shown(&game, Run::Waiting, &both(), false);
     let words: Vec<_> = marks.iter().map(|(word, _, framed)| (word.as_str(), *framed)).collect();
     assert_eq!(words, [("Waiting", true), ("Update", false), ("Wand", false)]);
 }
@@ -78,21 +78,20 @@ fn a_waiting_run_and_an_update_come_before_the_engines() {
 #[test]
 fn no_trainer_shows_as_words_only_and_the_name_goes_faint() {
     let game = game(Vec::new(), None, Support::NoTrainer);
-    assert_eq!(shown(&game, Run::Idle, &both(), true, false), (vec![("No trainer".to_owned(), Role::Neutral, true)], true));
-    assert_eq!(shown(&game, Run::Idle, &both(), false, false), (Vec::new(), true));
+    assert_eq!(shown(&game, Run::Idle, &both(), false), (vec![("No trainer".to_owned(), Role::Neutral, true)], true));
 }
 
 #[test]
 fn an_engine_off_counts_for_nothing() {
     let game = game(vec![tab("tables", 1)], None, Support::NoTrainer);
     let wand = [engine("wand", "Wand", Role::Mark)];
-    assert_eq!(shown(&game, Run::Idle, &wand, false, false), (Vec::new(), true));
+    assert_eq!(shown(&game, Run::Idle, &wand, false), (vec![("No trainer".to_owned(), Role::Neutral, true)], true));
 }
 
 #[test]
 fn one_engine_on_marks_its_games_only_without_a_catalog() {
     let game = game(vec![tab("tables", 1)], Some("tables"), Support::NoTrainer);
     let tables = [engine("tables", "CE", Role::Info)];
-    assert_eq!(shown(&game, Run::Idle, &tables, false, true).0, [("CE".to_owned(), Role::Info, false)]);
-    assert_eq!(shown(&game, Run::Idle, &tables, false, false), (Vec::new(), false));
+    assert_eq!(shown(&game, Run::Idle, &tables, true).0, [("CE".to_owned(), Role::Info, false)]);
+    assert_eq!(shown(&game, Run::Idle, &tables, false), (Vec::new(), false));
 }

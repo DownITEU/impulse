@@ -158,6 +158,16 @@ pub fn tf(cx: &App, key: Key, args: &[(&str, Arg)]) -> SharedString {
     cx.global::<Texts>().formatted(key, args)
 }
 
+pub fn played(secs: u64, cx: &App) -> SharedString {
+    match secs {
+        0..3600 => tf(cx, key::TRAINER_PLAYED_MIN, &[("count", Arg::Num((secs / 60) as f64))]),
+        _ => {
+            let hours = secs as f64 / 3600.;
+            tf(cx, key::TRAINER_PLAYED_HOURS, &[("hours", Arg::Str(&digits(cx, &format!("{hours:.1}")))), ("count", Arg::Num(hours))])
+        }
+    }
+}
+
 /// A Unix time's day in the local calendar.
 pub fn day(cx: &App, secs: u64) -> Option<SharedString> {
     let day = chrono::DateTime::from_timestamp(secs.try_into().ok()?, 0)?.with_timezone(&chrono::Local);

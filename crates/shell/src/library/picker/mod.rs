@@ -9,6 +9,7 @@ mod list;
 use std::{path::PathBuf, rc::Rc};
 
 use anyhow::Result;
+
 use futures::channel::oneshot;
 use gpui_kit::{App, Context, Entity, IntoElement, PathPromptOptions, Render, SharedString, Window, div};
 use i18n::Key;
@@ -16,7 +17,7 @@ use model::Ref;
 use tweak_ui::widgets::{DialogHandle, dialog};
 
 use self::{add::Adding, list::List};
-use super::Library;
+use super::{Library, Played};
 use crate::ui::{
     dialog::{Kept, card, headed, show},
     key,
@@ -35,6 +36,7 @@ pub type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct Command {
     pub name: SharedString,
     pub tag: SharedString,
+    pub icon: &'static str,
     /// Runs once the dialog closed.
     pub run: Run,
 }
@@ -42,10 +44,21 @@ pub struct Command {
 /// Rows the search lists after the games, made each time it opens.
 pub type Commands = Box<dyn Fn(&App) -> Vec<Command>>;
 
+/// Each game Impulse ran, for Recent in the library's Last played order.
+pub type History = Box<dyn Fn(&App) -> Played>;
+
+/// What the search lists from the slices above, made each time it opens.
+pub struct Above {
+    /// The open game's commands, as its right-click menu offers them.
+    pub game: Commands,
+    pub played: History,
+    /// Settings' pages.
+    pub pages: Commands,
+}
+
 pub struct GamePicker {
     library: Entity<Library>,
-    /// The places from above: Settings' pages.
-    pages: Commands,
+    above: Above,
     /// What the last dialog showed: it stays for the card's exit, and the next one replaces it.
     shown: Option<Shown>,
     dialog: Option<DialogHandle>,
@@ -54,8 +67,8 @@ pub struct GamePicker {
 }
 
 impl GamePicker {
-    pub fn new(library: Entity<Library>, pages: Commands) -> Self {
-        Self { library, pages, shown: None, dialog: None, asked: 0 }
+    pub fn new(library: Entity<Library>, above: Above) -> Self {
+        Self { library, above, shown: None, dialog: None, asked: 0 }
     }
 
     pub fn is_open(&self, cx: &App) -> bool {

@@ -2,7 +2,7 @@
 //! every trainer by likeness of name, and the search: a listed game or a catalog one to open, an action on the open
 //! game or a page from above, by name.
 
-use std::{ops::Range, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::{
     AnyElement, Context, Entity, IntoElement, ScrollHandle, SharedString, Subscription, Window,
@@ -20,12 +20,13 @@ use i18n::{Arg, Key};
 use model::Ref;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{ListBox, Press, badge, clipped, drives, list_option, text, text_field},
+    widgets::{ListBox, Press, badge, clipped, drives_grouped, icon, list_option, menu_head, text, text_field},
 };
 
 use super::{Command, GamePicker, Run, Shown, actions::actions};
 use crate::{
-    library::Found,
+    library::{Found, sidebar::order},
+    settings::Sort,
     ui::{
         input::input,
         key,
@@ -36,6 +37,8 @@ use client::library::{self as listing, Find, GameId, by_name, rank, store_of};
 
 /// Rows shown at once: the filter narrows the rest.
 const SHOWN: usize = 50;
+/// Recent games before anything is typed.
+const RECENT: usize = 5;
 
 pub(super) enum Purpose {
     /// Which of several catalog games the executable is: its trainer is asked next.
@@ -44,9 +47,25 @@ pub(super) enum Purpose {
     Add { exe: PathBuf },
     /// `current`: the record whose trainer the game uses now.
     Trainer { game: GameId, current: Option<Ref> },
-    /// A listed game, a title, an action or a page, ranked by name; `actions`, into the choices: the open game's, all
-    /// shown before anything is typed.
-    Find { actions: Range<usize> },
+    /// A listed game, a title, a command or a page, ranked by name; before anything is typed, `start`'s groups.
+    Find { start: Start },
+}
+
+/// The search's rows before anything is typed, each group under a head at its first row.
+#[derive(Default)]
+pub(super) struct Start {
+    rows: Vec<usize>,
+    heads: Vec<(usize, SharedString)>,
+}
+
+impl Start {
+    fn group(&mut self, head: SharedString, rows: impl IntoIterator<Item = usize>) {
+        let at = self.rows.len();
+        self.rows.extend(rows);
+        if self.rows.len() > at {
+            self.heads.push((at, head));
+        }
+    }
 }
 
 impl Purpose {
@@ -80,8 +99,8 @@ struct Choice {
     search: String,
     /// The store, or a command's tag.
     store: SharedString,
-    /// What it does instead of naming a game (the search).
-    run: Option<Run>,
+    /// What it does instead of naming a game (the search), and its glyph.
+    run: Option<(Run, &'static str)>,
 }
 
 impl Choice {
@@ -96,7 +115,7 @@ impl Choice {
 
     fn command(command: Command) -> Self {
         let search = format!("{}\n{}", command.name, command.tag).to_lowercase();
-        Self { at: None, row: None, name: command.name, search, store: command.tag, run: Some(command.run) }
+        Self { at: None, row: None, name: command.name, search, store: command.tag, run: Some((command.run, command.icon)) }
     }
 }
 
@@ -137,17 +156,34 @@ impl GamePicker {
         self.open_list(purpose, games, choices, subject.into(), window, cx);
     }
 
-    /// The search: every listed game and every other title with a trainer, the open game's actions, the pages given
-    /// from above (alone before the list is there).
+    /// The search: every listed game and every other title with a trainer, the open game's commands and actions, the
+    /// pages given from above (alone before the list is there). Before anything is typed: the open game's commands,
+    /// recent games, Settings.
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let list = self.library.read(cx).list();
+        let library = self.library.read(cx);
+        let list = library.list();
         let games = list.map(|list| list.catalog.clone()).unwrap_or_default();
         let mut choices: Vec<Choice> = list.map(|list| list.finds()).unwrap_or_default().into_iter().map(Choice::found).collect();
-        let first = choices.len();
-        choices.extend(actions(&self.library, cx).into_iter().map(Choice::command));
-        let actions = first..choices.len();
-        choices.extend((self.pages)(cx).into_iter().map(Choice::command));
-        self.open_list(Purpose::Find { actions }, games, choices, SharedString::default(), window, cx);
+        let (found, open) = (choices.len(), library.opened().map(|game| (game.id.clone(), SharedString::from(&game.name))));
+        let mut start = Start::default();
+        choices.extend((self.above.game)(cx).into_iter().chain(actions(&self.library, cx)).map(Choice::command));
+        if let Some((_, name)) = &open {
+            start.group(name.clone(), found..choices.len());
+        }
+        let played = (self.above.played)(cx);
+        let ran = |id: &GameId| played.get(id).is_some_and(|&(at, _)| at > 0) && open.as_ref().is_none_or(|(open, _)| open != id);
+        // By the listed game's own name, as the sidebar sorts: a choice's search holds aliases too.
+        let listed = choices[..found].iter().enumerate().filter_map(|(at, choice)| {
+            let game = library.game(choice.row.as_ref()?)?;
+            Some((&game.id, game.search.as_str(), at))
+        });
+        let mut recent: Vec<_> = listed.filter(|(id, ..)| ran(id)).collect();
+        recent.sort_by(|a, b| order(Sort::LastPlayed, &played, (a.0, a.1), (b.0, b.1)));
+        start.group(t(cx, key::PICKER_RECENT), recent.into_iter().take(RECENT).map(|(.., at)| at).collect::<Vec<_>>());
+        let pages = choices.len();
+        choices.extend((self.above.pages)(cx).into_iter().map(Choice::command));
+        start.group(t(cx, key::SETTINGS), pages..choices.len());
+        self.open_list(Purpose::Find { start }, games, choices, SharedString::default(), window, cx);
     }
 
     /// Which of `found`'s owners the executable is.
@@ -203,7 +239,7 @@ impl GamePicker {
         let query = list.filter.read(cx).value().trim().to_lowercase();
         let choices = &list.choices;
         list.shown = match &list.purpose {
-            Purpose::Find { actions } if query.is_empty() => actions.clone().collect(),
+            Purpose::Find { start } if query.is_empty() => start.rows.clone(),
             // Commands rank with the listed games, after them: before the titles not installed.
             Purpose::Find { .. } => rank(choices, &query, |choice| (&choice.search, choice.row.is_some() || choice.run.is_some())),
             // The whole catalog waits for a name.
@@ -227,7 +263,7 @@ impl GamePicker {
     fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Shown::List(list)) = self.shown.as_ref().filter(|_| self.is_open(cx)) else { return };
         let (choice, library) = (&list.choices[index], self.library.clone());
-        if let Some(run) = choice.run.clone() {
+        if let Some((run, _)) = choice.run.clone() {
             self.dismiss(window, cx);
             return run(window, cx);
         }
@@ -260,49 +296,70 @@ impl GamePicker {
     pub(super) fn list_body(&self, list: &List, cx: &mut Context<Self>) -> AnyElement {
         let tk = tokens(cx);
         let library = self.library.read(cx);
-        let rows = list.shown.iter().enumerate().map(|(row, &index)| {
-            let choice = &list.choices[index];
-            let (record, store) = (choice.at.map(|at| &list.games[at]), &choice.store);
-            let offer = record.and_then(|record| record.trainer.as_ref());
-            let mods = offer.map(|offer| tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(offer.cheats.into()))]));
-            let in_use = matches!(&list.purpose, Purpose::Trainer { current, .. } if current.as_ref() == record.map(|record| &record.id));
-            let in_library = || tf(cx, key::PICKER_IN_LIBRARY, &[("store", Arg::Str(store))]);
-            let (tag, mods) = match &list.purpose {
-                // Picking it adds a source to the listed game.
-                Purpose::Which(_) | Purpose::Add { .. } if record.is_some_and(|record| library.row_of(&record.id).is_some()) => {
-                    (in_library(), None)
-                }
-                Purpose::Which(_) | Purpose::Add { .. } => (store.clone(), None),
-                Purpose::Trainer { .. } => (store.clone(), mods),
-                Purpose::Find { .. } if choice.run.is_some() => (store.clone(), None),
-                Purpose::Find { .. } if choice.row.is_some() => (in_library(), mods),
-                Purpose::Find { .. } => (SharedString::default(), mods),
-            };
-            list_option(("choice", index), choice.name.clone(), row == list.selected, cx)
-                .h(px(32.))
-                .flex_none()
-                .px(tk.u(2.5))
-                .gap(tk.u(3.))
-                .justify_between()
-                .on_activate(cx.listener(move |view, _, window, cx| view.choose(index, window, cx)))
-                .child(clipped(("choice-name", index), Text::Name, choice.name.clone()).text_color(tk.color.text_2).min_w_0())
-                .child(
-                    h_flex()
-                        .flex_none()
-                        .gap(tk.u(3.))
-                        .when_some(mods, |tags, mods| tags.child(text(Text::Tag, mods, cx).text_color(tk.color.text_3)))
-                        .child(text(Text::Tag, tag, cx).text_color(tk.color.text_4))
-                        .when(in_use, |tags| tags.child(badge(t(cx, key::PICKER_IN_USE), Role::Accent))),
-                )
-        });
+        let blank = list.filter.read(cx).value().trim().is_empty();
+        let heads: &[(usize, SharedString)] = match &list.purpose {
+            Purpose::Find { start } if blank => &start.heads,
+            _ => &[],
+        };
+        // Under a head, a command's tag repeats it.
+        let grouped = !heads.is_empty();
+        let rows: Vec<_> = list
+            .shown
+            .iter()
+            .enumerate()
+            .map(|(row, &index)| {
+                let choice = &list.choices[index];
+                let (record, store) = (choice.at.map(|at| &list.games[at]), &choice.store);
+                let offer = record.and_then(|record| record.trainer.as_ref());
+                let mods = offer.map(|offer| tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(offer.cheats.into()))]));
+                let in_use =
+                    matches!(&list.purpose, Purpose::Trainer { current, .. } if current.as_ref() == record.map(|record| &record.id));
+                let in_library = || tf(cx, key::PICKER_IN_LIBRARY, &[("store", Arg::Str(store))]);
+                let (tag, mods) = match &list.purpose {
+                    // Picking it adds a source to the listed game.
+                    Purpose::Which(_) | Purpose::Add { .. } if record.is_some_and(|record| library.row_of(&record.id).is_some()) => {
+                        (in_library(), None)
+                    }
+                    Purpose::Which(_) | Purpose::Add { .. } => (store.clone(), None),
+                    Purpose::Trainer { .. } => (store.clone(), mods),
+                    Purpose::Find { .. } if choice.run.is_some() && grouped => (SharedString::default(), None),
+                    Purpose::Find { .. } if choice.run.is_some() => (store.clone(), None),
+                    Purpose::Find { .. } if choice.row.is_some() => (in_library(), mods),
+                    Purpose::Find { .. } => (SharedString::default(), mods),
+                };
+                let glyph = choice.run.as_ref().map(|&(_, glyph)| glyph);
+                let name = h_flex()
+                    .min_w_0()
+                    .gap(tk.u(2.5))
+                    .when_some(glyph, |name, glyph| name.child(icon(glyph, 14., tk.color.text_3)))
+                    .child(clipped(("choice-name", index), Text::Name, choice.name.clone()).text_color(tk.color.text_2).min_w_0());
+                list_option(("choice", index), choice.name.clone(), row == list.selected, cx)
+                    .h(px(32.))
+                    .flex_none()
+                    .px(tk.u(2.5))
+                    .gap(tk.u(3.))
+                    .justify_between()
+                    .on_activate(cx.listener(move |view, _, window, cx| view.choose(index, window, cx)))
+                    .child(name)
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .gap(tk.u(3.))
+                            .when_some(mods, |tags, mods| tags.child(text(Text::Tag, mods, cx).text_color(tk.color.text_3)))
+                            .child(text(Text::Tag, tag, cx).text_color(tk.color.text_4))
+                            .when(in_use, |tags| tags.child(badge(t(cx, key::PICKER_IN_USE), Role::Accent))),
+                    )
+            })
+            .collect();
         let (title, caption) = list.purpose.words();
         let title = t(cx, title);
         let view = cx.weak_entity();
-        let field = drives(
+        let field = drives_grouped(
             text_field(&list.filter, title.clone()),
             list.shown.len(),
             list.selected,
             Some(list.scroll.clone()),
+            heads.iter().map(|&(at, _)| at).collect(),
             move |at, _, cx| {
                 view.update(cx, |view, cx| {
                     if let Some(list) = view.list_mut() {
@@ -313,13 +370,16 @@ impl GamePicker {
                 .ok();
             },
         );
-        let choices = ListBox::new(
-            div().id("choices").max_h(px(320.)).overflow_y_scroll().track_scroll(&list.scroll).flex().flex_col(),
-            title,
-            Some(list.selected),
-        )
-        .driven()
-        .rows(rows);
+        let area = div().id("choices").max_h(px(320.)).overflow_y_scroll().track_scroll(&list.scroll).flex().flex_col();
+        let mut choices = ListBox::new(area, title, Some(list.selected)).driven();
+        let mut heads = heads.iter().peekable();
+        for (at, row) in rows.into_iter().enumerate() {
+            if let Some((_, head)) = heads.next_if(|(first, _)| *first == at) {
+                choices = choices.child(menu_head(head.clone(), None, cx));
+            }
+            choices = choices.rows([row]);
+        }
+        let none = list.shown.is_empty() && !blank;
         v_flex()
             .p(tk.u(4.))
             .gap(tk.u(3.))
@@ -328,7 +388,8 @@ impl GamePicker {
             })
             .child(text(Text::Meta, t(cx, caption), cx).text_color(tk.color.text_3))
             .child(field)
-            .child(div().relative().child(choices).vertical_scrollbar(&list.scroll))
+            .when(none, |body| body.child(text(Text::Meta, t(cx, key::PICKER_NONE), cx).text_color(tk.color.text_3)))
+            .when(!none, |body| body.child(div().relative().child(choices).vertical_scrollbar(&list.scroll)))
             .into_any_element()
     }
 }

@@ -18,9 +18,10 @@ use tweak_ui::{
 
 use crate::{
     engines::Engines,
-    library::{GamePicker, Library, LibraryEvent, SourceMenu, pick_source, source_options, version_rows},
-    overlay::{Layer, overlay_hotkey},
-    run::{Ask, Runs, run_button},
+    hotkeys::Hotkeys,
+    library::{GamePicker, Library, LibraryEvent, pick_source, source_options, version_rows},
+    overlay::{InGame, Layer, overlay_hotkey},
+    run::{Ask, RunEvent, Runs, run_button},
     settings::Settings,
     trainer::{Trainers, title},
     ui::{
@@ -42,6 +43,7 @@ pub struct Hero {
     picker: Entity<GamePicker>,
     settings: Entity<Settings>,
     engines: Entity<Engines>,
+    hotkeys: Entity<Hotkeys>,
     /// The sources menu is open.
     menu: bool,
     /// The bar's sideways scroll, once it is wider than the pane.
@@ -59,6 +61,7 @@ impl Hero {
         picker: Entity<GamePicker>,
         settings: Entity<Settings>,
         engines: Entity<Engines>,
+        hotkeys: Entity<Hotkeys>,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&engines, |_, _, cx| cx.notify()).detach();
@@ -73,7 +76,19 @@ impl Hero {
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
         cx.observe(&layer, |_, _, cx| cx.notify()).detach();
-        Self { library, trainers, runs, ask, layer, picker, settings, engines, menu: false, scroll: ScrollHandle::new() }
+        cx.subscribe(&runs, |hero, _, event: &RunEvent, cx| {
+            if !hero.menu || !matches!(event, RunEvent::Ended | RunEvent::Failed) {
+                return;
+            }
+            let library = hero.library.read(cx);
+            if let Some(game) = library.opened().filter(|game| game.location().is_some())
+                && source_options(library, game, false).at(&Entry::Version).is_some()
+            {
+                hero.trainers.update(cx, |trainers, cx| trainers.load_releases(cx));
+            }
+        })
+        .detach();
+        Self { library, trainers, runs, ask, layer, picker, settings, engines, hotkeys, menu: false, scroll: ScrollHandle::new() }
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
@@ -112,7 +127,11 @@ impl Hero {
             })
             .ok();
         };
-        Dropdown::new(move |_| trigger, caption, options, usize::MAX, on_event).commands().align(Align::End).width(px(MENU)).open(self.menu)
+        let mut menu = Dropdown::new(move |_| trigger, caption, options, usize::MAX, on_event).commands().align(Align::End).width(px(MENU));
+        for at in 0..game.stores.len() {
+            menu = menu.icon(at, Icon::External.path());
+        }
+        menu.icon(game.stores.len(), Icon::FilePlus.path()).open(self.menu)
     }
 
     /// The art lies behind the actions: an outline needs the page under it.
@@ -182,22 +201,13 @@ impl Hero {
         let tk = tokens(cx);
         let trainers = self.trainers.read(cx);
         let held = self.runs.read(cx).holds(&game.id);
-        let modes: Vec<SharedString> = overlay_modes().map(|(_, caption)| t(cx, *caption)).collect();
-        let mode = overlay_modes().position(|(choice, _)| *choice == trainers.game_profile(&game.id).overlay());
-        let menu = match held {
-            true => SourceMenu {
-                options: vec![t(cx, key::PAGE_OVERLAY), t(cx, key::PAGE_HOTKEYS)],
-                actions: vec![Entry::Overlay, Entry::Hotkeys],
-                current: usize::MAX,
-                engine: usize::MAX,
-            },
-            false => source_options(self.library.read(cx), game, cx),
+        let source = source_options(self.library.read(cx), game, held);
+        let (overlay, version, hotkeys) = (source.at(&Entry::Overlay), source.at(&Entry::Version), source.at(&Entry::Hotkeys));
+        let (options, current, engine) = (source.options(cx), source.current, source.engine);
+        let releases_of = match trainers.releases(game) {
+            Some(client::Load::Ready(_)) if self.menu && version.is_some() => game.offer().map(|offer| offer.id.clone()),
+            _ => None,
         };
-        let (overlay, version, hotkeys) = (menu.at(&Entry::Overlay), menu.at(&Entry::Version), menu.at(&Entry::Hotkeys));
-        let switch = HOTKEYS.iter().position(|(on, _)| *on == trainers.game_profile(&game.id).hotkeys);
-        let SourceMenu { options, actions, current, engine } = menu;
-        let head = game.engine.as_ref().and_then(|engine| self.engines.read(cx).list().iter().find(|(on, _)| on.id == *engine));
-        let head = head.map(|(engine, _)| said(cx, &engine.name));
         let label = t(cx, key::PAGE_SOURCE);
         let more = action_icon("source", label.clone(), Icon::More, 15., tk.color.text_3, covered, cx);
         // The rows drawn are this game's, as they were then: a run may have started or another game opened since.
@@ -206,27 +216,31 @@ impl Hero {
         let on_event = move |event, window: &mut Window, cx: &mut App| {
             hero.update(cx, |hero, cx| {
                 match event {
+                    MenuEvent::Pick(_) | MenuEvent::PickIn(..) if !hero.menu || hero.library.read(cx).open_id() != Some(&id) => return,
                     MenuEvent::Pick(at) => {
                         hero.menu = false;
                         if !hero.runs.read(cx).holds(&id)
-                            && hero.library.read(cx).game(&id).is_some()
-                            && let Some(entry) = actions.get(at)
+                            && let Some(entry) = source.action(at)
                         {
                             pick_source(&hero.library, &hero.picker, id.clone(), entry.clone(), window, cx);
                         }
                     }
                     MenuEvent::PickIn(row, at) => {
                         hero.menu = false;
-                        match actions.get(row) {
+                        match source.action(row) {
                             Some(Entry::Overlay) => hero.set_overlay(&id, at, cx),
                             Some(Entry::Hotkeys) => hero.set_hotkeys(&id, at, cx),
-                            Some(Entry::Version) => hero.trainers.update(cx, |trainers, cx| trainers.choose_release(at, cx)),
+                            Some(Entry::Version) => {
+                                if let Some(trainer) = &releases_of {
+                                    hero.trainers.update(cx, |trainers, cx| trainers.choose_release(&id, trainer, at, cx));
+                                }
+                            }
                             _ => {}
                         }
                     }
                     MenuEvent::Open(open) => {
                         hero.menu = open;
-                        if open && !held {
+                        if open && version.is_some() {
                             hero.trainers.update(cx, |trainers, cx| trainers.load_releases(cx));
                         }
                     }
@@ -235,32 +249,47 @@ impl Hero {
             })
             .ok();
         };
-        let menu = Dropdown::new(move |_| more, label.clone(), options, current, on_event)
+        let labels = options.iter().map(|(label, _)| label.clone());
+        let mut menu = Dropdown::new(move |_| more, label.clone(), labels, current, on_event)
             .commands()
             .align(Align::End)
             .width(px(MENU))
             .open(self.menu);
-        let menu = menu.group(0, t(cx, key::PAGE_MENU_GAME), None);
-        let menu = match head {
-            Some(head) if !held => menu.group(engine, head, None),
-            _ => menu,
+        if !self.menu {
+            return menu.tip(tip(label));
+        }
+        for (at, (_, icon)) in options.into_iter().enumerate() {
+            menu = menu.icon(at, icon);
+        }
+        menu = menu.group(0, t(cx, key::PAGE_MENU_GAME), None);
+        if !held && let Some((active, _)) = self.engines.read(cx).list().iter().find(|(on, _)| Some(&on.id) == game.engine.as_ref()) {
+            menu = menu.group(engine, said(cx, &active.name), None);
+        }
+        if let Some(at) = version {
+            let shown = trainers.sheet(&game.id).and_then(|sheet| sheet.version.as_deref());
+            let (rows, current, caption) = version_rows(trainers.releases(game), shown, cx);
+            menu = menu.branch_metas(at, rows, current).when_some(caption, |menu, value| menu.meta(at, value));
+        }
+        let profile = trainers.game_profile(&game.id);
+        let summary = |caption, inherited| {
+            let value = t(cx, caption);
+            if inherited { tf(cx, key::PAGE_INHERITED, &[("value", Arg::Str(&value))]) } else { value }
         };
-        let menu = match version {
-            Some(at) => {
-                let shown = trainers.sheet(&game.id).and_then(|sheet| sheet.version.as_deref());
-                let (rows, current) = version_rows(trainers.releases(game), shown, cx);
-                menu.branch(at, rows, current)
+        if let Some(at) = overlay {
+            let own = profile.overlay();
+            let mode = InGame::preferred(own, self.settings.read(cx));
+            let selected = overlay_modes().position(|(choice, _)| *choice == own);
+            if let Some((_, caption)) = overlay_modes().find(|(choice, _)| *choice == Some(mode)) {
+                menu = menu.meta(at, summary(*caption, own.is_none()));
             }
-            None => menu,
-        };
-        let menu = match overlay {
-            Some(at) => menu.branch(at, modes, mode),
-            None => menu,
-        };
-        let menu = match hotkeys {
-            Some(at) => menu.branch(at, HOTKEYS.iter().map(|(_, caption)| t(cx, *caption)), switch),
-            None => menu,
-        };
+            menu = menu.branch(at, overlay_modes().map(|(_, caption)| t(cx, *caption)), selected);
+        }
+        if let Some(at) = hotkeys {
+            let selected = HOTKEYS.iter().position(|(on, _)| *on == profile.hotkeys);
+            let enabled = self.hotkeys.read(cx).enabled_for(&game.id, cx);
+            let value = summary(if enabled { key::ON } else { key::OFF }, profile.hotkeys.is_none());
+            menu = menu.meta(at, value).branch(at, HOTKEYS.iter().map(|(_, caption)| t(cx, *caption)), selected);
+        }
         menu.tip(tip(label))
     }
 

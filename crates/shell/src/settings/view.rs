@@ -10,7 +10,7 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Shade, WithTip, badge, clipped, dialog, hint, icon, rows, switch, tabs, text, tip},
+    widgets::{DialogHandle, Shade, badge, clipped, dialog, hint, rows, switch, tabs, text},
 };
 
 use super::{Folders, Prefs, Settings, Shown, appearance::section, fonts::Face, look_fields::LookFields, proxy::proxy_field};
@@ -64,9 +64,9 @@ const TABS: [(Tab, Key, &str); 10] = [
 ];
 
 impl Tab {
-    /// Every page with its name, in the rail's order.
-    pub fn all() -> impl Iterator<Item = (Tab, Key)> {
-        TABS.iter().map(|&(tab, name, _)| (tab, name))
+    /// Every page with its name and glyph, in the rail's order.
+    pub fn all() -> impl Iterator<Item = (Tab, Key, &'static str)> {
+        TABS.iter().copied()
     }
 }
 
@@ -116,6 +116,8 @@ pub struct SettingsView {
     pub(super) fields: Vec<Entity<InputState>>,
     pub(super) look_fields: LookFields,
     pub(super) proxy: Entity<InputState>,
+    /// The proxy last typed did not parse.
+    pub(super) proxy_refused: bool,
     pub(super) menu: Option<Menu>,
     /// Why the last look was not saved or renamed.
     pub(super) refused: Option<Refused>,
@@ -159,13 +161,14 @@ impl SettingsView {
         cx.subscribe_in(&folders, window, |view, folders, &Shown(at), window, cx| view.folder_shown(folders, at, window, cx)).detach();
         let look_fields = LookFields::new(window, cx);
         let proxy = proxy_field(window, cx);
-        let view = Self {
+        let mut view = Self {
             settings,
             folders,
             engines,
             fields: Vec::new(),
             look_fields,
             proxy,
+            proxy_refused: false,
             menu: None,
             refused: None,
             renaming: None,
@@ -291,27 +294,25 @@ impl SettingsView {
         let prefs = self.settings.read(cx).prefs();
         let (close_to_tray, hidden, ask_unconfirmed) = (!prefs.quit_on_close, prefs.hide_from_capture, !prefs.skip_unconfirmed_warning);
         let in_game = prefs.overlay_in_game() || client::wine();
-        let toggle = |id: &'static str, name: Key, about: Key, note: Option<Key>, on: bool, set: fn(&mut Prefs, bool)| {
-            noted(t(cx, name), t(cx, about), note.map(|note| t(cx, note)), cx).child(
+        let toggle = |id: &'static str, name: Key, about: Key, on: bool, set: fn(&mut Prefs, bool)| {
+            row(t(cx, name), t(cx, about), cx).child(
                 switch(id, t(cx, name), on, cx).on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| set(prefs, !on), cx))),
             )
         };
         // The in-game overlay is drawn in the game's own picture, which a capture takes whole.
-        let inside = in_game.then_some(key::HIDE_FROM_CAPTURE_INSIDE);
+        let capture = if in_game { key::HIDE_FROM_CAPTURE_INSIDE } else { key::HIDE_FROM_CAPTURE_HINT };
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .child(language)
-            .child(toggle("close-to-tray", key::CLOSE_TO_TRAY, key::CLOSE_TO_TRAY_HINT, None, close_to_tray, |p, on| p.quit_on_close = !on))
+            .child(toggle("close-to-tray", key::CLOSE_TO_TRAY, key::CLOSE_TO_TRAY_HINT, close_to_tray, |p, on| p.quit_on_close = !on))
             // On until ALWAYS PLAY was pressed in the question itself.
-            .child(toggle("unconfirmed-ask", key::RUN_UNCONFIRMED_ASK, key::RUN_UNCONFIRMED_ASK_HINT, None, ask_unconfirmed, |p, on| {
+            .child(toggle("unconfirmed-ask", key::RUN_UNCONFIRMED_ASK, key::RUN_UNCONFIRMED_ASK_HINT, ask_unconfirmed, |p, on| {
                 p.skip_unconfirmed_warning = !on
             }))
-            .child(toggle("hide-from-capture", key::HIDE_FROM_CAPTURE, key::HIDE_FROM_CAPTURE_HINT, inside, hidden, |p, on| {
-                p.hide_from_capture = on
-            }))
+            .child(toggle("hide-from-capture", key::HIDE_FROM_CAPTURE, capture, hidden, |p, on| p.hide_from_capture = on))
             .child(self.proxy_row(cx).border_b_0())
     }
 }
@@ -354,25 +355,15 @@ impl Render for SettingsView {
 
 /// A setting's name over what it does (none: no line).
 pub fn label(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
-    described(title, about.into(), None, false, None, cx)
+    described(title, about.into(), false, None, cx)
 }
 
-/// `note`: a yellow (i) after the name, the text in its tip.
 /// `cut`: the hint stays on one line, cut where the box ends, its whole in a tip.
-/// `after`: a mark of the caller's after the name and the note.
-fn described(
-    title: impl Into<SharedString>,
-    about: SharedString,
-    note: Option<SharedString>,
-    cut: bool,
-    after: Option<AnyElement>,
-    cx: &App,
-) -> Div {
+/// `after`: a mark of the caller's after the name.
+fn described(title: impl Into<SharedString>, about: SharedString, cut: bool, after: Option<AnyElement>, cx: &App) -> Div {
     let tk = tokens(cx);
-    // Ids of their own: a tab's rows share one id scope, and a tip is keyed by its id.
-    let note = note.map(|note| div().id(note.clone()).child(icon(Icon::Info.path(), 13., tk.color.warning.ink)).tip(tip(note)));
     let title = text(Text::Label, title, cx).text_color(tk.color.text_1);
-    let label = div().flex().flex_col().gap(px(3.)).child(h_flex().gap(tk.u(1.5)).child(title).children(note).children(after));
+    let label = div().flex().flex_col().gap(px(3.)).child(h_flex().gap(tk.u(1.5)).child(title).children(after));
     if about.is_empty() {
         return label;
     }
@@ -385,11 +376,6 @@ fn described(
 
 /// A setting's row: the control the caller adds keeps its width; the hint takes one line. Without one the row is tighter.
 pub fn row(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
-    noted(title, about, None, cx)
-}
-
-/// A `row` whose name carries a note: what matters to some of its users only.
-pub fn noted(title: impl Into<SharedString>, about: impl Into<SharedString>, note: Option<SharedString>, cx: &App) -> Div {
     let tk = tokens(cx);
     let about = about.into();
     let (least, pad) = if about.is_empty() { (0., 1.) } else { (56., 2.5) };
@@ -401,7 +387,7 @@ pub fn noted(title: impl Into<SharedString>, about: impl Into<SharedString>, not
         .gap(tk.u(4.))
         .border_b_1()
         .border_color(tk.color.stroke_1)
-        .child(described(title, about, note, true, None, cx).flex_1().min_w_0())
+        .child(described(title, about, true, None, cx).flex_1().min_w_0())
 }
 
 /// A store's row: its mark, name, what it holds and its size; the caller adds the action.
@@ -425,6 +411,6 @@ pub fn entry_with(
         .border_b_1()
         .border_color(tk.color.stroke_1)
         .children(mark.map(|mark| mark.square(10.)))
-        .child(described(title, about, None, false, tag, cx).flex_1().min_w_0())
+        .child(described(title, about, false, tag, cx).flex_1().min_w_0())
         .child(text(Text::Code, size, cx).text_color(tk.color.text_1))
 }

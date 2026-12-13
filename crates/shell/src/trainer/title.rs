@@ -12,7 +12,7 @@ use super::Trainers;
 use crate::ui::{
     assets::Icon,
     key,
-    text::{digits, t, tf},
+    text::{played, t, tf},
 };
 
 /// `role`: the name's text role (`Display`, `Headline`). `meta`: drawn under the name instead of its own.
@@ -74,15 +74,4 @@ fn meta(trainers: &Trainers, game: &Game, cx: &App) -> impl IntoElement {
             let sessions = tf(cx, key::TRAINER_SESSIONS, &[("count", Arg::Num(profile.sessions as f64))]);
             meta.child(slash()).child(text(Text::Meta, played(profile.played, cx), cx)).child(slash()).child(text(Text::Meta, sessions, cx))
         })
-}
-
-/// `42 MIN PLAYED`, then `1.2 H PLAYED`.
-fn played(secs: u64, cx: &App) -> SharedString {
-    match secs {
-        0..3600 => tf(cx, key::TRAINER_PLAYED_MIN, &[("count", Arg::Num((secs / 60) as f64))]),
-        _ => {
-            let hours = secs as f64 / 3600.;
-            tf(cx, key::TRAINER_PLAYED_HOURS, &[("hours", Arg::Str(&digits(cx, &format!("{hours:.1}")))), ("count", Arg::Num(hours))])
-        }
-    }
 }

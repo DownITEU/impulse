@@ -45,7 +45,7 @@ use crate::{
     help::{Bridge, Help},
     hotkeys::{HotkeySettings, Hotkeys},
     input::Input,
-    library::{GamePicker, Library, Sidebar, TablesList, sidebar_edge},
+    library::{Above, GamePicker, Library, Sidebar, TablesList, sidebar_edge},
     log_view::{LogEvent, LogView},
     map::{MapEvent, MapView, Maps},
     overlay::{Entered, Hud, InGame, Layer, OverlaySettings, pin_caps},
@@ -185,8 +185,10 @@ impl Page {
             ResourcesEvent::Cleared(_) => {}
         })
         .detach();
-        let pages = keys::settings_pages(cx.weak_entity());
-        let picker = cx.new(|_| GamePicker::new(library.clone(), pages));
+        let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
+        let (actions, game) = list::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
+        let above = Above { game, played: Box::new(list::history(trainers.clone())), pages: keys::settings_pages(cx.weak_entity()) };
+        let picker = cx.new(|_| GamePicker::new(library.clone(), above));
         let drops = {
             let page = cx.weak_entity();
             let covered: Covered = Box::new(move |window, cx| page.upgrade().is_none_or(|page| page.read(cx).covered(window, cx)));
@@ -195,13 +197,12 @@ impl Page {
         let in_game = cx.new(|cx| InGame::new(registry.clone(), &runs, &settings, &trainers, cx));
         let input = cx.new(|cx| Input::new(&runs, cx));
         let layer = cx.new(|cx| Layer::new(&paths, &runs, &settings, input.clone(), in_game.clone(), window, cx));
-        let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
-        let hero = cx.new(|cx| {
-            let (ask, layer, picker, settings, engines) = (ask.clone(), layer.clone(), picker.clone(), settings.clone(), switches.clone());
-            Hero::new(library.clone(), trainers.clone(), runs.clone(), ask, layer, picker, settings, engines, cx)
-        });
         let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input, window, cx));
         cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
+        let hero = cx.new(|cx| {
+            let (ask, layer, picker, settings, engines) = (ask.clone(), layer.clone(), picker.clone(), settings.clone(), switches.clone());
+            Hero::new(library.clone(), trainers.clone(), runs.clone(), ask, layer, picker, settings, engines, hotkeys.clone(), cx)
+        });
         let pin_caps = pin_caps(&layer, &hotkeys, &trainers, cx);
         let chip = cx.new(|cx| SyncChip::new(sync.clone(), cx));
         let map = cx.new(|cx| MapView::new(maps.clone(), &library, &paths, pin_caps, chip.clone().into(), window, cx));
@@ -266,7 +267,6 @@ impl Page {
         };
         let help = cx.new(|cx| Help::new(bridge, settings.clone(), window, cx));
         let marks = list::marks(trainers.clone(), runs.clone());
-        let actions = list::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
         let touring = {
             let help = help.clone();
             move |cx: &App| help.read(cx).touring(cx)

@@ -10,7 +10,9 @@ use i18n::Arg;
 use model::{Imported, Trust};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, Size, Variant, WithTip, button, clipped, dialog, hint, icon, icon_button, rows, text, tip},
+    widgets::{
+        DialogHandle, Press, Size, Variant, WithTip, button, button_with_icon, clipped, dialog, hint, icon, icon_button, rows, text, tip,
+    },
 };
 
 use super::{Library, ask_trust, save_trust, tables::toast_failure};
@@ -169,8 +171,16 @@ impl Render for TablesList {
         let tk = tokens(cx);
         let imports = self.library.read(cx).imports();
 
-        let import = button("sources-tables-import", t(cx, key::PAGE_TABLE_IMPORT), Variant::Outline, Role::Neutral, Size::Sm, cx)
-            .on_press(move |_, _, cx| crate::library::import(&library, None, source.clone(), None, cx));
+        let import = button_with_icon(
+            "sources-tables-import",
+            t(cx, key::PAGE_TABLE_IMPORT),
+            Icon::FileImport.path(),
+            Variant::Outline,
+            Role::Neutral,
+            Size::Sm,
+            cx,
+        )
+        .on_press(move |_, _, cx| crate::library::import(&library, None, source.clone(), None, cx));
         let header = section_head(key::PAGE_TABLES, imports.len(), cx).child(import);
         let body = if imports.is_empty() {
             h_flex()

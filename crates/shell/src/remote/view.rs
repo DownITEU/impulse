@@ -118,9 +118,16 @@ impl RemoteView {
                 cx.notify();
             });
         };
+        // The chosen one gone, say where the server is now; an empty list may be the first scan still running.
+        let serving = self.remote.read(cx).link().is_some();
+        let hint = match (lost.filter(|_| !networks.is_empty()), networks.iter().find(|network| network.routed)) {
+            (Some(_), Some(routed)) if serving => tf(cx, key::REMOTE_NETWORK_LOST_ON, &[("network", Arg::Str(&named(routed)))]),
+            (Some(_), _) => t(cx, key::REMOTE_NETWORK_LOST),
+            (None, _) => t(cx, key::REMOTE_NETWORK_HINT),
+        };
         let name = t(cx, key::REMOTE_NETWORK);
         let select = Dropdown::new(|label| select_face("remote-network", label, cx).w(px(240.)), name.clone(), labels, at, on_event);
-        Some(row(name, t(cx, key::REMOTE_NETWORK_HINT), cx).child(select.align(Align::End).open(self.menu)))
+        Some(row(name, hint, cx).child(select.align(Align::End).open(self.menu)))
     }
 
     /// What keeps phones out, with the way to let them in; nothing while they reach the server.

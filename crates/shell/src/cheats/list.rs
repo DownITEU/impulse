@@ -27,7 +27,7 @@ use crate::{
     run::{busy, ended_callout, run_note},
     ui::{
         assets::Icon,
-        input::filter,
+        input::{clear_filter, filter},
         key, notice_card,
         text::{failed, t, tf},
     },
@@ -130,7 +130,7 @@ impl CheatList {
         // While filtering, what matches stays open and no fold has anything to press (as the remote panel).
         let filtering = !query.is_empty() || refused.is_some();
         let profile = self.trainers.read(cx).trainer_profile(&game.id);
-        let lines = sheet.lines(filtering.then_some(&matches as &dyn Fn(usize) -> bool), &self.opened, &profile.hidden);
+        let listing = sheet.listing(filtering.then_some(&matches as &dyn Fn(usize) -> bool), &self.opened, &profile.hidden);
         let busy = busy(self.runs.read(cx), &game.id, cx);
         let kept = profile.save_mods.then_some(&profile.values);
         // The dock may hide the caps; the page shows them.
@@ -141,7 +141,8 @@ impl CheatList {
         let mut shown = 0;
         // The tours point at the first caps drawn.
         let mut capped = false;
-        let items: Vec<Row> = lines
+        let items: Vec<Row> = listing
+            .lines
             .into_iter()
             .map(|line| match line {
                 Line::Section { id, first, rows, live, folded } => {
@@ -178,14 +179,39 @@ impl CheatList {
                     .pl(tk.u(3.5))
                     .pr(tk.u(2.))
                     .gap(tk.u(2.5))
-                    .child(keycap("filter-key", t(cx, key::CHEATS_FILTER_KEY), cx))
-                    .child(text(Text::Meta, shown_text(shown, cx), cx).flex_none().text_color(tk.color.text_4))
+                    .map(|bar| {
+                        if self.filter.read(cx).value().is_empty() {
+                            bar.child(keycap("filter-key", t(cx, key::CHEATS_FILTER_KEY), cx))
+                        } else {
+                            bar.child(clear_filter("clear-mods", &self.filter, cx))
+                        }
+                    })
+                    .child(text(Text::Meta, shown_text(shown, listing.total, cx), cx).flex_none().text_color(tk.color.text_3))
                     .child(self.saved_bar(&game.id, sheet, running, cx))
-                    .child(self.list_menu(&game.id, sheet, printed, cx)),
+                    .child(self.list_menu(&game.id, sheet, printed, listing.hidden, cx)),
             )
             .rows(items)
             .when(shown == 0, |list| {
-                list.row(text(Text::Meta, t(cx, key::CHEATS_NO_MATCH), cx).px(tk.u(3.5)).py(tk.u(4.)).text_color(tk.color.text_4))
+                let message = match (listing.hidden, filtering) {
+                    (0, _) => key::CHEATS_NO_MATCH,
+                    (_, false) => key::CHEATS_ALL_HIDDEN,
+                    (_, true) => key::CHEATS_NO_VISIBLE_MATCH,
+                };
+                let row = h_flex()
+                    .flex_wrap()
+                    .gap(tk.u(2.))
+                    .px(tk.u(3.5))
+                    .py(tk.u(4.))
+                    .child(text(Text::Meta, t(cx, message), cx).text_color(tk.color.text_3));
+                list.row(row.when(listing.hidden > 0, |row| {
+                    let id = game.id.clone();
+                    row.child(
+                        button("show-categories", t(cx, key::CHEATS_MENU_RESET_FILTERS), Variant::Outline, Role::Neutral, Size::Sm, cx)
+                            .on_press(cx.listener(move |list, _, _, cx| {
+                                list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&id, None, cx))
+                            })),
+                    )
+                }))
             })
     }
 
@@ -216,7 +242,10 @@ impl CheatList {
     }
 }
 
-fn shown_text(shown: usize, cx: &Context<CheatList>) -> SharedString {
+fn shown_text(shown: usize, total: usize, cx: &Context<CheatList>) -> SharedString {
+    if shown < total {
+        return tf(cx, key::CHEATS_FILTERED, &[("shown", Arg::Num(shown as f64)), ("total", Arg::Num(total as f64))]);
+    }
     let padded = format!("{shown:02}");
     tf(cx, key::CHEATS_SHOWN, &[("shown", Arg::Str(&padded)), ("count", Arg::Num(shown as f64))])
 }

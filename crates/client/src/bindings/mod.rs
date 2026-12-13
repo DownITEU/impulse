@@ -9,6 +9,8 @@ use crate::storage::{Paths, Stored};
 
 mod numpad;
 
+pub use numpad::Adapted;
+
 /// Slot: VKs, or `null` for unbound; a missing slot is the source's.
 type Slots = BTreeMap<usize, Option<Vec<u16>>>;
 
@@ -94,11 +96,19 @@ impl Default for Saved {
 
 pub struct Store {
     saved: Stored<Saved>,
+    /// Per trainer, the session's last edit, from one count that never goes back: an older undo is stale.
+    edits: HashMap<Ref, u64>,
+    edit: u64,
 }
 
 impl Store {
     pub fn load(paths: &Paths) -> Self {
-        Self { saved: Stored::load(paths.hotkeys()) }
+        Self { saved: Stored::load(paths.hotkeys()), edits: HashMap::new(), edit: 0 }
+    }
+
+    fn touch(&mut self, trainer: &Ref) {
+        self.edit += 1;
+        self.edits.insert(trainer.clone(), self.edit);
     }
 
     pub fn enabled(&self) -> bool {
@@ -131,12 +141,14 @@ impl Store {
     pub fn forget(&mut self, trainer: &Ref) {
         if self.saved.trainers.contains_key(trainer) {
             self.saved.edit(|saved| saved.trainers.remove(trainer));
+            self.touch(trainer);
         }
     }
 
     /// Every slot goes back to its source's key; the switches stay.
     pub fn reset(&mut self) {
         self.saved.edit(|saved| saved.trainers.clear());
+        self.edits.clear();
     }
 
     /// The cheat's slots: the source's bindings with the user's choices laid over them. A default
@@ -172,6 +184,7 @@ impl Store {
                 saved.trainers.remove(trainer);
             }
         });
+        self.touch(trainer);
     }
 
     /// Binds `choice` to the slot `at` (cheat, slot) of `cheats`, or says why not. A held chord is bound only by the

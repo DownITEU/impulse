@@ -86,7 +86,7 @@ impl CheatList {
                     .h_full()
                     .gap(tk.u(1.5))
                     .when(collections.is_empty(), |bar| {
-                        bar.child(text(Text::Meta, t(cx, key::CHEATS_NO_COLLECTIONS), cx).text_color(tk.color.text_4))
+                        bar.child(text(Text::Meta, t(cx, key::CHEATS_COLLECTIONS_EMPTY), cx).text_color(tk.color.text_4))
                     })
                     .children(chips)
                     // The kit's scroller: inside the pane's, a plain one never gets the wheel.
@@ -136,7 +136,10 @@ impl CheatList {
                 })
                 .ok();
         };
-        let items = [Item::new(t(cx, key::CHEATS_EDIT)), Item::new(t(cx, key::CHEATS_DELETE)).danger()];
+        let items = [
+            Item::new(t(cx, key::CHEATS_EDIT)).icon(Icon::Edit.path()),
+            Item::new(t(cx, key::CHEATS_DELETE)).icon(Icon::Trash.path()).danger(),
+        ];
         context_menu(collection.name.clone(), chip, items, pick).open(self.menu == Some(menu), on_open)
     }
 

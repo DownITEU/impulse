@@ -13,17 +13,22 @@ use gpui_kit::{
 use model::Image;
 use tweak_ui::{
     Radius, Role, Text, tokens,
-    widgets::{Press, Side, WithTip, badge, clipped, control, dot, eyebrow, flush_row, list_row, ring, text, tip},
+    widgets::{
+        Press, Side, WithTip, badge, clipped, control, dot, eyebrow, flush_row, icon, icon_button, list_row, ring, text, tip, tipped,
+    },
 };
 
 use super::{CELL, Listed, Sidebar, badges::Mark};
 use crate::{
     settings::{Badges, Lead},
-    ui::art,
+    ui::{art, assets::Icon, key, text::t},
 };
+
+const GROUP: &str = "library-row";
 
 const TALL: f32 = 52.;
 const ROW: f32 = 40.;
+const STAR: f32 = 24.;
 /// A row's mark cell and lead: the badges start under the name.
 const MARK: f32 = 8.;
 const LEAD: f32 = 22.;
@@ -34,6 +39,7 @@ const DOT: f32 = 5.;
 /// What a row shows of its game.
 struct Face<'a> {
     game: &'a GameId,
+    away: Option<&'a model::Ref>,
     name: SharedString,
     /// Its accessible name: the name and its marks' words.
     label: SharedString,
@@ -46,65 +52,100 @@ struct Face<'a> {
 impl Sidebar {
     pub(super) fn game_row(&self, number: usize, listed: &Listed, rail: bool, cx: &mut Context<Self>) -> AnyElement {
         let game = &listed.game;
-        let (id, name) = (game.id.clone(), SharedString::from(&game.name));
         let face = Face {
             game: &game.id,
-            name: name.clone(),
+            away: None,
+            name: SharedString::from(&game.name),
             label: listed.label.clone(),
             thumbnail: game.thumbnail.as_ref(),
             faint: listed.faint,
             marks: &listed.marks,
         };
-        let key = ("game", listed.place);
-        let row = self
-            .row(key.into(), number, face, rail, cx)
-            .on_press(cx.listener(move |view, _, _, cx| view.library.update(cx, |library, cx| library.open(id.clone(), cx))));
-        match rail {
-            true => row.tip(tip(name).side(Side::Right)).into_any_element(),
-            false => row.into_any_element(),
-        }
+        let id = ("game", listed.place);
+        self.row(id.into(), number, face, rail, cx)
     }
 
-    /// A starred game not installed: `Not installed` framed under its name, or with dots at the row's end.
     pub(super) fn away_row(&self, number: usize, at: usize, rail: bool, cx: &mut Context<Self>) -> AnyElement {
-        let (away, key) = (&self.away[at], ("away", at));
-        let (record, id) = (away.record.clone(), away.id.clone());
-        let text_marks = self.look == Badges::Text && !rail;
+        let away = &self.away[at];
         let face = Face {
             game: &away.id,
+            away: Some(&away.record),
             name: away.name.clone(),
             label: away.label.clone(),
             thumbnail: away.thumbnail.as_ref(),
             faint: true,
-            marks: if text_marks { &self.not_installed } else { &[] },
+            marks: &self.not_installed,
         };
-        let row =
-            self.row(key.into(), number, face, rail, cx).on_press(cx.listener(move |view, _, _, cx| {
-                view.library.update(cx, |library, cx| library.browse(record.clone(), Some(id.clone()), cx))
-            }));
-        if rail {
-            return row.tip(tip(away.name.clone()).side(Side::Right)).into_any_element();
-        }
-        let tag = (self.look == Badges::Dots)
-            .then(|| text(Text::Tag, self.not_installed[0].word.clone(), cx).flex_none().text_color(tokens(cx).color.text_4));
-        row.children(tag).into_any_element()
+        let id = ("away", at);
+        self.row(id.into(), number, face, rail, cx)
     }
 
-    /// `id` is the row's identity: a sort moves its `number`, never it.
-    fn row(&self, id: ElementId, number: usize, face: Face, rail: bool, cx: &Context<Self>) -> Stateful<Div> {
+    /// The context target keeps its hover wash, not the open game's accent.
+    fn row(&self, id: ElementId, number: usize, face: Face, rail: bool, cx: &Context<Self>) -> AnyElement {
+        let tk = tokens(cx);
+        let (game, away) = (face.game.clone(), face.away.cloned());
         let current = Some(face.game) == self.library.read(cx).open_id();
-        let row = if rail {
-            let cell = list_row(id, current, cx).relative().size(px(CELL)).flex_none().justify_center();
+        let open = cx.listener(move |sidebar, _, _, cx| {
+            sidebar.library.update(cx, |library, cx| match &away {
+                Some(record) => library.browse(record.clone(), Some(game.clone()), cx),
+                None => library.open(game.clone(), cx),
+            })
+        });
+        let row = if rail { list_row(id.clone(), current, cx) } else { flush_row(id.clone(), current, cx) };
+        let row = row
+            .relative()
+            .flex_none()
+            .when(!current && self.row_menu.targets(face.game), |row| row.bg(tk.color.hover))
+            .on_mouse_down(MouseButton::Right, Self::on_right(face.game, cx));
+        if rail {
             let dots = (self.look != Badges::Hidden).then(|| dots(face.marks, cx)).flatten();
-            cell.child(thumb(face.thumbnail, face.faint, 28., cx)).children(dots.map(|dots| dots.top(px(3.)).right(px(3.))))
-        } else {
-            self.line(id, number, &face, current, cx)
-        };
-        control(row, Aria::Button, face.label, cx).on_mouse_down(MouseButton::Right, Self::on_right(face.game, cx))
+            let cell = row
+                .size(px(CELL))
+                .justify_center()
+                .child(thumb(face.thumbnail, face.faint, 28., cx))
+                .children(dots.map(|dots| dots.top(px(3.)).right(px(3.))));
+            return control(cell, Aria::Button, face.label.clone(), cx)
+                .on_press(open)
+                .tip(tip(face.label).side(Side::Right))
+                .into_any_element();
+        }
+        // Under the pointer, the name ends before the star laid over the row's end.
+        let hot = self.hot.as_ref() == Some(&id);
+        let line = self.line(number, &face, current, cx).when(hot, |line| line.pr(px(STAR) + tk.u(3.)));
+        let game = control(line, Aria::Button, face.label, cx).on_press(open);
+        let star = div().absolute().top_0().bottom_0().right(tk.u(1.5)).flex().items_center().child(self.star(face.game, cx));
+        row.group(GROUP)
+            .h(px(if self.look == Badges::Text { TALL } else { ROW }))
+            .on_hover(cx.listener(move |sidebar, over: &bool, _, cx| {
+                match over {
+                    true => sidebar.hot = Some(id.clone()),
+                    false if sidebar.hot.as_ref() == Some(&id) => sidebar.hot = None,
+                    false => return,
+                }
+                cx.notify();
+            }))
+            .child(game)
+            .child(star)
+            .into_any_element()
     }
 
-    /// A row of the open list: its mark, lead and name, and what it says of the game.
-    fn line(&self, id: ElementId, number: usize, face: &Face, current: bool, cx: &Context<Self>) -> Stateful<Div> {
+    fn star(&self, game: &GameId, cx: &App) -> impl IntoElement + use<> {
+        let tk = tokens(cx);
+        let (label, glyph, ink) = if self.marks.favorites.contains_key(game) {
+            (key::PAGE_UNSTAR, Icon::StarFill, tk.color.accent.ink)
+        } else {
+            (key::PAGE_STAR, Icon::Star, tk.color.text_3)
+        };
+        let (name, game, toggle) = (t(cx, label), game.clone(), self.row_menu.favorite());
+        icon_button("star", name.clone(), icon(glyph.path(), 14., ink), STAR, cx)
+            .opacity(0.)
+            .group_hover(GROUP, |style| style.opacity(1.))
+            .focus(|style| style.opacity(1.))
+            .on_press(move |_, _, cx| toggle(&game, cx))
+            .tip(tip(name).side(Side::Right))
+    }
+
+    fn line(&self, number: usize, face: &Face, current: bool, cx: &Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
         let name_color = match (current, face.faint) {
             (true, _) => tk.color.accent.ink,
@@ -122,36 +163,44 @@ impl Sidebar {
             h_flex().gap(px(4.)).min_w_0().overflow_hidden().children(words)
         });
         let lead = self.settings.read(cx).prefs().lead;
-        // The current row shows by its wash and name alone: the thumbnail takes the mark's place.
-        let body = if text_marks && lead == Lead::Thumbnail {
-            h_flex()
-                .gap(tk.u(2.5))
-                .child(thumb(face.thumbnail, face.faint, BIG, cx))
-                .child(v_flex().flex_1().min_w_0().gap(px(3.)).child(name).children(words))
+        let big = text_marks && lead == Lead::Thumbnail;
+        let lead = match lead {
+            Lead::Number => text(Text::Meta, format!("{number:02}"), cx).w(px(LEAD)).flex_none().text_color(if current {
+                tk.color.accent.ink
+            } else {
+                tk.color.text_4
+            }),
+            Lead::Thumbnail => thumb(face.thumbnail, face.faint, if big { BIG } else { LEAD }, cx),
+        };
+        let details = || tip(face.label.clone()).side(Side::Right);
+        let lead = if face.label == face.name { lead.into_any_element() } else { tipped("lead", lead, details()).into_any_element() };
+        let body = if big {
+            h_flex().gap(tk.u(2.5)).child(lead).child(v_flex().flex_1().min_w_0().gap(px(3.)).child(name).children(words))
         } else {
-            let lead = match lead {
-                Lead::Number => text(Text::Meta, format!("{number:02}"), cx)
-                    .w(px(LEAD))
-                    .flex_none()
-                    .text_color(if current { tk.color.accent.ink } else { tk.color.text_4 })
-                    .into_any_element(),
-                Lead::Thumbnail => thumb(face.thumbnail, face.faint, LEAD, cx).into_any_element(),
-            };
             let mark =
                 div().w(px(MARK)).flex_none().when(current, |cell| cell.child(div().size(px(6.)).flex_none().bg(tk.color.accent.base)));
             let line = h_flex().gap(tk.u(2.5)).min_w_0().child(mark).child(lead).child(name);
             v_flex().gap(px(3.)).child(line).children(words.map(|words| words.pl(px(MARK + LEAD) + tk.u(5.))))
         };
-        let corner = (self.look == Badges::Dots).then(|| dots(face.marks, cx)).flatten().map(|dots| dots.top(px(5.)).right(px(10.)));
-        // Edge to edge: the wash fills the list's width, the content stays where the list's padding put it.
-        flush_row(id, current, cx)
+        let row = h_flex()
+            .id("open")
             .relative()
-            .h(px(if text_marks { TALL } else { ROW }))
-            .flex_none()
-            .px(tk.u(4.))
+            .h_full()
+            .flex_1()
+            .min_w_0()
+            .pl(tk.u(4.))
+            .pr(tk.u(1.5))
             .gap(tk.u(2.))
-            .child(body.flex_1().min_w_0())
-            .children(corner)
+            .child(body.flex_1().min_w_0());
+        match self.look {
+            Badges::Dots if face.away.is_some() => {
+                row.child(text(Text::Tag, self.not_installed[0].word.clone(), cx).flex_none().text_color(tk.color.text_4))
+            }
+            Badges::Dots => {
+                row.children(dots(face.marks, cx).map(|dots| tipped("marks", dots.top_0().right_0().px(px(6.)).pt(px(5.)), details())))
+            }
+            _ => row,
+        }
     }
 }
 

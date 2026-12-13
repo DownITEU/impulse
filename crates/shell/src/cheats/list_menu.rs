@@ -2,13 +2,17 @@
 
 use client::{library::GameId, trainer::Sheet};
 use gpui_kit::{App, Context, IntoElement, SharedString, Window, base::Align, px};
-use tweak_ui::{
-    tokens,
-    widgets::{Dropdown, MenuEvent, WithTip, icon, icon_button, tip},
-};
+use i18n::Arg;
+use tweak_ui::widgets::{Dropdown, MenuEvent, WithTip, tip};
 
 use super::{CheatList, Menu, Printed};
-use crate::ui::{assets::Icon, dialog::ask, key, text::t};
+use crate::ui::{
+    assets::Icon,
+    dialog::ask,
+    key,
+    menu::list_options,
+    text::{t, tf},
+};
 
 /// The menu's least width.
 const MENU: f32 = 260.;
@@ -23,47 +27,59 @@ enum Pick {
 }
 
 impl CheatList {
-    pub(super) fn list_menu(&self, game: &GameId, sheet: &Sheet, printed: &Printed, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let tk = tokens(cx);
-        let label = t(cx, key::CHEATS_MENU);
-        let trigger = icon_button("list-menu", label.clone(), icon(Icon::Settings.path(), 15., tk.color.text_3), 28., cx);
+    pub(super) fn list_menu(
+        &self,
+        game: &GameId,
+        sheet: &Sheet,
+        printed: &Printed,
+        hidden_count: usize,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let label = match hidden_count {
+            0 => t(cx, key::CHEATS_MENU),
+            n => tf(cx, key::CHEATS_HIDDEN, &[("count", Arg::Num(n as f64))]),
+        };
         let open = self.menu == Some(Menu::List);
+        let trigger = list_options("list-menu", &label, Icon::Settings, hidden_count > 0, open, cx);
         let (hidden, hotkeys) = (&self.trainers.read(cx).trainer_profile(game).hidden, self.hotkeys.read(cx));
         // Rows are made only while it is open.
-        let sections: Vec<_> = if open { sheet.sections().collect() } else { Vec::new() };
-        let mut rows: Vec<(Pick, SharedString)> = Vec::new();
-        let mut categories = None;
-        if !sections.is_empty() {
-            let (ids, items): (_, Vec<_>) = sections
-                .iter()
-                .map(|&(id, first, count)| {
-                    let item = (printed.rows[first].section.clone(), !hidden.contains(id), Some(SharedString::from(count.to_string())));
-                    (id.to_owned(), item)
-                })
-                .unzip();
-            categories = Some((rows.len(), items));
-            rows.push((Pick::Categories(ids), t(cx, key::CHEATS_MENU_CATEGORIES)));
+        let mut rows = Vec::new();
+        let mut items = Vec::new();
+        if open {
+            let mut ids = Vec::new();
+            for (id, first, count) in sheet.sections() {
+                ids.push(id.to_owned());
+                items.push((printed.rows[first].section.clone(), !hidden.contains(id), Some(SharedString::from(count.to_string()))));
+            }
+            if !ids.is_empty() {
+                rows.push((Pick::Categories(ids), (key::CHEATS_MENU_CATEGORIES, Icon::Mods.path())));
+            }
         }
         let numpad = (open && hotkeys.adaptable(game, cx)).then_some(rows.len());
         if numpad.is_some() {
-            rows.push((Pick::Numpad, t(cx, key::CHEATS_MENU_NUMPAD)));
+            rows.push((Pick::Numpad, (key::CHEATS_MENU_NUMPAD, Icon::Keyboard.path())));
         }
         let resets = rows.len();
         if open && hotkeys.chose(game, cx) {
-            rows.push((Pick::ResetHotkeys, t(cx, key::CHEATS_MENU_RESET_HOTKEYS)));
+            rows.push((Pick::ResetHotkeys, (key::CHEATS_MENU_RESET_HOTKEYS, "icons/undo-2.svg")));
         }
-        if sections.iter().any(|(id, ..)| hidden.contains(*id)) {
-            rows.push((Pick::ResetFilters, t(cx, key::CHEATS_MENU_RESET_FILTERS)));
+        if open && hidden_count > 0 {
+            rows.push((Pick::ResetFilters, (key::CHEATS_MENU_RESET_FILTERS, Icon::Eye.path())));
         }
         let (picks, options): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
-        let mut menu = Dropdown::new(move |_| trigger, label.clone(), options, usize::MAX, on_pick(game, picks, cx))
+        let captions = options.iter().map(|&(key, _)| t(cx, key));
+        let mut menu = Dropdown::new(move |_| trigger, label.clone(), captions, usize::MAX, on_pick(game, picks, cx))
             .commands()
             .align(Align::End)
             .width(px(MENU))
             .open(open)
             .footer(resets);
-        if let Some((at, items)) = categories {
-            menu = menu.branch_checked(at, items);
+        for (at, (_, icon)) in options.into_iter().enumerate() {
+            menu = menu.icon(at, icon);
+        }
+        if !items.is_empty() {
+            let total = items.len();
+            menu = menu.meta(0, format!("{} / {total}", total - hidden_count)).branch_checked(0, items);
         }
         if let Some(at) = numpad {
             menu = menu.group(at, t(cx, key::CHEATS_MENU_KEYBOARD), None);

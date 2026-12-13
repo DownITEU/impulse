@@ -15,10 +15,11 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
-    widgets::{TextField, input as bare, text, text_field},
+    widgets::{Press, TextField, WithTip, icon, icon_button, input as bare, text, text_field, tip},
 };
 
 use super::{
+    assets::Icon,
     key,
     text::{Texts, t},
 };
@@ -91,6 +92,21 @@ pub fn choose_folder<V: 'static>(
         _ => {}
     })
     .detach();
+}
+
+/// Clearing programmatically sends no change event to the list.
+pub fn clear_filter<V: 'static>(id: &'static str, state: &Entity<InputState>, cx: &Context<V>) -> impl IntoElement + use<V> {
+    let label = t(cx, key::CLEAR_FILTER);
+    let state = state.clone();
+    icon_button(id, label.clone(), icon(Icon::Close.path(), 10., tokens(cx).color.text_3), 24., cx)
+        .on_press(cx.listener(move |_, _, window, cx| {
+            state.update(cx, |field, cx| {
+                field.set_value("", window, cx);
+                field.focus(window, cx);
+            });
+            cx.notify();
+        }))
+        .tip(tip(label))
 }
 
 /// The "/" before a filter.

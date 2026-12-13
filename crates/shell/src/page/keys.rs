@@ -50,12 +50,12 @@ impl Page {
 pub(super) fn settings_pages(page: WeakEntity<Page>) -> Commands {
     Box::new(move |cx| {
         let tag = t(cx, key::SETTINGS);
-        let command = |(tab, name)| {
+        let command = |(tab, name, icon)| {
             let page = page.clone();
             let run = move |window: &mut Window, cx: &mut App| {
                 page.update(cx, |page, cx| page.open_at(SettingsLink::Tab(tab), window, cx)).ok();
             };
-            Command { name: t(cx, name), tag: tag.clone(), run: Rc::new(run) }
+            Command { name: t(cx, name), tag: tag.clone(), icon, run: Rc::new(run) }
         };
         SettingsTab::all().map(command).collect()
     })

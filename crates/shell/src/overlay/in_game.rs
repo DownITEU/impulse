@@ -169,7 +169,12 @@ impl InGame {
     /// The live game's overlay: its own mode, else the app's; under Wine never over the game, where no window works.
     fn mode(&self, cx: &App) -> OverlayMode {
         let own = self.runs.read(cx).live().and_then(|game| self.trainers.read(cx).game_profile(game).overlay());
-        let app = if self.settings.read(cx).prefs().overlay_in_game() { OverlayMode::InGame } else { OverlayMode::Over };
+        Self::preferred(own, self.settings.read(cx))
+    }
+
+    /// The mode selected for a game, before any runtime fallback.
+    pub fn preferred(own: Option<OverlayMode>, settings: &Settings) -> OverlayMode {
+        let app = if settings.prefs().overlay_in_game() { OverlayMode::InGame } else { OverlayMode::Over };
         match own.unwrap_or(app) {
             OverlayMode::Over if client::wine() => OverlayMode::InGame,
             mode => mode,

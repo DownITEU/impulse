@@ -42,8 +42,6 @@ pub struct Look<'a> {
     /// Those on, in the app's order.
     pub engines: &'a [Engine],
     pub words: &'a Words,
-    /// Words under the name; else dots, which leave out what the faint name says.
-    pub text: bool,
     /// One engine on shows its own mark: the library has no catalog, so few of its games have a trainer.
     pub alone_marked: bool,
 }
@@ -84,7 +82,7 @@ pub fn marks(game: &Game, run: Run, look: &Look, count: impl Fn(&str, usize) -> 
             marks.push(Mark { word, role: engine.role, framed: !in_use(&engine) });
         }
     }
-    if none && look.text {
+    if none {
         marks.push(mark(&words.no_trainer, Role::Neutral, true));
     }
     (marks, none)

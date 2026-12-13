@@ -225,7 +225,7 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
     // An unsupported line's rows follow it: the wire holds them in the line.
     let mut held = 0;
     // The panel is its own view: it hides no section.
-    for line in sheet.lines(Some(&|_| true), &HashSet::new(), &BTreeSet::new()) {
+    for line in sheet.listing(Some(&|_| true), &HashSet::new(), &BTreeSet::new()).lines {
         let line = match line {
             Line::Section { id, first, .. } => {
                 let name = if id == PINNED { t(cx, key::CHEATS_PINNED) } else { section(&sheet.cheats()[first], cx) };

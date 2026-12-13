@@ -14,24 +14,30 @@ use std::{
     time::Duration,
 };
 
-pub use actions::Actions;
 use actions::RowMenu;
+pub use actions::{Actions, Favorite};
 use away::Away;
 use badges::{Engine, Look, Mark, Run, Words, hue, marks};
 use client::library::{Game, GameId};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Task, Window,
-    component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
+    AnyElement, App, Context, Div, ElementId, Entity, IntoElement, Render, SharedString, Task, Window,
+    component::{
+        h_flex,
+        input::{InputEvent, InputState},
+        scroll::ScrollableElement,
+        v_flex,
+    },
     div,
     prelude::*,
     px,
 };
 use i18n::Arg;
-use order::Played;
+pub use order::Played;
+pub(in crate::library) use order::order;
 use row::section_title;
 use tweak_ui::{
-    Role, Text, tokens,
-    widgets::{Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, grip, icon, pressable, text, tip},
+    Role, tokens,
+    widgets::{Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, grip, icon, pressable, tip},
 };
 
 use model::{Failure, Ref};
@@ -44,7 +50,7 @@ use crate::{
         assets::Icon,
         input::filter_input,
         key, notice_card,
-        text::{Texts, failed, t, text as said, tf},
+        text::{Texts, day, failed, played, t, text as said, tf},
     },
 };
 
@@ -131,6 +137,8 @@ pub struct Sidebar {
     /// The `⋮` menu is open.
     menu: bool,
     row_menu: RowMenu,
+    /// The row under the pointer: its name makes room for the star.
+    hot: Option<ElementId>,
     /// A starred game's that is not installed, made with the others.
     not_installed: [Mark; 1],
     /// As the user dragged it; the prefs keep it once it rests.
@@ -171,6 +179,13 @@ impl Sidebar {
         .detach();
         let (filter, typed) = filter_input(key::LIBRARY_FILTER, window, cx);
         typed.detach();
+        // A row the filter hides never says the pointer left it.
+        cx.subscribe(&filter, |sidebar, _, event: &InputEvent, _| {
+            if matches!(event, InputEvent::Change) {
+                sidebar.hot = None;
+            }
+        })
+        .detach();
         let width = settings.read(cx).prefs().sidebar.unwrap_or(WIDTH);
         let listing = listing(&settings, cx);
         cx.on_app_quit(|sidebar, cx| {
@@ -193,6 +208,7 @@ impl Sidebar {
             listing,
             menu: false,
             row_menu: RowMenu::new(actions),
+            hot: None,
             not_installed: [Mark { word: SharedString::default(), role: Role::Neutral, framed: true }],
             width,
             unsaved: false,
@@ -218,6 +234,8 @@ impl Sidebar {
     }
 
     fn relist(&mut self, cx: &App) {
+        // Row ids are places in the list, which may now be other games'.
+        self.hot = None;
         self.refresh_away(cx);
         let favorites = &self.marks.favorites;
         let games = self.library.read(cx).games().iter().enumerate().map(|(place, game)| {
@@ -248,9 +266,16 @@ impl Sidebar {
             Badges::Text if engines.len() < 2 => Badges::Dots,
             badges => badges,
         };
+        let history = |id| match (self.listing.sort, self.marks.played.get(id)) {
+            (Sort::LastPlayed, Some(&(at, _))) if at > 0 => {
+                day(cx, at).map(|date| tf(cx, key::LIBRARY_PLAYED_ON, &[("date", Arg::Str(&date))]))
+            }
+            (Sort::MostPlayed, Some(&(_, secs))) => Some(played(secs, cx)),
+            _ => None,
+        };
         self.not_installed[0].word = t(cx, key::TRAINER_NOT_INSTALLED);
         for away in &mut self.away {
-            away.label = label(&away.name, &self.not_installed);
+            away.label = label(&away.name, &self.not_installed, history(&away.id));
         }
         let words = Words {
             live: t(cx, key::LIBRARY_LIVE),
@@ -258,8 +283,7 @@ impl Sidebar {
             update: t(cx, key::LIBRARY_UPDATE),
             no_trainer: t(cx, key::LIBRARY_NO_TRAINER),
         };
-        let text = self.look == Badges::Text;
-        let look = Look { engines: &engines, words: &words, text, alone_marked: library.no_catalog() };
+        let look = Look { engines: &engines, words: &words, alone_marked: library.no_catalog() };
         let count =
             |tag: &str, held: usize| tf(cx, key::LIBRARY_ENGINE_COUNT, &[("engine", Arg::Str(tag)), ("count", Arg::Num(held as f64))]);
         let (live, waiting) = (self.marks.live.as_ref(), self.marks.waiting.as_ref());
@@ -273,7 +297,7 @@ impl Sidebar {
                 _ => Run::Idle,
             };
             (listed.marks, listed.faint) = marks(&listed.game, run, &look, count);
-            listed.label = label(&listed.game.name, &listed.marks);
+            listed.label = label(&listed.game.name, &listed.marks, history(&listed.game.id));
         }
     }
 
@@ -343,18 +367,20 @@ impl Sidebar {
         let press = cx.listener(|view, _, window, cx| view.picker.update(cx, |picker, cx| picker.add(window, cx)));
         let foot = h_flex().h(px(44.)).flex_none().border_t_1().border_color(tk.color.stroke_1);
         let name = t(cx, if rail { key::LIBRARY_ADD_GAME } else { key::LIBRARY_ADD });
+        // An icon takes no color from its parent: it lights with the face as the caption does.
+        let plus = icon(Icon::Plus.path(), if rail { 16. } else { 13. }, text_3).group_hover(GROUP, move |style| style.text_color(text_1));
         let add = pressable("add", name.clone(), Variant::Ghost, Role::Neutral, Size::Lg, cx)
+            .group(GROUP)
             .size_full()
             .rounded_none()
             .text_color(text_3)
-            .on_press(press);
+            .on_press(press)
+            .child(plus);
         if rail {
-            // An icon takes no color from its parent: it lights with the face as the caption does.
-            let plus = icon(Icon::Plus.path(), 16., text_3).group_hover(GROUP, move |style| style.text_color(text_1));
-            let add = add.group(GROUP).child(plus).tip(tip(name).side(Side::Right));
+            let add = add.tip(tip(name).side(Side::Right));
             return foot.child(anchor(anchor::ADD, add)).into_any_element();
         }
-        foot.child(anchor(anchor::ADD, add.justify_start().px(tk.u(4.)).child(name))).into_any_element()
+        foot.child(anchor(anchor::ADD, add.justify_start().px(tk.u(4.)).gap(tk.u(2.)).child(name))).into_any_element()
     }
 }
 
@@ -367,7 +393,8 @@ impl Render for Sidebar {
         let rail = shape == Shape::Rail;
         // The rail has no filter: what was typed waits for the list's return.
         let query = if rail { String::new() } else { self.filter.read(cx).value().to_lowercase() };
-        let count = self.sections.iter().map(Vec::len).sum();
+        let total = self.library.read(cx).games().len() + self.away.len();
+        let mut matches = 0;
         let sectioned = !self.sections[0].is_empty();
         let mut first = 1;
         let mut rows = Vec::new();
@@ -375,6 +402,7 @@ impl Render for Sidebar {
             let section = &self.sections[at];
             let shown: Vec<_> = (first..).zip(section).filter(|(_, entry)| self.search(entry).contains(&query)).collect();
             first += section.len();
+            matches += shown.len();
             if rail && !rows.is_empty() && !shown.is_empty() {
                 let tk = tokens(cx);
                 rows.push(div().flex_none().w(px(CELL)).my(tk.u(1.5)).border_t_1().border_color(tk.color.stroke_1).into_any_element());
@@ -387,14 +415,8 @@ impl Render for Sidebar {
             }));
         }
         let tk = tokens(cx);
-        if rows.is_empty() && self.sections.iter().any(|section| !section.is_empty()) {
-            rows.push(
-                text(Text::Meta, t(cx, key::LIBRARY_NO_MATCH), cx)
-                    .px(tk.u(4.))
-                    .py(tk.u(2.5))
-                    .text_color(tk.color.text_4)
-                    .into_any_element(),
-            );
+        if matches == 0 && total > 0 {
+            rows.push(self.no_matches(rail, &query, cx).into_any_element());
         }
         let top = tk.u(if rail { 2.5 } else { 1. });
         // The rail centers its cells whatever the density's margins.
@@ -409,16 +431,21 @@ impl Render for Sidebar {
             .w(px(width))
             .flex_none()
             .h_full()
-            .when(!rail, |bar| bar.child(self.head(count, cx)))
+            .when(!rail, |bar| bar.child(self.head(matches, total, cx)))
             .child(list)
             .child(self.add(rail, cx));
         self.with_actions(panel, cx).into_any_element()
     }
 }
 
-/// `name, Live, CE 2, Wand`: a row's accessible name.
-fn label(name: &str, marks: &[Mark]) -> SharedString {
-    marks.iter().fold(name.to_owned(), |label, mark| format!("{label}, {}", mark.word)).into()
+/// Shared by accessibility and the row's status tips.
+fn label(name: &str, marks: &[Mark], history: Option<SharedString>) -> SharedString {
+    let mut label = name.to_owned();
+    for detail in marks.iter().map(|mark| &mark.word).chain(history.iter()) {
+        label.push_str(", ");
+        label.push_str(detail);
+    }
+    label.into()
 }
 
 fn listing(settings: &Entity<Settings>, cx: &App) -> Listing {

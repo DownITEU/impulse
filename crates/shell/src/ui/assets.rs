@@ -41,6 +41,8 @@ icons! {
     Help = "help",
     Expand = "expand",
     Play = "play",
+    PlayOutline = "play-outline",
+    Filter = "filter",
     Check = "check",
     WinMin = "win-min",
     WinMax = "win-max",

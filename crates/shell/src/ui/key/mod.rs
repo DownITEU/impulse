@@ -30,6 +30,7 @@ pub const REVEAL: Key = Key("reveal");
 pub const PREVIOUS: Key = Key("previous");
 pub const NEXT: Key = Key("next");
 pub const CLOSE: Key = Key("close");
+pub const CLEAR_FILTER: Key = Key("clear-filter");
 pub const CANCEL: Key = Key("cancel");
 pub const DAY: Key = Key("day");
 pub const DONE: Key = Key("done");

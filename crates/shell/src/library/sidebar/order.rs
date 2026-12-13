@@ -32,7 +32,7 @@ fn key<'a>(entry: &'a Entry, away: &'a [Away]) -> (bool, &'a GameId, &'a str) {
 }
 
 /// Two games, each its id and lower-case name: by name, or by play first, those never played after by name.
-fn order(sort: Sort, played: &Played, (a, a_name): (&GameId, &str), (b, b_name): (&GameId, &str)) -> Ordering {
+pub(in crate::library) fn order(sort: Sort, played: &Played, (a, a_name): (&GameId, &str), (b, b_name): (&GameId, &str)) -> Ordering {
     let of = |id| {
         let (at, secs) = played.get(id).copied().unwrap_or_default();
         if sort == Sort::LastPlayed { at } else { secs }

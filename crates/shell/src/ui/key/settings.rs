@@ -70,6 +70,7 @@ pub const HIDE_FROM_CAPTURE_HINT: Key = Key("hide-from-capture-hint");
 pub const HIDE_FROM_CAPTURE_INSIDE: Key = Key("hide-from-capture-inside");
 pub const PROXY: Key = Key("proxy");
 pub const PROXY_HINT: Key = Key("proxy-hint");
+pub const PROXY_REFUSED: Key = Key("proxy-refused");
 pub const PROXY_PLACEHOLDER: Key = Key("proxy-placeholder");
 pub const MEDIA_PICTURES: Key = Key("media-pictures");
 pub const MEDIA_PICTURES_HINT: Key = Key("media-pictures-hint");

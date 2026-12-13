@@ -7,7 +7,7 @@ mod popover;
 mod scope;
 mod settings;
 
-use std::sync::Arc;
+use std::{cell::Cell, sync::Arc};
 
 use client::{
     bindings::{Choice, Store},
@@ -20,14 +20,20 @@ use futures::{
     channel::{mpsc, oneshot},
 };
 use gpui_kit::{App, Context, Entity, FocusHandle, Task, Window};
+use i18n::Arg;
 use keyhook::{Outcome, Step, Trigger};
 use model::{Chord, Ref};
+use tweak_ui::widgets::{Toasts, toast};
 
 use crate::{
     input::{Action, Input, Owner, Scope},
     library::{Library, LibraryEvent},
     run::{RunEvent, Runs},
     trainer::{TrainerEvent, Trainers},
+    ui::{
+        key,
+        text::{t, tf},
+    },
 };
 
 use clash::Conflict;
@@ -223,9 +229,23 @@ impl Hotkeys {
         let app: &App = cx;
         let Some(sheet) = self.trainers.read(app).sheet(game) else { return };
         let input = self.input.read(app);
-        self.store.adapt_numpad(&sheet.trainer, sheet.cheats(), |chord| input.taken(Owner::Trainer, chord));
+        let adapted = self.store.adapt_numpad(&sheet.trainer, sheet.cheats(), |chord| input.taken(Owner::Trainer, chord));
         let trainer = sheet.trainer.clone();
         self.rebound(&[trainer], cx);
+        let (Some(adapted), Some(toasts)) = (adapted, Toasts::of(window, cx)) else { return };
+        let said = tf(cx, key::CHEATS_NUMPAD_MOVED, &[("count", Arg::Num(adapted.moved as f64))]);
+        let (hotkeys, adapted) = (cx.weak_entity(), Cell::new(Some(adapted)));
+        let note = toast(said).action(t(cx, key::PAGE_UNDO), move |_, cx| {
+            let Some(adapted) = adapted.take() else { return };
+            hotkeys
+                .update(cx, |hotkeys, cx| {
+                    if let Some(trainer) = hotkeys.store.undo(adapted) {
+                        hotkeys.rebound(&[trainer], cx);
+                    }
+                })
+                .ok();
+        });
+        toasts.push(note, cx);
     }
 
     /// Lays the store's choices over the sheets of `held`, then binds the live run's anew when it is one of them: arming

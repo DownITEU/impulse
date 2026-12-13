@@ -4,7 +4,7 @@ use client::{
     Load,
     library::{
         Game, GameId,
-        sources::{Entry, Label, entries},
+        sources::{Entry, GAME_SETTINGS, Label, entries},
     },
 };
 use gpui_kit::{App, Entity, SharedString, Window};
@@ -18,64 +18,96 @@ use super::{
     tables::remove_from_game,
 };
 use crate::ui::{
+    assets::Icon,
     key,
     text::{t, text, tf},
 };
 
-/// The `⋯` menu of a game: its options, each row's action, the source in use and where the engine's group starts.
+/// The rows in display order, the source in use and where the engine's group starts.
 pub struct SourceMenu {
-    pub options: Vec<SharedString>,
-    pub actions: Vec<Entry>,
+    rows: Vec<(Entry, Label)>,
     pub current: usize,
     pub engine: usize,
 }
 
 impl SourceMenu {
     pub fn at(&self, entry: &Entry) -> Option<usize> {
-        self.actions.iter().position(|action| action == entry)
+        self.rows.iter().position(|(action, _)| action == entry)
+    }
+
+    pub fn action(&self, at: usize) -> Option<&Entry> {
+        self.rows.get(at).map(|(entry, _)| entry)
+    }
+
+    pub fn options(&self, cx: &App) -> Vec<(SharedString, &'static str)> {
+        self.rows.iter().map(|(_, label)| option(label, cx)).collect()
     }
 }
 
-pub fn source_options(library: &Library, game: &Game, cx: &App) -> SourceMenu {
-    let import =
-        game.engine.as_ref().and_then(|engine| library.import_kind(engine)).map(|(source, kind)| (source.clone(), kind.name.clone()));
-    let (entries, current, engine) = entries(game, import.as_ref());
-    let (actions, labels): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
-    SourceMenu { options: labels.iter().map(|label| caption(label, cx)).collect(), actions, current, engine }
+pub fn source_options(library: &Library, game: &Game, held: bool) -> SourceMenu {
+    let (entries, current, engine) = if held {
+        (GAME_SETTINGS.into(), usize::MAX, usize::MAX)
+    } else {
+        let import =
+            game.engine.as_ref().and_then(|engine| library.import_kind(engine)).map(|(source, kind)| (source.clone(), kind.name.clone()));
+        entries(game, import.as_ref())
+    };
+    SourceMenu { rows: entries, current, engine }
 }
 
-fn caption(label: &Label, cx: &App) -> SharedString {
+fn option(label: &Label, cx: &App) -> (SharedString, &'static str) {
     match label {
-        Label::Store(store) => store.clone().into(),
-        Label::Exe(file) => tf(cx, key::LIBRARY_SOURCE_EXE, &[("file", Arg::Str(file))]),
-        Label::Add => t(cx, key::LIBRARY_SOURCE_ADD),
-        Label::Change => t(cx, key::LIBRARY_SOURCE_CHANGE),
-        Label::Remove => t(cx, key::LIBRARY_SOURCE_REMOVE),
-        Label::Trainer => t(cx, key::LIBRARY_SOURCE_TRAINER),
-        Label::OwnTrainer => t(cx, key::LIBRARY_SOURCE_OWN_TRAINER),
-        Label::Import(name) => tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, name)))]),
-        Label::Unimport => t(cx, key::PAGE_TABLE_REMOVE),
-        Label::Version => t(cx, key::LIBRARY_SOURCE_VERSION),
-        Label::Overlay => t(cx, key::PAGE_OVERLAY),
-        Label::Hotkeys => t(cx, key::PAGE_HOTKEYS),
+        Label::Store(store) => (store.clone().into(), "icons/hard-drive.svg"),
+        Label::Exe(file) => (tf(cx, key::LIBRARY_SOURCE_EXE, &[("file", Arg::Str(file))]), Icon::File.path()),
+        Label::Add => (t(cx, key::LIBRARY_SOURCE_ADD), Icon::File.path()),
+        Label::Change => (t(cx, key::LIBRARY_SOURCE_CHANGE), Icon::Edit.path()),
+        Label::Remove => (t(cx, key::LIBRARY_SOURCE_REMOVE), Icon::Minus.path()),
+        Label::Trainer => (t(cx, key::LIBRARY_SOURCE_TRAINER), "icons/replace.svg"),
+        Label::OwnTrainer => (t(cx, key::LIBRARY_SOURCE_OWN_TRAINER), "icons/undo-2.svg"),
+        Label::Import(name) => (tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, name)))]), Icon::FileImport.path()),
+        Label::Unimport => (t(cx, key::PAGE_TABLE_REMOVE), Icon::Minus.path()),
+        Label::Version => (t(cx, key::LIBRARY_SOURCE_VERSION), Icon::Clock.path()),
+        Label::Overlay => (t(cx, key::PAGE_OVERLAY_MODE), Icon::Layers.path()),
+        Label::Hotkeys => (t(cx, key::PAGE_HOTKEYS), Icon::Keyboard.path()),
     }
 }
 
-/// The Version row's list: each release's day and mods, the newest marked; and the one shown, if listed.
-pub fn version_rows(releases: Option<&Load<Vec<TrainerVersion>>>, shown: Option<&str>, cx: &App) -> (Vec<SharedString>, Option<usize>) {
-    let note = |key| (vec![t(cx, key)], None);
+/// A Version row: its date, then its mod count.
+type Release = (SharedString, Option<SharedString>);
+
+/// Only a release matching the displayed sheet can supply the Version menu's check and caption.
+pub fn version_rows(
+    releases: Option<&Load<Vec<TrainerVersion>>>,
+    shown: Option<&str>,
+    cx: &App,
+) -> (Vec<Release>, Option<usize>, Option<SharedString>) {
+    let note = |key| (vec![(t(cx, key), None)], None, None);
     match releases {
         None | Some(Load::Pending) => note(key::LIBRARY_VERSION_LOADING),
         Some(Load::Failed(_)) => note(key::LIBRARY_VERSION_NONE),
         Some(Load::Ready(releases)) if releases.is_empty() => note(key::LIBRARY_VERSION_NONE),
         Some(Load::Ready(releases)) => {
-            let row = |(at, release): (usize, &TrainerVersion)| {
-                let day = release.released.as_deref().map_or("", |date| date.get(..10).unwrap_or(date));
-                let key = if at == 0 { key::LIBRARY_VERSION_LATEST } else { key::LIBRARY_VERSION_ROW };
-                tf(cx, key, &[("date", Arg::Str(day)), ("count", Arg::Num(release.cheats.into()))])
-            };
-            let current = releases.iter().position(|release| Some(release.id.as_str()) == shown);
-            (releases.iter().enumerate().map(row).collect(), current)
+            let mut current = None;
+            let mut caption = None;
+            let mut rows = Vec::with_capacity(releases.len());
+            for (at, release) in releases.iter().enumerate() {
+                let day = release.released.as_deref().map(|date| date.get(..10).unwrap_or(date)).filter(|day| !day.is_empty());
+                let label = match (at, day) {
+                    (0, Some(day)) => tf(cx, key::LIBRARY_VERSION_NEWEST, &[("date", Arg::Str(day))]),
+                    (0, None) => t(cx, key::LIBRARY_VERSION_CURRENT_LATEST),
+                    (_, Some(day)) => day.into(),
+                    (_, None) => t(cx, key::LIBRARY_VERSION_UNDATED),
+                };
+                rows.push((label, Some(tf(cx, key::TRAINER_MODS, &[("count", Arg::Num(release.cheats.into()))]))));
+                if current.is_none() && Some(release.id.as_str()) == shown {
+                    current = Some(at);
+                    caption = match at {
+                        0 => Some(t(cx, key::LIBRARY_VERSION_CURRENT_LATEST)),
+                        _ => day.map(SharedString::from),
+                    };
+                }
+            }
+            (rows, current, caption)
         }
     }
 }

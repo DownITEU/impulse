@@ -374,8 +374,16 @@ impl CheatList {
                     ),
             )
             .child(
-                button("reset-mods", t(cx, key::CHEATS_RESET), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                    .on_press_unless(!resettable, cx.listener(|list, _, _, cx| list.reset_mods(cx))),
+                // Live, every mod, filtered or not; idle, the saved ones.
+                button(
+                    "reset-mods",
+                    t(cx, if running { key::CHEATS_RESET_ALL } else { key::CHEATS_CLEAR_SAVED }),
+                    Variant::Outline,
+                    Role::Neutral,
+                    Size::Sm,
+                    cx,
+                )
+                .on_press_unless(!resettable, cx.listener(|list, _, _, cx| list.reset_mods(cx))),
             )
     }
 }

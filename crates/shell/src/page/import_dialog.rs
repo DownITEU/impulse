@@ -111,6 +111,10 @@ impl ImportDialog {
             (None, Doing::Import { .. }) => (named(key::IMPORT_TITLE), None),
             (None | Some(Ok(Done::Replaced(_))), Doing::Replace(_)) => (named(key::IMPORT_REPLACE_TITLE), None),
             (Some(Ok(Done::Imported { linked: true, imported })), _) => (named_as(cx, key::LIBRARY_IMPORTED, imported), tile_ok()),
+            // Meant for the game, but it was running or gone.
+            (Some(Ok(Done::Imported { imported, .. })), Doing::Import { game: Some(_), .. }) => {
+                (named_as(cx, key::IMPORT_UNLINKED, imported), tile_ok())
+            }
             (Some(Ok(Done::Imported { imported, .. })), _) => (named_as(cx, key::IMPORT_DONE, imported), tile_ok()),
             (Some(Ok(_)), _) => (named(key::IMPORT_REPLACE_TITLE), None),
             (Some(Err(_)), Doing::Import { .. }) => (t(cx, key::IMPORT_FAILED), tile_failed()),

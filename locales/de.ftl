@@ -8,6 +8,7 @@ reveal = Passwort anzeigen
 previous = Zurück
 next = Weiter
 close = Schließen
+# clear-filter = Clear filter
 cancel = Abbrechen
 # done = Done
 # day ={ $day } { $month ->
@@ -82,7 +83,9 @@ page-add-manually = Spiel manuell hinzufügen...
 page-signed-out = Nicht angemeldet
 page-admin = Läuft als Administrator: Spiele mit Administratorrechten verbinden sich ebenfalls
 page-overlay = Overlay
+# page-overlay-mode = Overlay mode
 # page-hotkeys = Hotkeys
+# page-inherited = { $value } · Default
 page-star = Zu Favoriten hinzufügen
 page-unstar = Aus Favoriten entfernen
 page-folder = Spielordner öffnen
@@ -95,7 +98,7 @@ page-source = Spieloptionen
 # page-tabs-locked = The engine can't change during a run
 # page-tables = Tables
 # page-tables-yours = Your tables
-# page-table-import = + Import table…
+# page-table-import = Import table…
 # page-table-all = All tables
 # page-table-settings = Settings
 # page-table-remove = Remove from this game
@@ -192,7 +195,10 @@ page-restore = Wiederherstellen
 library-favorites = Favoriten
 library-games = Spiele
 library-no-match = Keine Treffer
-library-add = + Spiel
+# library-filtered = { $shown } of { $total }
+# library-no-trainers = Hidden by the trainer filter
+# library-show-all = Include all games
+library-add = Spiel
 library-add-game = Spiel hinzufügen
 library-resize = Größe der Spieleliste ändern
 library-live = Live
@@ -202,8 +208,10 @@ library-live = Live
 # library-engine-count = { $engine } { $count }
 # library-menu = List options
 # library-actions = Game actions
+# library-start-alone = Start without mods
 # library-sort = Sort
 # library-sort-played = Last played
+# library-played-on = Last played { $date }
 # library-sort-most = Most played
 # library-sort-name = Name A-Z
 # library-sort-name-back = Name Z-A
@@ -215,6 +223,7 @@ library-empty-tag = [ Keine Spiele ]
 library-empty = Keine installierten Spiele gefunden
 library-empty-body = Impulse sucht in Steam, Epic, GOG, Ubisoft, Xbox, Rockstar und EA nach installierten Spielen mit Trainer.
 library-source-exe = EXE  { $file }
+# outdated, English now: Add .exe
 library-source-add = + .exe
 library-source-change = .exe ändern
 library-source-remove = .exe entfernen
@@ -227,6 +236,7 @@ library-source-own-trainer = Eigener Trainer
 # import-title = Importing { $name }
 # import-replace-title = Replace { $name }?
 # import-done = { $name } imported
+# import-unlinked = { $name } imported, not set as this game's trainer
 # import-failed = Not imported
 # import-replace-failed = The new file was not used
 # import-copied = { $done } of { $total }
@@ -281,8 +291,9 @@ library-source-own-trainer = Eigener Trainer
 # code-keep-off = Keep them off
 # code-trust = Trust this table
 library-source-version = Version
-library-version-row = { $date } · { $count } Mods
-library-version-latest = { $date } · { $count } Mods · neueste
+# library-version-current-latest = Latest
+# library-version-newest = { $date } (latest)
+# library-version-undated = Undated
 library-version-loading = Wird geladen...
 library-version-none = Keine Versionen aufgeführt
 
@@ -301,6 +312,8 @@ picker-find-title = Spiel finden
 # outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
 picker-find = Alle Trainer nach Name · ↑ ↓ zum Wählen, Enter zum Öffnen
 # picker-switch = Switch to { $engine }
+# picker-recent = Recent
+# picker-none = Nothing found
 # add-program = Program
 # add-trainer = Trainer
 # add-change = Change
@@ -351,6 +364,10 @@ cheats-shown = { $count ->
     [one] { $shown } Mod
    *[other] { $shown } Mods
 }
+# cheats-filtered = { $shown } of { $total } mods
+# cheats-hidden = List options · { $count } hidden
+# cheats-all-hidden = All categories are hidden
+# cheats-no-visible-match = No matches in visible categories
 cheats-no-match = Keine passenden Mods
 cheats-updated = Spiel-Update
 cheats-updated-body = Der Trainer unterstützt die aktuelle Spielversion noch nicht. Manche Mods funktionieren eventuell erst nach einem Trainer-Update.
@@ -375,14 +392,20 @@ cheats-save = Speichern
 cheats-saved = Gespeichert { $saved }
 cheats-save-tip = Mods, die am Ende einer Sitzung aktiv sind, werden beim nächsten Start wieder aktiviert.
 cheats-reset = Reset
+# cheats-reset-all = Reset all
+# cheats-clear-saved = Clear saved
 # cheats-menu = List options
 # cheats-menu-categories = Categories
 # cheats-menu-keyboard = Keyboard
 # cheats-menu-numpad = Move numpad keys to Alt + digits
+# cheats-numpad-moved = { $count ->
+#     [one] Moved { $count } key off the numpad
+#    *[other] Moved { $count } keys off the numpad
+# }
 # cheats-menu-reset-hotkeys = Reset hotkeys
 # cheats-menu-reset-filters = Show all categories
 # cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
-cheats-no-collections = Keine Sammlungen
+# cheats-collections-empty = No collections: turn mods on, then press +
 cheats-collect-tip = Speichert die aktuell aktiven Mods als Sammlung.
 cheats-edit = Bearbeiten
 cheats-delete = Löschen
@@ -430,6 +453,10 @@ hotkeys-shared-tip = ein anderer Mod hat diesen Hotkey auch: beide werden ausgel
 ## Trainer
 
 trainer-none = Kein Trainer
+# outdated, English now: { $count ->
+#     [one] { $count } mod
+#    *[other] { $count } mods
+# }
 trainer-mods = { $count ->
     [one] { $count } Mod
    *[other] { $count } Mods
@@ -912,10 +939,12 @@ close-to-tray = In den Tray
 close-to-tray-hint = Beim Schließen läuft Impulse im Tray weiter. Beenden über das Tray-Symbol.
 hide-from-capture = In Aufnahmen ausblenden
 hide-from-capture-hint = Das Impulse-Fenster bleibt in Screenshots, Aufnahmen und Streams ausgeblendet.
+# outdated, English now: hides the window only: the in-game overlay is still captured
 hide-from-capture-inside = Das Overlay im Spiel gehört zum Bild des Spiels: Nur das Impulse-Fenster wird ausgeblendet, nicht das, was Impulse im Spiel zeichnet.
 # proxy = Proxy
 # proxy-hint = for downloads, updates and Drive; empty follows the system's
 # proxy-placeholder = host:port
+# proxy-refused = Not a proxy address: the last one stays in use
 folder-path = Pfad zum Ordner
 folder-select = Ordner wählen
 folder-choices = Gefundene Ordner
@@ -1064,6 +1093,8 @@ remote-failed = keine nutzbare Netzwerkadresse gefunden
 # remote-network-auto = Automatic
 # remote-network-auto-on = Automatic ({ $network })
 # remote-network-adapter = { $adapter } · { $address }
+# remote-network-lost = Not on this PC now
+# remote-network-lost-on = Not on this PC now: serving on { $network }
 remote-devices = Geräte
 remote-devices-hint = gekoppelte Handys und Browser; beim Entkoppeln endet der Zugriff sofort
 remote-no-devices = noch kein Gerät
@@ -1329,6 +1360,7 @@ wand-part-browser-about = Microsofts Browser für die Anmeldung, ca. 300 MB
 # tables-folder = Cheat Engine folder
 # tables-folder-hint = where cheat tables' Cheat Engine is copied from
 # tables-folder-empty = no Cheat Engine in this folder
+# tables-folder-ours = this is Impulse's own copy, pick the Cheat Engine install
 # tables-part-about = runs cheat tables, about 90 MB
 # tables-part-site = Download it from its maker's site
 # tables-read-failed = Cheat Engine could not read this table

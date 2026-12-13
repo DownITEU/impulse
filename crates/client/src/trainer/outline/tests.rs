@@ -47,7 +47,7 @@ fn drawn_but(sheet: &Sheet, shows: Option<&dyn Fn(usize) -> bool>, opened: &[&st
         Line::Unsupported { id, rows, open, .. } => format!("u:{id} {rows:?}{}", if open { " open" } else { "" }),
         Line::Row { index, level, depth, number } => format!("r:{index} {level} {depth} {number}"),
     };
-    sheet.lines(shows, &opened, &hidden).into_iter().map(short).collect()
+    sheet.listing(shows, &opened, &hidden).lines.into_iter().map(short).collect()
 }
 
 #[test]
@@ -60,6 +60,55 @@ fn a_hidden_section_draws_nothing_and_the_numbers_after_it_stay() {
         drawn_but(&sheet, None, &[], &["world", PINNED]),
         [format!("s:{PINNED} 1"), "r:2 0 0 1".into(), "s:inv 1".into(), "r:0 0 0 2".into(), "s:skills 1".into(), "r:3 0 0 4".into()]
     );
+}
+
+/// `(total, hidden)` of a listing.
+fn counted(sheet: &Sheet, shows: Option<&dyn Fn(usize) -> bool>, hidden: &[&str]) -> (usize, usize) {
+    let hidden: BTreeSet<String> = hidden.iter().map(|id| (*id).to_owned()).collect();
+    let listing = sheet.listing(shows, &HashSet::new(), &hidden);
+    (listing.total, listing.hidden)
+}
+
+#[test]
+fn a_listing_counts_every_row_but_actions_and_the_sections_it_skipped() {
+    let mut sheet = sheet(vec![
+        row("a", &["inv"]),
+        action("a", row("a/freeze", &["inv"])),
+        unsupported(row("b", &["inv"])),
+        row("c", &["world"]),
+        row("d", &["skills"]),
+    ]);
+    sheet.folded = ["inv".to_owned()].into();
+    assert_eq!(counted(&sheet, None, &[]), (4, 0), "folds hide no row from the total");
+    assert_eq!(counted(&sheet, None, &["inv", "skills"]), (4, 2), "a skipped section counts once, not its rows");
+}
+
+#[test]
+fn a_hidden_id_without_a_section_skips_nothing() {
+    let sheet = sheet(vec![row("a", &["inv"]), row("b", &["world"])]);
+    assert_eq!(counted(&sheet, None, &["gone", "old"]), (2, 0), "ids left from another trainer");
+    assert_eq!(counted(&sheet, None, &["gone", "world"]), (2, 1));
+}
+
+#[test]
+fn with_every_row_pinned_no_section_is_left_to_hide() {
+    let mut sheet = sheet(vec![row("a", &["inv"]), row("b", &["world"])]);
+    sheet.pinned = [0, 1].into();
+    assert_eq!(sheet.sections().count(), 0);
+    assert_eq!(counted(&sheet, None, &["inv", "world", PINNED]), (2, 0), "Pinned is never hidden, and the others hold no row");
+    assert_eq!(drawn_but(&sheet, None, &[], &["inv", PINNED]), [format!("s:{PINNED} 2"), "r:0 0 0 1".into(), "r:1 0 0 2".into()]);
+}
+
+#[test]
+fn a_filter_leaves_the_total_and_the_hidden_count_alone() {
+    let mut sheet = sheet(vec![row("a", &["inv"]), row("b", &["inv"]), row("c", &["world"]), row("d", &["skills"])]);
+    sheet.pinned = [3].into();
+    let shows = |index: usize| index == 1;
+    assert_eq!(counted(&sheet, Some(&shows), &["world"]), (4, 1));
+    let none = |_: usize| false;
+    assert_eq!(counted(&sheet, Some(&none), &["world", "inv"]), (4, 2), "a section is skipped though no row would show in it");
+    let listing = sheet.listing(Some(&shows), &HashSet::new(), &BTreeSet::new());
+    assert_eq!(listing.lines.iter().filter(|line| matches!(line, Line::Row { .. })).count(), 1);
 }
 
 #[test]

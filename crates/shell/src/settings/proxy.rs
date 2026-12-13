@@ -1,12 +1,16 @@
 //! The proxy downloads and Drive take: `Settings` keeps it and puts it in force, the APP tab's field edits it. The field
-//! keeps it on Enter or blur, then shows the one in force: one that did not parse goes back.
+//! keeps it on Enter or blur, then shows the one in force; one that did not parse stays to be fixed, said so.
 
 use gpui_kit::{
     Context, Div, Entity, Window,
-    component::input::{InputEvent, InputState},
+    component::{
+        input::{InputEvent, InputState},
+        v_flex,
+    },
     prelude::*,
     px,
 };
+use tweak_ui::{Text, tokens, widgets::text};
 
 use super::{Settings, SettingsView, view::row};
 use crate::ui::{
@@ -20,12 +24,15 @@ impl Settings {
         &self.prefs.proxy
     }
 
-    /// Puts the proxy in force and saves it; one that does not parse is neither.
-    pub fn set_proxy(&mut self, address: &str, cx: &mut Context<Self>) {
+    /// Puts the proxy in force and saves it; one that does not parse is neither, and `false`.
+    pub fn set_proxy(&mut self, address: &str, cx: &mut Context<Self>) -> bool {
+        // Parsed even when unchanged: a hand-edited file may hold one never put in force.
         let address = address.trim();
-        if address != self.prefs.proxy && fetch::set_proxy(address).is_ok() {
+        let parsed = fetch::set_proxy(address).is_ok();
+        if parsed && address != self.prefs.proxy {
             self.edit(|prefs| prefs.proxy = address.to_owned(), cx);
         }
+        parsed
     }
 }
 
@@ -52,18 +59,26 @@ pub(super) fn proxy_field(window: &mut Window, cx: &mut Context<SettingsView>) -
 
 impl SettingsView {
     pub(super) fn proxy_row(&self, cx: &Context<Self>) -> Div {
-        let name = t(cx, key::PROXY);
-        row(name.clone(), t(cx, key::PROXY_HINT), cx).child(field(&self.proxy, name, cx).w(px(240.)))
+        let (tk, name) = (tokens(cx), t(cx, key::PROXY));
+        // Never the address itself: it may hold a password.
+        let refused = self.proxy_refused.then(|| text(Text::Hint, t(cx, key::PROXY_REFUSED), cx).text_color(tk.color.danger.ink));
+        let field = v_flex().items_end().gap(tk.u(1.)).child(field(&self.proxy, name.clone(), cx).w(px(240.))).children(refused);
+        row(name, t(cx, key::PROXY_HINT), cx).child(field)
     }
 
+    /// A proxy that does not parse stays in the field, said so, while the one before stays in force.
     fn keep_proxy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let address = self.proxy.read(cx).value().to_string();
-        self.settings.update(cx, |settings, cx| settings.set_proxy(&address, cx));
-        self.proxy_follows(window, cx);
+        match self.settings.update(cx, |settings, cx| settings.set_proxy(&address, cx)) {
+            true => self.proxy_follows(window, cx),
+            false => self.proxy_refused = true,
+        }
+        cx.notify();
     }
 
     /// The field shows the proxy kept.
-    pub(super) fn proxy_follows(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn proxy_follows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.proxy_refused = false;
         let kept = self.settings.read(cx).proxy().to_owned();
         if self.proxy.read(cx).value() != kept.as_str() {
             self.proxy.update(cx, |state, cx| state.set_value(kept, window, cx));

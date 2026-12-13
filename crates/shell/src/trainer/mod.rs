@@ -167,13 +167,18 @@ impl Trainers {
         cx.notify();
     }
 
-    /// The open game's trainer as its `at`-th release, from the list `releases` shows.
-    pub fn choose_release(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(game) = self.library.read(cx).opened().cloned() else { return };
-        let Some(offer) = game.offer() else { return };
-        let Some(Load::Ready(releases)) = self.releases.get(&offer.id) else { return };
+    /// An open menu's release index belongs to the trainer it was drawn for.
+    pub fn choose_release(&mut self, id: &GameId, trainer: &Ref, at: usize, cx: &mut Context<Self>) {
+        let library = self.library.read(cx);
+        if library.open_id() != Some(id)
+            || library.held(id)
+            || library.opened().and_then(|game| game.offer()).map(|offer| &offer.id) != Some(trainer)
+        {
+            return;
+        }
+        let Some(Load::Ready(releases)) = self.releases.get(trainer) else { return };
         let Some(release) = releases.get(at).map(|release| release.id.clone()) else { return };
-        self.chosen.insert(offer.id.clone(), release);
+        self.chosen.insert(trainer.clone(), release);
         self.open(cx);
         cx.notify();
     }
