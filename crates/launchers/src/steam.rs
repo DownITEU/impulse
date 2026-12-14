@@ -36,7 +36,7 @@ pub fn apps() -> Vec<Install> {
     for install in &mut installs {
         if let Some((app, about)) = app(install).and_then(|app| Some((app, described.get(&app)?))) {
             (install.kind, install.exe) = (about.kind, about.exe.clone());
-            install.anti_cheat.clone_from(&about.assets.anti_cheat);
+            install.anti_cheat.clone_from(&about.anti_cheat);
             install.art = art(&root, app, &about.assets);
         }
     }
@@ -178,7 +178,6 @@ mod tests {
             capsule: Some("library_600x900.jpg".into()),
             hero: Some("abc123/library_hero.jpg".into()),
             icon: Some("8dbc".into()),
-            anti_cheat: Vec::new(),
         };
         let made = art(&root, 5, &assets);
         fs::remove_dir_all(&root).unwrap();

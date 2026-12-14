@@ -19,7 +19,7 @@ fn the_index_commits_tables_tells_its_watchers_and_sweeps_what_none_names_at_loa
     assert_eq!(lists, [vec![], vec!["a".to_owned()], vec!["a".into(), "b".into()]]);
 
     fs::write(index.file("r9"), b"").unwrap();
-    index.keep_records("r9", Vec::new()).unwrap();
+    keep(&index.records_file("r9"), Vec::new()).unwrap();
     fs::write(root.join(FILES).join(format!("{}x", disk::TEMP)), b"").unwrap();
     let again = Index::load(&root);
     let left = |dir: &str| -> BTreeSet<String> {

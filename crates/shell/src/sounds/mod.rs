@@ -11,7 +11,7 @@ use futures::{
     StreamExt,
     channel::mpsc::{self, UnboundedSender},
 };
-use gpui_kit::{App, Context, Entity, PathPromptOptions, Task};
+use gpui_kit::{App, Context, Entity, Task};
 use model::Kind;
 use sound::Cue;
 
@@ -21,7 +21,10 @@ use crate::{
     run::{RunEvent, Runs},
     settings::Settings,
     trainer::{TrainerEvent, Trainers},
-    ui::{key, text::t},
+    ui::{
+        input::{Pick, ask_paths},
+        key,
+    },
 };
 
 pub struct Cues {
@@ -78,11 +81,9 @@ impl Cues {
 
     /// Asks for a WAV to play in place of `cue`'s tone and plays it once taken.
     pub fn choose(&mut self, cue: Cue, cx: &mut Context<Self>) {
-        let prompt = Some(t(cx, key::SOUNDS_PROMPT));
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter: None });
+        let picked = ask_paths(Pick::File, key::SOUNDS_PROMPT, None, cx);
         self.choice = cx.spawn(async move |cues, cx| {
-            let Ok(Ok(Some(mut paths))) = picked.await else { return };
-            let Some(file) = paths.pop() else { return };
+            let Some(file) = picked.await.pop() else { return };
             let clip = unblock({
                 let file = file.clone();
                 move || sound::is_clip(&file)

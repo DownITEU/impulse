@@ -110,8 +110,13 @@ impl GamePicker {
     pub(super) fn add_body(&self, adding: &Adding, cx: &mut Context<Self>) -> AnyElement {
         let tk = tokens(cx);
         let named = adding.named.clone().filter(|_| !matches!(adding.picks[adding.picked], Pick::Find));
-        let change = button("add-change", t(cx, key::ADD_CHANGE), Variant::Outline, Role::Neutral, Size::Sm, cx)
-            .on_press(cx.listener(|view, _, window, cx| view.ask(view.dialog.clone(), window, cx)));
+        let change = button("add-change", t(cx, key::ADD_CHANGE), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(
+            |view, _, window, cx| {
+                // Its card's CHANGE: looked up only while that card is open.
+                let card = view.dialog.clone();
+                view.ask_exe(window, cx, move |view, exe, window, cx| view.look_up(exe, card, window, cx));
+            },
+        ));
         let lead = icon(Icon::File.path(), 14., tk.color.text_3).into_any_element();
         let program = row(lead, adding.path.clone(), named, None, cx).child(change);
         let view = cx.weak_entity();

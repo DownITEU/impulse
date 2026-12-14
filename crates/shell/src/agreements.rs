@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use client::{Registry, engines::Refused};
 use gpui_kit::{App, Context, Entity, IntoElement, Render, SharedString, Window, div, prelude::*};
-use i18n::{Arg, Key};
+use i18n::Key;
 use model::{EngineId, SourceId};
 use tweak_ui::{
     Role, tokens,
@@ -14,13 +14,13 @@ use tweak_ui::{
 
 use crate::{
     engines::Engines,
-    first_run::FirstRun,
+    first_run::{FirstRun, account_line},
     settings::{Owed, Settings},
     sources::{Sources, SourcesChanged},
     ui::{
         dialog::{Kept, card, message, show},
         key,
-        text::{Texts, t, text, tf},
+        text::{Texts, t, text},
     },
 };
 
@@ -112,11 +112,6 @@ impl Agreements {
 /// The names of the sources with an account, for a text that speaks of them: no catalog text names a source.
 pub fn account_sources(registry: &Registry, cx: &App) -> String {
     registry.account_sources().iter().map(|(_, name)| text(cx, name).to_string()).collect::<Vec<_>>().join(", ")
-}
-
-/// An account half's line, which names its source.
-pub fn account_line(cx: &App, key: Key, source: &str) -> SharedString {
-    tf(cx, key, &[("sources", Arg::Str(source))])
 }
 
 fn body(owed: &Owed, cx: &App) -> String {

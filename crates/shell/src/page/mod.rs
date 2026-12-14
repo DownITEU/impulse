@@ -49,7 +49,7 @@ use crate::{
     remote::{Remote, RemoteView, Serve},
     resources::{Resources, ResourcesEvent, ResourcesView},
     run::{Ask, Elevation, RunEvent, Runs},
-    settings::{Folders, Looked, PrefsFile, Settings, SettingsLink, SettingsTab, SettingsView, Tabs},
+    settings::{FolderSet, Folders, Looked, PrefsFile, Settings, SettingsLink, SettingsTab, SettingsView, Tabs},
     setup::Setup,
     sounds::{Cues, SoundsView},
     sources::Sources,
@@ -141,6 +141,8 @@ impl Page {
             cx.new(|cx| Agreements::new(settings.clone(), registry.clone(), &sources, switches.clone(), first_run.clone(), window, cx));
         let setup = cx.new(|cx| Setup::new(registry.clone(), &sources, cx));
         let folders = cx.new(|cx| Folders::new(registry.clone(), &setup, &sources, cx));
+        let read = setup.downgrade();
+        cx.subscribe(&folders, move |_, _, _: &FolderSet, cx| _ = read.update(cx, |setup, cx| setup.read(cx))).detach();
         let holds = Holds::default();
         let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, switches.clone(), holds.clone(), cx));
         cx.observe(&library, |_, _, cx| cx.notify()).detach();

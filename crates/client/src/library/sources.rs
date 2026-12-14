@@ -61,9 +61,9 @@ pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, L
         .into_iter()
         .filter_map(|(other, found)| Some((other, &found?.install)))
         .collect();
-    sources.sort_by_key(|(_, install)| exe(install).is_some());
+    sources.sort_by_key(|(_, install)| install.origin.is_picked());
     let current = sources.iter().position(|(other, _)| !other).unwrap_or_default();
-    let picked = sources.iter().any(|(_, install)| exe(install).is_some());
+    let picked = sources.iter().any(|(_, install)| install.origin.is_picked());
     let mut entries: Vec<(Entry, Label)> = sources
         .into_iter()
         .map(|(other, install)| {
@@ -80,7 +80,7 @@ pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, L
     }
     entries.extend(GAME_SETTINGS);
     let engine = entries.len();
-    let imported = game.trainer_from.as_ref().is_some_and(|from| from.record.is_none());
+    let imported = game.trainer_from().is_some_and(|from| from.record.is_none());
     match import {
         Some((source, name)) => {
             entries.push((Entry::Import(source.clone()), Label::Import(name.clone())));
@@ -90,7 +90,7 @@ pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, L
         }
         None => {
             entries.push((Entry::Trainer, Label::Trainer));
-            if game.trainer_from.is_some() {
+            if game.trainer_from().is_some() {
                 entries.push((Entry::OwnTrainer, Label::OwnTrainer));
             }
             if game.support != Support::NoTrainer {
@@ -99,13 +99,6 @@ pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, L
         }
     }
     (entries, current, engine)
-}
-
-pub fn exe(install: &Install) -> Option<&Path> {
-    match &install.origin {
-        Origin::Picked(exe) => Some(exe),
-        Origin::Launcher(_) => None,
-    }
 }
 
 pub use launchers::{install, shortcut};
@@ -129,7 +122,7 @@ mod tests {
     use model::{Origin, Ref, SourceId, StoreId};
 
     use super::{super::Game, Entry, Label, entries};
-    use crate::library::{GameId, Support};
+    use crate::library::{Choice, GameId, Support, Tab};
 
     fn id() -> Ref {
         Ref::parse("s:g").unwrap()
@@ -171,7 +164,6 @@ mod tests {
             thumbnail: None,
             record: Some(Arc::new(record())),
             engine: None,
-            trainer_from: None,
             tabs: Vec::new(),
             others: Vec::new(),
             install: Some(install),
@@ -208,32 +200,23 @@ mod tests {
         );
     }
 
+    /// A gog game on the trainer of `record`, else an import.
+    fn using(record: Option<&str>) -> Game {
+        let engine = model::EngineId::new("e").unwrap();
+        let offer = model::Offer { id: Ref::parse("t:1").unwrap(), engine: engine.clone(), cheats: 1, builds: None, revision: None };
+        let from = Choice { offer, name: "T".into(), record: record.map(|record| Ref::parse(record).unwrap()) };
+        let tabs = vec![Tab { engine: engine.clone(), current: Some(from), kept: Vec::new() }];
+        Game { engine: Some(engine), tabs, ..game(install(Origin::Launcher(StoreId::parse("gog:1").unwrap())), None) }
+    }
+
     #[test]
     fn a_game_on_another_records_trainer_can_go_back_to_its_own() {
-        let mut linked = game(install(Origin::Launcher(StoreId::parse("gog:1").unwrap())), None);
-        let offer = model::Offer {
-            id: Ref::parse("t:1").unwrap(),
-            engine: model::EngineId::new("e").unwrap(),
-            cheats: 1,
-            builds: None,
-            revision: None,
-        };
-        linked.trainer_from = Some(crate::library::Choice { offer, name: "T".into(), record: Some(Ref::parse("t:2").unwrap()) });
-        assert_eq!(entries(&linked, None).0.last(), Some(&(Entry::OwnTrainer, Label::OwnTrainer)));
+        assert_eq!(entries(&using(Some("t:2")), None).0.last(), Some(&(Entry::OwnTrainer, Label::OwnTrainer)));
     }
 
     #[test]
     fn an_importing_engine_offers_its_import_and_the_removal_of_the_one_in_use_and_no_releases() {
-        let mut imported = game(install(Origin::Launcher(StoreId::parse("gog:1").unwrap())), None);
-        let offer = model::Offer {
-            id: Ref::parse("t:1").unwrap(),
-            engine: model::EngineId::new("e").unwrap(),
-            cheats: 1,
-            builds: None,
-            revision: None,
-        };
-        imported.trainer_from = Some(crate::library::Choice { offer, name: "T".into(), record: None });
-        imported.support = Support::NotChecked;
+        let imported = Game { support: Support::NotChecked, ..using(None) };
         let tables = SourceId::new("tables").unwrap();
         let kind = (tables.clone(), model::Text::Plain("Table".into()));
         let (all, _, engine) = entries(&imported, Some(&kind));

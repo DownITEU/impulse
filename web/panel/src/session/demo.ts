@@ -24,7 +24,6 @@ const row = (
     depth: 0,
     actions: [],
     label: null,
-    unsupported: null,
     ...more,
 });
 
@@ -103,8 +102,8 @@ const cheats: CheatRow[] = [
     ),
     row('Save Position', { kind: 'button' }, { keys: ['F9'] }),
     row('Fly Mode', { kind: 'none' }, { pinnable: false }),
-    row('Weather Script', { kind: 'none' }, { pinnable: false, unsupported: 'Lua' }),
-    row('Quest Notes', { kind: 'none' }, { pinnable: false, unsupported: 'text' }),
+    row('Weather Script', { kind: 'none' }, { pinnable: false }),
+    row('Quest Notes', { kind: 'none' }, { pinnable: false }),
 ];
 
 const ready: Ready = {
@@ -155,6 +154,7 @@ function sectioned(): Ready {
     const pinned = cheats.flatMap((_, index) => (inPinned(index) ? [line(index)] : []));
     const all: Section[] = [
         {
+            key: 'player',
             name: 'Player',
             pinned: false,
             lines: [
@@ -163,27 +163,36 @@ function sectioned(): Ready {
                 line(2),
                 line(3),
                 line(4, 0),
-                { line: 'group', name: 'Combat', level: 1 },
+                { line: 'group', key: 'combat', name: 'Combat', level: 1 },
                 line(6, 1),
                 line(7, 1),
             ],
         },
         {
+            key: 'inventory',
             name: 'Inventory',
             pinned: false,
             lines: [
                 line(5),
                 line(8),
-                { line: 'unsupported', level: 0, kinds: 'Lua, text', cheats: [15, 16] },
+                {
+                    line: 'unsupported',
+                    key: 'inventory/unsupported',
+                    level: 0,
+                    kinds: 'Lua, text',
+                    cheats: [15, 16],
+                },
             ],
         },
-        { name: 'World', pinned: false, lines: [line(12), line(13), line(14)] },
+        { key: 'world', name: 'World', pinned: false, lines: [line(12), line(13), line(14)] },
     ];
     const rest = all.map((one) => ({ ...one, lines: without(one.lines, inPinned) }));
     return {
         ...ready,
         sections: [
-            ...(pinned.length ? [{ name: 'Pinned', pinned: true, lines: pinned }] : []),
+            ...(pinned.length
+                ? [{ key: 'pinned', name: 'Pinned', pinned: true, lines: pinned }]
+                : []),
             ...rest.filter((one) => one.lines.length > 0),
         ],
     };

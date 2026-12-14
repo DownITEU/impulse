@@ -23,7 +23,6 @@ use blocking::unblock;
 use model::{Cloud, Failure, FailureKind, Object, Ref};
 
 pub use self::cursor::Cursor;
-use self::cursor::Skipped;
 use crate::{
     map::state::{Merged, Unread},
     storage::Stored,
@@ -177,11 +176,11 @@ async fn pull(
     report: &mut Report,
 ) -> Result<Pulled, Failure> {
     let mut pulled = Pulled::default();
-    let changed: Vec<&Object> = bundles.iter().filter(|object| cursor.seen.get(&object.handle) != Some(&object.checksum)).collect();
+    let changed: Vec<&Object> = bundles.iter().filter(|object| !cursor.merged(object)).collect();
     for object in changed {
-        let newer = match cursor.skipped.get(&object.handle) {
-            Some(before) if before.checksum == object.checksum && before.build == BUILD => before.newer,
-            _ => match read(cloud, object).await? {
+        let newer = match cursor.unread(object) {
+            Some(newer) => newer,
+            None => match read(cloud, object).await? {
                 Ok(opened) => {
                     report.damaged += opened.damaged;
                     let mut held = Vec::with_capacity(opened.maps.len());
@@ -196,22 +195,10 @@ async fn pull(
                     }
                     continue;
                 }
-                Err(unread) => {
-                    if let Unread::Damaged(why) = &unread {
-                        log::warn!("a bundle of the store not read: {why}");
-                    }
-                    let newer = unread == Unread::Newer;
-                    // Not fetched again until its bytes or this build change.
-                    let skipped = Skipped { checksum: object.checksum.clone(), build: BUILD.to_owned(), newer };
-                    cursor.get_mut().skipped.insert(object.handle.clone(), skipped);
-                    newer
-                }
+                Err(unread) => cursor.get_mut().skip(object, &unread, "a bundle of the store"),
             },
         };
-        match newer {
-            true => report.newer += 1,
-            false => report.damaged += 1,
-        }
+        *if newer { &mut report.newer } else { &mut report.damaged } += 1;
         pulled.own_newer |= newer && object.name == own;
     }
     Ok(pulled)

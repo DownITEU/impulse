@@ -53,6 +53,9 @@ pub enum LibraryEvent {
     Retrained(GameId),
     /// An import or a replace's check began: its dialog shows `importing`.
     Importing,
+    /// The import under way moved on (a stage, its end, its commit) or was let go. Not a notify: a copy's progress
+    /// would rebuild every view of the library.
+    ImportChanged,
     /// An import deleted: what the user kept of it goes too.
     Deleted(Ref),
 }

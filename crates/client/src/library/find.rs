@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use model::Ref;
 
-use super::{Game, GameId, Library, Title, by_name, facts, one_install, sources, store_of, title};
+use super::{Game, GameId, Library, Title, by_name, facts, one_install, store_of, title};
 
 /// A row of the search.
 pub struct Find {
@@ -62,7 +62,7 @@ impl Library {
             let record = game.record.as_deref();
             // Its launcher's install names it, as when the row was made; a picked one only when there is none.
             let installs = || [&game.install, &game.other].into_iter().flatten().map(|found| &found.install);
-            let local = installs().find(|install| sources::exe(install).is_none()).or_else(|| installs().next());
+            let local = installs().find(|install| !install.origin.is_picked()).or_else(|| installs().next());
             let name = facts::name(record, local);
             let mut text = record.map_or_else(|| name.to_lowercase(), search);
             // The other titles its install stands for have no row: their names find this one.

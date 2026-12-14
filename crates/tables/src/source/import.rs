@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     cheat_engine::CheatEngine,
     engine::Record,
-    index::{Entry, Index, now},
+    index::{Entry, Index, missing, now},
     mapping::map,
     sheet,
     table::{self, ForCe},
@@ -83,23 +83,29 @@ fn checked<T>(steps: &Steps<T>, table: &ForCe) {
 struct Reader<T> {
     steps: Steps<T>,
     ce: Arc<CheatEngine>,
-    told: bool,
+    /// Our copy of CE, once found or made.
+    copy: Option<PathBuf>,
 }
 
 impl<T> Reader<T> {
     async fn read(&mut self, table: ForCe) -> Result<Vec<Record>> {
-        if !std::mem::replace(&mut self.told, true) {
-            self.copy().await?;
-            self.steps.stage(app_text(STEP_READING), Some(app_text(STEP_READING_DETAIL)), None);
-        }
-        sheet::read(self.ce.clone(), table).await
+        let copy = match &self.copy {
+            Some(copy) => copy.clone(),
+            None => {
+                let copy = self.make_copy().await?;
+                self.steps.stage(app_text(STEP_READING), Some(app_text(STEP_READING_DETAIL)), None);
+                self.copy.insert(copy).clone()
+            }
+        };
+        sheet::read(&copy, table).await
     }
 
-    /// Our copy of CE, when there is none yet, with its progress told.
-    async fn copy(&self) -> Result<()> {
+    /// Our copy of CE, made first when there is none yet, with its progress told.
+    async fn make_copy(&self) -> Result<PathBuf> {
         let ce = self.ce.clone();
         if !unblock(move || ce.needs_copy()).await {
-            return Ok(());
+            let ce = self.ce.clone();
+            return unblock(move || ce.copy()).await;
         }
         let name = || app_text(STEP_COPYING);
         self.steps.stage(name(), Some(app_text(STEP_COPYING_DETAIL)), None);
@@ -112,9 +118,9 @@ impl<T> Reader<T> {
                 done = progress.next() => match done {
                     Some(bytes) => self.steps.stage(name(), Some(app_text(STEP_COPYING_DETAIL)), Some(bytes)),
                     // The copy ended, or another one's did: the progress is closed.
-                    None => return copying.await.map(drop),
+                    None => return copying.await,
                 },
-                copied = copying => return copied.map(drop),
+                copied = copying => return copied,
             }
         }
     }
@@ -131,11 +137,10 @@ pub fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: PathBuf) -> BoxStre
         if let Some(listed) = listed {
             return Ok(super::imported(&listed));
         }
-        let mut reader = Reader { steps, ce, told: false };
-        let records = reader.read(table).await?;
+        let records = Reader { steps, ce, copy: None }.read(table).await?;
         let name = path.file_stem().map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
         let mapped = map(&records, false);
-        let (cheats, lua) = (sheet::cheats(&mapped), mapped.lua);
+        let (cheats, lua) = (mapped.count(), mapped.lua);
         let entry = Entry { id: crate::random(), name, revision, cheats, lua, trusted: None, file: Some(path), imported: Some(now()) };
         let entry = unblock(move || index.add(entry, xml.as_bytes(), records)).await?;
         Ok(super::imported(&entry))
@@ -144,8 +149,7 @@ pub fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: PathBuf) -> BoxStre
 
 /// The cheats that set something, by id and name, as mapped with or without the table's Lua trusted.
 fn listed(records: &[Record], trusted: bool) -> Vec<(String, String)> {
-    let cheats = map(records, trusted).cheats;
-    cheats.into_iter().filter(sheet::sets).map(|cheat| (cheat.id, cheat.name)).collect()
+    map(records, trusted).setting().map(|cheat| (cheat.id.clone(), cheat.name.clone())).collect()
 }
 
 /// What the draft's token holds: the revision the entry had, the file's and where it is. Revisions are hex.
@@ -158,7 +162,7 @@ pub fn check(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, path: PathBuf)
         let found = {
             let (index, path, id) = (index.clone(), path.clone(), id.clone());
             unblock(move || {
-                let entry = index.get(&id).ok_or_else(|| anyhow!("no such table").context(Failure::new(FailureKind::NotFound)))?;
+                let entry = index.get(&id).ok_or_else(missing)?;
                 let read = read_file(&path)?;
                 let known = index.records(&read.revision);
                 anyhow::Ok((entry.revision.clone(), entry.allows_lua(), read, known))
@@ -167,7 +171,7 @@ pub fn check(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, path: PathBuf)
         };
         let (base, trusted, Read { revision, xml, table }, known) = found;
         checked(&steps, &table);
-        let mut reader = Reader { steps, ce, told: false };
+        let mut reader = Reader { steps, ce, copy: None };
         let after = match known {
             Some(records) => records,
             None => reader.read(table).await?,
@@ -177,18 +181,19 @@ pub fn check(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, path: PathBuf)
         let before = if revision == base {
             now_listed.clone()
         } else {
-            let (index, base) = (index.clone(), base.clone());
             let kept = {
                 let (index, base) = (index.clone(), base.clone());
                 unblock(move || index.records(&base)).await
             };
-            match kept {
-                Some(records) => listed(&records, trusted),
+            let records = match kept {
+                Some(records) => records,
                 None => {
+                    let (index, base) = (index.clone(), base.clone());
                     let table = unblock(move || table::for_ce(&index.text(&base)?).with_context(sheet::unread)).await?;
-                    listed(&reader.read(table).await?, trusted)
+                    reader.read(table).await?
                 }
-            }
+            };
+            listed(&records, trusted)
         };
         if revision != base {
             // Apart from the live files until `replace`.

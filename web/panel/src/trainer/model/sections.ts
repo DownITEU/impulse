@@ -16,61 +16,42 @@ export type UnsupportedNode = {
 };
 export type Node = RowNode | GroupNode | UnsupportedNode;
 
-/** A section as the app sent it (`key` names its fold) with only the lines the query leaves, as a tree, and the
- *  cheats of its rows in order. */
-export type Shown = { section: Section; key: string; nodes: Node[]; cheats: number[] };
+/** A section's lines as a tree. */
+export type Outline = { section: Section; nodes: Node[] };
+/** A section with only the lines the query leaves, and the cheats of its rows in order. */
+export type Shown = Outline & { cheats: number[] };
 
-type Frame = { level: number; key: string; nodes: Node[]; seen: Map<string, number> };
-
-// Fold keys join their parts with NUL, which no name holds; an unsupported fold is named by SOH.
-const SEP = '\u0000';
-const UNSUPPORTED = '\u0001';
-
-/** `name`'s fold key among its siblings: the parent's key, the name and its place among the same names. */
-function place(frame: Frame, name: string): string {
-    const nth = (frame.seen.get(name) ?? 0) + 1;
-    frame.seen.set(name, nth);
-    return `${frame.key}${SEP}${name}${SEP}${nth}`;
-}
-
-const frame = (level: number, key: string, nodes: Node[]): Frame => ({
-    level,
-    key,
-    nodes,
-    seen: new Map(),
-});
+type Frame = { level: number; nodes: Node[] };
 
 /** The flat lines as a tree: a group holds the lines up to the next group of its level or less, and a row or an
  *  unsupported line goes to the frame of its own level. */
-export function nest(lines: Line[], root: string): Node[] {
-    const top = frame(0, root, []);
+export function nest(lines: Line[]): Node[] {
+    const top: Frame = { level: 0, nodes: [] };
     const stack = [top];
     const current = () => stack.at(-1) ?? top;
     for (const line of lines) {
         if (line.line === 'group') {
             while (stack.length > 1 && current().level >= line.level) stack.pop();
-            const key = place(current(), line.name);
             const group: GroupNode = {
                 kind: 'group',
-                key,
+                key: line.key,
                 name: line.name,
                 level: line.level,
                 nodes: [],
             };
             current().nodes.push(group);
-            stack.push(frame(line.level, key, group.nodes));
+            stack.push({ level: line.level, nodes: group.nodes });
         } else if (line.line === 'row') {
             while (stack.length > 1 && current().level > line.level) stack.pop();
             current().nodes.push({ kind: 'row', cheat: line.cheat, level: line.level });
         } else {
             while (stack.length > 1 && current().level > line.level) stack.pop();
-            const key = place(current(), UNSUPPORTED);
             const nodes = line.cheats.map(
                 (cheat): RowNode => ({ kind: 'row', cheat, level: line.level }),
             );
             current().nodes.push({
                 kind: 'unsupported',
-                key,
+                key: line.key,
                 level: line.level,
                 kinds: line.kinds,
                 nodes,
@@ -78,6 +59,11 @@ export function nest(lines: Line[], root: string): Node[] {
         }
     }
     return top.nodes;
+}
+
+/** Each section's tree: made once per sheet, filtered per query. */
+export function outline(ready: Ready): Outline[] {
+    return ready.sections.map((section) => ({ section, nodes: nest(section.lines) }));
 }
 
 /** The nodes `matches` leaves: an empty group or unsupported line goes. */
@@ -105,16 +91,12 @@ function matcher(ready: Ready, query: string): (cheat: number) => boolean {
 }
 
 /** The sections the cheat names match `query` in: their order, their grouping, their wording. */
-export function shownSections(ready: Ready, query: string): Shown[] {
+export function shownSections(outlined: Outline[], ready: Ready, query: string): Shown[] {
     const matches = matcher(ready, query);
-    const seen = new Map<string, number>();
-    return ready.sections
-        .map((section) => {
-            const nth = (seen.get(section.name) ?? 0) + 1;
-            seen.set(section.name, nth);
-            const key = `${section.name}${SEP}${nth}`;
-            const nodes = keep(nest(section.lines, key), matches);
-            return { section, key, nodes, cheats: cheatsIn(nodes) };
+    return outlined
+        .map(({ section, nodes }) => {
+            const kept = keep(nodes, matches);
+            return { section, nodes: kept, cheats: cheatsIn(kept) };
         })
         .filter((shown) => shown.nodes.length > 0);
 }

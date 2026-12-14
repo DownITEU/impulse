@@ -11,7 +11,7 @@ mod link;
 pub use link::{Ask, Feed, Seen, ServerSide, Views, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// Closed script hint for the panel's CSS font stack (only scripts for languages Impulse ships).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -108,10 +108,12 @@ pub enum Sheet {
     },
 }
 
-/// A section as the window prints it, pinned first, with every row shown: the panel folds its own.
+/// A section as the window prints it, pinned first, with every row shown: the panel folds its own. A `key` names a
+/// fold, the same across the trainer's revisions.
 #[derive(Serialize, Clone, PartialEq, Debug)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Section {
+    pub key: String,
     pub name: String,
     pub pinned: bool,
     pub lines: Vec<Line>,
@@ -124,6 +126,7 @@ pub struct Section {
 pub enum Line {
     /// A deeper group's header, at `level` 1 and down; the lines after it are its own until one of its level or less.
     Group {
+        key: String,
         name: String,
         level: u32,
     },
@@ -133,6 +136,7 @@ pub enum Line {
     },
     /// What cannot be set in the group above, on one line that opens: `kinds` worded ("Lua, text").
     Unsupported {
+        key: String,
         level: u32,
         kinds: String,
         cheats: Vec<u32>,
@@ -159,8 +163,6 @@ pub struct CheatRow {
     pub actions: Vec<u32>,
     /// An action's label on its value's row ("Freeze", "= 100000").
     pub label: Option<String>,
-    /// What it is, worded, when it cannot be set.
-    pub unsupported: Option<String>,
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]

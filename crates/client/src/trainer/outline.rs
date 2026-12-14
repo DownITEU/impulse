@@ -108,7 +108,16 @@ impl Sheet {
 
     /// Pinned families first, then visible sections. Filtering ignores folds but not hidden sections.
     pub fn listing(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>) -> Listing<'_> {
-        let mut walk = Walk { sheet: self, shows, opened, lines: Vec::new(), open: Vec::new(), number: 0 };
+        self.walk(shows, opened, hidden, true)
+    }
+
+    /// Every line, no fold closed and no section hidden; an unsupported line's rows only in it.
+    pub fn whole(&self) -> Vec<Line<'_>> {
+        self.walk(None, &HashSet::new(), &BTreeSet::new(), false).lines
+    }
+
+    fn walk(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>, folds: bool) -> Listing<'_> {
+        let mut walk = Walk { sheet: self, shows, opened, folds, lines: Vec::new(), open: Vec::new(), number: 0 };
         let mut pinned: Vec<usize> = self.own_rows().filter(|&index| self.in_pinned(index)).collect();
         // A family together, whatever lies between its rows in the trainer.
         pinned.sort_by_key(|&index| (self.family(index), index));
@@ -206,6 +215,8 @@ struct Walk<'a, 'f> {
     sheet: &'a Sheet,
     shows: Option<&'f dyn Fn(usize) -> bool>,
     opened: &'f HashSet<String>,
+    /// The sheet's folds close sections and groups.
+    folds: bool,
     lines: Vec<Line<'a>>,
     open: Vec<Open<'a>>,
     number: usize,
@@ -219,7 +230,7 @@ impl<'a> Walk<'a, '_> {
 
     /// Its header now; its counts once it closes.
     fn enter(&mut self, id: &'a str, level: usize, first: usize, name: Option<&'a str>) {
-        let folded = self.shows.is_none() && self.sheet.folded.contains(id);
+        let folded = self.folds && self.shows.is_none() && self.sheet.folded.contains(id);
         let at = (self.open.is_empty() || self.drawn()).then_some(self.lines.len());
         if at.is_some() {
             self.lines.push(match name {

@@ -41,13 +41,24 @@ fn drawn(sheet: &Sheet, shows: Option<&dyn Fn(usize) -> bool>, opened: &[&str]) 
 fn drawn_but(sheet: &Sheet, shows: Option<&dyn Fn(usize) -> bool>, opened: &[&str], hidden: &[&str]) -> Vec<String> {
     let opened: HashSet<String> = opened.iter().map(|id| (*id).to_owned()).collect();
     let hidden: BTreeSet<String> = hidden.iter().map(|id| (*id).to_owned()).collect();
-    let short = |line: Line| match line {
+    sheet.listing(shows, &opened, &hidden).lines.into_iter().map(short).collect()
+}
+
+fn short(line: Line) -> String {
+    match line {
         Line::Section { id, rows, folded, .. } => format!("s:{id} {rows}{}", if folded { " folded" } else { "" }),
         Line::Group { id, level, rows, folded, .. } => format!("g:{id} {level} {rows}{}", if folded { " folded" } else { "" }),
         Line::Unsupported { id, rows, open, .. } => format!("u:{id} {rows:?}{}", if open { " open" } else { "" }),
         Line::Row { index, level, depth, number } => format!("r:{index} {level} {depth} {number}"),
-    };
-    sheet.listing(shows, &opened, &hidden).lines.into_iter().map(short).collect()
+    }
+}
+
+#[test]
+fn the_whole_outline_ignores_folds_and_keeps_unsupported_rows_in_their_line() {
+    let mut sheet = sheet(vec![row("a", &["inv", "items"]), unsupported(row("b", &["inv"])), row("c", &["world"])]);
+    sheet.folded = ["inv".to_owned(), "items".to_owned()].into();
+    let whole: Vec<String> = sheet.whole().into_iter().map(short).collect();
+    assert_eq!(whole, ["s:inv 2", "g:items 1 1", "r:0 1 0 1", "u:inv/unsupported [1]", "s:world 1", "r:2 0 0 3"]);
 }
 
 #[test]

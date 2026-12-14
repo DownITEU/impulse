@@ -1,9 +1,10 @@
-//! Text inputs whose placeholder follows the language, the filter box built on one, and the folder picker.
+//! Text inputs whose placeholder follows the language, the filter box built on one, and the system's file pickers.
 
 use std::path::PathBuf;
 
+use futures::channel::oneshot;
 use gpui_kit::{
-    App, Context, Div, Entity, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
+    App, Context, Div, Entity, FileFilter, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
     base::input::{InputBaseState, InputModeKind},
     component::{
         h_flex,
@@ -73,23 +74,44 @@ pub fn relabel<V: 'static, M: InputModeKind>(
     })
 }
 
+/// What the system's picker is asked for.
+pub enum Pick {
+    File,
+    Files,
+    Folder,
+}
+
+/// The system's picker on `pick`; the paths taken, none when cancelled or failed.
+pub fn ask_paths(pick: Pick, prompt: Key, filter: Option<FileFilter>, cx: &mut App) -> impl Future<Output = Vec<PathBuf>> + use<> {
+    let folder = matches!(pick, Pick::Folder);
+    let multiple = matches!(pick, Pick::Files);
+    let asked =
+        cx.prompt_for_paths(PathPromptOptions { files: !folder, directories: folder, multiple, prompt: Some(t(cx, prompt)), filter });
+    async move { answered(asked).await.unwrap_or_default() }
+}
+
+/// A system prompt's answer; `None` when cancelled or failed.
+pub async fn answered<T>(asked: oneshot::Receiver<anyhow::Result<Option<T>>>) -> Option<T> {
+    match asked.await {
+        Ok(Ok(answer)) => answer,
+        Ok(Err(e)) => {
+            log::warn!("file picker: {e:#}");
+            None
+        }
+        Err(_) => None,
+    }
+}
+
 /// Asks the system for one folder; `then` gets it, unless the user cancels.
 pub fn choose_folder<V: 'static>(
     window: &mut Window,
     cx: &mut Context<V>,
     then: impl FnOnce(&mut V, PathBuf, &mut Window, &mut Context<V>) + 'static,
 ) {
-    let options =
-        PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some(t(cx, key::FOLDER_SELECT)), filter: None };
-    let picked = cx.prompt_for_paths(options);
-    cx.spawn_in(window, async move |view, cx| match picked.await {
-        Ok(Ok(Some(paths))) => {
-            if let Some(path) = paths.into_iter().next() {
-                view.update_in(cx, |view, window, cx| then(view, path, window, cx)).ok();
-            }
-        }
-        Ok(Err(e)) => log::warn!("folder picker: {e:#}"),
-        _ => {}
+    let picked = ask_paths(Pick::Folder, key::FOLDER_SELECT, None, cx);
+    cx.spawn_in(window, async move |view, cx| {
+        let Some(path) = picked.await.pop() else { return };
+        view.update_in(cx, |view, window, cx| then(view, path, window, cx)).ok();
     })
     .detach();
 }

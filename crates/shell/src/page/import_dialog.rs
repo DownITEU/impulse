@@ -47,13 +47,17 @@ impl ImportDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.subscribe_in(&library, window, |view, _, event: &LibraryEvent, window, cx| {
-            if matches!(event, LibraryEvent::Importing) {
+        cx.subscribe_in(&library, window, |view, _, event: &LibraryEvent, window, cx| match event {
+            LibraryEvent::Importing => {
                 view.open(window, cx);
+                cx.notify();
             }
+            LibraryEvent::ImportChanged => view.follow(window, cx),
+            _ => {}
         })
         .detach();
-        cx.observe_in(&library, window, |view, _, window, cx| view.follow(window, cx)).detach();
+        // The games a replace serves and the import's name are the list's.
+        cx.observe(&library, |_, _, cx| cx.notify()).detach();
         // The summary counts the sheet once it is in.
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
         Self { library, trainers, setup_notice, dialog: None }
@@ -79,7 +83,6 @@ impl ImportDialog {
             Some(Some(Err(failure))) if failure.kind == FailureKind::SetupNeeded => (None, true),
             Some(_) => return cx.notify(),
             None if self.dialog.is_open(cx) => (None, false),
-            // The library notifies often; with nothing up there is nothing to close.
             None => return,
         };
         self.library.update(cx, |library, cx| library.end_import(cx));

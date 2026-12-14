@@ -76,8 +76,6 @@ pub struct Game {
     pub record: Option<Arc<model::Game>>,
     /// The engine in use; `None` until the list resolved it: its own trainer's.
     pub engine: Option<EngineId>,
-    /// The trainer used there instead of its own, as the user chose (`Library::relink`).
-    pub trainer_from: Option<Choice>,
     /// What it has of each engine.
     pub tabs: Vec<Tab>,
     /// The title's other releases with a trainer, one per trainer, other than its own's.
@@ -108,6 +106,16 @@ impl Game {
         self.record.as_ref().map(|record| &record.id)
     }
 
+    /// What it has of the engine in use.
+    pub fn active_tab(&self) -> Option<&Tab> {
+        self.tabs.iter().find(|tab| Some(&tab.engine) == self.engine.as_ref())
+    }
+
+    /// The trainer used there instead of its own, as the user chose (`Library::relink`).
+    pub fn trainer_from(&self) -> Option<&Choice> {
+        self.active_tab()?.current.as_ref().filter(|from| from.instead_of(self.record_id()))
+    }
+
     /// Its record's maps.
     pub fn maps(&self) -> &[MapOffer] {
         self.record.as_ref().map_or(&[], |record| &record.maps)
@@ -122,7 +130,7 @@ impl Game {
     /// the shown one's.
     pub fn matched(&self) -> Option<&Match> {
         let matches = &self.install.as_ref()?.matches;
-        let chosen = self.trainer_from.as_ref().and_then(|from| from.record.as_ref());
+        let chosen = self.trainer_from().and_then(|from| from.record.as_ref());
         chosen.and_then(|record| matches.iter().find(|matched| matched.record == *record)).or(matches.first())
     }
 
@@ -142,7 +150,7 @@ impl Game {
 
     /// The trainer in use: the chosen one, else its own when the engine in use is its own's.
     pub fn offer(&self) -> Option<&Offer> {
-        match &self.trainer_from {
+        match self.trainer_from() {
             Some(from) => Some(&from.offer),
             None => self.record.as_ref()?.trainer.as_ref().filter(|own| self.engine.as_ref().is_none_or(|engine| *engine == own.engine)),
         }
@@ -155,7 +163,7 @@ impl Game {
 
     /// What a trainer link names for the trainer in use: its record, else the import's offer; `None` without one.
     pub fn trainer_link(&self) -> Option<&Ref> {
-        match &self.trainer_from {
+        match self.trainer_from() {
             Some(from) => Some(from.names()),
             None => self.record.as_ref().filter(|_| self.offer().is_some()).map(|record| &record.id),
         }
@@ -171,13 +179,13 @@ impl Game {
     /// Uses `picked`, an executable the user picked; the launcher's install stays as the other.
     fn pick(&mut self, picked: Found) {
         let previous = [self.install.replace(picked), self.other.take()];
-        self.other = previous.into_iter().flatten().find(|found| sources::exe(&found.install).is_none());
+        self.other = previous.into_iter().flatten().find(|found| !found.install.origin.is_picked());
         self.judge();
     }
 
     /// Forgets the picked executable. `false`: it was the only install.
     fn unpick(&mut self) -> bool {
-        if self.install.as_ref().and_then(|found| sources::exe(&found.install)).is_some() {
+        if self.install.as_ref().is_some_and(|found| found.install.origin.is_picked()) {
             let Some(launcher) = self.other.take() else { return false };
             self.install = Some(launcher);
             self.judge();
@@ -189,7 +197,7 @@ impl Game {
     /// What follows from the install and the trainer in use: the store, the build's support, the mods, the stamp.
     fn judge(&mut self) {
         let build = self.matched().and_then(|matched| matched.build);
-        let (offer, borrowed) = (self.offer(), self.trainer_from.is_some());
+        let (offer, borrowed) = (self.offer(), self.trainer_from().is_some());
         let support = match (offer.map(|offer| offer.builds.as_deref()), build) {
             (None, _) => Support::NoTrainer,
             (Some(None), _) => Support::NotChecked,
@@ -283,7 +291,7 @@ impl Library {
     pub fn switch(&mut self, id: &GameId, picked: &mut Picked) -> bool {
         let Some(game) = self.game_mut(id) else { return false };
         game.switch();
-        let used = game.install.as_ref().and_then(|found| sources::exe(&found.install)).is_some();
+        let used = game.install.as_ref().is_some_and(|found| found.install.origin.is_picked());
         picked.set_used(id, used);
         true
     }
@@ -321,11 +329,11 @@ impl Library {
         let catalog = &self.catalog;
         let mut changed = Vec::new();
         for game in &mut self.games {
-            let (engine, from, tabs) = choice::resolve(game, chosen(&game.id), on, catalog, imports);
-            if (&engine, &from, &tabs) != (&game.engine, &game.trainer_from, &game.tabs) {
+            let (engine, tabs) = choice::resolve(game, chosen(&game.id), on, catalog, imports);
+            if (&engine, &tabs) != (&game.engine, &game.tabs) {
                 let game = Arc::make_mut(game);
                 let was = game.stamp.clone();
-                (game.engine, game.trainer_from, game.tabs) = (engine, from, tabs);
+                (game.engine, game.tabs) = (engine, tabs);
                 game.judge();
                 if game.stamp != was {
                     changed.push(game.id.clone());

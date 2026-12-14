@@ -5,16 +5,15 @@ use std::io::Read;
 
 use blocking::unblock;
 use model::{Cloud, Failure, FailureKind, Object};
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use super::{
-    BUILD, Report,
-    cursor::{Cursor, DEVICE_BYTES, Skipped},
+    Report,
+    cursor::{Cursor, DEVICE_BYTES},
 };
 use crate::{
-    bindings::{WIRE, readable},
-    map::state::Unread,
+    bindings,
+    map::state::{self, Unread},
     storage::{Stored, hex},
 };
 
@@ -41,31 +40,20 @@ pub(super) async fn round(
     report: &mut Report,
 ) -> Result<(), Failure> {
     let (mut documents, mut read, mut own_newer) = (Vec::new(), Vec::new(), false);
-    let changed: Vec<&Object> = objects.iter().filter(|object| cursor.seen.get(&object.handle) != Some(&object.checksum)).collect();
+    let changed: Vec<&Object> = objects.iter().filter(|object| !cursor.merged(object)).collect();
     for object in changed {
-        let newer = match cursor.skipped.get(&object.handle) {
-            Some(before) if before.checksum == object.checksum && before.build == BUILD => before.newer,
-            _ => match fetch(cloud, object).await? {
+        let newer = match cursor.unread(object) {
+            Some(newer) => newer,
+            None => match fetch(cloud, object).await? {
                 Ok(document) => {
                     documents.push(document);
                     read.push((object.handle.clone(), object.checksum.clone()));
                     continue;
                 }
-                Err(unread) => {
-                    if let Unread::Damaged(why) = &unread {
-                        log::warn!("hotkeys of the store not read: {why}");
-                    }
-                    let newer = unread == Unread::Newer;
-                    let skipped = Skipped { checksum: object.checksum.clone(), build: BUILD.to_owned(), newer };
-                    cursor.get_mut().skipped.insert(object.handle.clone(), skipped);
-                    newer
-                }
+                Err(unread) => cursor.get_mut().skip(object, &unread, "hotkeys of the store"),
             },
         };
-        match newer {
-            true => report.newer += 1,
-            false => report.damaged += 1,
-        }
+        *if newer { &mut report.newer } else { &mut report.damaged } += 1;
         own_newer |= newer && object.name == own;
     }
     let ours = match merge(documents).await {
@@ -107,19 +95,11 @@ async fn fetch(cloud: &dyn Cloud, object: &Object) -> Result<Result<Vec<u8>, Unr
         let mut bytes = Vec::new();
         let broke = |e: std::io::Error| Failure { detail: format!("read hotkeys: {}", e.kind()), ..Failure::new(FailureKind::Offline) };
         body.take(MAX_KEYS + 1).read_to_end(&mut bytes).map_err(broke)?;
-        #[derive(Deserialize)]
-        struct Head {
-            v: u32,
+        if bytes.len() as u64 > MAX_KEYS {
+            return Ok(Err(Unread::Damaged("past the bound".to_owned())));
         }
-        Ok(match serde_json::from_slice::<Head>(&bytes) {
-            _ if bytes.len() as u64 > MAX_KEYS => Err(Unread::Damaged("past the bound".to_owned())),
-            Ok(head) if head.v > WIRE => Err(Unread::Newer),
-            Ok(_) => match readable(&bytes) {
-                Ok(()) => Ok(bytes),
-                Err(e) => Err(Unread::Damaged(format!("not a document: {e}"))),
-            },
-            Err(e) => Err(Unread::Damaged(format!("not a document: {e}"))),
-        })
+        let shape = |bytes: &[u8]| bindings::readable(bytes).map_err(|e| Unread::Damaged(format!("not a document: {e}")));
+        Ok(state::readable(&bytes, bindings::WIRE).and_then(|()| shape(&bytes)).map(|()| bytes))
     })
     .await
 }

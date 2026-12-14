@@ -51,6 +51,8 @@ pub struct Sheet {
     /// Per cheat, its parent's index; `None` too for a parent not listed, which never turns on.
     parents: Vec<Option<usize>>,
     outline: Outline,
+    /// Fixed from `new`, as the cheats and the outline.
+    counts: Counts,
     pub pinned: HashSet<usize>,
     /// Section and group ids.
     pub folded: HashSet<String>,
@@ -79,6 +81,7 @@ impl Sheet {
         let at: HashMap<&str, usize> = cheats.iter().enumerate().map(|(index, cheat)| (cheat.id.as_str(), index)).collect();
         let parents: Vec<Option<usize>> = cheats.iter().map(|cheat| at.get(cheat.parent.as_deref()?).copied()).collect();
         let outline = Outline::new(&cheats, &at, &parents);
+        let counts = tally(&cheats, &outline);
         let mut sheet = Self {
             trainer: id,
             values: cheats.iter().map(initial).collect(),
@@ -87,6 +90,7 @@ impl Sheet {
             sent: vec![false; cheats.len()],
             parents,
             outline,
+            counts,
             pinned: HashSet::new(),
             hotkeys: cheats.iter().map(slots).collect(),
             cheats,
@@ -186,9 +190,7 @@ impl Sheet {
     /// Its cheats by what they do: set at once, set once their parent is on, cannot be set (nested under one that
     /// cannot too, as the list folds them).
     pub fn counts(&self) -> Counts {
-        let unsupported = (0..self.cheats.len()).filter(|&at| self.outline.unsupported(at)).count();
-        let wait = self.cheats.iter().enumerate().filter(|(at, cheat)| !self.outline.unsupported(*at) && cheat.parent.is_some()).count();
-        Counts { work: self.cheats.len() - unsupported - wait, wait, unsupported }
+        self.counts
     }
 
     pub fn parent(&self, index: usize) -> Option<usize> {
@@ -272,6 +274,13 @@ impl Sheet {
     pub fn step(&self, index: usize, slot: usize) -> Option<Step> {
         step(&self.cheats[index], self.values[index], slot)
     }
+}
+
+/// `cheats` by what they do, as `outline` folds them.
+fn tally(cheats: &[Cheat], outline: &Outline) -> Counts {
+    let unsupported = (0..cheats.len()).filter(|&at| outline.unsupported(at)).count();
+    let wait = cheats.iter().enumerate().filter(|(at, cheat)| !outline.unsupported(*at) && cheat.parent.is_some()).count();
+    Counts { work: cheats.len() - unsupported - wait, wait, unsupported }
 }
 
 /// Numbers stop at their bounds; selections wrap. Returns `None` when nothing changes.

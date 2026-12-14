@@ -56,15 +56,15 @@ impl Tab {
     }
 }
 
-/// `game`'s engine in use, the trainer it uses there instead of its own, and what it has of each engine. The engine
-/// in use is one that is on: the chosen one, else its own trainer's, else the first with a trainer, else the first.
+/// `game`'s engine in use and what it has of each engine. The engine in use is one that is on: the chosen one, else its
+/// own trainer's, else the first with a trainer, else the first.
 pub(super) fn resolve(
     game: &Game,
     chosen: Chosen,
     on: &[EngineId],
     catalog: &[model::Game],
     imports: &[Imported],
-) -> (Option<EngineId>, Option<Choice>, Vec<Tab>) {
+) -> (Option<EngineId>, Vec<Tab>) {
     let find = |id: &Ref| choice(catalog, imports, id);
     let mut tabs: Vec<Tab> = chosen
         .engines
@@ -93,8 +93,7 @@ pub(super) fn resolve(
         .or_else(|| own.map(|own| own.offer.engine).filter(is_on))
         .or_else(first)
         .or_else(|| on.first().cloned());
-    let from = tabs.iter().find(|tab| Some(&tab.engine) == engine.as_ref()).and_then(|tab| tab.current.clone());
-    (engine, from.filter(|from| from.instead_of(game.record_id())), tabs)
+    (engine, tabs)
 }
 
 /// The trainer `id` names (`Choice::names`): a catalog record's, else an import's.

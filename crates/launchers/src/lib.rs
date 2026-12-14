@@ -37,14 +37,14 @@ pub use steam::hero as steam_hero;
 pub use store::{store_links, store_name};
 
 /// What the launchers record (`discover`).
-pub struct Discovery {
-    pub installs: Vec<Install>,
+struct Discovery {
+    installs: Vec<Install>,
     /// Kept for a catalog's probe: one snapshot, so a family is either discovered or probed.
     packages: xbox::Packages,
 }
 
 /// Every app the launchers record, with no catalog (blocking: registry and file reads).
-pub fn discover() -> Discovery {
+fn discover() -> Discovery {
     let packages = xbox::Packages::read();
     let installs = [
         timed("steam", steam::apps),
@@ -150,6 +150,11 @@ fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovere
         .enumerate()
         .map(|(at, install)| *first_at.entry(model::normalize_folder(&install.location)).or_insert(at))
         .collect();
+    // Same location, same game: the lead keeps its own art and takes what is missing from the others.
+    let mut donors: Vec<Vec<&Install>> = installs.iter().map(|_| Vec::new()).collect();
+    for (at, &lead) in lead.iter().enumerate().filter(|&(at, &lead)| lead != at) {
+        donors[lead].push(installs[at]);
+    }
     let mut matches: Vec<Vec<(&Game, Match)>> = installs.iter().map(|_| Vec::new()).collect();
     for game in games {
         if let Some((_, at, matched)) = best.remove(&game.id) {
@@ -166,9 +171,7 @@ fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovere
         .map(|(at, (install, matches))| {
             let exes: Vec<&str> = matches.iter().filter_map(|(game, _)| game.exe.as_deref()).collect();
             let mut install = (*install).clone();
-            // Same location, same game: the lead keeps its own art and takes what is missing from the others.
-            let others = installs.iter().enumerate().filter(|(other, _)| *other != at && lead[*other] == at);
-            for (_, other) in others {
+            for other in &donors[at] {
                 install.art.fill(&other.art);
             }
             Found { install: settled(install, &exes), matches: ranked(matches) }

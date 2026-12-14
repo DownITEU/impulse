@@ -19,7 +19,6 @@ use serde::{Deserialize, Serialize};
 use crate::{
     engine::{ANSWERS, Record},
     mapping::map,
-    sheet,
     texts::{CHANGED, TAKEN, TRUST_CHANGED, app_text},
 };
 
@@ -119,7 +118,7 @@ impl Index {
     }
 
     pub fn get(&self, id: &str) -> Option<Entry> {
-        self.state().saved.tables.iter().find(|entry| entry.id == id).cloned()
+        self.state().find(id).cloned()
     }
 
     pub fn with_revision(&self, revision: &str) -> Option<Entry> {
@@ -142,8 +141,14 @@ impl Index {
         (kept.answers == ANSWERS).then_some(kept.records)
     }
 
+    /// Keeps CE's records of `revision` while an entry has it (blocking): under the lock, so a removal meanwhile leaves
+    /// no file behind.
     pub fn keep_records(&self, revision: &str, records: Vec<Record>) -> Result<()> {
-        disk::write_json(&self.records_file(revision), &Kept { answers: ANSWERS, records })
+        let state = self.state();
+        if state.saved.tables.iter().any(|entry| entry.revision == revision) {
+            keep(&self.records_file(revision), records)?;
+        }
+        Ok(())
     }
 
     /// Keeps `text` and its records, then commits the entry (blocking). A table of that revision listed meanwhile is
@@ -155,7 +160,7 @@ impl Index {
             return Ok(listed.clone());
         }
         disk::replace(&self.file(&entry.revision), text)?;
-        self.keep_records(&entry.revision, records)?;
+        keep(&self.records_file(&entry.revision), records)?;
         state.saved.try_edit(|saved| saved.tables.push(entry.clone()))?;
         state.tell();
         Ok(entry)
@@ -164,7 +169,7 @@ impl Index {
     /// Keeps a checked file and its records apart from the live ones (blocking).
     pub fn stage(&self, revision: &str, text: &[u8], records: Vec<Record>) -> Result<()> {
         disk::replace(&self.draft_file(revision), text)?;
-        disk::write_json(&self.draft_records(revision), &Kept { answers: ANSWERS, records })?;
+        keep(&self.draft_records(revision), records)?;
         self.state().drafts.insert(revision.to_owned());
         Ok(())
     }
@@ -174,8 +179,7 @@ impl Index {
     /// `file`: where the checked file came from.
     pub fn commit(&self, id: &str, base: &str, revision: &str, file: Option<PathBuf>) -> Result<Entry> {
         let mut state = self.state();
-        let entry = state.saved.tables.iter().find(|entry| entry.id == id).cloned();
-        let entry = entry.ok_or_else(|| anyhow!("no such table").context(Failure::new(FailureKind::NotFound)))?;
+        let entry = state.find(id).cloned().ok_or_else(missing)?;
         if entry.revision != base {
             let changed = Failure::new(FailureKind::Refused).saying(app_text(CHANGED));
             return Err(anyhow!("table {id} changed since the check").context(changed));
@@ -201,14 +205,14 @@ impl Index {
         let mapped = map(&kept.records, false);
         let updated = Entry {
             revision: revision.to_owned(),
-            cheats: sheet::cheats(&mapped),
+            cheats: mapped.count(),
             lua: mapped.lua,
             trusted: None,
             file,
             imported: Some(now()),
             ..entry
         };
-        state.saved.try_edit(|saved| saved.tables.iter_mut().filter(|entry| entry.id == id).for_each(|entry| *entry = updated.clone()))?;
+        state.update(&updated)?;
         state.drafts.remove(revision);
         self.drop_files(&state, base);
         state.tell();
@@ -218,7 +222,7 @@ impl Index {
     /// Forgets the table and, when no other has its revision, its files (blocking). One already gone is no error.
     pub fn remove(&self, id: &str) -> Result<()> {
         let mut state = self.state();
-        let Some(entry) = state.saved.tables.iter().find(|entry| entry.id == id).cloned() else { return Ok(()) };
+        let Some(entry) = state.find(id).cloned() else { return Ok(()) };
         state.saved.try_edit(|saved| saved.tables.retain(|entry| entry.id != id))?;
         self.drop_files(&state, &entry.revision);
         state.tell();
@@ -244,16 +248,15 @@ impl Index {
     /// is no longer that one.
     pub fn trust(&self, id: &str, offered: &str, trusted: bool) -> Result<Entry> {
         let mut state = self.state();
-        let entry = state.saved.tables.iter().find(|entry| entry.id == id).cloned();
-        let entry = entry.ok_or_else(|| anyhow!("no such table").context(Failure::new(FailureKind::NotFound)))?;
+        let entry = state.find(id).cloned().ok_or_else(missing)?;
         if entry.offered() != offered {
             let changed = Failure::new(FailureKind::Refused).saying(app_text(TRUST_CHANGED));
             return Err(anyhow!("table {id} changed since it was offered").context(changed));
         }
         // The count follows the new mapping, also for a table no sheet shows now.
-        let cheats = self.records(&entry.revision).map_or(entry.cheats, |records| sheet::cheats(&map(&records, trusted)));
+        let cheats = self.records(&entry.revision).map_or(entry.cheats, |records| map(&records, trusted).count());
         let updated = Entry { trusted: Some(trusted), cheats, ..entry };
-        state.saved.try_edit(|saved| saved.tables.iter_mut().filter(|entry| entry.id == id).for_each(|entry| *entry = updated.clone()))?;
+        state.update(&updated)?;
         state.tell();
         Ok(updated)
     }
@@ -310,7 +313,25 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }
 
+pub fn missing() -> anyhow::Error {
+    anyhow!("no such table").context(Failure::new(FailureKind::NotFound))
+}
+
+fn keep(path: &Path, records: Vec<Record>) -> Result<()> {
+    disk::write_json(path, &Kept { answers: ANSWERS, records })
+}
+
 impl State {
+    fn find(&self, id: &str) -> Option<&Entry> {
+        self.saved.tables.iter().find(|entry| entry.id == id)
+    }
+
+    /// Puts `updated` in place of the entry of its id.
+    fn update(&mut self, updated: &Entry) -> Result<()> {
+        self.saved
+            .try_edit(|saved| saved.tables.iter_mut().filter(|entry| entry.id == updated.id).for_each(|entry| *entry = updated.clone()))
+    }
+
     fn tell(&mut self) {
         let Self { saved, watchers, .. } = self;
         watchers.retain(|tx| tx.unbounded_send(saved.tables.clone()).is_ok());

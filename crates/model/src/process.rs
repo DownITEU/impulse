@@ -40,7 +40,7 @@ pub enum Pick {
 }
 
 /// Selects a game process: the trainer's `Target` in this install.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Rule {
     pub target: Target,
     pub location: PathBuf,

@@ -5,13 +5,14 @@ use std::{collections::HashSet, path::PathBuf};
 
 use client::library::{Choice, GameId};
 use futures::{StreamExt, stream::BoxStream};
-use gpui_kit::{App, Context, Entity, FileFilter, PathPromptOptions, SharedString, Task};
+use gpui_kit::{App, Context, Entity, FileFilter, SharedString, Task};
 use model::{Draft, Failure, FailureKind, ImportStage, ImportStep, Imported, Ref, SourceId};
 
 use super::{Library, LibraryEvent};
 use crate::ui::{
+    input::{Pick, ask_paths},
     key,
-    text::{t, text},
+    text::text,
 };
 
 pub struct Importing {
@@ -102,7 +103,7 @@ impl Library {
                 .ok();
         })
         .detach();
-        cx.notify();
+        cx.emit(LibraryEvent::ImportChanged);
     }
 
     pub fn importing(&self) -> Option<&Importing> {
@@ -112,7 +113,7 @@ impl Library {
     /// Its dialog closed: what is under way stops, what ended is let go.
     pub fn end_import(&mut self, cx: &mut Context<Self>) {
         if self.importing.take().is_some() {
-            cx.notify();
+            cx.emit(LibraryEvent::ImportChanged);
         }
     }
 
@@ -145,7 +146,6 @@ impl Library {
         });
         self.importing = Some(Importing { file, doing, stages: Vec::new(), ended: None, committing: false, _work: work });
         cx.emit(LibraryEvent::Importing);
-        cx.notify();
     }
 
     /// A stage again (a copy's progress) takes its own place.
@@ -155,13 +155,13 @@ impl Library {
             Some(last) => *last = stage,
             None => importing.stages.push(stage),
         }
-        cx.notify();
+        cx.emit(LibraryEvent::ImportChanged);
     }
 
     fn end(&mut self, ended: Result<Done, Failure>, cx: &mut Context<Self>) {
         if let Some(importing) = &mut self.importing {
             importing.ended = Some(ended);
-            cx.notify();
+            cx.emit(LibraryEvent::ImportChanged);
         }
     }
 }
@@ -186,21 +186,11 @@ pub(super) fn pick_file(
 ) {
     let Some((_, kind)) = library.read(cx).import_kinds().iter().find(|(kind, _)| kind == source) else { return };
     let filter = FileFilter { name: text(cx, &kind.name), extensions: kind.extensions.iter().cloned().map(SharedString::from).collect() };
-    let prompt = Some(t(cx, key::LIBRARY_IMPORT_PICK));
-    let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter: Some(filter) });
+    let picked = ask_paths(Pick::File, key::LIBRARY_IMPORT_PICK, Some(filter), cx);
     let library = library.downgrade();
     cx.spawn(async move |cx| {
-        let file = match picked.await {
-            Ok(Ok(Some(mut files))) => files.pop(),
-            Ok(Err(e)) => {
-                log::warn!("file picker: {e:#}");
-                None
-            }
-            _ => None,
-        };
-        if let Some(file) = file {
-            library.update(cx, |library, cx| then(library, file, cx)).ok();
-        }
+        let Some(file) = picked.await.pop() else { return };
+        library.update(cx, |library, cx| then(library, file, cx)).ok();
     })
     .detach();
 }

@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 use client::Registry;
 use gpui_kit::{
-    Context, Div,
+    App, Context, Div, SharedString,
     component::{h_flex, v_flex},
     prelude::*,
 };
-use i18n::Key;
+use i18n::{Arg, Key};
 use model::{SourceId, Text as Words};
 use tweak_ui::{
     Text, tokens,
@@ -17,13 +17,17 @@ use tweak_ui::{
 
 use super::view::FirstRunView;
 use crate::{
-    agreements::account_line,
     settings::{Owed, Settings},
     ui::{
         key,
         text::{self as words, t},
     },
 };
+
+/// An account half's line, which names its source.
+pub fn account_line(cx: &App, key: Key, source: &str) -> SharedString {
+    words::tf(cx, key, &[("sources", Arg::Str(source))])
+}
 
 /// The step as it was entered: what Continue records, and the boxes ticked.
 pub struct Shown {

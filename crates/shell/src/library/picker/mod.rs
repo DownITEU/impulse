@@ -8,10 +8,7 @@ mod list;
 
 use std::{path::PathBuf, rc::Rc};
 
-use anyhow::Result;
-
-use futures::channel::oneshot;
-use gpui_kit::{App, Context, Entity, IntoElement, PathPromptOptions, Render, SharedString, Window, div};
+use gpui_kit::{App, Context, Entity, IntoElement, Render, SharedString, Window, div};
 use i18n::Key;
 use model::Ref;
 use tweak_ui::widgets::{DialogHandle, dialog};
@@ -20,6 +17,7 @@ use self::{add::Adding, list::List};
 use super::{Library, Played};
 use crate::ui::{
     dialog::{Kept, card, headed, show},
+    input::{Pick, ask_paths},
     key,
     text::t,
 };
@@ -84,17 +82,22 @@ impl GamePicker {
 
     /// Asks for the game's executable, then adds it as `add_exe` does.
     pub fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.ask(None, window, cx);
+        self.ask_exe(window, cx, |view, exe, window, cx| view.look_up(exe, None, window, cx));
     }
 
-    /// The file prompt, then its lookup; for a `card`'s CHANGE, only while that card is open.
-    fn ask(&mut self, card: Option<DialogHandle>, window: &mut Window, cx: &mut Context<Self>) {
-        let (paths, asked) = (prompt(cx), self.asked);
+    /// The file prompt for an executable, then `then` with it, unless the dialog was let go since.
+    fn ask_exe(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, PathBuf, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let (exe, asked) = (pick_exe(cx), self.asked);
         cx.spawn_in(window, async move |view, cx| {
-            let Some(exe) = picked_file(paths).await else { return };
+            let Some(exe) = exe.await else { return };
             view.update_in(cx, |view, window, cx| {
                 if view.asked == asked {
-                    view.look_up(exe, card, window, cx);
+                    then(view, exe, window, cx);
                 }
             })
             .ok();
@@ -126,17 +129,7 @@ impl GamePicker {
 
     /// ADD GAME MANUALLY: asks for the executable of the catalog record `record` and adds it as that game.
     pub fn add_to(&mut self, record: Ref, window: &mut Window, cx: &mut Context<Self>) {
-        let (paths, asked) = (prompt(cx), self.asked);
-        cx.spawn_in(window, async move |view, cx| {
-            let Some(exe) = picked_file(paths).await else { return };
-            view.update(cx, |view, cx| {
-                if view.asked == asked {
-                    view.library.update(cx, |library, cx| library.add_as(exe, &record, cx));
-                }
-            })
-            .ok();
-        })
-        .detach();
+        self.ask_exe(window, cx, move |view, exe, _, cx| view.library.update(cx, |library, cx| library.add_as(exe, &record, cx)));
     }
 
     /// Closes the dialog, as entering the overlay does; a file still asked for or looked up is let go.
@@ -182,29 +175,15 @@ impl Render for GamePicker {
     }
 }
 
-pub(super) fn prompt(cx: &mut App) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
-    cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(t(cx, key::PICKER_PROMPT)),
-        filter: None,
-    })
-}
-
 /// The file picked, if it is an executable; a shortcut comes as its target.
-pub(super) async fn picked_file(paths: oneshot::Receiver<Result<Option<Vec<PathBuf>>>>) -> Option<PathBuf> {
-    let exe = match paths.await {
-        Ok(Ok(Some(paths))) => paths.into_iter().next()?,
-        Ok(Err(e)) => {
-            log::warn!("file picker: {e:#}");
-            return None;
+pub(super) fn pick_exe(cx: &mut App) -> impl Future<Output = Option<PathBuf>> + use<> {
+    let picked = ask_paths(Pick::File, key::PICKER_PROMPT, None, cx);
+    async move {
+        let exe = picked.await.pop()?;
+        let is_exe = exe.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+        if !is_exe {
+            log::warn!("{} is not an .exe", exe.display());
         }
-        _ => return None,
-    };
-    let is_exe = exe.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
-    if !is_exe {
-        log::warn!("{} is not an .exe", exe.display());
+        is_exe.then_some(exe)
     }
-    is_exe.then_some(exe)
 }

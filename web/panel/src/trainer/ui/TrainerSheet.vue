@@ -11,7 +11,7 @@ import { useTwoColumns, useWide } from '@/shared/wide';
 
 import { glyphOf } from '../model/collections';
 import { countRefused } from '../model/refused';
-import { columns, countShown, shownSections } from '../model/sections';
+import { columns, countShown, outline, shownSections } from '../model/sections';
 import CheatSection from './CheatSection.vue';
 import CollectDialog from './CollectDialog.vue';
 import CollectionsDialog from './CollectionsDialog.vue';
@@ -49,7 +49,8 @@ watch(
 );
 
 const ready = computed(() => (props.trainer.trainer.state === 'ready' ? props.trainer.trainer : null));
-const shown = computed(() => (ready.value ? shownSections(ready.value, query.value.trim()) : []));
+const outlined = computed(() => (ready.value ? outline(ready.value) : []));
+const shown = computed(() => (ready.value ? shownSections(outlined.value, ready.value, query.value.trim()) : []));
 const matches = computed(() => countShown(shown.value));
 const refused = computed(() => (ready.value ? countRefused(ready.value, props.values) : 0));
 const wide = useWide();
@@ -160,7 +161,7 @@ const collectButton = computed(() => ({
                 :class="wide && 'tw-panel flex flex-col overflow-hidden rounded-lg'">
                 <CheatSection
                     v-for="one in column"
-                    :key="one.key"
+                    :key="one.section.key"
                     :shown="one"
                     :ready
                     :sheet="trainer.sheet"

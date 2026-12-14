@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use client::map::state::{Face, IconRef, Link};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, PathPromptOptions, Render, SharedString, Stateful, Subscription, Toggled, Window,
+    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Stateful, Subscription, Toggled, Window,
     component::{
         h_flex,
         input::{InputEvent, InputState},
@@ -26,7 +26,7 @@ use crate::{
         markers::{Images, legible},
     },
     ui::{
-        input::input,
+        input::{Pick, ask_paths, input},
         key,
         select::{self, Picker, select_face},
         text::t,
@@ -100,11 +100,9 @@ impl IconPicker {
         self.dismiss(window, cx);
         self.picks += 1;
         let (picks, board) = (self.picks, self.board.downgrade());
-        let prompt = Some(t(cx, key::MAP_ICON_UPLOAD));
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter: None });
+        let picked = ask_paths(Pick::File, key::MAP_ICON_UPLOAD, None, cx);
         cx.spawn(async move |picker, cx| {
-            let Ok(Ok(Some(mut files))) = picked.await else { return };
-            let Some(file) = files.pop() else { return };
+            let Some(file) = picked.await.pop() else { return };
             let Ok(kept) = board.update(cx, |board, cx| board.import_icon(target.clone(), file, cx)) else { return };
             let Some(icon) = kept.await else { return };
             _ = picker.update(cx, |picker, cx| {

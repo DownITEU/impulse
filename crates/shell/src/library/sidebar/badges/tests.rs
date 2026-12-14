@@ -37,7 +37,6 @@ fn game(tabs: Vec<Tab>, in_use: Option<&str>, support: Support) -> Game {
         thumbnail: None,
         record: None,
         engine: in_use.map(|id| EngineId::new(id).unwrap()),
-        trainer_from: None,
         tabs,
         others: Vec::new(),
         install: None,

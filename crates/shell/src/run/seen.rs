@@ -36,20 +36,11 @@ impl Runs {
         let (library, trainers) = (self.library.read(cx), self.trainers.read(cx));
         let wanted = library.opened().filter(|_| !self.is_active()).and_then(|game| {
             let sheet = trainers.sheet(&game.id).filter(|sheet| sheet.plan.launch == Launch::User)?;
-            Some((game, &sheet.plan.target, game.install_in_use()?))
+            Some((game.id.clone(), run::rule(&sheet.plan.target, game.install_in_use()?)))
         });
-        let same = |seen: &Seen| {
-            wanted.is_some_and(|(game, target, install)| {
-                seen.game == game.id
-                    && seen.rule.target == *target
-                    && seen.rule.location == install.location
-                    && seen.rule.alternates == install.alternates
-            })
-        };
-        if self.seen.as_ref().is_some_and(same) || (self.seen.is_none() && wanted.is_none()) {
+        if self.seen.as_ref().map(|seen| (&seen.game, &seen.rule)) == wanted.as_ref().map(|(game, rule)| (game, rule)) {
             return;
         }
-        let wanted = wanted.map(|(game, target, install)| (game.id.clone(), run::rule(target, install)));
         self.seen = wanted.map(|(game, rule)| {
             let (state, watch) = match run::seen(rule.clone()) {
                 Ok(mut changes) => (

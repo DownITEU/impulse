@@ -99,7 +99,6 @@ impl Hotkeys {
         cx.subscribe(&trainers, |hotkeys, trainers, event: &TrainerEvent, cx| {
             let game = match event {
                 TrainerEvent::Installed(game) => game,
-                TrainerEvent::Rebound(_) => return hotkeys.relate(cx),
                 TrainerEvent::HotkeysSwitched(game) if hotkeys.runs.read(cx).live() == Some(game) => return hotkeys.arm(cx),
                 _ => return,
             };
@@ -110,6 +109,7 @@ impl Hotkeys {
                 hotkeys.cancel(cx);
             }
             trainers.update(cx, |trainers, cx| trainers.bind(game, slots, cx));
+            hotkeys.relate(cx);
         })
         .detach();
         cx.subscribe(library, |hotkeys, _, event: &LibraryEvent, cx| {
@@ -297,7 +297,6 @@ impl Hotkeys {
             }
         }
         self.rebound(&held, cx);
-        self.relate(cx);
     }
 
     /// Binds `choice` to `target`; an app's key needs a modifier and one key, and the overlay's own keeps one.
@@ -350,8 +349,8 @@ impl Hotkeys {
         toasts.push(note, cx);
     }
 
-    /// Lays the store's choices over the sheets of `held`, then binds the live run's anew when it is one of them: arming
-    /// drops a press still queued.
+    /// Lays the store's choices over the sheets of `held`, relates them once, then binds the live run's anew when it is
+    /// one of them: arming drops a press still queued.
     fn rebound(&mut self, held: &[Ref], cx: &mut Context<Self>) {
         let trainers = self.trainers.clone();
         trainers.update(cx, |trainers, cx| {
@@ -359,6 +358,7 @@ impl Hotkeys {
                 trainers.rebind(trainer, |sheet, _| self.slots(sheet), cx);
             }
         });
+        self.relate(cx);
         let live = self.runs.read(cx).live().and_then(|game| trainers.read(cx).sheet(game));
         if live.is_some_and(|sheet| held.contains(&sheet.trainer)) {
             self.arm(cx);

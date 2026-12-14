@@ -96,7 +96,7 @@ impl Trainers {
         .detach();
         cx.subscribe(&library, |trainers, _, event: &LibraryEvent, cx| match event {
             // A map link is not the trainer's; an import's trainer comes as `Retrained`.
-            LibraryEvent::Linked | LibraryEvent::Importing => {}
+            LibraryEvent::Linked | LibraryEvent::Importing | LibraryEvent::ImportChanged => {}
             LibraryEvent::Deleted(trainer) => trainers.profiles.forget_trainer(trainer),
             LibraryEvent::Retrained(game) => {
                 trainers.shelf.forget(game);
@@ -371,7 +371,7 @@ impl Trainers {
                 trainers
                     .update(cx, |trainers, cx| {
                         // Its copies would show over the trainer or release chosen meanwhile.
-                        if trainers.replaced(&id, &trainer_id, &stamp, cx) {
+                        if trainers.replaced(&id, &stamp, cx) {
                             return;
                         }
                         match snapshot {
@@ -399,7 +399,7 @@ impl Trainers {
                 .update(cx, |trainers, cx| {
                     trainers.loading.remove(&key);
                     // The trainer or release chosen meanwhile has its own load.
-                    if trainers.replaced(&id, &trainer_id, &stamp, cx) {
+                    if trainers.replaced(&id, &stamp, cx) {
                         return;
                     }
                     cx.emit(TrainerEvent::Changed(id.clone()));
@@ -426,11 +426,9 @@ impl Trainers {
         Stamp { version: chosen.cloned(), ..game.stamp.clone() }
     }
 
-    /// Another trainer than `trainer`, or another release than `stamp`'s, is in use for `game` now.
-    fn replaced(&self, game: &GameId, trainer: &Ref, stamp: &Stamp, cx: &App) -> bool {
-        // A replaced file is another revision, a switched install another build.
-        let asked = |now: &Stamp| (&now.trainer, &now.revision, now.build) != (&stamp.trainer, &stamp.revision, stamp.build);
-        self.listed(game, cx).is_some_and(|game| asked(&game.stamp)) || self.chosen.get(trainer) != stamp.version.as_ref()
+    /// `game` asks for another copy than `stamp` now: another trainer, file (revision), build or release.
+    fn replaced(&self, game: &GameId, stamp: &Stamp, cx: &App) -> bool {
+        self.listed(game, cx).is_some_and(|game| self.asked(game) != *stamp)
     }
 
     /// Another trainer than `trainer` is in use for `game` now.

@@ -57,10 +57,15 @@ impl Selection {
     }
 
     fn take(&mut self, choice: &Choice) {
-        let (engine, names) = (choice.offer.engine.as_str(), choice.names().to_string());
+        let engine = choice.offer.engine.as_str();
         (self.active, self.legacy) = (Some(engine.into()), None);
+        self.set_current(engine, choice.names().to_string());
+    }
+
+    /// Uses `names` on `engine`, the one it replaces kept first.
+    fn set_current(&mut self, engine: &str, names: String) {
         self.drop_kept(engine, &names);
-        if let Some(was) = self.choices.insert(engine.into(), names.clone()).filter(|was| *was != names) {
+        if let Some(was) = self.choices.insert(engine.into(), names) {
             self.keep(engine, was, 0);
         }
     }
@@ -87,8 +92,8 @@ impl Selection {
         at
     }
 
-    /// Drops `names` from `engine`: in use, the newest kept takes its place. Where it was: `None` in use.
-    fn remove(&mut self, engine: &str, names: &str) -> Option<Option<usize>> {
+    /// Drops `names` from `engine`: in use, the newest kept takes its place. Where it was.
+    fn remove(&mut self, engine: &str, names: &str) -> Option<Was> {
         if self.choices.get(engine).is_some_and(|choice| choice == names) {
             match self.kept.get(engine).and_then(|kept| kept.first()).cloned() {
                 Some(next) => {
@@ -99,10 +104,16 @@ impl Selection {
                     self.choices.remove(engine);
                 }
             }
-            return Some(None);
+            return Some(Was::InUse);
         }
-        self.drop_kept(engine, names).map(Some)
+        self.drop_kept(engine, names).map(Was::Kept)
     }
+}
+
+/// Where a removed choice was: in use, or at an index among the kept.
+enum Was {
+    InUse,
+    Kept(usize),
 }
 
 /// A game's selection as the list resolves it.
@@ -119,8 +130,7 @@ pub struct Removed {
     game: GameId,
     engine: String,
     names: String,
-    /// `None`: it was in use.
-    at: Option<usize>,
+    was: Was,
 }
 
 impl Removed {
@@ -180,22 +190,17 @@ impl Selections {
     /// Takes `trainer` (`Choice::names`) off `game`'s `engine`: in use, its newest other takes its place.
     pub fn remove(&mut self, game: &GameId, engine: &EngineId, trainer: &Ref) -> Option<Removed> {
         let (engine, names) = (engine.as_str().to_owned(), trainer.to_string());
-        let mut at = None;
-        self.edit(game, |selection| at = selection.remove(&engine, &names));
-        Some(Removed { game: game.clone(), engine, names, at: at? })
+        let mut was = None;
+        self.edit(game, |selection| was = selection.remove(&engine, &names));
+        Some(Removed { game: game.clone(), engine, names, was: was? })
     }
 
     /// Puts a removed choice back where it was.
     pub fn restore(&mut self, removed: Removed) {
-        let Removed { game, engine, names, at } = removed;
-        self.edit(&game, |selection| match at {
-            Some(at) => selection.keep(&engine, names, at),
-            None => {
-                selection.drop_kept(&engine, &names);
-                if let Some(was) = selection.choices.insert(engine.clone(), names) {
-                    selection.keep(&engine, was, 0);
-                }
-            }
+        let Removed { game, engine, names, was } = removed;
+        self.edit(&game, |selection| match was {
+            Was::Kept(at) => selection.keep(&engine, names, at),
+            Was::InUse => selection.set_current(&engine, names),
         });
     }
 

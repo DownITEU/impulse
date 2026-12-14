@@ -127,7 +127,7 @@ impl Render for TableSelect {
         let tk = tokens(cx);
         let row = h_flex().flex_wrap().items_center().gap_x(tk.u(2.5)).gap_y(tk.u(1.)).text_color(tk.color.text_3);
         let Some(game) = self.library.read(cx).opened().cloned() else { return row };
-        let tab = game.tabs.iter().find(|tab| Some(&tab.engine) == game.engine.as_ref());
+        let tab = game.active_tab();
         let current = tab.and_then(|tab| tab.current.clone());
         let tables: Vec<Choice> = tab.into_iter().flat_map(|tab| tab.choices().cloned()).collect();
         let slash = || text(Text::Meta, "/", cx).text_color(tk.color.text_4);

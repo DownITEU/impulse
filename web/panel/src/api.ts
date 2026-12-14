@@ -1,6 +1,6 @@
 // Generated from crates/client/src/api.rs by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.
 
-export const VERSION = 4;
+export const VERSION = 5;
 
 export type View = { "type": "hello", version: number, } | { "type": "theme", vars: Array<[string, string]>, } | { "type": "locale", tag: string, layers: Array<string>, script: PanelScript, } | { "type": "library", games: Array<Game>, } | { "type": "trainer", sheet: number, game: number | null, trainer: Sheet, } | { "type": "values", sheet: number, values: Array<number>, waits: Array<boolean>, sent: Array<[number, number]>, refused: Array<[number, string]>, } | { "type": "run", state: RunState, game: number | null, since: number | null, why: string | null, } | { "type": "note", text: string, };
 
@@ -18,9 +18,9 @@ art: boolean, };
 
 export type Sheet = { "state": "none" } | { "state": "pending" } | { "state": "failed", why: string, } | { "state": "ready", sections: Array<Section>, cheats: Array<CheatRow>, collections: Array<Collection>, };
 
-export type Section = { name: string, pinned: boolean, lines: Array<Line>, };
+export type Section = { key: string, name: string, pinned: boolean, lines: Array<Line>, };
 
-export type Line = { "line": "group", name: string, level: number, } | { "line": "row", cheat: number, level: number, } | { "line": "unsupported", level: number, kinds: string, cheats: Array<number>, };
+export type Line = { "line": "group", key: string, name: string, level: number, } | { "line": "row", cheat: number, level: number, } | { "line": "unsupported", key: string, level: number, kinds: string, cheats: Array<number>, };
 
 export type CheatRow = { name: string, description: string | null, instructions: string | null, pinned: boolean, 
 /**
@@ -46,11 +46,7 @@ actions: Array<number>,
 /**
  * An action's label on its value's row ("Freeze", "= 100000").
  */
-label: string | null, 
-/**
- * What it is, worded, when it cannot be set.
- */
-unsupported: string | null, };
+label: string | null, };
 
 export type Control = { "kind": "toggle" } | { "kind": "button" } | { "kind": "number", min: number | null, max: number | null, step: number, apply: boolean, once: boolean, } | { "kind": "slider", min: number, max: number, step: number, } | { "kind": "selection", options: Array<string>, } | { "kind": "none" };
 

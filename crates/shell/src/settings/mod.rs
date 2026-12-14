@@ -38,8 +38,8 @@ use client::{
     map::nearby,
     storage::{Paths, Stored},
 };
-pub(super) use folders::Folders;
 use folders::Shown;
+pub(super) use folders::{FolderSet, Folders};
 pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs, entry, entry_with, label, row};
 
 use super::{

@@ -5,8 +5,7 @@ use client::map::{
     state::{PackFile, PackFit},
 };
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FileFilter, IntoElement, PathPromptOptions, Render, SharedString, Window, component::v_flex,
-    prelude::*,
+    App, AppContext as _, Context, Entity, FileFilter, IntoElement, Render, SharedString, Window, component::v_flex, prelude::*,
 };
 use i18n::Arg;
 use model::Ref;
@@ -20,6 +19,7 @@ use crate::{
     map::board::Board,
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
+        input::{Pick, ask_paths},
         key,
         text::{failed, t, tf},
     },
@@ -45,13 +45,11 @@ pub struct PackImport {
 impl PackImport {
     /// Asks for a pack file, reads it, then shows what it would do on the map `board` shows.
     pub fn pick(board: Entity<Board>, window: &mut Window, cx: &mut App) {
-        let prompt = Some(t(cx, key::MAP_PACK_PICK));
         let filter = Some(FileFilter { name: t(cx, key::MAP_PACK_FILE), extensions: vec![SUFFIX.into()] });
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter });
+        let picked = ask_paths(Pick::File, key::MAP_PACK_PICK, filter, cx);
         window
             .spawn(cx, async move |cx| {
-                let Ok(Ok(Some(mut files))) = picked.await else { return };
-                let Some(file) = files.pop() else { return };
+                let Some(file) = picked.await.pop() else { return };
                 let read = Board::read_pack(file).await;
                 cx.update(|window, cx| match read {
                     Ok(offer) => Self::open(board, offer, window, cx),

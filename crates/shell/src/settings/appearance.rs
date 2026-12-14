@@ -4,7 +4,7 @@
 
 use std::{path::Path, sync::Arc};
 
-use gpui_kit::{App, Context, Div, IntoElement, PathPromptOptions, SharedString, div, prelude::*, px};
+use gpui_kit::{App, Context, Div, IntoElement, SharedString, div, prelude::*, px};
 use i18n::Key;
 use tweak_theme::{ACCENTS, Accent, BLUR, Choices, Density, FPS, Knobs, Mode, Motion, Oklch, PRESETS, RADIUS, Stage, Style, Surface, TEXT};
 use tweak_ui::{
@@ -22,7 +22,7 @@ use super::{
 };
 use crate::ui::{
     assets::Icon,
-    input::{field, tint},
+    input::{Pick, ask_paths, field, tint},
     key,
     select::select_face,
     text::t,
@@ -370,16 +370,9 @@ impl SettingsView {
 
 /// A stage's file, from the system's picker.
 fn choose_media(settings: gpui_kit::Entity<super::Settings>, cx: &mut App) {
-    let chosen = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(t(cx, key::LOOK_MEDIA_CHOOSE)),
-        filter: None,
-    });
+    let chosen = ask_paths(Pick::File, key::LOOK_MEDIA_CHOOSE, None, cx);
     cx.spawn(async move |cx| {
-        let Ok(Ok(Some(paths))) = chosen.await else { return };
-        if let Some(path) = paths.first().and_then(|path| path.to_str()) {
+        if let Some(path) = chosen.await.first().and_then(|path| path.to_str()) {
             let path: Arc<str> = path.into();
             cx.update(|cx| settings.update(cx, |settings, cx| settings.tweak(|knobs| knobs.media = Some(path), cx)));
         }

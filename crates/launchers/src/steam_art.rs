@@ -4,7 +4,7 @@ use model::AntiCheat;
 
 use crate::vdf::Node;
 
-/// What an app record says of the app's pictures and anti-cheat; each name is checked, so it is safe to join to a path or a URL.
+/// What an app record says of the app's pictures; each name is checked, so it is safe to join to a path or a URL.
 #[derive(Debug, Default, PartialEq)]
 pub struct Assets {
     /// Portrait art's path under the app's library folder.
@@ -13,8 +13,6 @@ pub struct Assets {
     pub hero: Option<String>,
     /// The icon's hash, without its extension.
     pub icon: Option<String>,
-    /// Sorted, without repeats.
-    pub anti_cheat: Vec<AntiCheat>,
 }
 
 /// The assets of `info`, the `appinfo` node of an app.
@@ -30,7 +28,6 @@ pub fn read(info: &Node) -> Assets {
         capsule: library("library_capsule"),
         hero: library("library_hero"),
         icon: common.and_then(|common| common.str("icon")).and_then(icon_hash),
-        anti_cheat: anti_cheat(info),
     }
 }
 
@@ -54,7 +51,8 @@ fn icon_hash(hash: &str) -> Option<String> {
     (!hash.is_empty() && hash.len() <= 64 && hash.bytes().all(hex)).then(|| hash.to_owned())
 }
 
-fn anti_cheat(info: &Node) -> Vec<AntiCheat> {
+/// The anti-cheat `info`, the `appinfo` node of an app, names: sorted, without repeats.
+pub fn anti_cheat(info: &Node) -> Vec<AntiCheat> {
     let vac = info.get("common").and_then(|common| common.get("category")).and_then(|category| category.str("category_8")) == Some("1");
     let url = info.get("extended").and_then(|extended| extended.str("anti_cheat_support_url"));
     let mut found: Vec<AntiCheat> = vac.then_some(AntiCheat::Vac).into_iter().chain(url.and_then(support_url)).collect();
@@ -164,12 +162,12 @@ mod tests {
             ("common", tree(vec![("category", tree(vec![("category_8", text("1"))]))])),
             ("extended", tree(vec![("anti_cheat_support_url", text("https://www.easy.ac/"))])),
         ]);
-        assert_eq!(read(&info).anti_cheat, [AntiCheat::EasyAntiCheat, AntiCheat::Vac]);
+        assert_eq!(anti_cheat(&info), [AntiCheat::EasyAntiCheat, AntiCheat::Vac]);
         let none = app(vec![
             ("common", tree(vec![("category", tree(vec![("category_8", text("0"))]))])),
             ("extended", tree(vec![("anti_cheat_support_url", text("https://example.com/"))])),
         ]);
-        assert_eq!(read(&none).anti_cheat, []);
+        assert_eq!(anti_cheat(&none), []);
     }
 
     #[test]

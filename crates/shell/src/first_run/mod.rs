@@ -11,6 +11,7 @@ use gpui_kit::{App, Context, Entity};
 use model::EngineId;
 
 use crate::engines::Engines;
+pub use agree::account_line;
 pub use view::{FirstRunView, Parts, SignIn};
 
 #[derive(Clone, Copy, PartialEq, Debug)]

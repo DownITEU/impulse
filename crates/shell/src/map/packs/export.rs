@@ -24,7 +24,7 @@ use crate::{
     map::board::Board,
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
-        input::{input, relabel, trimmed},
+        input::{answered, input, relabel, trimmed},
         key,
         text::{failed, sized, t, tf},
     },
@@ -130,16 +130,13 @@ impl PackExport {
         self.busy = true;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let file = match asked.await {
-                Ok(Ok(Some(file))) => file,
-                _ => {
-                    this.update(cx, |this, cx| {
-                        this.busy = false;
-                        cx.notify();
-                    })
-                    .ok();
-                    return;
-                }
+            let Some(file) = answered(asked).await else {
+                this.update(cx, |this, cx| {
+                    this.busy = false;
+                    cx.notify();
+                })
+                .ok();
+                return;
             };
             // As picked: the picker asked before a file of that name was replaced.
             let shown = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();

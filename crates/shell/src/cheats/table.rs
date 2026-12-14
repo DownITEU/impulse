@@ -67,7 +67,7 @@ impl CheatList {
     /// Over the list of an imported trainer: what the file is and how much of it can be used. `None` when its engine
     /// is off, which leaves nothing to say it by.
     pub(super) fn table_header(&self, game: &Game, sheet: &Sheet, cx: &Context<Self>) -> Option<impl IntoElement> {
-        let from = game.trainer_from.as_ref().filter(|from| from.record.is_none())?;
+        let from = game.trainer_from().filter(|from| from.record.is_none())?;
         let library = self.library.read(cx);
         let (_, kind) = library.import_kind(&from.offer.engine)?;
         let imported = library.imported(&from.offer.id);

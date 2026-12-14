@@ -127,7 +127,7 @@ fn a_link_lends_another_records_trainer_and_the_game_keeps_its_own_install() {
     fits.relink(link("wand:2"), &[], &[engine()]);
     assert!(fits.games[0].support == Support::Ready);
     fits.relink(|_| Chosen::default(), &[], &[engine()]);
-    assert!(fits.games[0].support == Support::NoTrainer && fits.games[0].trainer_from.is_none());
+    assert!(fits.games[0].support == Support::NoTrainer && fits.games[0].trainer_from().is_none());
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn a_link_to_a_record_gone_without_a_trainer_or_its_own_means_its_own() {
         assert_eq!(list.games[0].offer().map(|o| o.id.to_string()).as_deref(), Some("wand:6"));
         list.relink(link(to), &[], &[engine()]);
         let game = &list.games[0];
-        assert!(game.trainer_from.is_none(), "{to}");
+        assert!(game.trainer_from().is_none(), "{to}");
         assert!(game.support == Support::Ready, "{to}");
         assert_eq!(game.offer().map(|o| o.id.to_string()).as_deref(), Some("wand:2"), "{to}");
     }
@@ -171,7 +171,7 @@ fn a_link_to_an_import_uses_it_unchecked_and_follows_its_revision() {
     };
     let mut list = listed(catalog(), Some(7));
     list.relink(link("tables:a"), &[], &[engine()]);
-    assert!(list.games[0].trainer_from.is_none(), "not imported (yet): its own");
+    assert!(list.games[0].trainer_from().is_none(), "not imported (yet): its own");
     list.relink(link("tables:a"), &[import("1")], &[engine()]);
     let game = &list.games[0];
     assert!(game.support == Support::NotChecked && game.mods == 9);

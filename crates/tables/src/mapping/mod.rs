@@ -78,6 +78,15 @@ pub fn map(records: &[Record], trusted: bool) -> Mapped {
 }
 
 impl Mapped {
+    /// The cheats that set something: one without a key is shown only.
+    pub fn setting(&self) -> impl Iterator<Item = &Cheat> {
+        self.cheats.iter().filter(|cheat| cheat.key.is_some())
+    }
+
+    pub fn count(&self) -> u32 {
+        self.setting().count() as u32
+    }
+
     /// Adds what `record` sets: a hook's toggle, or a value with its freeze and hotkey buttons; `false` for neither.
     fn sets(&mut self, record: &Record, place: &Place, by_id: &HashMap<i64, &Record>) -> bool {
         let (id, name) = (record.id.to_string(), name(record));

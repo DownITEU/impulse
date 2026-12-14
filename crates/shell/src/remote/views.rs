@@ -1,7 +1,6 @@
 //! The panel's views, made from the owners' state once per burst of changes; each goes out only when it changed.
 
 use std::{
-    collections::{BTreeSet, HashSet},
     mem,
     ops::BitOr,
     sync::Arc,
@@ -218,29 +217,23 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
             depth: index(sheet.depth(at)),
             actions: sheet.actions(at).map(index).collect(),
             label: worded(cheat.shown.action.as_ref().map(|(_, label)| label)),
-            unsupported: worded(cheat.shown.unsupported.as_ref()),
         })
         .collect();
     let mut sections: Vec<Section> = Vec::new();
-    // An unsupported line's rows follow it: the wire holds them in the line.
-    let mut held = 0;
-    // The panel is its own view: it hides no section.
-    for line in sheet.listing(Some(&|_| true), &HashSet::new(), &BTreeSet::new()).lines {
+    // The panel is its own view: it folds its own and hides no section.
+    for line in sheet.whole() {
         let line = match line {
             Line::Section { id, first, .. } => {
                 let name = if id == PINNED { t(cx, key::CHEATS_PINNED) } else { section(&sheet.cheats()[first], cx) };
-                sections.push(Section { name: name.to_string(), pinned: id == PINNED, lines: Vec::new() });
+                sections.push(Section { key: id.to_owned(), name: name.to_string(), pinned: id == PINNED, lines: Vec::new() });
                 continue;
             }
-            Line::Group { name, level, .. } => api::Line::Group { name: name.to_owned(), level: index(level) },
-            Line::Unsupported { level, rows, .. } => {
-                held = rows.len();
-                let kinds = kinds_of(rows.iter().filter_map(|&at| cheats[at].unsupported.as_deref()));
-                api::Line::Unsupported { level: index(level), kinds, cheats: rows.into_iter().map(index).collect() }
-            }
-            Line::Row { .. } if held > 0 => {
-                held -= 1;
-                continue;
+            Line::Group { id, name, level, .. } => api::Line::Group { key: id.to_owned(), name: name.to_owned(), level: index(level) },
+            Line::Unsupported { id, level, rows, .. } => {
+                let said: Vec<_> =
+                    rows.iter().filter_map(|&at| sheet.cheats()[at].shown.unsupported.as_ref()).map(|said| text(cx, said)).collect();
+                let kinds = kinds_of(said.iter().map(|said| &**said));
+                api::Line::Unsupported { key: id, level: index(level), kinds, cheats: rows.into_iter().map(index).collect() }
             }
             Line::Row { index: at, level, .. } => api::Line::Row { cheat: index(at), level: index(level) },
         };

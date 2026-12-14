@@ -5,8 +5,8 @@ use std::{rc::Rc, sync::Arc};
 
 use client::map::{media, state::UserPin};
 use gpui_kit::{
-    AnyElement, App, ClipboardEntry, ClipboardItem, Context, Div, Entity, IntoElement, PathPromptOptions, RenderImage, Role as Aria,
-    Stateful, Window, component::h_flex, div, img, prelude::*, px,
+    AnyElement, App, ClipboardEntry, ClipboardItem, Context, Div, Entity, IntoElement, RenderImage, Role as Aria, Stateful, Window,
+    component::h_flex, div, img, prelude::*, px,
 };
 use tweak_ui::{
     Radius, Role, Text, tokens,
@@ -20,7 +20,12 @@ use crate::{
         board::{Attach, Board},
         picture::{fill, picture},
     },
-    ui::{assets::Icon, key, text::t},
+    ui::{
+        assets::Icon,
+        input::{Pick, ask_paths},
+        key,
+        text::t,
+    },
 };
 
 const THUMB: (f32, f32) = (56., 32.);
@@ -214,11 +219,13 @@ impl Card {
     /// The target is taken before the picker opens: what lands goes to the mark it was asked for.
     fn pick(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.board.read(cx).mark_target() else { return };
-        let prompt = Some(t(cx, key::MAP_ADD_MEDIA));
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt, filter: None });
+        let picked = ask_paths(Pick::Files, key::MAP_ADD_MEDIA, None, cx);
         let board = self.board.downgrade();
         cx.spawn(async move |_, cx| {
-            let Ok(Ok(Some(files))) = picked.await else { return };
+            let files = picked.await;
+            if files.is_empty() {
+                return;
+            }
             board.update(cx, |board, cx| board.attach(target, files.into_iter().map(Attach::File).collect(), cx)).ok();
         })
         .detach();

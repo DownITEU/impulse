@@ -28,23 +28,25 @@ struct Row {
 /// Rows only grow, in listing order: `at` names a row for good; one not listed now is hidden.
 pub struct Shown(pub usize);
 
+/// A folder the user set was checked and applied: a part may be in it.
+pub struct FolderSet;
+
 pub struct Folders {
     registry: Arc<Registry>,
-    /// Read again after a folder is set: a part may be in it.
-    setup: Entity<Setup>,
     rows: Vec<Row>,
     // Replaced by the next: an older listing may name a source gone.
     _scan: Task<()>,
 }
 
 impl EventEmitter<Shown> for Folders {}
+impl EventEmitter<FolderSet> for Folders {}
 
 impl Folders {
     pub fn new(registry: Arc<Registry>, setup: &Entity<Setup>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
         // A part the user got may be the folder in use.
         cx.subscribe(setup, |folders, _, _: &SetupEvent, cx| folders.scan(cx)).detach();
         cx.subscribe(sources, |folders, _, _: &SourcesChanged, cx| folders.scan(cx)).detach();
-        let mut folders = Self { registry, setup: setup.clone(), rows: Vec::new(), _scan: Task::ready(()) };
+        let mut folders = Self { registry, rows: Vec::new(), _scan: Task::ready(()) };
         folders.scan(cx);
         folders
     }
@@ -93,7 +95,7 @@ impl Folders {
                 .update(cx, |folders, cx| {
                     let row = &mut folders.rows[at];
                     (row.folder, row.checking) = (folder, false);
-                    folders.setup.update(cx, |setup, cx| setup.read(cx));
+                    cx.emit(FolderSet);
                     cx.notify();
                 })
                 .ok();

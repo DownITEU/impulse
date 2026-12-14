@@ -117,7 +117,13 @@ impl Maps {
         })
         .detach();
         cx.observe_global::<Texts>(Self::relocalize).detach();
-        cx.subscribe(&library, |maps, _, _: &LibraryEvent, cx| maps.gather(cx)).detach();
+        cx.subscribe(&library, |maps, _, event: &LibraryEvent, cx| {
+            // An import's progress changes no game.
+            if !matches!(event, LibraryEvent::Importing | LibraryEvent::ImportChanged) {
+                maps.gather(cx);
+            }
+        })
+        .detach();
         // After `Titles`' own: a source gone has left the titles before the offers are gathered.
         let titles = cx.new(|cx| Titles::new(registry.clone(), sources, cx));
         cx.subscribe(sources, |maps, _, SourcesChanged { changed, .. }, cx| maps.sources_changed(changed, cx)).detach();

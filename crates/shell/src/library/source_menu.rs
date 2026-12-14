@@ -11,12 +11,7 @@ use gpui_kit::{App, Entity, SharedString, Window};
 use i18n::Arg;
 use model::TrainerVersion;
 
-use super::{
-    GamePicker, Library,
-    importing::import,
-    picker::{picked_file, prompt},
-    tables::remove_from_game,
-};
+use super::{GamePicker, Library, importing::import, picker::pick_exe, tables::remove_from_game};
 use crate::ui::{
     assets::Icon,
     key,
@@ -116,9 +111,9 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
     match entry {
         Entry::Use(true) => library.update(cx, |library, cx| library.switch(&id, cx)),
         Entry::Pick => {
-            let (paths, library) = (prompt(cx), library.downgrade());
+            let (exe, library) = (pick_exe(cx), library.downgrade());
             cx.spawn(async move |cx| {
-                if let Some(exe) = picked_file(paths).await {
+                if let Some(exe) = exe.await {
                     library.update(cx, |library, cx| library.pick(id, exe, None, cx)).ok();
                 }
             })
@@ -131,7 +126,7 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
         }
         Entry::Import(source) => import(library, Some(id), source, None, cx),
         Entry::Unimport => {
-            let trainer = library.read(cx).game(&id).and_then(|game| Some(game.trainer_from.as_ref()?.offer.id.clone()));
+            let trainer = library.read(cx).game(&id).and_then(|game| Some(game.trainer_from()?.offer.id.clone()));
             if let Some(trainer) = trainer {
                 remove_from_game(library, &id, &trainer, window, cx);
             }

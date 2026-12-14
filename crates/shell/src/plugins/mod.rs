@@ -7,10 +7,13 @@ mod view;
 use std::{path::PathBuf, sync::Arc};
 
 use blocking::unblock;
-use gpui_kit::{Context, PathPromptOptions};
+use gpui_kit::Context;
 use model::{Approval, Failure, Installed, SourceId, Value};
 
-use crate::ui::{key, text::t};
+use crate::ui::{
+    input::{Pick, ask_paths},
+    key,
+};
 pub use view::PluginsView;
 
 pub struct Plugins {
@@ -47,12 +50,11 @@ impl Plugins {
 
     /// Asks for a folder or a `.zip`, then what installing it would grant.
     pub fn pick(&mut self, zip: bool, cx: &mut Context<Self>) {
-        let prompt = Some(t(cx, if zip { key::PLUGINS_PICK_ZIP } else { key::PLUGINS_PICK_FOLDER }));
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: zip, directories: !zip, multiple: false, prompt, filter: None });
+        let (pick, prompt) = if zip { (Pick::File, key::PLUGINS_PICK_ZIP) } else { (Pick::Folder, key::PLUGINS_PICK_FOLDER) };
+        let picked = ask_paths(pick, prompt, None, cx);
         let plugins = self.plugins.clone();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(mut paths))) = picked.await else { return };
-            let Some(pick) = paths.pop() else { return };
+            let Some(pick) = picked.await.pop() else { return };
             let inspected = unblock({
                 let pick = pick.clone();
                 move || plugins.inspect(&pick)

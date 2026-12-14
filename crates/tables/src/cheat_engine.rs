@@ -188,15 +188,20 @@ impl CheatEngine {
             let staged = self.copies.join(format!("{}{STAGED}", install.stamp));
             let _ = fs::remove_dir_all(&staged);
             // Without its scripts: they would ask what no one sees on CE's desktop, or reach the network.
-            let total = measure(&install.dir, Some("autorun")).with_context(|| format!("measure {}", install.dir.display()))?;
+            let tree = walk(&install.dir, Path::new(""), Some("autorun")).with_context(|| format!("read {}", install.dir.display()))?;
+            let total = tree.iter().filter_map(|(_, bytes)| *bytes).sum();
             let mut done = 0;
             self.report(done, total);
-            let mut each = |bytes| {
-                done += bytes;
-                self.report(done, total);
-            };
-            copy_dir(&install.dir, &staged, Some("autorun"), &mut each).with_context(|| format!("copy {}", install.dir.display()))?;
             fs::create_dir_all(staged.join("autorun"))?;
+            for (path, bytes) in &tree {
+                let (from, to) = (install.dir.join(path), staged.join(path));
+                if bytes.is_none() {
+                    fs::create_dir_all(&to)?;
+                    continue;
+                }
+                done += fs::copy(&from, &to).with_context(|| format!("copy {}", from.display()))?;
+                self.report(done, total);
+            }
             disk::rename(&staged, &copy)?;
         }
         Ok(copy)
@@ -247,36 +252,20 @@ fn describe(path: Option<PathBuf>, found: Option<Install>, installs: &[Install])
     }
 }
 
-/// The bytes `copy_dir` would copy. `leave` as there.
-fn measure(dir: &Path, leave: Option<&str>) -> io::Result<u64> {
-    let mut bytes = 0;
-    for entry in fs::read_dir(dir)? {
+/// What a copy of `root` takes from its folder `under`, parents first: a folder (`None`) or a file and its bytes.
+/// `leave`: a folder of `root`'s own not taken.
+fn walk(root: &Path, under: &Path, leave: Option<&str>) -> io::Result<Vec<(PathBuf, Option<u64>)>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(root.join(under))? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            if !leave.is_some_and(|leave| entry.file_name().eq_ignore_ascii_case(leave)) {
-                bytes += measure(&entry.path(), None)?;
-            }
-        } else {
-            bytes += entry.metadata()?.len();
+        let path = under.join(entry.file_name());
+        if !entry.file_type()?.is_dir() {
+            found.push((path, Some(entry.metadata()?.len())));
+        } else if !leave.is_some_and(|leave| entry.file_name().eq_ignore_ascii_case(leave)) {
+            let inside = walk(root, &path, None)?;
+            found.push((path, None));
+            found.extend(inside);
         }
     }
-    Ok(bytes)
-}
-
-/// `leave`: a folder of `from`'s own not copied. `each` hears the bytes of every file as it is copied.
-fn copy_dir(from: &Path, to: &Path, leave: Option<&str>, each: &mut dyn FnMut(u64)) -> io::Result<()> {
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            if leave.is_some_and(|leave| entry.file_name().eq_ignore_ascii_case(leave)) {
-                continue;
-            }
-            copy_dir(&entry.path(), &target, None, each)?;
-        } else {
-            each(fs::copy(entry.path(), target)?);
-        }
-    }
-    Ok(())
+    Ok(found)
 }

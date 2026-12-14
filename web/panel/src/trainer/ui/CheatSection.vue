@@ -24,8 +24,8 @@ const emit = defineEmits<{ fold: [key: string, open: boolean] }>();
 
 const t = useT();
 const open = computed({
-    get: () => props.query !== '' || (props.folds[props.shown.key] ?? true),
-    set: (next: boolean) => emit('fold', props.shown.key, next),
+    get: () => props.query !== '' || (props.folds[props.shown.section.key] ?? true),
+    set: (next: boolean) => emit('fold', props.shown.section.key, next),
 });
 const count = computed(() => String(props.shown.cheats.length).padStart(2, '0'));
 const on = computed(() => countToggles(props.ready, props.values, props.shown.cheats));

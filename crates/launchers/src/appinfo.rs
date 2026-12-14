@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-use model::AppKind;
+use model::{AntiCheat, AppKind};
 
 use crate::{inside, steam_art, vdf::Node};
 
@@ -31,6 +31,7 @@ pub struct About {
     /// The executable its plain start runs, relative to its install.
     pub exe: Option<String>,
     pub assets: steam_art::Assets,
+    pub anti_cheat: Vec<AntiCheat>,
 }
 
 /// What Steam's app cache says of each of `apps` (blocking): one walk of the file.
@@ -46,7 +47,8 @@ fn about(info: &Node) -> About {
     let starts = starts.filter_map(|(_, option)| Some((only_32_bit(option), inside(option.str("executable")?)?)));
     // Steam on 64-bit Windows passes over a 32-bit one when another is there; of equals, the first.
     let exe = starts.min_by_key(|(only_32_bit, _)| *only_32_bit).map(|(_, exe)| exe);
-    About { kind: if extra { AppKind::Extra } else { AppKind::Game }, exe, assets: steam_art::read(info) }
+    let kind = if extra { AppKind::Extra } else { AppKind::Game };
+    About { kind, exe, assets: steam_art::read(info), anti_cheat: steam_art::anti_cheat(info) }
 }
 
 fn only_32_bit(option: &Node) -> bool {

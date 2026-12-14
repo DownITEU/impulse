@@ -349,16 +349,13 @@ impl Judge {
             Scope::Hud => hud != Hud::Off || in_front(),
         };
         // Judged as it fires: a key the user hid from the game still reaches another app in front.
-        let (hide, mut owed) = (Cell::new(false), Vec::new());
+        let (Self { matcher, holding, .. }, mut hide) = (&mut *self, false);
         let fire = |(_, hides, action, release): &Act| {
             action();
-            hide.set(hide.get() || *hides && in_front());
-            owed.extend(release.clone().map(|release| (vk, release)));
+            hide |= *hides && in_front();
+            holding.extend(release.clone().map(|release| (vk, release)));
         };
-        let hidden = !repeat && (self.matcher.key(vk, down, active, fire) || hide.get());
-        if !repeat {
-            self.holding.extend(owed);
-        }
+        let hidden = !repeat && (matcher.key(vk, down, active, fire) || hide);
         // What would reach a focused HUD over the game goes to the one inside it; never what is typed elsewhere.
         if down && !hidden && hud == Hud::Inside && !mouse::is_mouse(vk) && in_front() {
             let Modifiers { control, alt, shift, .. } = self.matcher.modifiers();

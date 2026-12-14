@@ -11,8 +11,7 @@ use launchers::Found;
 use model::{AppKind, Ref, StoreId};
 
 use super::{
-    Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, facts, installs, picked::Pick, sources, store, title,
-    trainer_id,
+    Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, facts, installs, picked::Pick, store, title, trainer_id,
 };
 use crate::{
     media::{self, Media, Squares},
@@ -140,7 +139,7 @@ pub(super) fn list(
     let held: HashSet<GameId> = picks.iter().filter(|pick| pick.older.is_none()).map(|pick| pick.key.clone()).collect();
     let (keyed, older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.older.is_none());
     let free = |game: &Game| {
-        let launcher = game.install.as_ref().is_some_and(|found| sources::exe(&found.install).is_none());
+        let launcher = game.install.as_ref().is_some_and(|found| !found.install.origin.is_picked());
         launcher && game.other.is_none() && !held.contains(&game.id)
     };
     for pick in keyed.into_iter().chain(older) {
@@ -220,7 +219,6 @@ pub(super) fn game(id: GameId, entry: Option<model::Game>, install: Option<Found
         thumbnail: facts.thumbnail,
         record: entry.map(Arc::new),
         engine: None,
-        trainer_from: None,
         tabs: Vec::new(),
         others: Vec::new(),
         install,

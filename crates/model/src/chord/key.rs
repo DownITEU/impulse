@@ -16,6 +16,11 @@ pub fn is_generic(vk: u8) -> bool {
     MODIFIERS.iter().any(|&(_, _, generic)| generic == Some(vk))
 }
 
+/// A side-less Ctrl, Shift or Alt as its left key; any other key as it is.
+pub(super) fn sided(vk: u8) -> u8 {
+    MODIFIERS.iter().find(|&&(_, _, generic)| generic == Some(vk)).map_or(vk, |&(_, [left, _], _)| left)
+}
+
 /// The modifier `vk` is, of either side or side-less.
 fn modifier(vk: u8) -> Option<u8> {
     MODIFIERS.iter().find(|&&(_, sides, generic)| sides.contains(&vk) || generic == Some(vk)).map(|&(bit, ..)| bit)
