@@ -36,7 +36,7 @@ use crate::{
     },
 };
 
-const WIDTH: f32 = 300.;
+const WIDTH: f32 = 345.;
 // The height field's box.
 const FIELD: f32 = 72.;
 

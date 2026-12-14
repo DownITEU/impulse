@@ -42,6 +42,7 @@ icons! {
     Code = "code",
     Help = "help",
     Expand = "expand",
+    Shrink = "shrink",
     Play = "play",
     PlayOutline = "play-outline",
     Filter = "filter",

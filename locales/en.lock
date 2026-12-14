@@ -731,6 +731,8 @@ overlay-dock-session 3e48cf10028c0c8b
 overlay-dock-minimap 4353555e31cd3aff
 overlay-dock-nearby f64f93dc4f6cef37
 overlay-dock-toasts 0cead615de9e057b
+overlay-dock-full f8ec11e9ddb203bd
+overlay-dock-restore 28d07af50d6c108a
 overlay-nearby-sample-name e5881c1278e27738
 overlay-nearby-sample-group d40ed16d93593c08
 overlay-nearby-sample-note 7e4d28dcf4d278df
@@ -1004,11 +1006,11 @@ remote-allow-failed 03ac48df509a6b65
 remote-public e8faef6449503e13
 remote-public-body d40b0bebc22a0373
 remote-network-settings a608956a404a55f2
-remote-tips 848c9a8ced1fc499
-remote-tip-network a9b10ab291fbb355
 remote-app 7ccc7bf63c03acd9
 remote-app-body a4ca3f737720a1fc
 remote-app-get 76569f7a2759aebf
+remote-tips 848c9a8ced1fc499
+remote-tip-network a9b10ab291fbb355
 remote-tip-firewall e0d459769257161d
 remote-tip-isolation ed2148dd1acebe1f
 remote-note-changed 309d9ed3bf7f390c

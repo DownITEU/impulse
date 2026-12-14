@@ -47,9 +47,18 @@ pub fn frame(docks: &Entity<Docks>, docked: Vec<Docked>, window: &Window, cx: &A
     docked
         .into_iter()
         .map(|Docked { spec, content, tweaks }| {
-            let bounds = state.bounds(spec, screen);
+            let (bounds, full) = (state.bounds(spec, screen), state.is_full(spec));
             let (hide, raise) = (docks.clone(), docks.clone());
             let cog = tweaks.map(|tweaks| cog(docks, spec, tweaks, cx));
+            let fill = spec.full.map(|_| {
+                let (name, glyph) = match full {
+                    true => (key::OVERLAY_DOCK_RESTORE, Icon::Shrink),
+                    false => (key::OVERLAY_DOCK_FULL, Icon::Expand),
+                };
+                let docks = docks.clone();
+                header_button("full", t(cx, name), glyph, cx)
+                    .on_press(move |_, _, cx| docks.update(cx, |docks, cx| docks.toggle_full(spec, cx)))
+            });
             pop(cx)
                 .id(spec.id)
                 .occlude()
@@ -76,10 +85,9 @@ pub fn frame(docks: &Entity<Docks>, docked: Vec<Docked>, window: &Window, cx: &A
                         .child(text(Text::Label, t(cx, spec.title), cx).text_color(tk.color.text_1))
                         .child(div().flex_1())
                         .children(cog)
-                        // Occluding, it keeps its press from the header's drag.
+                        .children(fill)
                         .child(
-                            icon_button("close", t(cx, key::CLOSE), icon(Icon::Close.path(), 11., tk.color.text_3), 28., cx)
-                                .occlude()
+                            header_button("close", t(cx, key::CLOSE), Icon::Close, cx)
                                 .on_press(move |_, _, cx| hide.update(cx, |docks, cx| docks.hide(spec, cx))),
                         ),
                 )
@@ -90,7 +98,7 @@ pub fn frame(docks: &Entity<Docks>, docked: Vec<Docked>, window: &Window, cx: &A
                         .when(spec.body_moves, |body| body.on_mouse_down(MouseButton::Left, grab(spec, false)))
                         .child(content),
                 )
-                .when(spec.smallest.is_some(), |frame| {
+                .when(spec.smallest.is_some() && !full, |frame| {
                     frame.child(
                         // Occluding, it keeps its press from a body that moves the dock.
                         div()
@@ -112,6 +120,11 @@ pub fn frame(docks: &Entity<Docks>, docked: Vec<Docked>, window: &Window, cx: &A
                 .into_any_element()
         })
         .collect()
+}
+
+/// A button in a dock's header. Occluding, it keeps its press from the header's drag.
+fn header_button(id: &'static str, name: SharedString, glyph: Icon, cx: &App) -> Stateful<Div> {
+    icon_button(id, name, icon(glyph.path(), 11., tokens(cx).color.text_3), 28., cx).occlude()
 }
 
 /// A dock's frame below its header, the border it shares with the header included.
