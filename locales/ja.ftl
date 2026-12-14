@@ -1491,6 +1491,9 @@ android-settings = 設定を開く
 android-webview-old-title = AndroidシステムのWebViewを更新
 android-webview-old-body = このバージョンは古いため操作パネルを表示できません。
 android-update = 更新
+android-app-update = アプリの新しいバージョンがあります
+android-app-update-failed = 更新できませんでした
+android-close = 閉じる
 
 ## SYNC
 sync-title = すべてのPCでマップを同期

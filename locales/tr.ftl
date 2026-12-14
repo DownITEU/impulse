@@ -1550,6 +1550,9 @@ android-settings = Ayarları aç
 android-webview-old-title = Android System WebView'ı güncelle
 android-webview-old-body = Bu sürüm paneli göstermek için çok eski.
 android-update = Güncelle
+android-app-update = Uygulamanın yeni sürümü çıktı
+android-app-update-failed = Güncelleme başarısız oldu
+android-close = Kapat
 
 ## SYNC
 sync-title = Haritaların her bilgisayarda aynı kalsın

@@ -18,4 +18,7 @@
     <string name="android_webview_old_title">Perbarui Android System WebView</string>
     <string name="android_webview_old_body">Versi ini terlalu lama untuk menampilkan panel.</string>
     <string name="android_update">Perbarui</string>
+    <string name="android_app_update">Versi baru aplikasi sudah tersedia</string>
+    <string name="android_app_update_failed">Pembaruan gagal</string>
+    <string name="android_close">Tutup</string>
 </resources>

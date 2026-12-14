@@ -18,4 +18,7 @@
     <string name="android_webview_old_title">AndroidシステムのWebViewを更新</string>
     <string name="android_webview_old_body">このバージョンは古いため操作パネルを表示できません。</string>
     <string name="android_update">更新</string>
+    <string name="android_app_update">アプリの新しいバージョンがあります</string>
+    <string name="android_app_update_failed">更新できませんでした</string>
+    <string name="android_close">閉じる</string>
 </resources>

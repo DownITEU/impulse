@@ -18,4 +18,7 @@
     <string name="android_webview_old_title">Android System WebView\'ı güncelle</string>
     <string name="android_webview_old_body">Bu sürüm paneli göstermek için çok eski.</string>
     <string name="android_update">Güncelle</string>
+    <string name="android_app_update">Uygulamanın yeni sürümü çıktı</string>
+    <string name="android_app_update_failed">Güncelleme başarısız oldu</string>
+    <string name="android_close">Kapat</string>
 </resources>

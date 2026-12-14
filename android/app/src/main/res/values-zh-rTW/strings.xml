@@ -18,4 +18,7 @@
     <string name="android_webview_old_title">請更新 Android System WebView</string>
     <string name="android_webview_old_body">目前版本過舊，無法顯示遠端面板。</string>
     <string name="android_update">更新</string>
+    <string name="android_app_update">應用程式有新版本了</string>
+    <string name="android_app_update_failed">更新失敗</string>
+    <string name="android_close">關閉</string>
 </resources>

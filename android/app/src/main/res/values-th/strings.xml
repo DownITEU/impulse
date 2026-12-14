@@ -18,4 +18,7 @@
     <string name="android_webview_old_title">อัปเดต Android System WebView</string>
     <string name="android_webview_old_body">เวอร์ชันนี้เก่าเกินไปที่จะแสดงแผงรีโมตได้</string>
     <string name="android_update">อัปเดต</string>
+    <string name="android_app_update">แอปมีเวอร์ชันใหม่แล้ว</string>
+    <string name="android_app_update_failed">อัปเดตไม่สำเร็จ</string>
+    <string name="android_close">ปิด</string>
 </resources>

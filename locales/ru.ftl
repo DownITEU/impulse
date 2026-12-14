@@ -1631,6 +1631,9 @@ android-settings = Открыть настройки
 android-webview-old-title = Обновите Android System WebView
 android-webview-old-body = Эта версия слишком старая для отображения пульта.
 android-update = Обновить
+android-app-update = Вышла новая версия приложения
+android-app-update-failed = Не удалось обновить
+android-close = Закрыть
 
 ## SYNC
 sync-title = Ваши карты на каждом ПК

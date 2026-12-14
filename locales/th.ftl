@@ -1508,6 +1508,9 @@ android-settings = เปิดการตั้งค่า
 android-webview-old-title = อัปเดต Android System WebView
 android-webview-old-body = เวอร์ชันนี้เก่าเกินไปที่จะแสดงแผงรีโมตได้
 android-update = อัปเดต
+android-app-update = แอปมีเวอร์ชันใหม่แล้ว
+android-app-update-failed = อัปเดตไม่สำเร็จ
+android-close = ปิด
 
 ## SYNC
 sync-title = เก็บแผนที่ของคุณไว้บนพีซีทุกเครื่อง

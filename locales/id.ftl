@@ -1496,6 +1496,9 @@ android-settings = Buka pengaturan
 android-webview-old-title = Perbarui Android System WebView
 android-webview-old-body = Versi ini terlalu lama untuk menampilkan panel.
 android-update = Perbarui
+android-app-update = Versi baru aplikasi sudah tersedia
+android-app-update-failed = Pembaruan gagal
+android-close = Tutup
 
 ## SYNC
 sync-title = Simpan peta Anda di setiap PC

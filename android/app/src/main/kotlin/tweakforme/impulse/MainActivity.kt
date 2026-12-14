@@ -24,6 +24,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
@@ -31,6 +32,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.google.zxing.client.android.Intents
@@ -51,6 +53,7 @@ class MainActivity : ComponentActivity(), Panel.Events {
 
     private var panel: Panel? = null
     private var pageBars = 0
+    private val onUpdate = ::showUpdate
 
     // What waits for the local network prompt: a scan or a load, never a code.
     private var granted: () -> Unit = {}
@@ -58,6 +61,11 @@ class MainActivity : ComponentActivity(), Panel.Events {
     private val scanner = registerForActivityResult(ScanContract(), ::scanned)
     private val network = registerForActivityResult(RequestPermission()) { yes ->
         if (yes) granted() else show(Screen.NetworkOff)
+    }
+
+    // Android lets the app install only once the user allowed it, in its settings.
+    private val installs = registerForActivityResult(StartActivityForResult()) {
+        if (packageManager.canRequestPackageInstalls()) Updater.install(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +83,9 @@ class MainActivity : ComponentActivity(), Panel.Events {
             val panel = panel?.takeIf { page.isVisible } ?: return@addCallback leave()
             panel.closeTop { closed -> if (!closed) leave() }
         }
+        findViewById<View>(R.id.update_go).setOnClickListener { install() }
+        findViewById<View>(R.id.update_close).setOnClickListener { Updater.close() }
+        Updater.check()
         when {
             !webViewFits() -> show(Screen.OldWebView)
             host == null -> show(Screen.Welcome)
@@ -82,9 +93,21 @@ class MainActivity : ComponentActivity(), Panel.Events {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        Updater.watch(onUpdate)
+        showUpdate()
+    }
+
     override fun onResume() {
         super.onResume()
         panel?.resume()
+        confirmUpdate()
+    }
+
+    override fun onStop() {
+        Updater.unwatch(onUpdate)
+        super.onStop()
     }
 
     override fun onPause() {
@@ -220,6 +243,28 @@ class MainActivity : ComponentActivity(), Panel.Events {
     private fun webViewFits(): Boolean {
         val major = WebViewCompat.getCurrentWebViewPackage(this)?.versionName?.substringBefore('.')?.toIntOrNull() ?: return false
         return major >= WEBVIEW_FLOOR && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+    }
+
+    private fun showUpdate() {
+        findViewById<View>(R.id.update).isVisible = Updater.offer != null && !Updater.closed
+        findViewById<View>(R.id.update_go).isEnabled = !Updater.busy
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) confirmUpdate()
+    }
+
+    private fun confirmUpdate() {
+        val confirm = Updater.confirm ?: return
+        Updater.confirm = null
+        startActivity(confirm)
+    }
+
+    private fun install() {
+        if (packageManager.canRequestPackageInstalls()) return Updater.install(this)
+        try {
+            installs.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+        } catch (_: ActivityNotFoundException) {
+            // Some builds drop the per-app screen.
+            Updater.failed(this)
+        }
     }
 
     private fun update() {

@@ -1607,6 +1607,9 @@ android-settings = Ouvrir les paramètres
 android-webview-old-title = Mettre à jour Android System WebView
 android-webview-old-body = Cette version est trop ancienne pour afficher le panneau.
 android-update = Mettre à jour
+android-app-update = Une nouvelle version de l'app est disponible
+android-app-update-failed = La mise à jour a échoué
+android-close = Fermer
 
 ## SYNC
 sync-title = Gardez vos cartes sur chaque PC

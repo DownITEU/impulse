@@ -18,4 +18,7 @@
     <string name="android_webview_old_title">Zaktualizuj Android System WebView</string>
     <string name="android_webview_old_body">Ta wersja jest zbyt stara, aby wyświetlić panel.</string>
     <string name="android_update">Aktualizuj</string>
+    <string name="android_app_update">Dostępna jest nowa wersja aplikacji</string>
+    <string name="android_app_update_failed">Aktualizacja nie powiodła się</string>
+    <string name="android_close">Zamknij</string>
 </resources>

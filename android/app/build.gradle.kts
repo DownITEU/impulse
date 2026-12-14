@@ -20,6 +20,11 @@ android {
         targetSdk = 37
         versionName = appVersion
         versionCode = major * 1_000_000 + minor * 1_000 + patch
+        buildConfigField("String", "FEED", "\"https://api.github.com/repos/tweak-for-me/impulse\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
@@ -35,6 +40,10 @@ android {
     }
 
     buildTypes {
+        // A local copy of the releases' API to test an update between two debug builds (`-PupdateFeed=http://10.0.2.2:8000`).
+        debug {
+            providers.gradleProperty("updateFeed").orNull?.let { buildConfigField("String", "FEED", "\"$it\"") }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -55,4 +64,6 @@ dependencies {
     implementation(libs.webkit)
     implementation(libs.zxing)
     testImplementation(libs.junit)
+    // Android's own org.json is a stub in JVM tests.
+    testImplementation(libs.json)
 }

@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- The page's `navigator.vibrate` works only with it. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The app's own update, on the user's tap; Android confirms each. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- No cloud backup of the pairing cookie; a move to a new phone may take it. -->
     <application

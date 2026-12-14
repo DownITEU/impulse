@@ -1491,6 +1491,9 @@ android-settings = 開啟設定
 android-webview-old-title = 請更新 Android System WebView
 android-webview-old-body = 目前版本過舊，無法顯示遠端面板。
 android-update = 更新
+android-app-update = 應用程式有新版本了
+android-app-update-failed = 更新失敗
+android-close = 關閉
 
 ## SYNC
 sync-title = 在每台電腦上同步您的地圖

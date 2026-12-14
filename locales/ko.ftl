@@ -1496,6 +1496,9 @@ android-settings = 설정 열기
 android-webview-old-title = Android System WebView 업데이트
 android-webview-old-body = 현재 버전이 너무 오래되어 패널을 표시할 수 없습니다.
 android-update = 업데이트
+android-app-update = 앱의 새 버전이 나왔습니다
+android-app-update-failed = 업데이트하지 못했습니다
+android-close = 닫기
 
 ## SYNC
 sync-title = 모든 PC에서 내 맵 유지

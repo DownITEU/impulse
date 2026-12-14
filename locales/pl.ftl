@@ -1651,6 +1651,9 @@ android-settings = Otwórz ustawienia
 android-webview-old-title = Zaktualizuj Android System WebView
 android-webview-old-body = Ta wersja jest zbyt stara, aby wyświetlić panel.
 android-update = Aktualizuj
+android-app-update = Dostępna jest nowa wersja aplikacji
+android-app-update-failed = Aktualizacja nie powiodła się
+android-close = Zamknij
 
 ## SYNC
 sync-title = Twoje mapy na każdym komputerze

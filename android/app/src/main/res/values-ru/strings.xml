@@ -18,4 +18,7 @@
     <string name="android_webview_old_title">Обновите Android System WebView</string>
     <string name="android_webview_old_body">Эта версия слишком старая для отображения пульта.</string>
     <string name="android_update">Обновить</string>
+    <string name="android_app_update">Вышла новая версия приложения</string>
+    <string name="android_app_update_failed">Не удалось обновить</string>
+    <string name="android_close">Закрыть</string>
 </resources>

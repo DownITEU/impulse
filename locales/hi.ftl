@@ -1554,6 +1554,9 @@ android-settings = सेटिंग खोलें
 android-webview-old-title = Android System WebView अपडेट करें
 android-webview-old-body = पैनल दिखाने के लिए यह वर्शन बहुत पुराना है।
 android-update = अपडेट करें
+android-app-update = ऐप का नया वर्शन आ गया है
+android-app-update-failed = अपडेट नहीं हो सका
+android-close = बंद करें
 
 ## SYNC
 sync-title = अपने मैप हर PC पर रखें

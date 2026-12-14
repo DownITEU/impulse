@@ -18,4 +18,7 @@
     <string name="android_webview_old_title">Android System WebView 업데이트</string>
     <string name="android_webview_old_body">현재 버전이 너무 오래되어 패널을 표시할 수 없습니다.</string>
     <string name="android_update">업데이트</string>
+    <string name="android_app_update">앱의 새 버전이 나왔습니다</string>
+    <string name="android_app_update_failed">업데이트하지 못했습니다</string>
+    <string name="android_close">닫기</string>
 </resources>

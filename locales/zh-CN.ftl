@@ -1491,6 +1491,9 @@ android-settings = 打开设置
 android-webview-old-title = 请更新 Android System WebView
 android-webview-old-body = 当前版本过旧，无法显示控制面板。
 android-update = 更新
+android-app-update = 应用有新版本了
+android-app-update-failed = 更新失败
+android-close = 关闭
 
 ## SYNC
 sync-title = 在每台电脑上同步你的地图
