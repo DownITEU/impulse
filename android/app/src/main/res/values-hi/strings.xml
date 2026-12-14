@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">अपने PC से पेयर करें</string>
+    <string name="android_pair_body">अपने PC पर Impulse में, टाइटल बार के फ़ोन बटन पर क्लिक करें और उसका QR कोड स्कैन करें।</string>
+    <string name="android_scan">QR कोड स्कैन करें</string>
+    <string name="android_scan_prompt">Impulse में दिख रहे QR कोड की ओर कैमरा करें</string>
+    <string name="android_scan_wrong">यह Impulse का QR कोड नहीं है</string>
+    <string name="android_connecting">Impulse से जुड़ रहा है</string>
+    <string name="android_unreachable_title">Impulse तक नहीं पहुँच सका</string>
+    <string name="android_unreachable_body">जाँचें कि Impulse खुला है, फ़ोन एक्सेस चालू है और दोनों एक ही नेटवर्क पर हैं।</string>
+    <string name="android_retry">फिर कोशिश करें</string>
+    <string name="android_camera_off_title">कैमरे की अनुमति नहीं है</string>
+    <string name="android_camera_off_body">QR कोड स्कैन करने के लिए सेटिंग में कैमरे की अनुमति दें।</string>
+    <string name="android_network_off_title">लोकल नेटवर्क की अनुमति नहीं है</string>
+    <string name="android_network_off_body">अपने PC तक पहुँचने के लिए सेटिंग में आस-पास के डिवाइस की अनुमति दें।</string>
+    <string name="android_settings">सेटिंग खोलें</string>
+    <string name="android_webview_old_title">Android System WebView अपडेट करें</string>
+    <string name="android_webview_old_body">पैनल दिखाने के लिए यह वर्शन बहुत पुराना है।</string>
+    <string name="android_update">अपडेट करें</string>
+</resources>

@@ -8,23 +8,23 @@ reveal = Mostra password
 previous = Precedente
 next = Successivo
 close = Chiudi
-# clear-filter = Clear filter
+clear-filter = Cancella filtro
 cancel = Annulla
-# done = Done
-# day ={ $day } { $month ->
-#     [1] Jan
-#     [2] Feb
-#     [3] Mar
-#     [4] Apr
-#     [5] May
-#     [6] Jun
-#     [7] Jul
-#     [8] Aug
-#     [9] Sep
-#     [10] Oct
-#     [11] Nov
-#    *[12] Dec
-# } { $year }
+done = Fatto
+day = { $day } { $month ->
+    [1] gen
+    [2] feb
+    [3] mar
+    [4] apr
+    [5] mag
+    [6] giu
+    [7] lug
+    [8] ago
+    [9] set
+    [10] ott
+    [11] nov
+   *[12] dic
+} { $year }
 # A number's marks: between thousands, before decimals.
 number-group = .
 number-decimal = ,
@@ -44,14 +44,12 @@ failure-signed-out = accesso non effettuato
 failure-full = spazio esaurito
 failure-not-found = non trovato
 failure-unsupported = non ancora supportato
-# outdated, English now: a setting is missing: see Settings, Sources
-failure-setup-needed = configurazione incompleta: vedi Impostazioni > App
+failure-setup-needed = manca un'impostazione: vedi Impostazioni, Fonti
 failure-game-not-found = gioco non trovato
 failure-launch-failed = il launcher non è riuscito ad avviare il gioco: i dettagli sono nel log
 failure-not-started = il gioco non si è avviato in tempo: controlla il suo launcher e riprova
 failure-not-running = il gioco non è stato avviato in tempo: avvialo tu e riprova
-# outdated, English now: this trainer works only with a game you start yourself: start it, then press Attach
-failure-external-launch = questo trainer funziona solo con un gioco avviato da te: avvialo, poi premi Gioca con trainer
+failure-external-launch = questo trainer funziona solo con un gioco avviato da te: avvialo, poi premi Collega
 failure-game-exited = il gioco si è chiuso prima che il trainer entrasse
 failure-refused = richiesta respinta
 failure-elevated = il gioco è avviato come amministratore: riavvia Impulse come amministratore
@@ -62,8 +60,7 @@ failure-load-failed = non è stato possibile caricare il trainer nel gioco: i de
 failure-trainer-failed = il trainer non si è avviato nel gioco: i dettagli sono nel log
 failure-restart = il gioco è già in esecuzione: chiudilo, poi avvialo da qui
 failure-internal = qualcosa è andato storto: i dettagli sono nel log
-# outdated, English now: { $why }: see Settings, Sources
-failure-place = { $why }: vedi Impostazioni > App
+failure-place = { $why }: vedi Impostazioni, Fonti
 
 ## Page
 
@@ -74,8 +71,8 @@ trouble-network-blocked-title = Accesso a Internet di Impulse bloccato
 trouble-network-blocked = Un firewall o un antivirus lo sta bloccando (errore Windows 10013). Consenti Impulse.exe nelle sue impostazioni, poi riavvia Impulse.
 library-filter = filtra
 picker-filter = nome del gioco
-# picker-find-filter = game, setting or action
-# page-search-everything = search everything
+picker-find-filter = gioco, impostazione o azione
+page-search-everything = cerca ovunque
 page-search-key = Ctrl K
 page-add-game = Aggiungi gioco
 page-get-on = Ottieni su { $store }
@@ -83,32 +80,31 @@ page-add-manually = Aggiungi gioco manualmente...
 page-signed-out = Senza accesso
 page-admin = Esecuzione come amministratore: si collega anche ai giochi avviati come amministratore
 page-overlay = Overlay
-# page-overlay-mode = Overlay mode
-# page-hotkeys = Hotkeys
-# page-inherited = { $value } · Default
+page-overlay-mode = Modalità overlay
+page-hotkeys = Hotkey
+page-inherited = { $value } · Predefinito
 page-star = Aggiungi ai preferiti
 page-unstar = Rimuovi dai preferiti
 page-folder = Apri la cartella del gioco
 page-launcher = Apri in { $launcher }
 page-source = Opzioni del gioco
-# page-menu-game = Game
-# page-engines = Engines
-# page-tab-none = None
-# page-tab-mods = { $count } mods
-# page-tabs-locked = The engine can't change during a run
-# page-tables = Tables
-# page-tables-yours = Your tables
-# page-table-import = Import table…
-# page-table-all = All tables
-# page-table-settings = Settings
-# page-table-remove = Remove from this game
-# page-table-none = No table yet
-# page-table-yours = Your file
-# page-table-removed = { $name } removed from this game
-# page-undo = Undo
-# page-table-mods = { $count } mods
-# page-table-wait = { $count } wait
-# outdated, English now: As in settings
+page-menu-game = Gioco
+page-engines = Motori
+page-tab-none = Nessuno
+page-tab-mods = { $count } mod
+page-tabs-locked = Impossibile cambiare motore durante una sessione
+page-tables = Tabelle
+page-tables-yours = Le tue tabelle
+page-table-import = Importa tabella…
+page-table-all = Tutte le tabelle
+page-table-settings = Impostazioni
+page-table-remove = Rimuovi da questo gioco
+page-table-none = Nessuna tabella
+page-table-yours = Il tuo file
+page-table-removed = { $name } rimossa da questo gioco
+page-undo = Annulla
+page-table-mods = { $count } mod
+page-table-wait = { $count } in attesa
 page-as-settings = Come nelle impostazioni
 page-custom = Manuale
 page-live = Live
@@ -131,27 +127,27 @@ disclaimer-not = Cosa non fa Impulse
 disclaimer-not-password = Salvare la tua password né inviarla ad altri oltre a { $sources }.
 disclaimer-not-change = Modificare il tuo account o l'app { $sources }.
 disclaimer-not-analytics = Raccogliere dati statistici o inviare informazioni su di te agli sviluppatori.
-# disclaimer-ban-risk = Trainers and tables can get you banned in online games. Tables are for single-player. Use them at your own risk.
-# disclaimer-everyone = Everyone
-# disclaimer-account = Your { $sources } account
-# disclaimer-turn-off = Turn off
-# disclaimer-understand = I understand
-# first-step-engines = Engines
-# first-step-agree = Agree
-# first-step-setup = Set up
-# engines-title = What should Impulse run?
-# engines-body = Pick one or both. Settings, Sources changes it later; nothing of an engine you leave off is downloaded or shown.
-# engines-needs = Needs
-# engines-both = Both: a game switches between them
-# first-setup-title = Set up
-# first-continue = Continue
-# first-back = Back
-# first-finish = Finish
-# first-finish-without = Finish without it
-# first-folder-pick = Choose its folder...
-# first-folder-change = Choose another folder...
-# first-sign-in = Sign in to { $sources }
-# first-signed-in = Signed in as { $name }
+disclaimer-ban-risk = Trainer e tabelle possono farti bannare nei giochi online. Le tabelle sono solo per giocatore singolo. Usali a tuo rischio.
+disclaimer-everyone = Tutti
+disclaimer-account = Il tuo account { $sources }
+disclaimer-turn-off = Disattiva
+disclaimer-understand = Ho capito
+first-step-engines = Motori
+first-step-agree = Accetta
+first-step-setup = Configura
+engines-title = Cosa deve usare Impulse?
+engines-body = Scegline uno o entrambi. Puoi cambiarlo in seguito in Impostazioni, Fonti: di un motore spento non viene scaricato né mostrato nulla.
+engines-needs = Richiede
+engines-both = Entrambi: puoi passare dall'uno all'altro per ogni gioco
+first-setup-title = Configura
+first-continue = Continua
+first-back = Indietro
+first-finish = Fine
+first-finish-without = Termina senza
+first-folder-pick = Scegli la cartella...
+first-folder-change = Scegli un'altra cartella...
+first-sign-in = Accedi a { $sources }
+first-signed-in = Accesso effettuato come { $name }
 disclaimer-accept = Accetto
 disclaimer-exit = Esci
 signed-out-title = Accesso non riuscito
@@ -196,27 +192,27 @@ page-restore = Ripristina
 library-favorites = Preferiti
 library-games = Giochi
 library-no-match = Nessun risultato
-# library-filtered = { $shown } of { $total }
-# library-no-trainers = Hidden by the trainer filter
-# library-show-all = Include all games
+library-filtered = { $shown } di { $total }
+library-no-trainers = Nascosti dal filtro trainer
+library-show-all = Includi tutti i giochi
 library-add = Gioco
 library-add-game = Aggiungi un gioco
 library-resize = Ridimensiona l'elenco dei giochi
 library-live = Live
-# library-waiting = Waiting
-# library-update = Update
-# library-no-trainer = No trainer
-# library-engine-count = { $engine } { $count }
-# library-menu = List options
-# library-actions = Game actions
-# library-start-alone = Start without mods
-# library-sort = Sort
-# library-sort-played = Last played
-# library-played-on = Last played { $date }
-# library-sort-most = Most played
-# library-sort-name = Name A-Z
-# library-sort-name-back = Name Z-A
-# library-trainer-only = Only games with a trainer
+library-waiting = In attesa
+library-update = Aggiornamento
+library-no-trainer = Nessun trainer
+library-engine-count = { $engine } { $count }
+library-menu = Opzioni elenco
+library-actions = Azioni gioco
+library-start-alone = Avvia senza mod
+library-sort = Ordina
+library-sort-played = Ultima partita
+library-played-on = Ultima partita: { $date }
+library-sort-most = Più giocati
+library-sort-name = Nome A-Z
+library-sort-name-back = Nome Z-A
+library-trainer-only = Solo giochi con trainer
 library-scanning-tag = [ Ricerca ]
 library-scanning = Ricerca dei giochi installati
 library-scanning-body = Impulse controlla il catalogo dei giochi e i tuoi launcher.
@@ -224,77 +220,85 @@ library-empty-tag = [ Nessun gioco ]
 library-empty = Nessun gioco rilevato
 library-empty-body = Impulse cerca i giochi con un trainer tra quelli installati da Steam, Epic, GOG, Ubisoft, Xbox, Rockstar ed EA.
 library-source-exe = EXE  { $file }
-# outdated, English now: Add .exe
-library-source-add = + File .exe
+library-source-add = Aggiungi .exe
 library-source-change = Cambia .exe
 library-source-remove = Rimuovi .exe
 library-source-trainer = Cambia trainer...
 library-source-own-trainer = Il suo trainer
-# library-source-import = Import { $name }...
-# library-import-pick = Choose file
-# library-imported = { $name } is this game's trainer now
-# library-held = A running game uses it
-# import-title = Importing { $name }
-# import-replace-title = Replace { $name }?
-# import-done = { $name } imported
-# import-unlinked = { $name } imported, not set as this game's trainer
-# import-failed = Not imported
-# import-replace-failed = The new file was not used
-# import-copied = { $done } of { $total }
-# import-holds = What it holds
-# import-wait-hint = settable once their script is on
-# import-hotkeys = { $count ->
-#     [one] 1 hotkey from the file
-#    *[other] { $count } hotkeys from the file
-# }
-# import-hotkeys-hint = rebind them like any trainer's
-# import-single = Single-player only: it writes into the game's memory.
-# import-checked = { $file } was checked.
-# import-mods = Mods
-# import-added = { $count } added
-# import-removed = { $count } removed
-# import-kept = { $count } kept
-# import-yours = Yours
-# import-yours-kept = Hotkeys, pins and collections of kept mods stay
-# import-serves = { $count ->
-#     [one] It serves 1 game
-#    *[other] It serves { $count } games
-# }
-# import-replace = Replace
-# import-replaced = { $name } replaced
-# import-stays = { $name } stays as it was.
-# import-another = Choose another file
-# import-more = { $names } and { $count } more
-# sources-tables-empty = No tables yet
-# sources-tables-empty-hint = Import one from a game's Cheat Engine tab, or drop a .CT file on the window.
-# sources-table-serves = serves { $games }
-# sources-table-serves-none = serves no game now
-# sources-table-replace = Replace with a newer file
-# sources-table-show = Show the file
-# sources-table-delete = Delete
-# sources-table-delete-title = Delete { $name }?
-# sources-table-delete-serves = { $count ->
-#     [one] It serves { $games }.
-#    *[other] It serves { $count } games: { $games }.
-# }
-# sources-table-delete-serves-none = It serves no game now.
-# sources-table-delete-goes = Its pins, hotkeys and collections go with it. The file on your disk stays.
-# sources-table-not-deleted = Not deleted: { $why }
-# sources-table-code-trusted = Code trusted
-# sources-table-code-off = Code off
-# sources-table-code-trust = Trust its code
-# sources-table-code-keep-off = Keep its code off
-# sources-table-code-failed = Not changed: { $why }
-# code-title = This table runs its own code
-# code-cheats = Records that run it
-# code-more = and { $count } more
-# code-hint = Asked once per table. Kept off, they stay listed as not supported. Change it in Settings, Sources.
-# code-keep-off = Keep them off
-# code-trust = Trust this table
+library-source-import = Importa { $name }...
+library-import-pick = Scegli file
+library-imported = { $name } è ora il trainer di questo gioco
+library-held = In uso da un gioco avviato
+import-title = Importazione di { $name }
+import-replace-title = Sostituire { $name }?
+import-done = { $name } importata
+import-unlinked = { $name } importata, non impostata come trainer di questo gioco
+import-failed = Importazione non riuscita
+import-replace-failed = Il nuovo file non è stato usato
+import-copied = { $done } di { $total }
+import-holds = Cosa contiene
+import-wait-hint = regolabili quando il loro script è attivo
+import-hotkeys = { $count ->
+    [one] 1 hotkey dal file
+   *[other] { $count } hotkey dal file
+}
+import-hotkeys-hint = riassegnabili come in qualsiasi trainer
+import-single = Solo giocatore singolo: scrive nella memoria del gioco.
+import-checked = { $file } verificato.
+import-mods = Mod
+import-added = { $count ->
+    [one] { $count } aggiunta
+   *[other] { $count } aggiunte
+}
+import-removed = { $count ->
+    [one] { $count } rimossa
+   *[other] { $count } rimosse
+}
+import-kept = { $count ->
+    [one] { $count } mantenuta
+   *[other] { $count } mantenute
+}
+import-yours = I tuoi dati
+import-yours-kept = Hotkey, pin e collezioni delle mod mantenute restano invariati
+import-serves = { $count ->
+    [one] Usata da 1 gioco
+   *[other] Usata da { $count } giochi
+}
+import-replace = Sostituisci
+import-replaced = { $name } sostituita
+import-stays = { $name } resta invariata.
+import-another = Scegli un altro file
+import-more = { $names } e { $count } in più
+sources-tables-empty = Nessuna tabella
+sources-tables-empty-hint = Importane una dalla scheda Cheat Engine di un gioco oppure trascina un file .CT sulla finestra.
+sources-table-serves = usata per { $games }
+sources-table-serves-none = al momento non usata da nessun gioco
+sources-table-replace = Sostituisci con un file più recente
+sources-table-show = Mostra il file
+sources-table-delete = Elimina
+sources-table-delete-title = Eliminare { $name }?
+sources-table-delete-serves = { $count ->
+    [one] È usata per { $games }.
+   *[other] È usata per { $count } giochi: { $games }.
+}
+sources-table-delete-serves-none = Al momento non è usata per nessun gioco.
+sources-table-delete-goes = Pin, hotkey e collezioni collegati verranno eliminati. Il file sul disco resterà al suo posto.
+sources-table-not-deleted = Eliminazione non riuscita: { $why }
+sources-table-code-trusted = Codice autorizzato
+sources-table-code-off = Codice disattivato
+sources-table-code-trust = Autorizza il codice
+sources-table-code-keep-off = Tieni il codice disattivato
+sources-table-code-failed = Modifica non riuscita: { $why }
+code-title = Questa tabella esegue codice proprio
+code-cheats = Voci che lo eseguono
+code-more = e { $count } in più
+code-hint = Chiesto una volta per tabella. Se lo tieni disattivato, le voci restano elencate come non supportate. Puoi cambiarlo in Impostazioni, Fonti.
+code-keep-off = Lascia disattivato
+code-trust = Autorizza questa tabella
 library-source-version = Versione
-# library-version-current-latest = Latest
-# library-version-newest = { $date } (latest)
-# library-version-undated = Undated
+library-version-current-latest = Più recente
+library-version-newest = { $date } (più recente)
+library-version-undated = Senza data
 library-version-loading = Caricamento...
 library-version-none = Nessuna versione in elenco
 
@@ -308,38 +312,36 @@ picker-prompt = Seleziona il file .exe del gioco
 picker-trainer-title = Scegli un trainer
 picker-trainer = Prima gli altri store, poi per nome: un trainer per un'altra versione potrebbe non adattarsi
 picker-in-use = In uso
-# outdated, English now: Search
-picker-find-title = Cerca un gioco
-# outdated, English now: Games, settings and actions · ↑ ↓ to choose, Enter to open
-picker-find = Tutti i trainer per nome · ↑ ↓ per scegliere, Invio per aprire
-# picker-switch = Switch to { $engine }
-# picker-recent = Recent
-# picker-none = Nothing found
-# add-program = Program
-# add-trainer = Trainer
-# add-change = Change
-# add-yes = Add
-# add-named-catalog = Named { $name }, from the catalog
-# add-named-folder = Named { $name }, from its folder
-# add-match-name = { $engine }: { $name }
-# add-match = the catalog's match
-# add-no-trainer = no trainer yet
-# add-in-library = in your library
-# add-find = Find it in the catalog...
-# add-find-hint = nothing matched: choose it by name
-# add-import-hint = a { $files } file you downloaded
-# add-none = None for now
-# add-none-hint = add one later on its page
+picker-find-title = Cerca
+picker-find = Giochi, impostazioni e azioni · ↑ ↓ per scegliere, Invio per aprire
+picker-switch = Passa a { $engine }
+picker-recent = Recenti
+picker-none = Nessun risultato
+add-program = Programma
+add-trainer = Trainer
+add-change = Cambia
+add-yes = Aggiungi
+add-named-catalog = Nome: { $name }, dal catalogo
+add-named-folder = Nome: { $name }, dalla cartella
+add-match-name = { $engine }: { $name }
+add-match = corrispondenza nel catalogo
+add-no-trainer = nessun trainer per ora
+add-in-library = nella tua libreria
+add-find = Cercalo nel catalogo...
+add-find-hint = nessuna corrispondenza: sceglilo per nome
+add-import-hint = un file { $files } che hai scaricato
+add-none = Nessuno per ora
+add-none-hint = aggiungine uno più tardi dalla sua pagina
 
 ## Drop
 
-# drop-import = Drop to import
-# drop-import-for = { $kind } for { $game }
-# drop-open = Open a game first
-# drop-busy = Stop the trainer first
-# drop-open-for = Then drop the { $kind } here
-# drop-add = Drop to add a game
-# drop-refused = Drop one file: { $types }
+drop-import = Rilascia per importare
+drop-import-for = { $kind } per { $game }
+drop-open = Apri prima un gioco
+drop-busy = Ferma prima il trainer
+drop-open-for = Poi rilascia qui: { $kind }
+drop-add = Rilascia per aggiungere un gioco
+drop-refused = Rilascia un solo file: { $types }
 
 ## Cheats
 
@@ -362,31 +364,34 @@ cheats-loading-tag = [ Caricamento ]
 cheats-loading = Caricamento elenco mod
 # Optional selector: $count
 cheats-shown = { $shown } mod
-# cheats-filtered = { $shown } of { $total } mods
-# cheats-hidden = List options · { $count } hidden
-# cheats-clashes = { $count ->
-#     [one] List options · 1 hotkey clashes
-#    *[other] List options · { $count } hotkeys clash
-# }
-# cheats-all-hidden = All categories are hidden
-# cheats-no-visible-match = No matches in visible categories
+cheats-filtered = { $shown } di { $total } mod
+cheats-hidden = { $count ->
+    [one] Opzioni elenco · 1 nascosta
+   *[other] Opzioni elenco · { $count } nascoste
+}
+cheats-clashes = { $count ->
+    [one] Opzioni elenco · 1 hotkey in conflitto
+   *[other] Opzioni elenco · { $count } hotkey in conflitto
+}
+cheats-all-hidden = Tutte le categorie sono nascoste
+cheats-no-visible-match = Nessun risultato nelle categorie visibili
 cheats-no-match = Nessuna mod corrisponde al filtro
 cheats-updated = Gioco aggiornato
 cheats-updated-body = Il gioco è più recente della versione supportata dal trainer. Le mod potrebbero non funzionare fino al prossimo aggiornamento del trainer.
-# cheats-refused = { $count ->
-#     [one] 1 mod did not apply: the trainer may not fit this game version
-#    *[other] { $count } mods did not apply: the trainer may not fit this game version
-# }
-# cheats-refused-body = They are marked below for this session.
-# cheats-refused-show = Show them
-# cheats-refused-all = Show all
+cheats-refused = { $count ->
+    [one] 1 mod non applicata: il trainer potrebbe non essere adatto a questa versione del gioco
+   *[other] { $count } mod non applicate: il trainer potrebbe non essere adatto a questa versione del gioco
+}
+cheats-refused-body = Sono segnalate qui sotto per questa sessione.
+cheats-refused-show = Mostrale
+cheats-refused-all = Mostra tutte
 cheats-set = Usa
 cheats-set-done = OK
-# cheats-send = Send
-# cheats-sent = Sent
-# cheats-game = Game
-# cheats-value = value
-# cheats-not-applied = Not applied
+cheats-send = Invia
+cheats-sent = Inviato
+cheats-game = Gioco
+cheats-value = valore
+cheats-not-applied = Non applicata
 cheats-execute = Esegui
 cheats-execute-done = Fatto
 cheats-save = Salva
@@ -397,22 +402,22 @@ cheats-saved = { $count ->
 }
 cheats-save-tip = Le mod che lasci attive si riattivano alla prossima sessione.
 cheats-reset = Reset
-# cheats-reset-all = Reset all
-# cheats-clear-saved = Clear saved
-# cheats-menu = List options
-# cheats-menu-categories = Categories
-# cheats-menu-keyboard = Keyboard
-# cheats-menu-numpad = Move numpad keys to Alt + digits
-# cheats-numpad-moved = { $count ->
-#     [one] Moved { $count } key off the numpad
-#    *[other] Moved { $count } keys off the numpad
-# }
-# cheats-menu-reset-hotkeys = Reset hotkeys
-# cheats-menu-reset-filters = Show all categories
-# cheats-reset-hotkeys-ask = Every key you bound for { $name } goes back to the trainer's own.
-# cheats-menu-unset-hotkeys = Unset all hotkeys
-# cheats-unset-hotkeys-ask = No key of { $name } stays bound, the trainer's own neither.
-# cheats-collections-empty = No collections: turn mods on, then press +
+cheats-reset-all = Reset tutto
+cheats-clear-saved = Azzera salvate
+cheats-menu = Opzioni elenco
+cheats-menu-categories = Categorie
+cheats-menu-keyboard = Tastiera
+cheats-menu-numpad = Sposta tasti del tastierino su Alt + cifre
+cheats-numpad-moved = { $count ->
+    [one] Spostato { $count } tasto dal tastierino
+   *[other] Spostati { $count } tasti dal tastierino
+}
+cheats-menu-reset-hotkeys = Ripristina hotkey
+cheats-menu-reset-filters = Mostra tutte le categorie
+cheats-reset-hotkeys-ask = Ogni tasto assegnato per { $name } torna a quello predefinito del trainer.
+cheats-menu-unset-hotkeys = Rimuovi tutte le hotkey
+cheats-unset-hotkeys-ask = Nessun tasto di { $name } resterà assegnato, nemmeno quelli del trainer.
+cheats-collections-empty = Nessuna collezione: attiva le mod, poi premi +
 cheats-collect-tip = Salva le mod attive in una collezione.
 cheats-edit = Modifica
 cheats-delete = Elimina
@@ -426,16 +431,31 @@ cheats-edit-collection = Modifica collezione
 cheats-new-collection = Nuova collezione
 cheats-pin = Fissa
 cheats-unpin = Stacca
-# cheats-waits = Turn on { $name } first
-# cheats-unsupported = Not supported
-# cheats-on = { $count } on
-# cheats-unsupported-fold = { $count } not supported: { $kinds }
-# cheats-unsupported-count = { $count } not supported
-# cheats-table-title = No table for { $game }
-# cheats-table-drop = or drop a file on the window
-# cheats-table-imported = imported { $day }
-# cheats-table-work = { $count } work
-# cheats-table-wait = { $count } wait for a script
+cheats-waits = Attiva prima { $name }
+cheats-unsupported = Non supportata
+cheats-on = { $count ->
+    [one] { $count } attiva
+   *[other] { $count } attive
+}
+cheats-unsupported-fold = { $count ->
+    [one] 1 non supportata: { $kinds }
+   *[other] { $count } non supportate: { $kinds }
+}
+cheats-unsupported-count = { $count ->
+    [one] 1 non supportata
+   *[other] { $count } non supportate
+}
+cheats-table-title = Nessuna tabella per { $game }
+cheats-table-drop = oppure trascina un file sulla finestra
+cheats-table-imported = importata il { $day }
+cheats-table-work = { $count ->
+    [one] 1 funzionante
+   *[other] { $count } funzionanti
+}
+cheats-table-wait = { $count ->
+    [one] 1 attende uno script
+   *[other] { $count } attendono uno script
+}
 
 ## Hotkeys
 
@@ -447,39 +467,37 @@ hotkeys-enabled = Hotkey
 hotkeys-enabled-hint = hotkey del trainer durante una sessione
 hotkeys-works-in = Dove
 hotkeys-works-in-hint = in gioco: solo con il gioco in primo piano
-# outdated, English now: Esc cancel · Bksp default · Del unset
-hotkeys-bind-hint = Esc annulla · Bksp ripristina · Del rimuovi
-# hotkeys-bind-hint-required = Esc cancel · Bksp default
-# hotkeys-clash-tip = Also fires: { $names } · Right-click to fix
-# hotkeys-menu = Hotkey
-# hotkeys-change = Change keys
-# hotkeys-unset = Unset
-# hotkeys-default = Default: { $keys }
-# hotkeys-none = none
-# hotkeys-unset-other = Unset { $name }
-# hotkeys-block = Don't pass to the game
-# hotkeys-blocked-tip = The game does not get this press
-# hotkeys-hold = Only while held
-# hotkeys-held-tip = On only while held
-# hotkeys-blocked-held-tip = On only while held · The game does not get this press
-# hotkeys-app = App hotkeys
-# hotkeys-app-hint = the overlay's and the map's keys
-# hotkeys-group-pins = Map pins
-# hotkeys-pin-here-hint = drops a pin where you stand
-# hotkeys-pin-shot-hint = drops a pin where you stand, with a screenshot
-# hotkeys-reset-app = Reset app hotkeys
-# hotkeys-reset-app-ask = Every app hotkey goes back to its default.
-# hotkeys-unset-app = Unset app hotkeys
-# hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
+hotkeys-bind-hint = Esc annulla · Bksp predefinito · Del rimuovi
+hotkeys-bind-hint-required = Esc annulla · Bksp predefinito
+hotkeys-clash-tip = Attiva anche: { $names } · Clic destro per risolvere
+hotkeys-menu = Hotkey
+hotkeys-change = Cambia tasti
+hotkeys-unset = Rimuovi
+hotkeys-default = Predefinito: { $keys }
+hotkeys-none = nessuno
+hotkeys-unset-other = Rimuovi { $name }
+hotkeys-block = Non passare al gioco
+hotkeys-blocked-tip = Il gioco non riceve questa pressione
+hotkeys-hold = Solo mentre tenuto premuto
+hotkeys-held-tip = Attiva solo mentre tenuto premuto
+hotkeys-blocked-held-tip = Attiva solo mentre tenuto premuto · Il gioco non riceve questa pressione
+hotkeys-app = Hotkey dell'app
+hotkeys-app-hint = i tasti di overlay e mappa
+hotkeys-group-pins = Pin sulla mappa
+hotkeys-pin-here-hint = piazza un pin dove ti trovi
+hotkeys-pin-shot-hint = piazza un pin dove ti trovi, con uno screenshot
+hotkeys-reset-app = Ripristina hotkey dell'app
+hotkeys-reset-app-ask = Ogni hotkey dell'app torna al valore predefinito.
+hotkeys-unset-app = Rimuovi hotkey dell'app
+hotkeys-unset-app-ask = Nessuna hotkey dell'app resterà assegnata, tranne quella dell'overlay.
 
 ## Trainer
 
 trainer-none = Nessun trainer
-# outdated, English now: { $count ->
-#     [one] { $count } mod
-#    *[other] { $count } mods
-# }
-trainer-mods = { $count } mod
+trainer-mods = { $count ->
+    [one] { $count } mod
+   *[other] { $count } mod
+}
 trainer-from = Trainer { $store }
 trainer-version = v{ $version }
 trainer-version-unknown = Versione sconosciuta
@@ -496,7 +514,7 @@ trainer-played-hours = { $hours } h di gioco
 ## Run
 
 run-no-cheats = elenco mod non caricato
-# run-switching = an engine is turning on or off, try again in a moment
+run-switching = un motore si sta attivando o disattivando, riprova tra un momento
 run-preparing = Preparazione trainer
 run-launching = Avvio del gioco
 run-waiting = In attesa del gioco
@@ -504,10 +522,10 @@ run-attaching = Caricamento trainer
 run-stopping = Chiusura trainer
 run-stop = Stop
 run-launch = Gioca con trainer
-# run-attach = Attach
-# run-start-game = Start game
-# run-start-first = Start the game, then Attach
-# run-running = { $exe } is running
+run-attach = Collega
+run-start-game = Avvia gioco
+run-start-first = Avvia il gioco, poi premi Collega
+run-running = { $exe } è in esecuzione
 run-enter = Invio
 run-session = Sessione
 run-last-session = Ultima sessione
@@ -527,8 +545,8 @@ run-elevate-restart = Riavvia come amministratore
 run-rival-wait = In attesa che { $app } si chiuda
 run-rival-close = Chiudi { $app }
 run-rival-elevated = { $app } è avviato come amministratore: chiudilo manualmente, poi riavvia
-# run-unstopped = Mods may stay on until the game restarts
-# run-ended = The run stopped: { $why }
+run-unstopped = Le mod possono restare attive finché non riavvii il gioco
+run-ended = Sessione terminata: { $why }
 
 ## Map
 
@@ -846,8 +864,8 @@ overlay-dock-session = Sessione
 overlay-dock-minimap = Minimappa
 overlay-dock-nearby = Vicini
 overlay-dock-toasts = Notifiche
-# overlay-dock-full = Full screen
-# overlay-dock-restore = Exit full screen
+overlay-dock-full = Schermo intero
+overlay-dock-restore = Esci da schermo intero
 overlay-nearby-sample-name = Pin di esempio
 overlay-nearby-sample-group = Il suo gruppo
 overlay-nearby-sample-note = Qui appare la descrizione del pin, al massimo due righe.
@@ -914,7 +932,7 @@ overlay-exclusive-ask-hint = chiedi quando l'overlay si apre su un gioco a scher
 
 settings = Impostazioni
 settings-appearance = Aspetto
-# settings-sources = Sources
+settings-sources = Fonti
 settings-overlay = Overlay
 settings-hotkeys = Hotkey
 settings-app = App
@@ -922,23 +940,22 @@ settings-resources = Risorse
 settings-sync = Sync
 settings-plugins = Plugin
 settings-about = Info
-# sources-engines = Engines
-# sources-folders = Folders
-# sources-off-kept = Turning an engine off takes it from every game. What you made with it is kept for when it comes back.
-# sources-last-on = One engine stays on
-# sources-held = Stop the run first
+sources-engines = Motori
+sources-folders = Cartelle
+sources-off-kept = Disattivare un motore lo rimuove da ogni gioco. Ciò che hai creato con esso resta salvato per quando lo riattivi.
+sources-last-on = Almeno un motore resta attivo
+sources-held = Ferma prima la sessione
 accent = Colore
-# outdated, English now: Highlights selections and active controls
-accent-hint = evidenzia solo lo stato live
+accent-hint = evidenzia selezioni e controlli attivi
 sidebar = Barra laterale
 sidebar-hint = cosa mostrare all'inizio di ogni riga della libreria
 sidebar-number = Numero
 sidebar-thumbnail = Miniatura
-# badges = Badges
-# badges-hint = A game's trainers with two engines on
-# badges-text = Text
-# badges-dots = Dots
-# badges-hidden = Hidden
+badges = Badge
+badges-hint = i trainer di un gioco con due motori attivi
+badges-text = Testo
+badges-dots = Punti
+badges-hidden = Nascosti
 panels = Pannelli
 panels-hint = mostra la mappa e la sessione sopra o accanto alle mod
 panels-top = Sopra
@@ -960,12 +977,11 @@ close-to-tray = Chiudi e nascondi
 close-to-tray-hint = il pulsante di chiusura nasconde Impulse; per uscire, usa l'icona nell'area di notifica
 hide-from-capture = Escludi da catture
 hide-from-capture-hint = nasconde le finestre di Impulse da screenshot, registrazioni e stream
-# outdated, English now: hides the window only: the in-game overlay is still captured
-hide-from-capture-inside = l'overlay nel gioco fa parte dell'immagine del gioco: viene nascosta solo la finestra di Impulse, non ciò che disegna dentro il gioco
-# proxy = Proxy
-# proxy-hint = for downloads, updates and Drive; empty follows the system's
-# proxy-placeholder = host:port
-# proxy-refused = Not a proxy address: the last one stays in use
+hide-from-capture-inside = nasconde solo la finestra: l'overlay in gioco viene comunque catturato
+proxy = Proxy
+proxy-hint = per download, aggiornamenti e Drive; se vuoto, usa quello di sistema
+proxy-placeholder = host:porta
+proxy-refused = Indirizzo proxy non valido: resta in uso il precedente
 folder-path = percorso della cartella
 folder-select = Seleziona la cartella
 folder-choices = Cartelle trovate
@@ -1107,21 +1123,21 @@ remote-switch = Accesso dal telefono
 remote-hint = controlla Impulse dal telefono sulla stessa rete
 remote-address = Indirizzo
 remote-address-hint = inquadra il QR con la fotocamera del telefono. Il codice è monouso e cambia ogni cinque minuti
-# remote-copy-link = copy the pairing link
+remote-copy-link = copia il link di associazione
 remote-failed = nessun indirizzo di rete disponibile
-# remote-network = Network
-# remote-network-hint = the one the phone is on
-# remote-network-auto = Automatic
-# remote-network-auto-on = Automatic ({ $network })
-# remote-network-adapter = { $adapter } · { $address }
-# remote-network-lost = Not on this PC now
-# remote-network-lost-on = Not on this PC now: serving on { $network }
+remote-network = Rete
+remote-network-hint = quella a cui è connesso il telefono
+remote-network-auto = Automatica
+remote-network-auto-on = Automatica ({ $network })
+remote-network-adapter = { $adapter } · { $address }
+remote-network-lost = Non presente su questo PC ora
+remote-network-lost-on = Non presente su questo PC ora: in ascolto su { $network }
 remote-devices = Dispositivi
 remote-devices-hint = telefoni e browser associati. Revocare l'accesso disconnette subito il dispositivo
 remote-no-devices = ancora nessun dispositivo
 remote-device = dispositivo { $number }
 # $client: the app or browser it paired through, by its own name (Chrome, Impulse).
-# remote-device-via = { $client } · device { $number }
+remote-device-via = { $client } · dispositivo { $number }
 remote-unknown-device = Browser
 remote-revoke = Revoca
 remote-trust = La connessione HTTP non è protetta: chiunque sulla rete può vedere i dati. Usa solo reti fidate.
@@ -1133,9 +1149,9 @@ remote-allow-failed = Regola del firewall non aggiunta: vedi il log.
 remote-public = Questa rete è Pubblica
 remote-public-body = Windows blocca i telefoni su una rete Pubblica: impostala come Privata se ti fidi.
 remote-network-settings = Impostazioni di rete
-# remote-app = Impulse for Android
-# remote-app-body = Scans the code and keeps the screen on
-# remote-app-get = Get the app
+remote-app = Impulse per Android
+remote-app-body = Scansiona il codice e tiene acceso lo schermo
+remote-app-get = Scarica l'app
 remote-tips = Se il telefono non si connette
 remote-tip-network = Collega il telefono alla stessa rete del PC, senza usare i dati mobili, il Wi-Fi per ospiti o una VPN.
 remote-tip-firewall = Il firewall di Windows può bloccare Impulse senza avvisarti, soprattutto sulle reti pubbliche. Imposta la rete come privata oppure autorizza Impulse da Sicurezza di Windows > Firewall e protezione della rete > Consenti app tramite firewall.
@@ -1146,12 +1162,12 @@ remote-note-busy = C'è un'altra sessione in corso o il trainer non è ancora pr
 remote-note-nothing-on = Attiva almeno una mod.
 remote-note-name = Dai prima un nome alla collezione.
 remote-note-full = Troppe collezioni per questo trainer.
-# remote-start-busy = Another run is on.
-# remote-start-not-installed = Not installed on this PC.
-# remote-start-not-hosted = Only the game Impulse was started for can run here.
-# remote-start-no-trainer = The trainer is not loaded yet.
-# remote-start-not-running = Start the game on the PC first.
-# remote-run-ended = The run stopped: { $why }. Mods may stay on until the game restarts.
+remote-start-busy = C'è un'altra sessione in corso.
+remote-start-not-installed = Non installato su questo PC.
+remote-start-not-hosted = Qui può essere avviato solo il gioco per cui è stato avviato Impulse.
+remote-start-no-trainer = Il trainer non è ancora stato caricato.
+remote-start-not-running = Avvia prima il gioco sul PC.
+remote-run-ended = Sessione terminata: { $why }. Le mod possono restare attive finché non riavvii il gioco.
 
 ## Plugins
 
@@ -1272,7 +1288,7 @@ update-state-current = hai l'ultima versione, { $version }
 update-state-skipped = la versione { $version } è saltata: Controlla la propone di nuovo
 update-state-checking = ricerca di aggiornamenti...
 update-state-available = la versione { $version } è disponibile
-# update-state-available-unreached = version { $version } is available, but the release feed could not be reached
+update-state-available-unreached = è disponibile la versione { $version }, ma non è stato possibile raggiungere l'elenco delle versioni
 update-state-downloading = download della { $version }...
 update-state-ready = la { $version } è pronta: riavvia Impulse per installarla
 update-check-failed = impossibile raggiungere l'elenco delle versioni
@@ -1316,7 +1332,7 @@ tour-missing = Non è visibile sullo schermo: salta questo passo o termina il to
 tour-onboarding-title = Primi passi
 tour-onboarding-keywords = inizia primo basi panoramica dove tour benvenuto
 tour-onboarding-search = Trova qui qualsiasi gioco con un trainer, oppure premi Ctrl K ovunque.
-# tour-onboarding-search-own = Find your games here, or press Ctrl K anywhere.
+tour-onboarding-search-own = Trova qui i tuoi giochi, oppure premi Ctrl K ovunque.
 tour-onboarding-add = Manca un gioco dall'elenco? Aggiungilo qui tramite il suo eseguibile.
 tour-onboarding-links = Entra su Discord per seguire le novità, segnala bug su GitHub o sostieni Impulse diventando sponsor.
 tour-onboarding-log = Qualcosa è andato storto? Il log qui mostra il motivo. Allegalo quando segnali un problema.
@@ -1334,8 +1350,7 @@ tour-map-pin-here = Mentre il gioco è avviato, piazza un pin dove ti trovi, anc
 tour-map-packs = La mappa non è aggiornata o manca qualche dettaglio? Un pacchetto di un altro giocatore aggiunge i suoi pin, nasconde quelli spariti dal gioco e sposta quelli fuori posto. Importane uno qui oppure esporta il tuo per condividerlo. Puoi disattivare un pacchetto in qualsiasi momento e i tuoi pin restano invariati.
 tour-map-again = Puoi ripetere questo tour da qui in qualsiasi momento.
 answer-missing-game-title = Il mio gioco non è in elenco
-# outdated, English now: Impulse lists the games your launchers know. For a game installed elsewhere, click + Add and pick its executable.
-answer-missing-game-body = Impulse mostra i giochi rilevati dai tuoi launcher. Cerca (Ctrl K) trova qualsiasi gioco con un trainer; Aggiungi gioco permette di aggiungerne uno installato altrove tramite il suo eseguibile.
+answer-missing-game-body = Impulse mostra i giochi rilevati dai tuoi launcher. Per un gioco installato altrove, clicca su + Gioco e scegli il suo eseguibile.
 answer-missing-game-keywords = non trovato manca elenco aggiungi exe eseguibile rileva installato
 answer-hotkeys-title = Le hotkey non fanno nulla
 answer-hotkeys-body = Le hotkey funzionano mentre un trainer è avviato. In Impostazioni, Hotkey: controlla che siano attive; In gioco risponde solo con il gioco in primo piano.
@@ -1356,12 +1371,12 @@ wand-store-trainer-files = File trainer
 wand-store-trainer-files-hint = DLL dei trainer scaricate dalla CDN
 wand-store-browser = Browser
 wand-store-browser-hint = cache di WebView2
-# wand-engine = Wand trainers
-# wand-engine-hint = Trainers from Wand's catalog, run by Wand's runtime. Needs your Wand account and its components.
-# wand-engine-tag = Wand
-# wand-engine-about = Trainers from Wand's catalog for thousands of games, with release notes, a check of your game's build, maps with your position and the in-game overlay.
-# wand-engine-needs-account = your Wand account
-# wand-engine-needs-parts = Wand's components, downloaded when you press Download
+wand-engine = Trainer Wand
+wand-engine-hint = Trainer dal catalogo di Wand, eseguiti dal runtime di Wand. Richiede il tuo account Wand e i suoi componenti.
+wand-engine-tag = Wand
+wand-engine-about = Trainer dal catalogo di Wand per migliaia di giochi, con note di rilascio, controllo della build del gioco, mappe con la tua posizione e overlay in gioco.
+wand-engine-needs-account = il tuo account Wand
+wand-engine-needs-parts = i componenti di Wand, scaricati quando premi Scarica
 wand-folder = Cartella Wand
 wand-folder-hint = cartella da cui Impulse carica i file dei trainer
 wand-folder-empty = nessun file dei trainer di Wand in questa cartella
@@ -1371,46 +1386,49 @@ wand-part-files-site = Installa Wand dal sito ufficiale e accedi lì (consigliat
 wand-part-files-about = I file di Wand che avviano i trainer, circa 70 MB
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = Il browser di Microsoft per accedere, circa 300 MB
-# tables-name = Cheat tables
-# tables-kind = Cheat Engine table
-# tables-kind-about = A table is a .CT file players share. Your own Cheat Engine runs it, hidden; it may not fit every game version.
-# tables-kind-off = Off restores the game's code, not values a mod wrote
-# tables-engine = CE tables
-# tables-engine-hint = Tables you import or plugins bring, run by your own Cheat Engine, hidden. Needs Cheat Engine installed.
-# tables-engine-tag = CE
-# tables-engine-about = Tables players share (.CT files) for games no catalog covers, or better trainers. Your own Cheat Engine runs them, hidden.
-# tables-engine-needs-install = Cheat Engine, installed by you
-# tables-engine-needs-tables = tables you download, or a plugin that brings them
-# tables-folder = Cheat Engine folder
-# tables-folder-hint = where cheat tables' Cheat Engine is copied from
-# tables-folder-empty = no Cheat Engine in this folder
-# tables-folder-ours = this is Impulse's own copy, pick the Cheat Engine install
-# tables-part-about = runs cheat tables, about 90 MB
-# tables-part-site = Download it from its maker's site
-# tables-read-failed = Cheat Engine could not read this table
-# tables-not-a-table = not a Cheat Engine table
-# tables-step-checked = File checked
-# tables-step-checked-detail = a Cheat Engine table, { $count } records
-# tables-step-copying = Copying Cheat Engine for Impulse
-# tables-step-copying-detail = once, the first time only
-# tables-step-reading = Reading the table
-# tables-step-reading-detail = about a second
-# tables-taken = This file is already the table { $name }
-# tables-changed = This table changed since the file was checked
-# tables-ce-closed = Cheat Engine closed
-# tables-set-refused = The table may not fit this game version
-# tables-unreached = Not reached yet: play on and try again
-# tables-ungrouped = General
-# tables-freeze = Freeze
-# tables-unsupported-lua = Lua
-# tables-unsupported-text = text
-# tables-unsupported-bytes = byte array
-# tables-unsupported-other = another kind
-# tables-lua-about = { $count ->
-#     [one] One record of { $name } runs Lua
-#    *[other] { $count } records of { $name } run Lua
-# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
-# tables-trust-changed = This table changed meanwhile
+tables-name = Tabelle cheat
+tables-kind = Tabella Cheat Engine
+tables-kind-about = Una tabella è un file .CT condiviso dai giocatori. Viene eseguita in background dal tuo Cheat Engine; potrebbe non funzionare su tutte le versioni del gioco.
+tables-kind-off = Off ripristina il codice del gioco, non i valori scritti da una mod
+tables-engine = Tabelle CE
+tables-engine-hint = Tabelle importate da te o tramite plugin, eseguite in background dal tuo Cheat Engine. Richiede Cheat Engine installato.
+tables-engine-tag = CE
+tables-engine-about = Tabelle condivise dai giocatori (file .CT) per giochi assenti dal catalogo o per trainer migliori. Vengono eseguite in background dal tuo Cheat Engine.
+tables-engine-needs-install = Cheat Engine, installato da te
+tables-engine-needs-tables = tabelle scaricate da te o fornite da un plugin
+tables-folder = Cartella di Cheat Engine
+tables-folder-hint = da dove viene copiato Cheat Engine per le tabelle
+tables-folder-empty = nessun Cheat Engine in questa cartella
+tables-folder-ours = questa è la copia di Impulse, seleziona l'installazione di Cheat Engine
+tables-part-about = esegue le tabelle cheat, circa 90 MB
+tables-part-site = Scaricalo dal sito dello sviluppatore
+tables-read-failed = Cheat Engine non è riuscito a leggere questa tabella
+tables-not-a-table = non è una tabella di Cheat Engine
+tables-step-checked = File verificato
+tables-step-checked-detail = { $count ->
+    [one] una tabella di Cheat Engine, 1 voce
+   *[other] una tabella di Cheat Engine, { $count } voci
+}
+tables-step-copying = Copia di Cheat Engine per Impulse
+tables-step-copying-detail = una sola volta, solo al primo utilizzo
+tables-step-reading = Lettura della tabella
+tables-step-reading-detail = circa un secondo
+tables-taken = Questo file corrisponde già alla tabella { $name }
+tables-changed = Questa tabella è cambiata dopo la verifica del file
+tables-ce-closed = Cheat Engine si è chiuso
+tables-set-refused = La tabella potrebbe non essere adatta a questa versione del gioco
+tables-unreached = Non ancora raggiunto: continua a giocare e riprova
+tables-ungrouped = Generale
+tables-freeze = Blocca
+tables-unsupported-lua = Lua
+tables-unsupported-text = testo
+tables-unsupported-bytes = array di byte
+tables-unsupported-other = altro tipo
+tables-lua-about = { $count ->
+    [one] Una voce di { $name } esegue codice Lua
+   *[other] { $count } voci di { $name } eseguono codice Lua
+}. Lua può fare su questo PC tutto ciò che puoi fare tu. Autorizza questa tabella solo se ti fidi della sua provenienza.
+tables-trust-changed = Nel frattempo questa tabella è cambiata
 wand-files-unsigned = un file scaricato non è firmato da WeMod
 wand-browser-unfinished = il programma di installazione di WebView2 non è stato completato
 wand-category-challenge = Sfide
@@ -1436,7 +1454,7 @@ wand-proxy-missing = la cartella di Wand non contiene GameLauncher.exe, aggiorna
 wand-proxy-failed = impossibile preparare il gioco per avviarlo senza il suo anti-cheat
 wand-proxy-restart = l'anti-cheat del gioco è in esecuzione: chiudi il gioco e avvialo con il trainer
 wand-service-silent = il servizio di Wand non ha risposto, aggiorna Wand o imposta la sua cartella attuale
-# wand-service-taken = another trainer is still running in the game: restart the game, then try again
+wand-service-taken = un altro trainer è ancora attivo nel gioco: riavvia il gioco e riprova
 wand-activate-unsupported = questo trainer richiede il metodo di caricamento di Wand, non ancora supportato
 wand-trainer-file-missing = file del trainer non trovato (404): riapri il gioco oppure avvia il trainer una volta in Wand
 
@@ -1449,22 +1467,21 @@ panel-link-connecting = Connessione
 panel-link-lost = Offline
 panel-connection-title = Connessione
 panel-connection-pairing = Per associare un altro dispositivo, clicca sull'icona del telefono nella barra del titolo di Impulse sul PC. Poi inquadra il QR con il nuovo dispositivo.
-# outdated, English now: The language and the theme follow Impulse.
-panel-connection-follows = Il pannello usa la lingua e il colore impostati in Impulse.
-# panel-connection-address = PC
-# panel-connection-link = Link
-# panel-connection-since = Since
-# panel-link-lost-body = Link lost. The mods wait until Impulse answers again.
+panel-connection-follows = La lingua e il tema seguono Impulse.
+panel-connection-address = PC
+panel-connection-link = Collegamento
+panel-connection-since = Da
+panel-link-lost-body = Collegamento perso. Le mod attendono che Impulse risponda di nuovo.
 panel-placeholder-refused = Associazione non riuscita
 panel-placeholder-refused-body = Il codice è scaduto, è già stato usato o ci sono stati troppi tentativi. Inquadra di nuovo il QR in Impulse.
 panel-placeholder-outdated = Ricarica la pagina
 panel-placeholder-outdated-body = Impulse è stato aggiornato: questa pagina non è più compatibile.
 panel-placeholder-reload = Ricarica
 panel-placeholder-offline = Non connesso
-# panel-offline-step-1 = Open Impulse on your PC.
-# panel-offline-step-2 = Click the phone button in its title bar.
-# panel-offline-step-3 = Turn phone access on and scan the QR code.
-# panel-offline-step-4 = Keep this device on the same network.
+panel-offline-step-1 = Apri Impulse sul PC.
+panel-offline-step-2 = Clicca sul pulsante del telefono nella barra del titolo.
+panel-offline-step-3 = Attiva l'accesso dal telefono e scansiona il codice QR.
+panel-offline-step-4 = Tieni questo dispositivo sulla stessa rete.
 panel-placeholder-connecting = Connessione a Impulse
 panel-placeholder-pick = Scegli un gioco
 panel-placeholder-pick-body = Non c'è nessun gioco aperto. Scegline uno dalla libreria.
@@ -1478,7 +1495,7 @@ panel-library-search = Cerca giochi
 panel-library-playing = In gioco
 panel-library-favorites = Preferiti
 panel-library-all = Tutti i giochi
-# panel-library-live = Live
+panel-library-live = Live
 panel-library-no-match = Nessun gioco corrisponde a “{ $query }”
 panel-library-empty = La libreria è vuota.
 panel-game-start = Avvia il gioco e il trainer
@@ -1489,12 +1506,11 @@ panel-run-idle = Trainer fermo
 panel-run-starting = Avvio
 panel-run-live = Trainer attivo
 panel-run-stopping = Chiusura
-# outdated, English now: Failed
-panel-run-failed = Avvio non riuscito
-# panel-run-start = Start
-# panel-run-stop = Stop
-# panel-session = Session
-# panel-session-on = { $on }/{ $toggles } on
+panel-run-failed = Non riuscito
+panel-run-start = Avvia
+panel-run-stop = Stop
+panel-session = Sessione
+panel-session-on = { $on }/{ $toggles } attive
 panel-sheet-none = Nessun trainer per ora
 panel-sheet-none-body = Non c'è ancora un trainer per questo gioco. Appena ne esce uno, Impulse te lo segnala in libreria.
 panel-sheet-pending = Caricamento elenco mod
@@ -1502,11 +1518,11 @@ panel-sheet-failed = Elenco mod non disponibile
 panel-sheet-search = Cerca mod
 panel-sheet-start-first = Avvia il gioco per usare le mod.
 panel-sheet-no-match = Nessuna mod corrisponde a “{ $query }”
-# panel-sheet-refused = { $count ->
-#     [one] 1 mod did not apply: the trainer may not fit this game version
-#    *[other] { $count } mods did not apply: the trainer may not fit this game version
-# }
-# panel-sheet-refused-body = They are marked below for this session.
+panel-sheet-refused = { $count ->
+    [one] 1 mod non applicata: il trainer potrebbe non essere adatto a questa versione del gioco
+   *[other] { $count } mod non applicate: il trainer potrebbe non essere adatto a questa versione del gioco
+}
+panel-sheet-refused-body = Sono segnalate qui sotto per questa sessione.
 panel-sheet-matches = { $count ->
     [one] { $count } risultato
    *[other] { $count } risultati
@@ -1515,64 +1531,70 @@ panel-section-mods = { $count ->
     [one] { $count } mod
    *[other] { $count } mod
 }
-# panel-section-unsupported = { $count } not supported: { $kinds }
-# panel-section-unsupported-found = { $count } not supported
+panel-section-unsupported = { $count ->
+    [one] 1 non supportata: { $kinds }
+   *[other] { $count } non supportate: { $kinds }
+}
+panel-section-unsupported-found = { $count ->
+    [one] 1 non supportata
+   *[other] { $count } non supportate
+}
 panel-cheat-pin = Fissa { $name } in alto
 panel-cheat-unpin = Non fissare più { $name } in alto
-# panel-cheat-keys = Hotkeys: { $keys }
-# panel-off = Off
-# panel-on = On
-# panel-cheat-waits = Turn on { $name } first
-# panel-cheat-unsupported = Not supported
-# panel-cheat-refused = Not applied
-# panel-cheat-sent = Sent { $value }
+panel-cheat-keys = Hotkey: { $keys }
+panel-off = Off
+panel-on = On
+panel-cheat-waits = Attiva prima { $name }
+panel-cheat-unsupported = Non supportata
+panel-cheat-refused = Non applicata
+panel-cheat-sent = Inviato { $value }
 panel-actions-reset = Reset
 panel-actions-collect = Collezione
 panel-actions-forget = Elimina la collezione { $name }
-# panel-collections-title = Collections
-# panel-collections-none = No collections
-# panel-forget-title = Delete the collection { $name }?
-# panel-forget-body = The mods stay as they are.
-# panel-forget-confirm = Delete
-# panel-reset-title = Turn every mod off?
-# panel-reset-body = Every mod goes off now. Pins and collections stay.
-# panel-cancel = Cancel
+panel-collections-title = Collezioni
+panel-collections-none = Nessuna collezione
+panel-forget-title = Eliminare la collezione { $name }?
+panel-forget-body = Le mod restano così come sono.
+panel-forget-confirm = Elimina
+panel-reset-title = Disattivare tutte le mod?
+panel-reset-body = Tutte le mod vengono disattivate ora. Pin e collezioni restano invariati.
+panel-cancel = Annulla
 panel-collect-title = Nuova collezione
 panel-collect-tip = Salva le mod attive in una collezione.
 panel-collect-name = Nome
 panel-collect-save = Salva
 panel-control-press = Esegui
 panel-control-apply = Usa
-# panel-control-send = Send
-# panel-control-value-placeholder = value
-# panel-control-staged = Not applied
+panel-control-send = Invia
+panel-control-value-placeholder = valore
+panel-control-staged = Non applicato
 panel-control-value = { $name }: valore
 panel-control-decrease = Diminuisci { $name }
 panel-control-increase = Aumenta { $name }
 panel-control-no-options = Nessuna opzione
-# panel-notes = Notes
-# panel-note-dismiss = Dismiss
-# panel-scan = Scan QR code
+panel-notes = Note
+panel-note-dismiss = Chiudi
+panel-scan = Scansiona codice QR
 
 ## Android app
 
-# android-pair-title = Pair with your PC
-# android-pair-body = In Impulse on your PC, click the phone button in the title bar and scan its QR code.
-# android-scan = Scan QR code
-# android-scan-prompt = Point at the QR code in Impulse
-# android-scan-wrong = Not an Impulse QR code
-# android-connecting = Connecting to Impulse
-# android-unreachable-title = Can't reach Impulse
-# android-unreachable-body = Check that Impulse is open with phone access on, on the same network.
-# android-retry = Retry
-# android-camera-off-title = No camera access
-# android-camera-off-body = Allow the camera in settings to scan the QR code.
-# android-network-off-title = No local network access
-# android-network-off-body = Allow nearby devices in settings to reach your PC.
-# android-settings = Open settings
-# android-webview-old-title = Update Android System WebView
-# android-webview-old-body = This version is too old to show the panel.
-# android-update = Update
+android-pair-title = Associa al tuo PC
+android-pair-body = In Impulse sul PC, clicca sul pulsante del telefono nella barra del titolo e scansiona il suo codice QR.
+android-scan = Scansiona codice QR
+android-scan-prompt = Inquadra il codice QR in Impulse
+android-scan-wrong = Non è un codice QR di Impulse
+android-connecting = Connessione a Impulse
+android-unreachable-title = Impossibile raggiungere Impulse
+android-unreachable-body = Controlla che Impulse sia aperto con l'accesso dal telefono attivo, sulla stessa rete.
+android-retry = Riprova
+android-camera-off-title = Accesso alla fotocamera negato
+android-camera-off-body = Consenti la fotocamera nelle impostazioni per scansionare il codice QR.
+android-network-off-title = Accesso alla rete locale negato
+android-network-off-body = Consenti i dispositivi nelle vicinanze nelle impostazioni per raggiungere il PC.
+android-settings = Apri impostazioni
+android-webview-old-title = Aggiorna Android System WebView
+android-webview-old-body = Questa versione è troppo vecchia per mostrare il pannello.
+android-update = Aggiorna
 
 ## SYNC
 sync-title = Tieni le tue mappe su ogni PC
@@ -1593,8 +1615,8 @@ sync-kind-maps = Progressi delle mappe e pin
 sync-kind-maps-hint = pin trovati, i tuoi pin, gruppi, icone
 sync-kind-files = Immagini e clip
 sync-kind-files-hint = i file multimediali dei tuoi pin
-# sync-kind-keys = Hotkeys
-# sync-kind-keys-hint = the app's and each trainer's keys
+sync-kind-keys = Hotkey
+sync-kind-keys-hint = i tasti dell'app e di ogni trainer
 sync-connected = Google Drive, collegato
 sync-disconnect = Scollega
 sync-state-synced = Sincronizzato

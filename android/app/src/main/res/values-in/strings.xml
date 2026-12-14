@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">Sandingkan dengan PC Anda</string>
+    <string name="android_pair_body">Di Impulse pada PC Anda, klik tombol ponsel di bilah judul lalu pindai kode QR-nya.</string>
+    <string name="android_scan">Pindai kode QR</string>
+    <string name="android_scan_prompt">Arahkan ke kode QR di Impulse</string>
+    <string name="android_scan_wrong">Bukan kode QR Impulse</string>
+    <string name="android_connecting">Menyambungkan ke Impulse</string>
+    <string name="android_unreachable_title">Tidak dapat menjangkau Impulse</string>
+    <string name="android_unreachable_body">Pastikan Impulse terbuka dengan akses ponsel aktif, di jaringan yang sama.</string>
+    <string name="android_retry">Coba lagi</string>
+    <string name="android_camera_off_title">Tidak ada akses kamera</string>
+    <string name="android_camera_off_body">Izinkan kamera di pengaturan untuk memindai kode QR.</string>
+    <string name="android_network_off_title">Tidak ada akses jaringan lokal</string>
+    <string name="android_network_off_body">Izinkan perangkat di sekitar di pengaturan untuk menjangkau PC Anda.</string>
+    <string name="android_settings">Buka pengaturan</string>
+    <string name="android_webview_old_title">Perbarui Android System WebView</string>
+    <string name="android_webview_old_body">Versi ini terlalu lama untuk menampilkan panel.</string>
+    <string name="android_update">Perbarui</string>
+</resources>

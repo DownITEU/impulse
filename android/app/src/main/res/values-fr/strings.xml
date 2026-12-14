@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">Associer à votre PC</string>
+    <string name="android_pair_body">Dans Impulse sur votre PC, cliquez sur le bouton téléphone dans la barre de titre et scannez son code QR.</string>
+    <string name="android_scan">Scanner le code QR</string>
+    <string name="android_scan_prompt">Visez le code QR dans Impulse</string>
+    <string name="android_scan_wrong">Ce n\'est pas un code QR Impulse</string>
+    <string name="android_connecting">Connexion à Impulse</string>
+    <string name="android_unreachable_title">Impossible de joindre Impulse</string>
+    <string name="android_unreachable_body">Vérifiez qu\'Impulse est ouvert avec l\'accès mobile activé, sur le même réseau.</string>
+    <string name="android_retry">Réessayer</string>
+    <string name="android_camera_off_title">Pas d\'accès à la caméra</string>
+    <string name="android_camera_off_body">Autorisez la caméra dans les paramètres pour scanner le code QR.</string>
+    <string name="android_network_off_title">Pas d\'accès au réseau local</string>
+    <string name="android_network_off_body">Autorisez les appareils à proximité dans les paramètres pour joindre votre PC.</string>
+    <string name="android_settings">Ouvrir les paramètres</string>
+    <string name="android_webview_old_title">Mettre à jour Android System WebView</string>
+    <string name="android_webview_old_body">Cette version est trop ancienne pour afficher le panneau.</string>
+    <string name="android_update">Mettre à jour</string>
+</resources>
