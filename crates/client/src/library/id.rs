@@ -1,20 +1,47 @@
-use std::{fmt, sync::Arc};
+use std::{fmt, path::Path, sync::Arc};
 
-use model::Ref;
+use model::{Install, Origin, Ref, StoreId, normalize_folder};
 use serde::{Deserialize, Serialize};
 
-/// A library game: its first source's game `Ref`, as text.
+/// A library game: `store:<store id>@<folder>` for a launcher's install, `exe:<path>` for an executable the user picked
+/// apart from one, else a catalog record's `Ref` as text (a browsed game, or a key an older build wrote: `moved` takes
+/// it to its install's). No source is named `store` or `exe`.
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct GameId(Arc<str>);
 
+const STORE: &str = "store:";
+const EXE: &str = "exe:";
+
 impl GameId {
-    pub fn of(game: &Ref) -> Self {
-        Self(game.to_string().into())
+    /// The game an install is on its own.
+    pub fn of(install: &Install) -> Self {
+        match &install.origin {
+            Origin::Launcher(id) => Self::store(id, &install.location),
+            Origin::Picked(exe) => Self::exe(exe),
+        }
     }
 
-    pub fn game(&self) -> Option<Ref> {
-        Ref::parse(&self.0)
+    pub fn store(id: &StoreId, location: &Path) -> Self {
+        Self(format!("{STORE}{}@{}", id.as_str().to_lowercase(), normalize_folder(location)).into())
+    }
+
+    pub fn exe(path: &Path) -> Self {
+        Self(format!("{EXE}{}", normalize_folder(path)).into())
+    }
+
+    pub fn record(record: &Ref) -> Self {
+        Self(record.to_string().into())
+    }
+
+    /// An id as printed (`--launch`); `None` when empty.
+    pub fn parse(text: &str) -> Option<Self> {
+        (!text.is_empty()).then(|| Self(text.into()))
+    }
+
+    /// The record of a game no install keys.
+    pub fn as_record(&self) -> Option<Ref> {
+        (!self.0.starts_with(STORE) && !self.0.starts_with(EXE)).then(|| Ref::parse(&self.0)).flatten()
     }
 
     pub fn as_str(&self) -> &str {
@@ -25,5 +52,22 @@ impl GameId {
 impl fmt::Display for GameId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_install_keys_by_its_id_and_folder_and_only_a_record_reads_back() {
+        let steam = StoreId::parse("steam:1").unwrap();
+        let id = GameId::store(&steam, Path::new("D:/Games/Echoes/"));
+        assert_eq!(id, GameId::store(&steam, Path::new(r"d:\games\echoes")));
+        assert_eq!(id.as_str(), r"store:steam:1@d:\games\echoes");
+        assert_eq!(GameId::exe(Path::new("C:/X/Game.exe")).as_str(), r"exe:c:\x\game.exe");
+        assert_eq!((id.as_record(), GameId::exe(Path::new("x")).as_record()), (None, None));
+        let record = Ref::parse("wand:1").unwrap();
+        assert_eq!(GameId::record(&record).as_record(), Some(record));
     }
 }

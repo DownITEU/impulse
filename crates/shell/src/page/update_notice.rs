@@ -17,7 +17,7 @@ use tweak_ui::{
 use super::signed_out::SignedOut;
 use crate::{
     ui::{
-        dialog::{Kept, card, show},
+        dialog::{Kept, headed, show},
         key,
         text::{t, tf},
     },
@@ -92,7 +92,7 @@ impl UpdateNotice {
                 let (view, closed, number) = (cx.entity(), cx.weak_entity(), self.opened);
                 let notes = dialog(self.title(cx), move |handle, _, cx| {
                     let title = view.read(cx).title(cx);
-                    card(title, 640., Some(handle), view.clone(), cx)
+                    headed(title, 640., Some(handle), view.clone(), cx)
                 })
                 .on_close(move |window, cx| {
                     closed.update(cx, |view, cx| view.ended(number, window, cx)).ok();

@@ -69,6 +69,20 @@ pub struct Cheat {
     pub hotkeys: Vec<Option<Chord>>,
     pub instructions: Option<String>,
     pub description: Option<String>,
+    /// The cheat whose activation this one needs, as a hook before the value it reaches; it nests under it.
+    pub parent: Option<String>,
+    /// How a list with more than sections shows it; a flat source leaves it default.
+    pub shown: Shown,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown {
+    /// The groups it sits in, outer first: an id unique in the trainer and a name. The first is its section.
+    pub groups: Vec<(String, String)>,
+    /// An action of a value (its freeze, a set or a step), drawn on that value's row: the value's id and its label there.
+    pub action: Option<(String, Text)>,
+    /// What it is, in words, when it cannot be set (`Kind::Unknown`).
+    pub unsupported: Option<Text>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -103,6 +117,8 @@ pub struct Args {
     pub button: bool,
     /// What a button cheat sends when pressed.
     pub pressed: f64,
+    /// Each value is a write the game then owns, not a state: no rest to go back to, never kept or reset.
+    pub once: bool,
 }
 
 impl Args {

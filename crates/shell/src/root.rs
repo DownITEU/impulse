@@ -8,10 +8,11 @@ use client::{Registry, storage::Paths};
 use gpui_kit::{App, Context, Entity, FocusHandle, IntoElement, Render, StyleRefinement, Window, deferred, div, prelude::*, px};
 use tweak_ui::{
     Stage, Text, tokens,
-    widgets::{Dialogs, TipLayer, Toasts, dim, navigable, pop, root_context, styled},
+    widgets::{Dialogs, TipLayer, ToastLook, Toasts, dim, navigable, pop, root_context, styled},
 };
 
 use crate::{
+    drop::Drops,
     help::Help,
     map::{MapEvent, MapView},
     overlay::Layer,
@@ -29,6 +30,7 @@ pub struct Root {
     layer: Entity<Layer>,
     stage: Entity<Stage>,
     help: Entity<Help>,
+    drops: Entity<Drops>,
     dialogs: Dialogs,
     toasts: Toasts,
     tips: TipLayer,
@@ -53,9 +55,12 @@ impl Root {
         // The page opens the look (its settings): the kit's hosts and the stage read it.
         let page = cx.new(|cx| Page::new(registry, plugins, paths, provided, window, cx));
         let (toasts, tips) = (Toasts::new(window, cx), TipLayer::new(window, cx));
+        // One look for a note, in the window as over the game.
+        toasts.look(ToastLook::Edge, cx);
         let stage = cx.new(|cx| Stage::new(window, cx));
         placement::show(&stage, window, cx);
         let (map, layer, help) = (page.read(cx).map().clone(), page.read(cx).layer().clone(), page.read(cx).help().clone());
+        let drops = page.read(cx).drops().clone();
         cx.observe(&map, |_, _, cx| cx.notify()).detach();
         cx.observe(&layer, |_, _, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
@@ -64,7 +69,7 @@ impl Root {
             focus.focus(window, cx);
         }
         cx.on_focus_lost(window, |root, window, cx| root.focus.focus(window, cx)).detach();
-        Self { page, map, layer, stage, help, dialogs, toasts, tips, focus, _placement: placement }
+        Self { page, map, layer, stage, help, drops, dialogs, toasts, tips, focus, _placement: placement }
     }
 
     /// The map over the dimmed page; a click beside it closes it.
@@ -99,6 +104,7 @@ impl Render for Root {
             .text_color(t.color.text_1)
             .when(!self.layer.read(cx).is_over(), |root| root.child(self.stage.clone().cached(full())))
             .child(div().absolute().size_full().child(self.page.clone().cached(StyleRefinement::default().size_full())))
+            .child(self.drops.clone())
             .child(self.dialogs.clone())
             .when(modal, |root| root.child(deferred(self.modal(cx)).with_priority(MAP_LAYER)))
             .child(self.toasts.clone())

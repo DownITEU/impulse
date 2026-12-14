@@ -19,6 +19,8 @@ pub(crate) const ART_CDN: &str = "https://api-cdn.wemod.com";
 const OVERLAY_SUPPORTED: u64 = 256;
 // Caps title*release MapOffer fan-out so a pathological catalog below the 64 MiB wire cap cannot OOM.
 const MAX_MAP_OFFERS: usize = 500_000;
+// Room for the games reserved up front (~6,600 in 2026-12), a bound so that bogus entries reserve no more.
+const RESERVED_GAMES: usize = 10_000;
 // Bits of a map's `flags`.
 const LIVE_LOCATION: u64 = 2;
 const TELEPORT: u64 = 4;
@@ -150,7 +152,6 @@ enum LocatorKind {
 /// The games, with what else the catalog says of them in `marks`.
 fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
     let Catalog { games, titles, platforms, maps } = serde_json::from_slice(json).context("parse catalog")?;
-    let games: Vec<Entry> = games.into_values().filter_map(|raw| serde_json::from_str(raw.get()).ok()).collect();
     let titles: HashMap<String, Title> =
         titles.into_iter().filter_map(|(k, raw)| Some((k, serde_json::from_str(raw.get()).ok()?))).collect();
     let maps = maps.into_iter().filter_map(|raw| serde_json::from_str::<Map>(raw.get()).ok());
@@ -171,11 +172,6 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
             revision: map.updated_at,
         });
     }
-    let marked = games.iter().map(|entry| {
-        let overlay = entry.flags.as_u64().is_some_and(|flags| flags & OVERLAY_SUPPORTED != 0);
-        (entry.id.clone(), Mark { overlay, ..reach.get(&entry.title_id).copied().unwrap_or_default() })
-    });
-    *marks.0.write().unwrap_or_else(PoisonError::into_inner) = marked.filter(|(_, mark)| *mark != Mark::default()).collect();
     let standalone: HashMap<String, (String, &StandaloneApp)> = apps
         .iter()
         .map(|app| {
@@ -186,9 +182,15 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
     let containers = platforms.uwp["containers"].as_object().into_iter().flatten();
     let containers: HashMap<String, &str> =
         containers.filter_map(|(family, app)| Some((family.to_ascii_lowercase(), app.as_str()?))).collect();
-    let mut parsed = Vec::new();
+    let mut marked = HashMap::new();
+    let mut parsed = Vec::with_capacity(games.len().min(RESERVED_GAMES));
     let mut total_offers: usize = 0;
-    for entry in games {
+    for entry in games.into_values().filter_map(|raw| serde_json::from_str::<Entry>(raw.get()).ok()) {
+        let overlay = entry.flags.as_u64().is_some_and(|flags| flags & OVERLAY_SUPPORTED != 0);
+        let mark = Mark { overlay, ..reach.get(&entry.title_id).copied().unwrap_or_default() };
+        if mark != Mark::default() {
+            marked.insert(entry.id.clone(), mark);
+        }
         let Some(title) = titles.get(&entry.title_id) else { continue };
         let store_ids: Vec<StoreId> = entry.correlation_ids.iter().filter_map(|id| StoreId::parse(id)).collect();
         let packaged = store_ids.iter().filter(|id| id.store().eq_ignore_ascii_case("uwp"));
@@ -222,8 +224,9 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
             // Wand keeps one trainer per game, under the game's id.
             trainer: entry.trainer.map(|trainer| Offer {
                 id: Ref::new(&wand, &entry.id),
+                engine: crate::engine(),
                 cheats: trainer.cheat_count,
-                builds: trainer.supported_versions,
+                builds: Some(trainer.supported_versions),
                 revision: trainer.updated_at,
             }),
             id: Ref::new(&wand, &entry.id),
@@ -233,6 +236,7 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
             purchase: entry.purchase_uris,
         });
     }
+    *marks.0.write().unwrap_or_else(PoisonError::into_inner) = marked;
     Ok(parsed)
 }
 
@@ -299,8 +303,8 @@ mod tests {
         assert_eq!(game.cover.as_deref(), Some("https://api-cdn.wemod.com/t/460.jpg"));
         let offer = game.trainer.as_ref().unwrap();
         assert_eq!(
-            (offer.id.to_string(), offer.cheats, &offer.builds[..], offer.revision.as_deref()),
-            ("wand:1".into(), 3, &[7][..], Some("u"))
+            (offer.id.to_string(), offer.cheats, offer.builds.as_deref(), offer.revision.as_deref()),
+            ("wand:1".into(), 3, Some(&[7][..]), Some("u"))
         );
         let standalone: Vec<_> = game.standalone.iter().map(|app| (app.store_id.as_str(), app.locators.len())).collect();
         assert_eq!(standalone, [("standalone:app", 1), ("standalone:other", 0)]);

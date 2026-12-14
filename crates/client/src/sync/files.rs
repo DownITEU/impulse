@@ -16,8 +16,11 @@ use blocking::unblock;
 use futures::{StreamExt, stream};
 use model::{Cloud, Failure, FailureKind, Object};
 
-use super::{BUILD, Cursor, Report, cursor::Skipped};
-use crate::{map::media, storage::Stored};
+use super::{Cursor, Report};
+use crate::{
+    map::{media, state::Unread},
+    storage::Stored,
+};
 
 const PREFIX: &str = "f-";
 /// The most a picture or clip may weigh to travel; an icon's bound is its own.
@@ -116,9 +119,7 @@ pub(super) async fn carry(
     let mut done = 0;
     while let Some(Moved { refused, outcome }) = moving.next().await {
         for (object, why) in refused {
-            log::warn!("a file of the store not taken: {why}");
-            let skipped = Skipped { checksum: object.checksum, build: BUILD.to_owned(), newer: false };
-            cursor.get_mut().skipped.insert(object.handle, skipped);
+            cursor.get_mut().skip(&object, &Unread::Damaged(why), "a file of the store");
             report.damaged += 1;
         }
         match outcome? {

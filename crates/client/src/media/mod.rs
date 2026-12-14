@@ -3,6 +3,7 @@
 //! and offline; an empty file marks what the server does not have.
 
 pub mod limit;
+mod square;
 
 use std::{
     fs,
@@ -11,8 +12,11 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, bail};
-use model::FailureKind;
+use model::{FailureKind, Image};
 use sha2::{Digest, Sha256};
+
+use square::is_square;
+pub use square::{Squares, thumbnail};
 
 use crate::{
     Registry,
@@ -91,10 +95,6 @@ fn name(url: &str) -> String {
     format!("{}~{}", slug(url), hex(&Sha256::digest(url.as_bytes())[..8]))
 }
 
-pub fn steam_hero(app: u32) -> String {
-    format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app}/library_hero.jpg")
-}
-
 pub enum Fetched<T = Vec<u8>> {
     Ready(T),
     /// Not on the server: remembered, never asked again.
@@ -136,6 +136,23 @@ pub fn tile(cache: &Path, url: &str, registry: &Registry) -> Fetched {
 /// `url`'s kept bytes, never asked for (blocking); `None` when not kept or absent.
 pub fn cached(cache: &Path, url: &str) -> Option<Vec<u8>> {
     fs::read(file(cache, url)).ok().filter(|bytes| !bytes.is_empty())
+}
+
+/// What the remote panel may have of `image` (blocking): a URL's kept bytes, or a square; never another file of this PC.
+pub fn panel_art(cache: &Path, image: &Image) -> Option<Vec<u8>> {
+    match image {
+        Image::Url(url) => cached(cache, url),
+        Image::File(path) if is_square(cache, path) => fs::read(path).ok().filter(|bytes| !bytes.is_empty()),
+        Image::File(_) => None,
+    }
+}
+
+/// Whether `image` can show (blocking): a file still there, a URL the server did not answer 404 for.
+pub fn usable(cache: &Path, image: &Image) -> bool {
+    match image {
+        Image::Url(url) => !known_missing(cache, url),
+        Image::File(path) => path.is_file(),
+    }
 }
 
 /// `url`'s file on disk, downloaded first when it is not there (blocking).
@@ -221,6 +238,23 @@ mod tests {
 
     use super::*;
     use crate::Capabilities;
+
+    #[test]
+    fn the_panel_gets_a_square_but_not_its_source_or_another_file_of_the_cache() {
+        let cache = std::env::temp_dir().join(format!("impulse-media-panel-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&cache);
+        fs::create_dir_all(&cache).unwrap();
+        let source = cache.join("icon.png");
+        image::RgbaImage::new(8, 8).save_with_format(&source, image::ImageFormat::Png).unwrap();
+        let art = model::Art { icon: Some(Image::File(source.clone())), ..model::Art::default() };
+        let square = thumbnail(&cache, &art, Squares::Make).unwrap();
+        assert_eq!(panel_art(&cache, &Image::File(square.clone())), fs::read(&square).ok());
+        assert_eq!(panel_art(&cache, &Image::File(source)), None, "the source is another file of this PC");
+        let other = cache.join("other.png");
+        fs::write(&other, b"not a square").unwrap();
+        assert_eq!(panel_art(&cache, &Image::File(other)), None);
+        let _ = fs::remove_dir_all(cache);
+    }
 
     /// Answers `<path>` with its bytes, `gone` with `NotFound`, `refused` with `Refused`; counts requests.
     struct Server(AtomicUsize);

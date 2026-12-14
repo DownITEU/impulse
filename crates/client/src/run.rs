@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use blocking::unblock;
-use model::{Failure, FailureKind, Installation, Launch, Live, Plan, Process, Rival, Rule};
+use futures::{StreamExt, channel::mpsc, stream::BoxStream};
+use model::{Failure, FailureKind, Install, Launch, Live, Match, Plan, Process, Rival, Rule, Target};
 
 use crate::profile::{GameProfile, TrainerProfile, Values};
 
@@ -24,9 +25,10 @@ pub enum Stage {
     Attaching,
 }
 
-/// The game's process and the live trainer. Dropping the future abandons the run; a trainer that is
-/// already in the game ends with its session.
-pub async fn start(install: Installation, plan: Plan, mut stage: impl FnMut(Stage)) -> Result<(Process, Live)> {
+/// The game's process and the live trainer: `install` as `matched` reads it (none: no record names it). Dropping the
+/// future abandons the run; a trainer that is already in the game ends with its session.
+pub async fn start(install: Install, matched: Option<Match>, plan: Plan, mut stage: impl FnMut(Stage)) -> Result<(Process, Live)> {
+    let (build, app) = matched.map_or((None, None), |matched| (matched.build, matched.app));
     stage(Stage::Preparing);
     let prepared = plan.runner.prepare().await?;
 
@@ -43,7 +45,7 @@ pub async fn start(install: Installation, plan: Plan, mut stage: impl FnMut(Stag
     }
 
     let required = plan.launch == Launch::Required;
-    let rule = Rule { target: plan.target, location: install.location, alternates: install.alternates };
+    let rule = rule(&plan.target, &install);
     let mut running_now = rule.clone();
     // A game the run must start counts at any age: one started a moment ago runs all the same.
     if required {
@@ -61,7 +63,7 @@ pub async fn start(install: Installation, plan: Plan, mut stage: impl FnMut(Stag
         None => {
             let ready = prepared.before_start(&install.origin, &rule.location).await?;
             stage(Stage::Launching);
-            let (origin, location, app, arguments) = (install.origin, rule.location.clone(), install.app, plan.launch_arguments);
+            let (origin, location, arguments) = (install.origin, rule.location.clone(), plan.launch_arguments);
             // The launch call holds the stand-in until it returns, even when the run is dropped meanwhile.
             let launched =
                 unblock(move || launchers::start(&origin, &location, app.as_deref(), arguments.as_deref()).map(|on| (ready, on)));
@@ -82,14 +84,34 @@ pub async fn start(install: Installation, plan: Plan, mut stage: impl FnMut(Stag
         return Err(Failure::new(FailureKind::Elevation));
     }
     stage(Stage::Attaching);
-    Ok((process.clone(), prepared.attach(process, install.build).await?))
+    Ok((process.clone(), prepared.attach(process, build).await?))
 }
 
 /// The game alone through its launcher, as the user would start it (blocking): for a trainer that attaches only then.
-pub fn start_game(install: &Installation) -> Result<()> {
-    let started = launchers::start(&install.origin, &install.location, install.app.as_deref(), None)?;
+pub fn start_game(install: &Install, matched: Option<&Match>) -> Result<()> {
+    let app = matched.and_then(|matched| matched.app.as_deref());
+    let started = launchers::start(&install.origin, &install.location, app, None)?;
     let none = || Failure { detail: "no launcher here starts the game".into(), ..Failure::new(FailureKind::LaunchFailed) };
     started.then_some(()).ok_or_else(none)
+}
+
+/// The process `target` names in `install`.
+pub fn rule(target: &Target, install: &Install) -> Rule {
+    Rule { target: target.clone(), location: install.location.clone(), alternates: install.alternates.clone() }
+}
+
+/// Whether `rule`'s process runs now, then each change, at any age; dropping the stream stops the watch. For a
+/// trainer that attaches only to a game the user started: Attach waits for it.
+pub fn seen(rule: Rule) -> Result<BoxStream<'static, Option<Process>>> {
+    let (sender, receiver) = mpsc::unbounded();
+    let watch = agent::watch(rule, move |process| sender.unbounded_send(process).is_ok())?;
+    Ok(receiver
+        .map(move |process| {
+            // The stream holds the watch: it ends with it.
+            let _held = &watch;
+            process
+        })
+        .boxed())
 }
 
 /// Ends the processes of `rival` (blocking), as the user asked while a run waits for them to close.
@@ -97,9 +119,10 @@ pub fn close(rival: &Rival) -> Result<()> {
     Ok(agent::end(&agent::all(rival)?)?)
 }
 
-/// Counts a run that went live; the mods it starts with, when the game keeps them.
-pub fn opened(game: &mut GameProfile, trainer: &mut TrainerProfile) -> Option<Values> {
+/// Counts a run that went live at `now` (Unix seconds); the mods it starts with, when the game keeps them.
+pub fn opened(game: &mut GameProfile, trainer: &mut TrainerProfile, now: u64) -> Option<Values> {
     game.sessions += 1;
+    game.played_at = now;
     trainer.save_mods.then(|| trainer.values.clone())
 }
 
@@ -123,7 +146,7 @@ mod tests {
     };
 
     use futures::{FutureExt, executor::block_on, future::BoxFuture};
-    use model::{Attach, Origin, Pick, Ref, Runner, Target, Text};
+    use model::{Attach, Origin, Pick, Runner, Target, Text};
 
     use super::*;
 
@@ -157,18 +180,18 @@ mod tests {
     }
 
     /// A run of this test process as the game, younger than `minimum_age` counts as starting up.
-    fn of_me(probe: &Arc<Probe>, origin: Origin, launch: Launch, minimum_age: Duration) -> (Installation, Plan) {
+    fn of_me(probe: &Arc<Probe>, origin: Origin, launch: Launch, minimum_age: Duration) -> (Install, Plan) {
         let me = std::env::current_exe().unwrap();
         let image = Some(me.file_name().unwrap().to_string_lossy().into_owned());
         let target = Target { image, minimum_age, pick: Pick::Biggest, arguments: None };
-        let (game, location) = (Ref::parse("test:me").unwrap(), PathBuf::from(me.parent().unwrap()));
-        let install = Installation { game, origin, location, alternates: Vec::new(), build: None, app: None };
+        let location = PathBuf::from(me.parent().unwrap());
+        let install = Install::new(origin, location);
         let runner = Arc::new(Prepare(probe.clone()));
         (install, Plan { target, launch, launch_arguments: None, launch_within: None, rival: None, runner })
     }
 
-    fn start_of(run: (Installation, Plan)) -> Failure {
-        block_on(start(run.0, run.1, |_| {})).err().unwrap()
+    fn start_of(run: (Install, Plan)) -> Failure {
+        block_on(start(run.0, None, run.1, |_| {})).err().unwrap()
     }
 
     #[test]
@@ -221,7 +244,7 @@ mod tests {
             let (install, mut plan) = of_me(&probe, Origin::Picked(me.clone()), Launch::Start, Duration::ZERO);
             plan.rival = rival;
             let mut seen = Vec::new();
-            let failed = block_on(start(install, plan, |stage| seen.push(stage))).err().unwrap();
+            let failed = block_on(start(install, None, plan, |stage| seen.push(stage))).err().unwrap();
             assert_eq!(failed.kind, FailureKind::Refused, "the run went on to attach");
             seen
         };
@@ -236,12 +259,13 @@ mod tests {
     fn a_run_keeps_its_mods_only_when_the_game_saves_them() {
         let left = || Some(Values::from([("god".to_owned(), 1.)]));
         let (mut game, mut trainer) = (GameProfile::default(), TrainerProfile::default());
-        assert_eq!(opened(&mut game, &mut trainer), None);
+        assert_eq!(opened(&mut game, &mut trainer, 7), None);
         closed(&mut game, &mut trainer, 30, left());
         assert!(trainer.values.is_empty());
         trainer.save_mods = true;
         closed(&mut game, &mut trainer, 12, left());
-        assert_eq!((game.sessions, game.played, game.last), (1, 42, 12));
-        assert_eq!(opened(&mut game, &mut trainer), left());
+        assert_eq!((game.sessions, game.played, game.last, game.played_at), (1, 42, 12, 7));
+        assert_eq!(opened(&mut game, &mut trainer, 9), left());
+        assert_eq!(game.played_at, 9);
     }
 }

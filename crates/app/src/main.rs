@@ -3,16 +3,22 @@
 mod host;
 mod plugins;
 
-use std::{env, path::PathBuf, sync::Arc};
+use std::{
+    env,
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 
 use client::{
     Capabilities, Registry,
+    engines::{Built, Engines, Slot},
     library::GameId,
     storage::{self, Paths},
 };
 use gpui_kit::{AppContext as _, TitlebarOptions, WindowOptions, px, size};
-use model::{Ref, SourceId};
+use model::SourceId;
 use shell::{CloudSync, Elevation, Pending, Provided, Root};
+use tables::Tables;
 use wand::Wand;
 
 use self::{host::Hosted, plugins::Host};
@@ -23,7 +29,7 @@ const LAUNCH: &str = "--launch";
 fn launched() -> Option<Pending> {
     let mut args = env::args().skip(1);
     args.find(|arg| arg == LAUNCH)?;
-    Some(Pending::Game(GameId::of(&Ref::parse(&args.next()?)?)))
+    Some(Pending::Game(GameId::parse(&args.next()?)?))
 }
 
 fn main() {
@@ -45,8 +51,6 @@ fn main() {
     let paths = Paths::new(data_dir.clone());
     // The v1 files have unqualified ids from the original single source.
     storage::migrate(&paths, &SourceId::new(Wand::SOURCE).expect("a valid source id"));
-    // Built before the window: its browser bridge takes a moment to come up.
-    let wand = Arc::new(Wand::new(data_dir.clone()));
     let registry = Arc::new(Registry::default());
     // The title bar marks it; a restart as administrator carries the game whose launch it continues.
     let elevation = Elevation {
@@ -55,19 +59,10 @@ fn main() {
         hosted: hosted.map(|hosted| shell::Hosted { exe: hosted.exe.clone(), start: Box::new(|cx| hosted.start(cx)) }),
         restart: |game| updater::restart_elevated(&env::current_exe()?, &[LAUNCH, game.as_str()]),
     };
-    registry.add(Capabilities {
-        accounts: Some(wand.clone()),
-        games: Some(wand.clone()),
-        trainers: Some(wand.clone()),
-        maps: Some(wand.clone()),
-        account_maps: Some(wand.clone()),
-        folders: Some(wand.clone()),
-        overlays: Some(wand.clone()),
-        downloads: Some(wand.clone()),
-        setup: Some(wand.clone()),
-        caches: Some(wand),
-        ..Capabilities::default()
-    });
+    let prefs = shell::PrefsFile::open(&paths);
+    // Built here, before the window, when on (a first start: after the user's choice): Wand's browser bridge takes a
+    // moment to come up.
+    let engines = Engines::start(&paths, registry.clone(), vec![wand(&data_dir), tables(&paths)], !prefs.first_start());
     let drive = Arc::new(::drive::Drive::open(paths.drive()));
     let cloud = CloudSync { store: drive.clone(), account: drive };
     let store = ::plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache());
@@ -91,14 +86,17 @@ fn main() {
         };
         // The remote panel's server on the LAN address.
         #[cfg(feature = "remote")]
-        let serve: Option<shell::Serve> = Some(|side| {
-            let server = remote::Server::bind()?;
-            Ok((server.address(), Box::pin(server.serve(side))))
+        let serve = Some(shell::Serve {
+            bind: |side, chosen| {
+                let server = remote::Server::bind(chosen)?;
+                Ok((server.address(), Box::pin(server.serve(side))))
+            },
+            networks: remote::networks,
         });
         #[cfg(not(feature = "remote"))]
         let serve = None;
         gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| Root::new(registry, plugins, data_dir, Provided { serve, elevation, cloud }, window, cx))
+            cx.new(|cx| Root::new(registry, plugins, data_dir, Provided { serve, elevation, cloud, engines, prefs }, window, cx))
         })
         .expect("failed to open window");
         // gpui-pre-windows keeps running after the last window closes.
@@ -111,4 +109,44 @@ fn main() {
         .detach();
         cx.activate(true);
     });
+}
+
+/// Made anew each time it is turned on; its bridge's thread stays for the next.
+fn wand(data_dir: &std::path::Path) -> Slot {
+    let data_dir = data_dir.to_owned();
+    let make = move || {
+        let wand = Arc::new(Wand::new(data_dir.clone()));
+        let capabilities = Capabilities {
+            accounts: Some(wand.clone()),
+            games: Some(wand.clone()),
+            trainers: Some(wand.clone()),
+            maps: Some(wand.clone()),
+            account_maps: Some(wand.clone()),
+            folders: Some(wand.clone()),
+            overlays: Some(wand.clone()),
+            downloads: Some(wand.clone()),
+            setup: Some(wand.clone()),
+            caches: Some(wand.clone()),
+            ..Capabilities::default()
+        };
+        Built { capabilities, retire: Some(Box::new(move || wand.retire())) }
+    };
+    Slot { engine: Wand::engine(), available: true, make: Box::new(make) }
+}
+
+/// Made the first time it is turned on, then kept: its index has one owner, off or on. Not under Wine.
+fn tables(paths: &Paths) -> Slot {
+    let (dir, made) = (paths.tables(), OnceLock::new());
+    let make = move || {
+        let tables: &Arc<Tables> = made.get_or_init(|| Arc::new(Tables::new(&dir)));
+        let capabilities = Capabilities {
+            trainers: Some(tables.clone()),
+            imports: Some(tables.clone()),
+            setup: Some(tables.clone()),
+            folders: Some(tables.clone()),
+            ..Capabilities::default()
+        };
+        Built { capabilities, retire: None }
+    };
+    Slot { engine: Tables::engine(), available: !client::wine(), make: Box::new(make) }
 }

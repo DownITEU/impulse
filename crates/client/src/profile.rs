@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     library::GameId,
-    storage::{Paths, Stored},
+    storage::{BEFORE_MOVES, Paths, Stored},
 };
 
 /// Cheat values by cheat id.
@@ -54,15 +54,23 @@ pub struct GameProfile {
     /// Seconds live: in all runs, and in the last one.
     pub played: u64,
     pub last: u64,
+    /// When the last run went live, in seconds since the Unix epoch; 0 never.
+    pub played_at: u64,
     /// The overlay drawn inside this game (IN-GAME) or not (OVER THE GAME); `None`: the app's choice. `overlay`.
     #[serde(skip_serializing_if = "Option::is_none")]
     overlay_in_game: Option<bool>,
     /// No overlay for this game (OFF), whatever the mode.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     overlay_off: bool,
+    /// The game's own hotkeys switch; `None`: the app's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hotkeys: Option<bool>,
     /// Game units added to the height of a map's teleports (TELEPORT HEIGHT); `None` is 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub teleport_lift: Option<f64>,
+    /// The source's game it showed as when starred: a favorite's while its install is gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record: Option<String>,
 }
 
 impl GameProfile {
@@ -72,6 +80,31 @@ impl GameProfile {
             (true, _) => Some(OverlayMode::Off),
             (false, in_game) => in_game.map(|in_game| if in_game { OverlayMode::InGame } else { OverlayMode::Over }),
         }
+    }
+
+    /// Stars or unstars the game, shown as `record` while not listed.
+    pub fn toggle_favorite(&mut self, record: Option<&Ref>) {
+        self.favorite = !self.favorite;
+        if let Some(record) = record.filter(|_| self.favorite) {
+            self.record = Some(record.to_string());
+        }
+    }
+
+    /// Takes in `other`, kept under another id of the same game: counts add up, its choices fill those not made.
+    fn absorb(&mut self, other: GameProfile) {
+        self.favorite |= other.favorite;
+        self.sessions += other.sessions;
+        self.played += other.played;
+        self.played_at = self.played_at.max(other.played_at);
+        if self.last == 0 {
+            self.last = other.last;
+        }
+        if self.overlay().is_none() {
+            self.set_overlay(other.overlay());
+        }
+        self.hotkeys = self.hotkeys.or(other.hotkeys);
+        self.teleport_lift = self.teleport_lift.or(other.teleport_lift);
+        self.record = self.record.take().or(other.record);
     }
 
     pub fn set_overlay(&mut self, mode: Option<OverlayMode>) {
@@ -94,10 +127,14 @@ pub struct TrainerProfile {
     pub collections: Vec<Collection>,
     /// Cheat ids; `None` until the user pins or unpins: the source's pins.
     pub pinned: Option<BTreeSet<String>>,
-    /// Section ids.
+    /// Section and group ids.
     pub folded: BTreeSet<String>,
     /// v1's folded sections, by printed title: a sheet turns the ones it has into ids.
     pub folded_labels: BTreeSet<String>,
+    /// The user folded or unfolded one: a big trainer's default folds no longer apply.
+    pub folds_chosen: bool,
+    /// Section ids the list hides; their hotkeys still fire.
+    pub hidden: BTreeSet<String>,
 }
 
 impl TrainerProfile {
@@ -152,9 +189,44 @@ impl Profiles {
         self.kept.trainers.get(trainer).unwrap_or(&BLANK_TRAINER)
     }
 
-    /// The games the user starred, installed or not, in no order.
-    pub fn favorites(&self) -> impl Iterator<Item = &GameId> {
-        self.kept.games.iter().filter(|(_, profile)| profile.favorite).map(|(id, _)| id)
+    /// Forgets what the user kept of `trainer`: pins, collections, values.
+    pub fn forget_trainer(&mut self, trainer: &Ref) {
+        if self.kept.trainers.contains_key(trainer) {
+            self.kept.edit(|kept| kept.trainers.remove(trainer));
+        }
+    }
+
+    /// The games the user starred, installed or not, in no order, each with the record it shows as while not listed.
+    pub fn favorites(&self) -> impl Iterator<Item = (&GameId, Option<Ref>)> {
+        let record = |id: &GameId, profile: &GameProfile| id.as_record().or_else(|| Ref::parse(profile.record.as_deref()?));
+        self.kept.games.iter().filter(|(_, profile)| profile.favorite).map(move |(id, profile)| (id, record(id, profile)))
+    }
+
+    /// Each game Impulse ran, in no order: when its last run went live and its seconds live.
+    pub fn played(&self) -> impl Iterator<Item = (&GameId, (u64, u64))> {
+        self.kept.games.iter().filter(|(_, game)| game.sessions > 0).map(|(id, game)| (id, (game.played_at, game.played)))
+    }
+
+    /// Takes each game to the row its key moved to (`Library::moved_to`), merged in key order with what the row has;
+    /// whether one moved.
+    pub fn moved(&mut self, moved_to: impl Fn(&GameId) -> Option<GameId>) -> bool {
+        let mut moves: Vec<(GameId, GameId)> = self.kept.games.keys().filter_map(|key| Some((key.clone(), moved_to(key)?))).collect();
+        if moves.is_empty() {
+            return false;
+        }
+        moves.sort();
+        self.kept.keep_copy(BEFORE_MOVES);
+        self.kept.edit(|kept| {
+            for (from, to) in moves {
+                if let Some(mut profile) = kept.games.remove(&from) {
+                    if let Some(record) = from.as_record() {
+                        profile.record.get_or_insert_with(|| record.to_string());
+                    }
+                    kept.games.entry(to).or_default().absorb(profile);
+                }
+            }
+        });
+        true
     }
 
     /// Changes a game's profile and saves.
@@ -189,11 +261,11 @@ mod tests {
         let paths = Paths::new(dir.clone());
         fs::write(paths.games(), br#"{"old":{"favorite":true,"save_mods":true,"folded":["PLAYER"]}}"#).unwrap();
         migrate(&paths, &SourceId::new("s").unwrap());
-        let (old, trainer) = (GameId::of(&Ref::parse("s:old").unwrap()), Ref::parse("s:old").unwrap());
+        let (old, trainer) = (GameId::record(&Ref::parse("s:old").unwrap()), Ref::parse("s:old").unwrap());
         let mut profiles = Profiles::load(&paths);
         assert!(profiles.game(&old).favorite && profiles.trainer(&trainer).save_mods);
         assert!(profiles.trainer(&trainer).folded_labels.contains("PLAYER") && profiles.trainer(&trainer).pinned.is_none());
-        let new = GameId::of(&Ref::parse("s:new").unwrap());
+        let new = GameId::record(&Ref::parse("s:new").unwrap());
         assert!(!profiles.game(&new).favorite);
         profiles.edit_run(&new, &trainer, |game, trainer| {
             game.sessions += 1;
@@ -218,6 +290,43 @@ mod tests {
         assert!(capped.keep_collection(Some(&first), item("renamed")));
         assert_eq!(capped.collections[0].name, "renamed");
 
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn games_kept_by_records_merge_into_their_row_and_a_star_keeps_its_record() {
+        let dir = std::env::temp_dir().join(format!("impulse-profiles-moved-{}", std::process::id()));
+        let paths = Paths::new(dir.clone());
+        let record = |id: &str| GameId::record(&Ref::parse(id).unwrap());
+        let row = GameId::parse("store:steam:1@c:\\g").unwrap();
+        let mut profiles = Profiles::load(&paths);
+        profiles.edit_game(&record("s:1"), |game| (game.sessions, game.played, game.last, game.teleport_lift) = (2, 60, 10, Some(1.)));
+        profiles.edit_game(&record("s:2"), |game| {
+            (game.favorite, game.sessions, game.played, game.last, game.teleport_lift) = (true, 1, 5, 5, Some(2.));
+            game.set_overlay(Some(OverlayMode::Off));
+        });
+        profiles.edit_game(&record("s:3"), |game| game.favorite = true);
+        // An install that moved: its game goes to the new folder's row, read as no record.
+        let (old, new) = (GameId::parse("store:steam:4@c:\\old").unwrap(), GameId::parse("store:steam:4@d:\\new").unwrap());
+        profiles.edit_game(&old, |game| game.favorite = true);
+        let moved_to = |key: &GameId| match key.as_record() {
+            Some(of) => (of.id() != "3").then(|| row.clone()),
+            None => (*key == old).then(|| new.clone()),
+        };
+        assert!(profiles.moved(moved_to));
+        assert!(profiles.game(&record("s:3")).favorite, "a record no row holds stays");
+        assert!(profiles.game(&new).favorite && profiles.game(&new).record.is_none() && !profiles.game(&old).favorite);
+        let moved = Profiles::load(&paths);
+        let game = moved.game(&row);
+        assert_eq!((game.favorite, game.sessions, game.played, game.last, game.teleport_lift), (true, 3, 65, 10, Some(1.)));
+        assert_eq!(game.overlay(), Some(OverlayMode::Off));
+        let favorites: HashMap<_, _> = moved.favorites().map(|(id, record)| (id.clone(), record)).collect();
+        assert_eq!(favorites[&row], Ref::parse("s:1"), "the first record's, in key order");
+        assert!(paths.games().with_extension("v2.json").exists());
+
+        let mut starred = GameProfile::default();
+        starred.toggle_favorite(Ref::parse("s:9").as_ref());
+        assert_eq!((starred.favorite, starred.record.as_deref()), (true, Some("s:9")));
         fs::remove_dir_all(&dir).unwrap();
     }
 

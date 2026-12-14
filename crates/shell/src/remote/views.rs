@@ -10,20 +10,21 @@ use std::{
 use client::{
     Load,
     api::{self, CheatRow, Collection, Control, Game, PanelScript, RunState, Section, View},
-    trainer::{PINNED, Sheet},
+    bindings,
+    trainer::{Line, PINNED, Sheet},
 };
 use gpui_kit::{App, Context, Entity};
-use i18n::Language;
+use i18n::{Arg, Key, Language};
 
 use super::{Handles, Remote, State};
 use crate::{
-    cheats::category,
+    cheats::{kinds_of, section},
     library::Library,
-    run::{Runs, State as Play},
+    run::{Blocked, Runs, State as Play},
     trainer::Trainers,
     ui::{
         key,
-        text::{Texts, failed, t, why},
+        text::{Texts, failed, t, text, tf, why},
     },
 };
 
@@ -32,12 +33,12 @@ use crate::{
 pub struct Dirty(u8);
 
 impl Dirty {
-    pub const HELLO: Self = Self(1);
-    pub const LIBRARY: Self = Self(2);
-    pub const TRAINER: Self = Self(4);
-    pub const RUN: Self = Self(8);
-    pub const VALUES: Self = Self(16);
-    pub const LOCALE: Self = Self(32);
+    pub const LIBRARY: Self = Self(1);
+    pub const TRAINER: Self = Self(2);
+    pub const RUN: Self = Self(4);
+    pub const VALUES: Self = Self(8);
+    pub const LOCALE: Self = Self(16);
+    pub const THEME: Self = Self(32);
     pub const ALL: Self = Self(63);
 
     fn has(self, other: Self) -> bool {
@@ -56,7 +57,7 @@ impl BitOr for Dirty {
 /// The last of each view sent.
 #[derive(Default)]
 pub struct Shown {
-    hello: Option<View>,
+    theme: Option<View>,
     locale: Option<View>,
     library: Option<View>,
     trainer: Option<View>,
@@ -66,6 +67,14 @@ pub struct Shown {
     pub sheet: u32,
     /// When the live run started, in Unix seconds: made once, so the panel's clock never jitters.
     since: Option<u64>,
+}
+
+impl Shown {
+    /// Another sheet came: its view takes a new generation even if it looks the same, as an index may name another
+    /// cheat now.
+    pub(super) fn renew(&mut self) {
+        self.trainer = None;
+    }
 }
 
 impl Remote {
@@ -89,8 +98,8 @@ impl Remote {
                 *kept = Some(view);
             }
         };
-        if dirty.has(Dirty::HELLO) {
-            send(&mut shown.hello, hello(cx));
+        if dirty.has(Dirty::THEME) {
+            send(&mut shown.theme, theme(cx));
         }
         if dirty.has(Dirty::LOCALE) {
             send(&mut shown.locale, locale(cx));
@@ -111,9 +120,8 @@ impl Remote {
             }
         }
         if dirty.has(Dirty::TRAINER | Dirty::VALUES) {
-            let open = listed_open(library.read(cx)).map(|game| &game.id);
-            let values = open.and_then(|game| trainers.read(cx).sheet(game)).map(|sheet| sheet.values.clone()).unwrap_or_default();
-            send(&mut shown.values, View::Values { sheet: shown.sheet, values });
+            let view = values(shown.sheet, library, trainers, runs, cx);
+            send(&mut shown.values, view);
         }
         if dirty.has(Dirty::RUN) {
             let view = run(handles, runs, &mut shown.since, cx);
@@ -122,8 +130,14 @@ impl Remote {
     }
 }
 
-fn hello(cx: &App) -> View {
-    View::Hello { version: api::VERSION, accent: format!("#{:06x}", tweak_ui::look::accent(cx).hex()) }
+/// The window's theme with no backdrop: the panel's page has no stage behind a face, so a blur only costs a phone.
+fn theme(cx: &App) -> View {
+    let mut theme = tweak_ui::look::theme(cx);
+    let material = &mut theme.material;
+    for face in [&mut material.panel, &mut material.pop, &mut material.bar] {
+        face.backdrop = None;
+    }
+    View::Theme { vars: tweak_theme::css(&theme) }
 }
 
 fn locale(cx: &App) -> View {
@@ -150,10 +164,20 @@ fn games(handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Tra
         favorite: trainers.game_profile(&game.id).favorite,
         open: library.open_id() == Some(&game.id),
         live: runs.is_live(&game.id),
-        startable: runs.can_start(game, cx),
+        blocked: runs.blocked(game, cx).map(|reason| t(cx, blocked(reason)).to_string()),
         art: game.thumbnail.is_some(),
     });
     View::Library { games: games.collect() }
+}
+
+fn blocked(reason: Blocked) -> Key {
+    match reason {
+        Blocked::Busy => key::REMOTE_START_BUSY,
+        Blocked::NotInstalled => key::REMOTE_START_NOT_INSTALLED,
+        Blocked::NotHosted => key::REMOTE_START_NOT_HOSTED,
+        Blocked::NoTrainer => key::REMOTE_START_NO_TRAINER,
+        Blocked::NotRunning => key::REMOTE_START_NOT_RUNNING,
+    }
 }
 
 /// The open game's trainer as the panel shows it.
@@ -178,36 +202,76 @@ pub(super) fn listed_open(library: &Library) -> Option<&Arc<client::library::Gam
 }
 
 fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profile::Collection>, cx: &App) -> api::Sheet {
-    let sections = sheet.sections().into_iter().filter(|(_, cheats)| !cheats.is_empty());
-    let sections = sections.map(|(id, cheats)| Section {
-        name: match id == PINNED {
-            true => t(cx, key::CHEATS_PINNED).to_string(),
-            false => category(&sheet.cheats[cheats[0]], cx).to_string(),
-        },
-        pinned: id == PINNED,
-        cheats: cheats.into_iter().map(|index| index as u32).collect(),
-    });
-    let cheats = sheet.cheats.iter().enumerate().map(|(index, cheat)| CheatRow {
-        name: cheat.name.clone(),
-        description: cheat.description.clone(),
-        instructions: cheat.instructions.clone(),
-        pinned: sheet.pinned.contains(&index),
-        control: Control::of(cheat),
-    });
+    let worded = |said: Option<&model::Text>| said.map(|said| text(cx, said).to_string());
+    let index = |at: usize| at as u32;
+    let cheats: Vec<CheatRow> = (sheet.cheats().iter().enumerate())
+        .map(|(at, cheat)| CheatRow {
+            name: cheat.name.clone(),
+            description: cheat.description.clone(),
+            instructions: cheat.instructions.clone(),
+            pinned: sheet.pinned.contains(&at),
+            pinnable: sheet.pinnable(at),
+            keys: bindings::bound_caps(cheat.kind, &sheet.hotkeys[at]),
+            control: Control::of(cheat),
+            parent: sheet.parent(at).map(index),
+            depth: index(sheet.depth(at)),
+            actions: sheet.actions(at).map(index).collect(),
+            label: worded(cheat.shown.action.as_ref().map(|(_, label)| label)),
+        })
+        .collect();
+    let mut sections: Vec<Section> = Vec::new();
+    // The panel is its own view: it folds its own and hides no section.
+    for line in sheet.whole() {
+        let line = match line {
+            Line::Section { id, first, .. } => {
+                let name = if id == PINNED { t(cx, key::CHEATS_PINNED) } else { section(&sheet.cheats()[first], cx) };
+                sections.push(Section { key: id.to_owned(), name: name.to_string(), pinned: id == PINNED, lines: Vec::new() });
+                continue;
+            }
+            Line::Group { id, name, level, .. } => api::Line::Group { key: id.to_owned(), name: name.to_owned(), level: index(level) },
+            Line::Unsupported { id, level, rows, .. } => {
+                let said: Vec<_> =
+                    rows.iter().filter_map(|&at| sheet.cheats()[at].shown.unsupported.as_ref()).map(|said| text(cx, said)).collect();
+                let kinds = kinds_of(said.iter().map(|said| &**said));
+                api::Line::Unsupported { key: id, level: index(level), kinds, cheats: rows.into_iter().map(index).collect() }
+            }
+            Line::Row { index: at, level, .. } => api::Line::Row { cheat: index(at), level: index(level) },
+        };
+        sections.last_mut().expect("a line is in a section").lines.push(line);
+    }
     let collections = collections.map(|kept| Collection { name: kept.name.clone(), icon: kept.icon.clone() });
-    api::Sheet::Ready { sections: sections.collect(), cheats: cheats.collect(), collections: collections.collect() }
+    api::Sheet::Ready { sections, cheats, collections: collections.collect() }
+}
+
+/// The open game's values, the run's one-time writes taken and its refusals.
+fn values(sheet: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, runs: &Entity<Runs>, cx: &App) -> View {
+    let Some(game) = listed_open(library.read(cx)).map(|game| &game.id) else {
+        return View::Values { sheet, values: Vec::new(), waits: Vec::new(), sent: Vec::new(), refused: Vec::new() };
+    };
+    let open = trainers.read(cx).sheet(game);
+    let cheats = 0..open.map_or(0, |open| open.cheats().len());
+    let values = open.map(|open| open.values.clone()).unwrap_or_default();
+    let waits = open.map(|open| cheats.clone().map(|at| open.waits(at)).collect()).unwrap_or_default();
+    let sent = open.map(|open| cheats.filter_map(|at| Some((at as u32, open.sent(at)?))).collect()).unwrap_or_default();
+    let mut refused: Vec<(u32, String)> =
+        (runs.read(cx).refusals(game).into_iter().flatten()).map(|(&at, failure)| (at as u32, why(cx, failure).to_string())).collect();
+    refused.sort_unstable_by_key(|(at, _)| *at);
+    View::Values { sheet, values, waits, sent, refused }
 }
 
 fn run(handles: &mut Handles, runs: &Entity<Runs>, since: &mut Option<u64>, cx: &App) -> View {
     let runs = runs.read(cx);
     let game = runs.game();
-    let (state, reason) = match game.map(|game| runs.state(game)) {
-        Some(Play::Starting(_)) => (RunState::Starting, None),
-        Some(Play::Live) => (RunState::Live, None),
-        Some(Play::Stopping) => (RunState::Stopping, None),
-        Some(Play::Failed(error)) => (RunState::Failed, Some(why(cx, error).to_string())),
+    let (state, reason) = match game.map(|game| (runs.state(game), runs.ended_by_itself(game).is_some())) {
+        Some((Play::Starting(_), _)) => (RunState::Starting, None),
+        Some((Play::Live, _)) => (RunState::Live, None),
+        Some((Play::Stopping, _)) => (RunState::Stopping, None),
+        // Its trainer may have left mods on.
+        Some((Play::Failed(error), true)) => (RunState::Failed, Some(tf(cx, key::REMOTE_RUN_ENDED, &[("why", Arg::Str(&why(cx, error)))]))),
+        Some((Play::Failed(error), false)) => (RunState::Failed, Some(why(cx, error))),
         _ => (RunState::Idle, None),
     };
+    let reason = reason.map(|reason| reason.to_string());
     *since = runs.since().map(|live| since.unwrap_or_else(|| unix(live)));
     View::Run { state, game: game.map(|game| handles.of(game)), since: *since, why: reason }
 }

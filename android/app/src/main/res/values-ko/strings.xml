@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">PC와 페어링</string>
+    <string name="android_pair_body">PC의 Impulse에서 제목 표시줄의 휴대폰 버튼을 클릭하고 QR 코드를 스캔하세요.</string>
+    <string name="android_scan">QR 코드 스캔</string>
+    <string name="android_scan_prompt">Impulse의 QR 코드를 비추세요</string>
+    <string name="android_scan_wrong">Impulse QR 코드가 아닙니다</string>
+    <string name="android_connecting">Impulse에 연결 중</string>
+    <string name="android_unreachable_title">Impulse에 연결할 수 없습니다</string>
+    <string name="android_unreachable_body">Impulse가 열려 있고 휴대폰 접속이 켜져 있는지, 같은 네트워크에 연결되어 있는지 확인하세요.</string>
+    <string name="android_retry">다시 시도</string>
+    <string name="android_camera_off_title">카메라 권한 없음</string>
+    <string name="android_camera_off_body">QR 코드를 스캔하려면 설정에서 카메라 권한을 허용하세요.</string>
+    <string name="android_network_off_title">로컬 네트워크 권한 없음</string>
+    <string name="android_network_off_body">PC에 연결하려면 설정에서 근처 기기 권한을 허용하세요.</string>
+    <string name="android_settings">설정 열기</string>
+    <string name="android_webview_old_title">Android System WebView 업데이트</string>
+    <string name="android_webview_old_body">현재 버전이 너무 오래되어 패널을 표시할 수 없습니다.</string>
+    <string name="android_update">업데이트</string>
+    <string name="android_app_update">앱의 새 버전이 나왔습니다</string>
+    <string name="android_app_update_failed">업데이트하지 못했습니다</string>
+    <string name="android_close">닫기</string>
+</resources>

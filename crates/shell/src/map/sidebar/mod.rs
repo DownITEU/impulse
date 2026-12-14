@@ -14,8 +14,8 @@ use std::{collections::HashSet, sync::Arc};
 
 use client::map::state::{GroupDiff, Hide, Pack, Tally};
 use gpui_kit::{
-    App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable, IntoElement, Render, RenderImage, Role as Aria, SharedString,
-    Stateful, Subscription, Window,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable, IntoElement, Render, RenderImage, Role as Aria,
+    SharedString, Stateful, Subscription, Window,
     component::{
         h_flex,
         input::{InputEvent, InputState},
@@ -43,6 +43,7 @@ use crate::{
         Look, anchor,
         assets::Icon,
         key,
+        select::Picker,
         text::{Texts, t},
     },
 };
@@ -163,7 +164,7 @@ impl Sidebar {
     }
 
     pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.views.update(cx, |views, cx| views.close(window, cx));
+        self.views.update(cx, |views, cx| views.close_popover(window, cx));
         self.listed = None;
         self.stale.extend(self.images.clear());
         for image in self.stale.drain(..) {
@@ -288,7 +289,7 @@ fn tri(shown: usize, all: usize) -> Check {
 pub(super) fn section(
     id: impl Into<ElementId>,
     open: bool,
-    badge: Option<Div>,
+    badge: Option<AnyElement>,
     title: impl Into<SharedString>,
     note: Div,
     check: Option<Checkbox>,

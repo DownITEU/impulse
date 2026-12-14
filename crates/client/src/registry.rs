@@ -11,14 +11,18 @@ use futures::{
         mpsc::{self, UnboundedReceiver, UnboundedSender},
         oneshot,
     },
-    future::{self, BoxFuture, Shared},
+    future::{self, BoxFuture},
     stream::{self, BoxStream},
 };
 use model::{
-    AccountMap, AccountMaps, Accounts, Caches, Canvas, Downloads, Failure, FailureKind, Files, Folder, Folders, Form, Game, Games, Locale,
-    Map, MapOffer, Maps, Offer, Overlays, Part, Process, Ref, Setup, SignIn, Snapshot, Source, SourceId, Step, Store, Text, Title, Titles,
-    Trainer, TrainerVersion, Trainers,
+    AccountMap, AccountMaps, Accounts, Caches, Canvas, Downloads, Draft, Failure, FailureKind, Files, Folder, Folders, Form, Game, Games,
+    ImportKind, ImportStep, Imported, Imports, Locale, Map, MapOffer, Maps, Offer, Overlays, Part, Process, Ref, Setup, SignIn, Snapshot,
+    Source, SourceId, Step, Store, Text, Title, Titles, Trainer, TrainerVersion, Trainers,
 };
+use scope::{Consents, Scope};
+
+/// How a stream is held to its registration: `Scope::cut` or `Scope::agreed`.
+type Wrap<T> = fn(&Scope, BoxStream<'static, T>) -> BoxStream<'static, T>;
 
 /// One source's capabilities, added and removed together; each is that source's own.
 #[derive(Default)]
@@ -34,12 +38,13 @@ pub struct Capabilities {
     pub caches: Option<Arc<dyn Caches>>,
     pub overlays: Option<Arc<dyn Overlays>>,
     pub setup: Option<Arc<dyn Setup>>,
+    pub imports: Option<Arc<dyn Imports>>,
 }
 
 impl Capabilities {
     fn sources(&self) -> impl Iterator<Item = &dyn Source> {
-        let Self { accounts, games, trainers, maps, account_maps, titles, downloads, folders, caches, overlays, setup } = self;
-        let all: [Option<&dyn Source>; 11] = [
+        let Self { accounts, games, trainers, maps, account_maps, titles, downloads, folders, caches, overlays, setup, imports } = self;
+        let all: [Option<&dyn Source>; 12] = [
             accounts.as_deref().map(|source| source as _),
             games.as_deref().map(|source| source as _),
             trainers.as_deref().map(|source| source as _),
@@ -51,6 +56,7 @@ impl Capabilities {
             caches.as_deref().map(|source| source as _),
             overlays.as_deref().map(|source| source as _),
             setup.as_deref().map(|source| source as _),
+            imports.as_deref().map(|source| source as _),
         ];
         all.into_iter().flatten()
     }
@@ -58,9 +64,11 @@ impl Capabilities {
 
 /// A source came or went.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Change {
-    Added(SourceId),
-    Removed(SourceId),
+pub struct Change {
+    pub source: SourceId,
+    pub added: bool,
+    /// As `Registry::plays`: told here, as a source gone cannot be asked.
+    pub plays: bool,
 }
 
 /// A registration: its streams end once it is removed, so nothing late of it passes, even after it is added again.
@@ -70,29 +78,16 @@ struct Entry {
     /// `None`: the app's own catalogs hold its messages.
     texts: Option<Files>,
     capabilities: Capabilities,
-    // Dropped with the entry, which ends `ended`.
+    // Dropped with the entry, which ends `scope`.
     _end: oneshot::Sender<()>,
-    ended: Shared<oneshot::Receiver<()>>,
+    scope: Scope,
 }
 
 #[derive(Default)]
 pub struct Registry {
     entries: RwLock<Vec<Entry>>,
     watchers: Mutex<Vec<UnboundedSender<Change>>>,
-    consent: Consent,
-}
-
-/// Opened once, by `Registry::consent`.
-struct Consent {
-    open: Mutex<Option<oneshot::Sender<()>>>,
-    opened: Shared<oneshot::Receiver<()>>,
-}
-
-impl Default for Consent {
-    fn default() -> Self {
-        let (open, opened) = oneshot::channel();
-        Self { open: Mutex::new(Some(open)), opened: opened.shared() }
-    }
+    consents: Consents,
 }
 
 impl Registry {
@@ -106,7 +101,10 @@ impl Registry {
             (id, first.name(), (!first.bundled()).then(|| first.texts()))
         };
         let (end, ended) = oneshot::channel();
-        let entry = Entry { id: id.clone(), name, texts, capabilities, _end: end, ended: ended.shared() };
+        let playing = plays(&capabilities);
+        let account = capabilities.accounts.is_some().then_some(&id);
+        let scope = Scope::new(ended.shared(), account, &self.consents);
+        let entry = Entry { id: id.clone(), name, texts, capabilities, _end: end, scope };
         // Under one lock, so two adds of a source never both stay; the one replaced ends once the lock is let go.
         let replaced = {
             let mut entries = self.entries.write().unwrap_or_else(PoisonError::into_inner);
@@ -114,10 +112,13 @@ impl Registry {
             entries.push(entry);
             replaced
         };
-        if replaced.is_some() {
-            self.tell(Change::Removed(id.clone()));
+        if let Some(replaced) = replaced {
+            let played = plays(&replaced.capabilities);
+            // Ended before it is told: no one who heard of it gets a late item from it.
+            drop(replaced);
+            self.tell(Change { source: id.clone(), added: false, plays: played });
         }
-        self.tell(Change::Added(id));
+        self.tell(Change { source: id, added: true, plays: playing });
     }
 
     /// Its streams end; the futures already given finish. Returns the removed capabilities, if any.
@@ -126,10 +127,10 @@ impl Registry {
             let mut entries = self.entries.write().unwrap_or_else(PoisonError::into_inner);
             entries.iter().position(|entry| entry.id == *id).map(|at| entries.remove(at))
         };
-        if removed.is_some() {
-            self.tell(Change::Removed(id.clone()));
-        }
-        removed.map(|entry| entry.capabilities)
+        let Entry { capabilities, _end: end, .. } = removed?;
+        drop(end);
+        self.tell(Change { source: id.clone(), added: false, plays: plays(&capabilities) });
+        Some(capabilities)
     }
 
     /// Every change from now on.
@@ -149,10 +150,7 @@ impl Registry {
 
     /// The source has games, trainers or accounts: what a cleared cache of it may empty from the page.
     pub fn plays(&self, id: &SourceId) -> bool {
-        self.entries().iter().any(|entry| {
-            let c = &entry.capabilities;
-            entry.id == *id && (c.games.is_some() || c.trainers.is_some() || c.accounts.is_some())
-        })
+        self.entries().iter().any(|entry| entry.id == *id && plays(&entry.capabilities))
     }
 
     /// What the user calls a source that is there.
@@ -160,9 +158,10 @@ impl Registry {
         self.entries().iter().find(|entry| entry.id == *id).map(|entry| entry.name.clone())
     }
 
-    /// What the user calls each source that has an account.
-    pub fn account_names(&self) -> Vec<Text> {
-        self.entries().iter().filter(|entry| entry.capabilities.accounts.is_some()).map(|entry| entry.name.clone()).collect()
+    /// Each source that has an account, and what the user calls it.
+    pub fn account_sources(&self) -> Vec<(SourceId, Text)> {
+        let entries = self.entries();
+        entries.iter().filter(|entry| entry.capabilities.accounts.is_some()).map(|entry| (entry.id.clone(), entry.name.clone())).collect()
     }
 
     /// Each source's catalogs, as they are now; `None` for one whose messages are the app's own.
@@ -170,17 +169,11 @@ impl Registry {
         self.entries().iter().map(|entry| (entry.id.clone(), entry.texts.clone())).collect()
     }
 
-    /// The user agreed to the app's terms: the account's asks (`sign_in`, `log_in`, `trainer`, `map`) stop waiting.
-    pub fn consent(&self) {
-        if let Some(open) = self.consent.open.lock().unwrap_or_else(PoisonError::into_inner).take() {
-            let _ = open.send(());
-        }
-    }
-
-    /// `stream`, not polled before `consent`: a source's work starts as its stream is polled.
-    fn agreed<T: Send + 'static>(&self, stream: BoxStream<'static, T>) -> BoxStream<'static, T> {
-        let opened = self.consent.opened.clone();
-        stream::once(async move { opened.await.ok().map(|()| stream) }).filter_map(future::ready).flatten().boxed()
+    /// The user agreed to `source`'s account terms, kept across its registrations: what an account source is asked
+    /// (`sign_in`, `log_in`, `trainer`, `versions`, `map`, `account_map`) waits for it. A source with no account waits
+    /// for nothing.
+    pub fn consent(&self, source: &SourceId) {
+        self.consents.open(source);
     }
 
     /// The first source's account.
@@ -200,7 +193,7 @@ impl Registry {
 
     /// The first source's catalog.
     pub fn games(&self) -> BoxStream<'static, Snapshot<Vec<Game>>> {
-        self.snapshot(None, |c| c.games.as_ref(), "games", |source| source.games())
+        self.snapshot(Scope::cut, None, |c| c.games.as_ref(), "games", |source| source.games())
     }
 
     /// `version`: a release the user chose from `versions`, in place of the one that fits `build`.
@@ -211,23 +204,26 @@ impl Registry {
         locale: &Locale,
         version: Option<&str>,
     ) -> BoxStream<'static, Snapshot<Trainer>> {
-        let trainer = self.snapshot(
+        self.snapshot(
+            Scope::agreed,
             Some(offer.id.source()),
             |c| c.trainers.as_ref(),
             &offer.id,
             |source| source.trainer(offer, build, locale, version),
-        );
-        self.agreed(trainer)
+        )
     }
 
     /// The trainer's releases, newest first; none for a source that keeps no history.
     pub fn versions(&self, offer: &Offer, locale: &Locale) -> BoxFuture<'static, Result<Vec<TrainerVersion>, Failure>> {
-        let routed = self.route(offer.id.source(), |c| c.trainers.as_ref());
-        routed.map_or_else(|| future::ready(Err(unserved(&offer.id))).boxed(), |(source, _)| source.versions(offer, locale))
+        let Some((source, scope)) = self.route(offer.id.source(), |c| c.trainers.as_ref()) else {
+            return future::ready(Err(unserved(&offer.id))).boxed();
+        };
+        let (offer, locale) = (offer.clone(), locale.clone());
+        scope.agreed_once(unserved(&offer.id), move || source.versions(&offer, &locale))
     }
 
     pub fn map(&self, offer: &MapOffer, locale: &Locale) -> BoxStream<'static, Snapshot<Map>> {
-        self.agreed(self.snapshot(Some(offer.id.source()), |c| c.maps.as_ref(), &offer.id, |source| source.map(offer, locale)))
+        self.snapshot(Scope::agreed, Some(offer.id.source()), |c| c.maps.as_ref(), &offer.id, |source| source.map(offer, locale))
     }
 
     pub fn refresh(&self, map: &Ref) {
@@ -244,15 +240,11 @@ impl Registry {
 
     /// Asked once the user agreed to the sources' terms, as everything signed in is.
     pub fn account_map(&self, map: &Ref) -> BoxFuture<'static, Result<AccountMap, Failure>> {
-        let Some((source, _)) = self.route(map.source(), |c| c.account_maps.as_ref()) else {
+        let Some((source, scope)) = self.route(map.source(), |c| c.account_maps.as_ref()) else {
             return future::ready(Err(unserved(map))).boxed();
         };
-        let (opened, map) = (self.consent.opened.clone(), map.clone());
-        async move {
-            opened.await.map_err(|_| unserved(&map))?;
-            source.account_map(&map).await
-        }
-        .boxed()
+        let map = map.clone();
+        scope.agreed_once(unserved(&map), move || source.account_map(&map))
     }
 
     pub fn titled(&self) -> Vec<SourceId> {
@@ -260,11 +252,11 @@ impl Registry {
     }
 
     pub fn titles(&self, source: &SourceId, locale: &Locale) -> BoxStream<'static, Snapshot<Vec<Title>>> {
-        self.snapshot(Some(source), |c| c.titles.as_ref(), source.as_str(), |titles| titles.titles(locale))
+        self.snapshot(Scope::cut, Some(source), |c| c.titles.as_ref(), source.as_str(), |titles| titles.titles(locale))
     }
 
     pub fn offers(&self, title: &Ref, locale: &Locale) -> BoxStream<'static, Snapshot<Vec<MapOffer>>> {
-        self.snapshot(Some(title.source()), |c| c.titles.as_ref(), title, |titles| titles.offers(title, locale))
+        self.snapshot(Scope::cut, Some(title.source()), |c| c.titles.as_ref(), title, |titles| titles.offers(title, locale))
     }
 
     /// Blocking: the game's source loads its overlay into `process`; `Unsupported` without one.
@@ -321,7 +313,71 @@ impl Registry {
 
     pub fn get(&self, part: &Ref) -> BoxStream<'static, Step> {
         self.route(part.source(), |c| c.setup.as_ref())
-            .map_or_else(|| stream::iter([Step::Done(Err(unserved(part)))]).boxed(), |(source, ended)| cut(source.get(part), ended))
+            .map_or_else(|| stream::iter([Step::Done(Err(unserved(part)))]).boxed(), |(source, scope)| scope.cut(source.get(part)))
+    }
+
+    /// What each source that imports takes, for a file picker.
+    pub fn import_kinds(&self) -> Vec<(SourceId, ImportKind)> {
+        self.every(|c| c.imports.as_ref()).iter().map(|source| (source.id(), source.kind())).collect()
+    }
+
+    /// Every importing source's trainers once each answered (a partial list would show some gone), then again after
+    /// any change. A source added later is not in it: ask again on its `Change`.
+    pub fn imported(&self) -> BoxStream<'static, Vec<Imported>> {
+        let sources: Vec<(Arc<dyn Imports>, Scope)> = {
+            let entries = self.entries();
+            entries.iter().filter_map(|entry| Some((entry.capabilities.imports.clone()?, entry.scope.clone()))).collect()
+        };
+        if sources.is_empty() {
+            return stream::iter([Vec::new()]).boxed();
+        }
+        let lists: Vec<Option<Vec<Imported>>> = vec![None; sources.len()];
+        let each = sources.into_iter().enumerate().map(|(at, (source, scope))| scope.cut(source.imported()).map(move |list| (at, list)));
+        stream::select_all(each)
+            .scan(lists, |lists, (at, list): (usize, Vec<Imported>)| {
+                lists[at] = Some(list);
+                future::ready(Some(lists.iter().map(Option::as_deref).collect::<Option<Vec<_>>>().map(|all| all.concat())))
+            })
+            .filter_map(future::ready)
+            .boxed()
+    }
+
+    /// Ends early, with no `Done`, when its source is turned off.
+    pub fn import(&self, source: &SourceId, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>> {
+        self.imports(source, |source| source.import(path))
+    }
+
+    /// Ends early, with no `Done`, when its source is turned off.
+    pub fn check_import(&self, id: &Ref, path: PathBuf) -> BoxStream<'static, ImportStep<Draft>> {
+        self.imports(id.source(), |source| source.check(id, path))
+    }
+
+    pub fn replace(&self, draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
+        match self.route(draft.id.source(), |c| c.imports.as_ref()) {
+            Some((source, _)) => source.replace(draft),
+            None => future::ready(Err(unserved(&draft.id))).boxed(),
+        }
+    }
+
+    pub fn delete(&self, id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
+        let routed = self.route(id.source(), |c| c.imports.as_ref());
+        routed.map_or_else(|| future::ready(Err(unserved(id))).boxed(), |(source, _)| source.delete(id))
+    }
+
+    pub fn trust(&self, id: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {
+        let routed = self.route(id.source(), |c| c.imports.as_ref());
+        routed.map_or_else(|| future::ready(Err(unserved(id))).boxed(), |(source, _)| source.trust(id, revision, trusted))
+    }
+
+    fn imports<T: Send + 'static>(
+        &self,
+        source: &SourceId,
+        ask: impl FnOnce(&dyn Imports) -> BoxStream<'static, ImportStep<T>>,
+    ) -> BoxStream<'static, ImportStep<T>> {
+        match self.route(source, |c| c.imports.as_ref()) {
+            Some((source, scope)) => scope.cut(ask(&*source)),
+            None => stream::iter([ImportStep::Done(Err(unserved(source.as_str())))]).boxed(),
+        }
     }
 
     fn entries(&self) -> std::sync::RwLockReadGuard<'_, Vec<Entry>> {
@@ -329,30 +385,30 @@ impl Registry {
     }
 
     // The lock is let go before the source is asked: a source may take its time, or reach the registry itself.
-    fn route<T: ?Sized>(&self, id: &SourceId, pick: impl Fn(&Capabilities) -> Option<&Arc<T>>) -> Option<(Arc<T>, Ended)> {
+    fn route<T: ?Sized>(&self, id: &SourceId, pick: impl Fn(&Capabilities) -> Option<&Arc<T>>) -> Option<(Arc<T>, Scope)> {
         let entries = self.entries();
         let entry = entries.iter().find(|entry| entry.id == *id)?;
-        Some((pick(&entry.capabilities)?.clone(), entry.ended.clone()))
+        Some((pick(&entry.capabilities)?.clone(), entry.scope.clone()))
     }
 
-    fn first<T: ?Sized>(&self, pick: impl Fn(&Capabilities) -> Option<&Arc<T>>) -> Option<(Arc<T>, Ended)> {
+    fn first<T: ?Sized>(&self, pick: impl Fn(&Capabilities) -> Option<&Arc<T>>) -> Option<(Arc<T>, Scope)> {
         let entries = self.entries();
-        entries.iter().find_map(|entry| Some((pick(&entry.capabilities)?.clone(), entry.ended.clone())))
+        entries.iter().find_map(|entry| Some((pick(&entry.capabilities)?.clone(), entry.scope.clone())))
     }
 
     fn account(&self, ask: impl FnOnce(&dyn Accounts) -> BoxStream<'static, SignIn>) -> BoxStream<'static, SignIn> {
-        self.first(|c| c.accounts.as_ref()).map_or_else(
-            || stream::iter([SignIn::Failed(unserved("accounts"))]).boxed(),
-            |(source, ended)| self.agreed(cut(ask(&*source), ended)),
-        )
+        self.first(|c| c.accounts.as_ref())
+            .map_or_else(|| stream::iter([SignIn::Failed(unserved("accounts"))]).boxed(), |(source, scope)| scope.agreed(ask(&*source)))
     }
 
     fn every<T: ?Sized>(&self, pick: impl Fn(&Capabilities) -> Option<&Arc<T>>) -> Vec<Arc<T>> {
         self.entries().iter().filter_map(|entry| pick(&entry.capabilities).cloned()).collect()
     }
 
+    /// `wrap`: `Scope::cut`, or `Scope::agreed` to wait for its source's consent (`Registry::consent`) too.
     fn snapshot<S: ?Sized, T: Send + 'static>(
         &self,
+        wrap: Wrap<Snapshot<T>>,
         source: Option<&SourceId>,
         pick: impl Fn(&Capabilities) -> Option<&Arc<S>>,
         why: impl std::fmt::Display,
@@ -362,15 +418,8 @@ impl Registry {
             Some(id) => self.route(id, pick),
             None => self.first(pick),
         };
-        picked.map_or_else(|| missing(why), |(source, ended)| cut(ask(&source), ended))
+        picked.map_or_else(|| missing(why), |(source, scope)| wrap(&scope, ask(&source)))
     }
-}
-
-type Ended = Shared<oneshot::Receiver<()>>;
-
-/// Ends with its registration.
-fn cut<T: Send + 'static>(stream: BoxStream<'static, T>, ended: Ended) -> BoxStream<'static, T> {
-    stream.take_until(ended).boxed()
 }
 
 /// A fresh error for what no source serves.
@@ -378,9 +427,14 @@ fn missing<T: Send + 'static>(what: impl std::fmt::Display) -> BoxStream<'static
     stream::iter([Snapshot::Fresh(Err(unserved(what)))]).boxed()
 }
 
+fn plays(c: &Capabilities) -> bool {
+    c.games.is_some() || c.trainers.is_some() || c.accounts.is_some()
+}
+
 fn unserved(what: impl std::fmt::Display) -> Failure {
     Failure { detail: format!("no source for {what}"), ..Failure::new(FailureKind::Unsupported) }
 }
 
+mod scope;
 #[cfg(test)]
 mod tests;

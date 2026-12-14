@@ -16,6 +16,7 @@ pub const TOUR_MISSING: Key = Key("tour-missing");
 pub const TOUR_ONBOARDING: Key = Key("tour-onboarding-title");
 pub const TOUR_ONBOARDING_KEYWORDS: Key = Key("tour-onboarding-keywords");
 pub const TOUR_ONBOARDING_SEARCH: Key = Key("tour-onboarding-search");
+pub const TOUR_ONBOARDING_SEARCH_OWN: Key = Key("tour-onboarding-search-own");
 pub const TOUR_ONBOARDING_ADD: Key = Key("tour-onboarding-add");
 pub const TOUR_ONBOARDING_LOG: Key = Key("tour-onboarding-log");
 pub const TOUR_ONBOARDING_HOTKEY: Key = Key("tour-onboarding-hotkey");

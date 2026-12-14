@@ -13,8 +13,8 @@ use std::{
 use blocking::unblock;
 use futures::channel::mpsc;
 use gpui_kit::{Context, Entity, Task};
-use keyhook::{Binding, Capture, Hook, Matcher, Modifiers, Step, Stroke, Trigger};
-use model::{Chord, mouse};
+use keyhook::{Binding, Capture, Hook, Matcher, Step, Stroke};
+use model::{Modifiers, Trigger, mouse};
 use topmost::Held;
 
 use crate::run::{RunEvent, Runs};
@@ -49,6 +49,16 @@ pub enum Hud {
 /// What a binding does; it runs on the hook thread, so it only forwards to a channel.
 pub type Action = Arc<dyn Fn() + Send + Sync>;
 
+/// A key bound, and where it acts. `hide`: its press is hidden from every app while the live game is in front; a `Hud`
+/// key's always is. `release`: what the up of the key that fired it does.
+pub struct Bound {
+    pub trigger: Trigger,
+    pub scope: Scope,
+    pub hide: bool,
+    pub action: Action,
+    pub release: Option<Action>,
+}
+
 /// A key typed into the HUD inside the game, with the modifiers held as it went down.
 #[derive(Clone, Copy)]
 pub struct HudKey {
@@ -59,7 +69,7 @@ pub struct HudKey {
 
 pub struct Input {
     shared: Arc<Shared>,
-    bound: [Vec<(Trigger, Scope, Action)>; 2],
+    bound: [Vec<Bound>; 2],
     capture: Option<mpsc::UnboundedSender<Step>>,
     // The hook thread sends to `typing`; the HUD takes `typed` once.
     typing: mpsc::UnboundedSender<HudKey>,
@@ -107,14 +117,14 @@ impl Shared {
 
 /// What the hook thread acts on; it takes a new one at the next key and keeps the keys held.
 struct Config {
-    bound: Vec<(Trigger, Binding<(Scope, Action)>)>,
+    bound: Vec<(Trigger, Binding<Act>)>,
     capture: Option<mpsc::UnboundedSender<Step>>,
 }
 
 impl Input {
     pub fn new(runs: &Entity<Runs>, cx: &mut Context<Self>) -> Self {
         cx.subscribe(runs, |input, runs, event: &RunEvent, cx| {
-            if !matches!(event, RunEvent::Pressed(_)) {
+            if event.changes_state() {
                 input.shared.live.store(runs.read(cx).pid().unwrap_or(0), Relaxed);
                 input.sync(cx);
             }
@@ -133,18 +143,9 @@ impl Input {
         }
     }
 
-    pub fn bind(&mut self, owner: Owner, bound: Vec<(Trigger, Scope, Action)>, cx: &mut Context<Self>) {
+    pub fn bind(&mut self, owner: Owner, bound: Vec<Bound>, cx: &mut Context<Self>) {
         self.bound[owner as usize] = bound;
         self.sync(cx);
-    }
-
-    /// Whether a binding of someone other than `owner` fires on `chord`.
-    pub fn taken(&self, owner: Owner, chord: Chord) -> bool {
-        let others = self.bound.iter().enumerate().filter(|&(at, _)| at != owner as usize).flat_map(|(_, bound)| bound);
-        others.into_iter().any(|(trigger, ..)| match trigger {
-            Trigger::Chord(bound) => *bound == chord,
-            Trigger::Key(key) => key.clashes(chord),
-        })
     }
 
     pub fn set_hud(&mut self, hud: Hud, cx: &mut Context<Self>) {
@@ -217,7 +218,7 @@ impl Input {
 
     fn mouse(&self) -> bool {
         self.capture.is_some()
-            || self.bound.iter().flatten().any(|(trigger, ..)| matches!(trigger, Trigger::Chord(chord) if chord.uses_mouse()))
+            || self.bound.iter().flatten().any(|bound| matches!(bound.trigger, Trigger::Chord(chord) if chord.uses_mouse()))
     }
 
     /// Every owner's bindings and the capture, for the hook thread.
@@ -225,7 +226,9 @@ impl Input {
         let bound = self.bound.iter().flatten();
         Config {
             bound: bound
-                .map(|(trigger, scope, action)| (*trigger, Binding { action: (*scope, action.clone()), block: *scope == Scope::Hud }))
+                .map(|Bound { trigger, scope, hide, action, release }| {
+                    (*trigger, Binding { action: (*scope, *hide, action.clone(), release.clone()), block: *scope == Scope::Hud })
+                })
                 .collect(),
             capture: self.capture.clone(),
         }
@@ -243,6 +246,7 @@ impl Input {
             typing: self.typing.clone(),
             shared: self.shared.clone(),
             configs: received,
+            holding: Vec::new(),
         };
         let task = cx.spawn(async move |input, cx| match unblock(move || Hook::start(mouse, move |stroke| judge.stroke(stroke))).await {
             Ok(hook) => {
@@ -281,14 +285,20 @@ impl Input {
     }
 }
 
+/// A binding as the hook thread holds it: where it acts, whether it hides its press from the game, what its press and
+/// its release do.
+type Act = (Scope, bool, Action, Option<Action>);
+
 /// The hook thread's side.
 struct Judge {
     // Also the ledger of the keys held, fed every key.
-    matcher: Matcher<(Scope, Action)>,
+    matcher: Matcher<Act>,
     capture: Option<(Capture, mpsc::UnboundedSender<Step>)>,
     typing: mpsc::UnboundedSender<HudKey>,
     shared: Arc<Shared>,
     configs: sync::Receiver<Config>,
+    /// The releases owed, by the key whose up they wait for.
+    holding: Vec<(u8, Action)>,
 }
 
 impl Judge {
@@ -325,12 +335,27 @@ impl Judge {
             // A click it passes on still reaches the window and ends the capture there.
             return down && step.is_some();
         }
-        let active = |(scope, _): &(Scope, Action)| match scope {
+        if !down && !repeat {
+            self.holding.retain(|(held, release)| {
+                *held != vk || {
+                    release();
+                    false
+                }
+            });
+        }
+        let active = |(scope, ..): &Act| match scope {
             Scope::Anywhere => true,
             Scope::Game => hud == Hud::Off && in_front(),
             Scope::Hud => hud != Hud::Off || in_front(),
         };
-        let hidden = !repeat && self.matcher.key(vk, down, active, |(_, action)| action());
+        // Judged as it fires: a key the user hid from the game still reaches another app in front.
+        let (Self { matcher, holding, .. }, mut hide) = (&mut *self, false);
+        let fire = |(_, hides, action, release): &Act| {
+            action();
+            hide |= *hides && in_front();
+            holding.extend(release.clone().map(|release| (vk, release)));
+        };
+        let hidden = !repeat && (matcher.key(vk, down, active, fire) || hide);
         // What would reach a focused HUD over the game goes to the one inside it; never what is typed elsewhere.
         if down && !hidden && hud == Hud::Inside && !mouse::is_mouse(vk) && in_front() {
             let Modifiers { control, alt, shift, .. } = self.matcher.modifiers();
@@ -341,6 +366,8 @@ impl Judge {
     }
 
     fn apply(&mut self, Config { bound, capture }: Config) {
+        // Their bindings may be gone: nothing is left on that no up will end.
+        self.holding.drain(..).for_each(|(_, release)| release());
         self.matcher.replace(bound);
         // The same capture keeps what it holds so far.
         let same = matches!((&self.capture, &capture), (Some((_, old)), Some(new)) if old.same_receiver(new));

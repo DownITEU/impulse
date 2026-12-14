@@ -1,5 +1,6 @@
 //! Installed games, found through each launcher's own records.
 
+mod anti_cheat;
 mod appinfo;
 mod custom;
 mod ea;
@@ -7,49 +8,79 @@ mod epic;
 mod gog;
 mod registry;
 mod rockstar;
+mod shortcut;
 mod standalone;
 mod start;
 mod steam;
+mod steam_art;
 mod store;
 mod ubisoft;
+mod ubisoft_art;
 mod vdf;
 mod version;
 mod xbox;
 
 use std::{
+    cmp::Reverse,
     collections::HashMap,
     fs, io,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::Instant,
 };
 
-use model::{Game, Installation, Origin, Ref, StoreId};
+use model::{Game, Image, Install, Match, Origin, Ref, StoreId};
 
-pub use custom::{Custom, install, owners};
+pub use custom::{install, owners};
+pub use shortcut::shortcut;
 pub use start::start;
+pub use steam::hero as steam_hero;
 pub use store::{store_links, store_name};
 
-struct App {
-    store_id: String,
-    location: PathBuf,
-    /// The install's other folders its process may run from.
-    alternates: Vec<PathBuf>,
-    /// The launcher's own name for the game, as `words`: which of the records sharing its store id it is.
-    name: Vec<String>,
+/// What the launchers record (`discover`).
+struct Discovery {
+    installs: Vec<Install>,
+    /// Kept for a catalog's probe: one snapshot, so a family is either discovered or probed.
+    packages: xbox::Packages,
 }
 
-impl App {
-    fn new(store_id: String, location: PathBuf) -> Self {
-        Self { store_id, location, alternates: Vec::new(), name: Vec::new() }
-    }
+/// Every app the launchers record, with no catalog (blocking: registry and file reads).
+fn discover() -> Discovery {
+    let packages = xbox::Packages::read();
+    let installs = [
+        timed("steam", steam::apps),
+        timed("epic", epic::apps),
+        timed("gog", gog::apps),
+        timed("ubisoft", ubisoft::apps),
+        timed("xbox", || packages.apps(|_, gaming| gaming)),
+        timed("rockstar", rockstar::apps),
+    ];
+    Discovery { installs: installs.into_iter().flatten().collect(), packages }
+}
 
-    fn named(self, name: Option<&str>) -> Self {
-        Self { name: name.map(words).unwrap_or_default(), ..self }
-    }
+/// The installs only a catalog names (blocking): packages outside Gaming Services it lists, EA folders holding a
+/// record's executable, standalone games at a record's locators.
+fn probe(found: &Discovery, games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>) -> Vec<Install> {
+    let listed = |id: &str, gaming: bool| !gaming && by_store_id.contains_key(&id.to_ascii_lowercase());
+    let probed = [
+        timed("xbox, listed", || found.packages.apps(listed)),
+        timed("ea", || ea::apps(games, &ea::install_folders())),
+        timed("standalone", || standalone::apps(games)),
+    ];
+    probed.into_iter().flatten().collect()
+}
 
-    fn names(&self, game: &Game) -> bool {
-        !self.name.is_empty() && words(&game.name) == self.name
-    }
+/// A launcher's install of `id` at `location`, a game until told otherwise; `None` for an id with no store.
+fn found(id: &str, location: PathBuf) -> Option<Install> {
+    Some(Install::new(Origin::Launcher(StoreId::parse(id)?), location))
+}
+
+/// A launcher's start executable as a path inside the install: relative, never a step up, never a URI (Steam's
+/// `steam://open/tools` reads as a plain folder name).
+fn inside(exe: &str) -> Option<String> {
+    let exe = exe.trim().replace('/', "\\");
+    let exe = exe.trim_start_matches(r".\");
+    let inner = Path::new(exe).components().all(|part| matches!(part, Component::Normal(_)));
+    (!exe.is_empty() && !exe.contains(':') && inner).then(|| exe.to_owned())
 }
 
 /// A name as compared: its words of letters and digits, in lower case.
@@ -63,95 +94,155 @@ pub fn same_install(record: &Game, game: &Game, store_id: &StoreId) -> bool {
     lists && record.exe.as_deref().zip(game.exe.as_deref()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
 }
 
-/// Scans every launcher for `games`, then the executables the user picked (blocking: registry and
-/// file reads). A game has one launcher's install at most, and its picked one after it.
-pub fn scan(games: &[Game], custom: &[Custom]) -> Vec<Installation> {
+/// An install, with the catalog's records it is: the first is the one shown; none when no record names it.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub install: Install,
+    pub matches: Vec<Match>,
+}
+
+/// Every launcher's installs, with the records of `games` each is (blocking: registry and file reads).
+pub fn scan(games: &[Game]) -> Vec<Found> {
     let by_store_id = index_by_store_id(games);
-    let apps = [
-        timed("steam", steam::apps),
-        timed("epic", epic::apps),
-        timed("gog", gog::apps),
-        timed("ubisoft", ubisoft::apps),
-        timed("xbox", || xbox::apps(|id| by_store_id.contains_key(&id.to_ascii_lowercase()))),
-        timed("rockstar", rockstar::apps),
-        timed("ea", || ea::apps(games)),
-        timed("standalone", || standalone::apps(games)),
-    ];
+    let found = discover();
+    let probed = probe(&found, games, &by_store_id);
     let builds = Instant::now();
-    let mut out = launched(games, &by_store_id, apps.into_iter().flatten());
-    let by_id: HashMap<&Ref, &Game> = games.iter().map(|game| (&game.id, game)).collect();
-    out.extend(custom.iter().filter_map(|picked| custom::install(by_id.get(&picked.game)?, &picked.exe)));
-    log::debug!("builds: {} read in {:?}", out.len(), builds.elapsed());
+    let out = launched(games, &by_store_id, &found.installs, &probed);
+    log::debug!("builds: {} installs read in {:?}", out.len(), builds.elapsed());
     out
 }
 
-/// One install per game: of its store ids found, the one its record lists first. An install whose record's version file
-/// gives no build is none: the game is gone or no longer the one the record describes; a package's file that is there but
-/// refuses reading is one, its build unknown. A record gives way to one with its version file that the launcher names; then
-/// a title has one install per location.
-fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, apps: impl Iterator<Item = App>) -> Vec<Installation> {
-    let mut best = HashMap::<&Ref, (usize, Installation)>::new();
-    for app in apps {
-        let Some(id) = StoreId::parse(&app.store_id) else { continue };
-        let editions = by_store_id.get(&app.store_id.to_ascii_lowercase()).map_or(&[][..], Vec::as_slice);
-        // A collection's games share a store id too: only a record with the same files gives way.
-        let renamed = |game: &Game| !app.names(game) && editions.iter().any(|other| app.names(other) && same_install(other, game, &id));
-        for game in editions.iter().filter(|game| !renamed(game)) {
-            let rank = game.store_ids.iter().position(|own| own.as_str().eq_ignore_ascii_case(id.as_str())).unwrap_or(usize::MAX);
-            if best.get(&game.id).is_some_and(|(had, _)| *had <= rank) {
-                continue;
-            }
-            let install = installation(game, Origin::Launcher(id.clone()), app.location.clone(), app.alternates.clone());
-            // A record naming no version file stays: another release of its title may have the trainer.
-            let protected = || id.store() == "uwp" && game.exe.as_deref().is_some_and(|exe| present(&install.location.join(exe)));
-            if install.build.is_some() || game.exe.is_none() || protected() {
-                best.insert(&game.id, (rank, install));
-            } else {
-                log::debug!("{} {id} @ {}: no build of its version file", game.id, install.location.display());
+/// One launcher install per record: of its store ids found, the one it lists first. An install whose record's version
+/// file gives no build is none: the game is gone or no longer the one the record describes; a package's file that is
+/// there but refuses reading is one, its build unknown. A record gives way to one with its version file that the
+/// launcher names. Installs at one location are one: the first launcher's, so its id stays. A `probed` one, there only
+/// for a catalog, is one only with a record.
+fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovered: &[Install], probed: &[Install]) -> Vec<Found> {
+    let installs: Vec<&Install> = discovered.iter().chain(probed).collect();
+    let mut best = HashMap::<&Ref, (usize, usize, Match)>::new();
+    for (at, install) in installs.iter().enumerate() {
+        // The launcher's own name for the game: which of the records sharing its store id it is.
+        let label = install.label.as_deref().map(words).unwrap_or_default();
+        let names = |game: &Game| !label.is_empty() && words(&game.name) == label;
+        for id in install.origin.store_id().into_iter().chain(&install.aliases) {
+            let editions = by_store_id.get(&id.as_str().to_ascii_lowercase()).map_or(&[][..], Vec::as_slice);
+            // A collection's games share a store id too: only a record with the same files gives way.
+            let renamed = |game: &Game| !names(game) && editions.iter().any(|other| names(other) && same_install(other, game, id));
+            for game in editions.iter().filter(|game| !renamed(game)) {
+                let rank = game.store_ids.iter().position(|own| own.as_str().eq_ignore_ascii_case(id.as_str())).unwrap_or(usize::MAX);
+                if best.get(&game.id).is_some_and(|(had, ..)| *had <= rank) {
+                    continue;
+                }
+                let matched = matched(game, install);
+                // A record naming no version file stays: another release of its title may have the trainer.
+                let protected = || id.store() == "uwp" && game.exe.as_deref().is_some_and(|exe| present(&install.location.join(exe)));
+                if matched.build.is_some() || game.exe.is_none() || protected() {
+                    best.insert(&game.id, (rank, at, matched));
+                } else {
+                    log::debug!("{} {id} @ {}: no build of its version file", game.id, install.location.display());
+                }
             }
         }
     }
-    one_per_title(games.iter().filter_map(|game| Some((game, best.remove(&game.id)?.1))))
+    let mut first_at = HashMap::new();
+    let lead: Vec<usize> = installs
+        .iter()
+        .enumerate()
+        .map(|(at, install)| *first_at.entry(model::normalize_folder(&install.location)).or_insert(at))
+        .collect();
+    // Same location, same game: the lead keeps its own art and takes what is missing from the others.
+    let mut donors: Vec<Vec<&Install>> = installs.iter().map(|_| Vec::new()).collect();
+    for (at, &lead) in lead.iter().enumerate().filter(|&(at, &lead)| lead != at) {
+        donors[lead].push(installs[at]);
+    }
+    let mut matches: Vec<Vec<(&Game, Match)>> = installs.iter().map(|_| Vec::new()).collect();
+    for game in games {
+        if let Some((_, at, matched)) = best.remove(&game.id) {
+            matches[lead[at]].push((game, matched));
+        }
+    }
+    let shown = |at: usize, matches: &[(&Game, Match)]| !matches.is_empty() || (at < discovered.len() && lead[at] == at);
+    let started = Instant::now();
+    let out: Vec<Found> = installs
+        .iter()
+        .zip(matches)
+        .enumerate()
+        .filter(|(at, (_, matches))| shown(*at, matches))
+        .map(|(at, (install, matches))| {
+            let exes: Vec<&str> = matches.iter().filter_map(|(game, _)| game.exe.as_deref()).collect();
+            let mut install = (*install).clone();
+            for other in &donors[at] {
+                install.art.fill(&other.art);
+            }
+            Found { install: settled(install, &exes), matches: ranked(matches) }
+        })
+        .collect();
+    log::debug!("final paths and anti-cheat: {} installs read in {:?}", out.len(), started.elapsed());
+    out
 }
 
-/// A title's records on one install are one game: the record whose trainer knows the build, else one with a trainer,
-/// else the first.
-fn one_per_title<'a>(installs: impl Iterator<Item = (&'a Game, Installation)>) -> Vec<Installation> {
-    let rank = |game: &Game, install: &Installation| {
+/// An install's records, the shown one first: the one whose trainer knows the build, else one with a trainer, else
+/// the first in the catalog.
+fn ranked(mut matches: Vec<(&Game, Match)>) -> Vec<Match> {
+    let rank = |(game, matched): &(&Game, Match)| {
         let offer = game.trainer.as_ref();
-        (offer.zip(install.build).is_some_and(|(offer, build)| offer.builds.contains(&build)), offer.is_some())
+        let known =
+            offer.zip(matched.build).is_some_and(|(offer, build)| offer.builds.as_ref().is_some_and(|builds| builds.contains(&build)));
+        Reverse((known, offer.is_some()))
     };
-    let mut kept = Vec::<(&Game, Installation)>::new();
-    for (game, install) in installs {
-        match kept.iter_mut().find(|(had, was)| had.title_id == game.title_id && same_path(&was.location, &install.location)) {
-            Some(slot) if rank(game, &install) > rank(slot.0, &slot.1) => *slot = (game, install),
-            Some(_) => {}
-            None => kept.push((game, install)),
-        }
-    }
-    kept.into_iter().map(|(_, install)| install).collect()
+    matches.sort_by_key(rank);
+    matches.into_iter().map(|(_, matched)| matched).collect()
 }
 
 /// One launcher's records, timed: a slow disk or a scanning antivirus shows in the log.
-fn timed(launcher: &str, apps: impl FnOnce() -> Vec<App>) -> Vec<App> {
+fn timed<T>(launcher: &str, apps: impl FnOnce() -> Vec<T>) -> Vec<T> {
     let started = Instant::now();
     let apps = apps();
     log::debug!("{launcher}: {} apps in {:?}", apps.len(), started.elapsed());
     apps
 }
 
-/// The build is the stamp of the game's version file in the install (`version::build`). The location's final path is one
-/// of its folders too, for the process search: a library behind a junction, a package on a mount.
-fn installation(game: &Game, origin: Origin, location: PathBuf, mut alternates: Vec<PathBuf>) -> Installation {
-    let package = origin.store_id().filter(|id| id.store() == "uwp");
-    let build = game.exe.as_deref().and_then(|exe| version::build(&location, exe, package.is_some()));
+/// What `game` reads of `install`: its version file's stamp there (`version::build`), its package's app.
+fn matched(game: &Game, install: &Install) -> Match {
+    let package = install.origin.store_id().filter(|id| id.store() == "uwp");
+    let build = game.exe.as_deref().and_then(|exe| version::build(&install.location, exe, package.is_some()));
     let app = package.and_then(|id| game.package_apps.iter().find(|(of, _)| of.as_str().eq_ignore_ascii_case(id.as_str())));
-    let app = app.map(|(_, app)| app.clone());
-    let resolved = final_path(&location).filter(|resolved| !same_path(resolved, &location));
-    if let Some(resolved) = resolved.filter(|resolved| !alternates.iter().any(|had| same_path(had, resolved))) {
-        alternates.insert(0, resolved);
+    Match { record: game.id.clone(), build, app: app.map(|(_, app)| app.clone()) }
+}
+
+/// An install's last step: its final path (`with_final_path`) and the anti-cheat its folders show, merged into what the
+/// launcher recorded; its start executable's icon when it has no other. `record_exes` are the version files of the
+/// records it matches (blocking).
+fn settled(install: Install, record_exes: &[&str]) -> Install {
+    let mut install = with_final_path(install);
+    let disk = anti_cheat::read(&install, record_exes);
+    install.anti_cheat.extend(disk);
+    install.anti_cheat.sort();
+    install.anti_cheat.dedup();
+    if install.art.icon.is_none() {
+        // Epic's and Battle.net's icon in Playnite; never a catalog's version file.
+        let exe = start_exe(&install).filter(|exe| exe.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) && exe.is_file());
+        install.art.icon = exe.map(Image::File);
     }
-    Installation { game: game.id.clone(), origin, location, alternates, build, app }
+    install
+}
+
+/// The path of an install's start executable, when it has one.
+pub(crate) fn start_exe(install: &Install) -> Option<PathBuf> {
+    match &install.origin {
+        Origin::Picked(exe) => Some(exe.clone()),
+        Origin::Launcher(_) => install.exe.as_ref().map(|exe| install.location.join(exe)),
+    }
+}
+
+/// The location's final path is one of its folders too, for the process search: a library behind a junction, a
+/// package on a mount.
+fn with_final_path(mut install: Install) -> Install {
+    let resolved = final_path(&install.location).filter(|resolved| !same_path(resolved, &install.location));
+    if let Some(resolved) = resolved.filter(|resolved| !install.alternates.iter().any(|had| same_path(had, resolved))) {
+        install.alternates.insert(0, resolved);
+    }
+    install
 }
 
 /// The path once links resolve, written as a process's image path is (blocking).
@@ -201,144 +292,4 @@ fn present(path: &Path) -> bool {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-    use model::SourceId;
-
-    use super::*;
-
-    /// A catalog game of source `t`.
-    pub(crate) fn game(id: &str, exe: Option<&str>, store_ids: &[&str]) -> Game {
-        Game {
-            id: Ref::new(&SourceId::new("t").unwrap(), id),
-            title_id: String::new(),
-            name: String::new(),
-            terms: Vec::new(),
-            store_ids: store_ids.iter().filter_map(|id| StoreId::parse(id)).collect(),
-            exe: exe.map(str::to_owned),
-            purchase: Vec::new(),
-            standalone: Vec::new(),
-            package_apps: Vec::new(),
-            cover: None,
-            thumbnail: None,
-            maps: Vec::new(),
-            trainer: None,
-        }
-    }
-
-    #[test]
-    fn a_game_found_by_several_launchers_takes_the_store_its_record_lists_first() {
-        let base = std::env::temp_dir().join(format!("impulse-launched-{}", std::process::id()));
-        // An archive as the version file: its first entry date is the build.
-        for store in ["steam_5", "steam_6", "gog_7", "gog_8"] {
-            fs::create_dir_all(base.join(store)).unwrap();
-            fs::write(base.join(store).join("v.jar"), b"PK\x03\x04\0\0\0\0\0\0\0\0\x84\x52").unwrap();
-        }
-        fs::create_dir_all(base.join("steam_9")).unwrap();
-        let versioned = |id, ids| game(id, Some("v.jar"), ids);
-        let games = [
-            versioned("1", &["gog:7", "steam:5"]),
-            versioned("2", &["steam:6"]),
-            // No build where its record lists first: the other store's install is the one.
-            versioned("3", &["steam:9", "gog:8"]),
-            // No version file named: listed, for another release's trainer.
-            game("4", None, &["steam:5"]),
-            versioned("5", &["steam:9"]),
-        ];
-        let by_store_id = index_by_store_id(&games);
-        let app = |id: &str| App::new(id.into(), base.join(id.replace(':', "_")));
-        let apps = ["steam:5", "steam:6", "gog:7", "steam:9", "gog:8"].map(app);
-        let installs = launched(&games, &by_store_id, apps.into_iter());
-        let found: Vec<_> = installs.iter().map(|install| (install.game.id(), install.origin.store_id().unwrap().as_str())).collect();
-        let expected = [("1", "gog:7"), ("2", "steam:6"), ("3", "gog:8"), ("4", "steam:5")];
-        assert_eq!(found, expected, "a game whose version file is missing is not installed");
-        fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn an_app_is_the_record_its_launcher_names_a_title_one_game_and_a_collections_own_files_stay() {
-        let base = std::env::temp_dir().join(format!("impulse-editions-{}", std::process::id()));
-        let dir = base.join("steam_1");
-        fs::create_dir_all(&dir).unwrap();
-        for exe in ["v.jar", "dlc.jar"] {
-            fs::write(dir.join(exe), b"PK\x03\x04\0\0\0\0\0\0\0\0\x84\x52").unwrap();
-        }
-        let record =
-            |id, title: &str, name: &str, exe| Game { title_id: title.into(), name: name.into(), ..game(id, Some(exe), &["steam:1"]) };
-        let mut games = [
-            record("1", "a", "Mafia III", "v.jar"),
-            record("2", "a", "Mafia III", "v.jar"),
-            record("3", "b", "Mafia III: Definitive Edition", "v.jar"),
-            record("4", "c", "Mafia III: Faster, Baby!", "dlc.jar"),
-        ];
-        let builds = version::build(&dir, "v.jar", false).into_iter().collect();
-        games[1].trainer = Some(model::Offer { id: games[1].id.clone(), cheats: 1, builds, revision: None });
-        let by_store_id = index_by_store_id(&games);
-        let found = |name| {
-            let app = App::new("steam:1".into(), dir.clone()).named(name);
-            launched(&games, &by_store_id, [app].into_iter()).iter().map(|install| install.game.id().to_owned()).collect::<Vec<_>>()
-        };
-        assert_eq!(found(Some("MAFIA III - Definitive Edition™")), ["3", "4"]);
-        assert_eq!(found(Some("Mafia III")), ["2", "4"], "of a title's records, the one whose trainer knows the build");
-        assert_eq!(found(None), ["2", "3", "4"]);
-        assert_eq!(found(Some("Mafia III: Deluxe")), ["2", "3", "4"], "only a whole name names a record");
-        fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn a_location_behind_a_junction_also_counts_as_its_final_path() {
-        let base = std::env::temp_dir().join(format!("impulse-junction-{}", std::process::id()));
-        let (real, link) = (base.join("real"), base.join("link"));
-        fs::create_dir_all(&real).unwrap();
-        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&real).output().unwrap();
-        assert!(made.status.success(), "{made:?}");
-
-        let install = installation(&game("1", None, &[]), Origin::Picked(link.join("g.exe")), link.clone(), Vec::new());
-        let final_real = final_path(&real).unwrap();
-        assert!(!final_real.to_string_lossy().starts_with(r"\\?\"), "{final_real:?}");
-        assert!(install.alternates.iter().any(|folder| same_path(folder, &final_real)), "{:?}", install.alternates);
-        fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn a_package_whose_file_refuses_reading_is_installed_without_a_build() {
-        let base = std::env::temp_dir().join(format!("impulse-protected-{}", std::process::id()));
-        let exe = base.join("Game.exe");
-        fs::create_dir_all(&base).unwrap();
-        fs::write(&exe, b"MZ").unwrap();
-        // Everyone is denied the folder's list and the file's attributes, as on a store package's protected folder.
-        let icacls = |path: &Path, args: &[&str]| {
-            let done = std::process::Command::new("icacls").arg(path).args(args).output().unwrap();
-            assert!(done.status.success(), "{done:?}");
-        };
-        icacls(&exe, &["/deny", "*S-1-1-0:(RA,R)"]);
-        icacls(&base, &["/deny", "*S-1-1-0:(RD)"]);
-        let games = [game("1", Some("Game.exe"), &["uwp:Game_8w"]), game("2", Some("Gone.exe"), &["uwp:Game_8w"])];
-        let by_store_id = index_by_store_id(&games);
-        let installs = launched(&games, &by_store_id, [App::new("uwp:Game_8w".into(), base.clone())].into_iter());
-        let picked = install(&games[0], &exe).map(|install| install.build);
-        icacls(&base, &["/remove:d", "*S-1-1-0"]);
-        icacls(&exe, &["/remove:d", "*S-1-1-0"]);
-        fs::remove_dir_all(&base).unwrap();
-        let found: Vec<_> = installs.iter().map(|install| (install.game.id(), install.build)).collect();
-        assert_eq!(found, [("1", None)], "a missing file is no install");
-        assert_eq!(picked, Some(None), "a picked one that refuses reading is there");
-    }
-
-    #[test]
-    fn a_package_takes_the_application_its_game_names_for_it() {
-        let mut halo = game("1", None, &["uwp:Halo_8w", "uwp:Other_8w"]);
-        halo.package_apps = vec![(StoreId::parse("uwp:Halo_8w").unwrap(), "NoEAC".into())];
-        let install = |id: &str| installation(&halo, Origin::Launcher(StoreId::parse(id).unwrap()), "C:\\nowhere".into(), Vec::new()).app;
-        assert_eq!((install("uwp:halo_8w").as_deref(), install("uwp:Other_8w")), (Some("NoEAC"), None));
-    }
-
-    #[test]
-    fn pages_only_for_plain_ids_of_known_launchers() {
-        let page = |id: &str| page(&StoreId::parse(id).unwrap());
-        assert_eq!(page("steam:1203620").unwrap().1, "steam://nav/games/details/1203620");
-        assert_eq!(page("uwp:Game.Name_8wekyb3d8bbwe").unwrap().0, "Microsoft Store");
-        for id in ["steam:", "steam:12&x", "gog:1 2", "uwp:a/b", "epic:Fortnite"] {
-            assert!(page(id).is_none(), "{id}");
-        }
-    }
-}
+pub(crate) mod tests;

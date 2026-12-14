@@ -13,11 +13,13 @@ mod remote;
 mod run;
 mod settings;
 mod sync;
+mod tables;
 mod update;
 
 use i18n::Key;
 pub use {
-    about::*, cheats::*, help::*, log_view::*, look::*, map::*, overlay::*, page::*, remote::*, run::*, settings::*, sync::*, update::*,
+    about::*, cheats::*, help::*, log_view::*, look::*, map::*, overlay::*, page::*, remote::*, run::*, settings::*, sync::*, tables::*,
+    update::*,
 };
 
 pub const OFF: Key = Key("off");
@@ -28,7 +30,10 @@ pub const REVEAL: Key = Key("reveal");
 pub const PREVIOUS: Key = Key("previous");
 pub const NEXT: Key = Key("next");
 pub const CLOSE: Key = Key("close");
+pub const CLEAR_FILTER: Key = Key("clear-filter");
 pub const CANCEL: Key = Key("cancel");
+pub const DAY: Key = Key("day");
+pub const DONE: Key = Key("done");
 pub const NUMBER_GROUP: Key = Key("number-group");
 pub const NUMBER_DECIMAL: Key = Key("number-decimal");
 pub const TRAY_OPEN: Key = Key("tray-open");

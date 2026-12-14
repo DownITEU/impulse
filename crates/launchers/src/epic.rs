@@ -1,9 +1,10 @@
 use std::{env, fs, path::PathBuf};
 
+use model::{AppKind, Install, StoreId};
 use serde::Deserialize;
 
 use super::{
-    App,
+    found, inside,
     registry::{LOCAL_MACHINE, View, value},
     ubisoft,
 };
@@ -26,7 +27,7 @@ struct Item {
     launch_command: String,
 }
 
-pub fn apps() -> Vec<App> {
+pub fn apps() -> Vec<Install> {
     let Some(entries) = manifests_dir() else {
         return Vec::new();
     };
@@ -34,12 +35,22 @@ pub fn apps() -> Vec<App> {
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("item")))
         .filter_map(|e| serde_json::from_slice::<Item>(&fs::read(e.path()).ok()?).ok())
-        .filter(|item| !item.incomplete && item.app_categories.iter().any(|c| c == "games"))
-        .flat_map(|item| {
-            let location = redirect(&item).unwrap_or_else(|| item.install_location.clone().into());
+        .filter(|item| !item.incomplete)
+        .filter_map(|item| {
+            let redirected = redirect(&item);
+            // The Ubisoft folder it points at holds no Epic start executable.
+            let exe = if redirected.is_some() { None } else { inside(&item.launch_executable) };
+            let location = redirected.unwrap_or_else(|| item.install_location.clone().into());
+            let game = item.app_categories.iter().any(|c| c == "games");
             // The catalog lists both the full id and the bare app name.
-            [format!("epic:{}:{}:{}", item.catalog_namespace, item.catalog_item_id, item.app_name), format!("epic:{}", item.app_name)]
-                .map(|store_id| App::new(store_id, location.clone()).named(Some(item.display_name.as_str())))
+            let full = format!("epic:{}:{}:{}", item.catalog_namespace, item.catalog_item_id, item.app_name);
+            Some(Install {
+                aliases: StoreId::parse(&format!("epic:{}", item.app_name)).into_iter().collect(),
+                label: Some(item.display_name).filter(|name| !name.is_empty()),
+                kind: if game { AppKind::Game } else { AppKind::Extra },
+                exe,
+                ..found(&full, location)?
+            })
         })
         .collect()
 }

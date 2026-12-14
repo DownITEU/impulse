@@ -62,7 +62,7 @@ struct Row {
     color: u32,
     selected: bool,
     // The pack's initials on a pack's pin and on what it hides, the dot on My map's.
-    badge: Option<Div>,
+    badge: Option<AnyElement>,
 }
 
 impl Sidebar {
@@ -266,7 +266,7 @@ fn row(map: &Map, board: &Board, place: &Place, cx: &App) -> Option<Row> {
             let hider = hiding_pack(board, map, *index);
             let badge = hider.map(|pack| {
                 let words = text(Text::Tag, t(cx, key::MAP_PACK_HIDDEN), cx).text_color(tokens(cx).color.text_4);
-                h_flex().flex_none().gap(tokens(cx).u(1.5)).child(words).child(pack_badge(pack, cx))
+                h_flex().flex_none().gap(tokens(cx).u(1.5)).child(words).child(pack_badge(pack)).into_any_element()
             });
             let hidden = hider.is_some();
             Row { name: pin.name.clone().into(), found, hidden, face: Some(Face::Map(pin.group)), color, selected, badge }
@@ -275,8 +275,8 @@ fn row(map: &Map, board: &Board, place: &Place, cx: &App) -> Option<Row> {
             let pin = board.saved.pin(id)?;
             let selected = board.mark.as_deref() == Some(&**id);
             let badge = match pack_of(id).and_then(|pack| board.saved.pack(pack)) {
-                Some(pack) => pack_badge(pack, cx),
-                None => div().flex_none().h(px(CHECK)).mt(px(2.)).flex().items_center().child(mine_dot(cx)),
+                Some(pack) => pack_badge(pack),
+                None => div().flex_none().h(px(CHECK)).mt(px(2.)).flex().items_center().child(mine_dot(cx)).into_any_element(),
             };
             let (face, color) = (board.layers.face_of(pin).cloned(), board.layers.color_of(pin));
             let found = board.saved.found_mine(pin);

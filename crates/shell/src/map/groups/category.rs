@@ -61,7 +61,7 @@ impl CategoryEditor {
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = if self.category.is_some() { key::MAP_CATEGORY_EDIT_TITLE } else { key::MAP_CATEGORY_NEW_TITLE };
-        self.dialog = show(titled(title, WIDTH, cx.entity(), cx), window, cx);
+        self.dialog = show(titled(title, Some(WIDTH), cx.entity(), cx), window, cx);
         // After the dialog took the focus for its card.
         self.name.update(cx, |name, cx| name.focus(window, cx));
     }

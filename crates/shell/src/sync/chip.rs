@@ -3,7 +3,7 @@
 use gpui_kit::{Context, Entity, EventEmitter, IntoElement, Render, Window, div, prelude::*};
 use tweak_ui::{
     Role, tokens,
-    widgets::{Press, Size, Variant, icon, pressable, spinner},
+    widgets::{Press, Size, Variant, icon, pressable_on_media, spinner},
 };
 
 use super::{Status, Syncer};
@@ -43,10 +43,10 @@ impl Render for SyncChip {
         // A quiet state keeps the quiet ink.
         let ink = if role == Role::Neutral { tk.color.text_3 } else { tone.ink };
         let mark = if matches!(glyph, Icon::Sync) { spinner(glyph.path(), 12., ink, cx) } else { icon(glyph.path(), 12., ink) };
-        pressable("sync-chip", t(cx, name), Variant::Ghost, role, Size::Sm, cx)
+        // Over the map: the scrim stays under its hover too.
+        pressable_on_media(true, "sync-chip", t(cx, name), Variant::Ghost, role, Size::Sm, cx)
             .child(mark)
             .child(t(cx, name))
-            .bg(tk.color.scrim)
             .border_1()
             .border_color(tone.edge)
             .on_press(cx.listener(|_, _, _, cx| cx.emit(OpenSync)))

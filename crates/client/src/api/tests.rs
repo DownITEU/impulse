@@ -14,6 +14,7 @@ fn typescript() -> String {
         Game::decl(&cfg),
         Sheet::decl(&cfg),
         Section::decl(&cfg),
+        Line::decl(&cfg),
         CheatRow::decl(&cfg),
         Control::decl(&cfg),
         Collection::decl(&cfg),
@@ -43,8 +44,10 @@ fn the_panel_types_are_generated_from_these() {
 
 #[test]
 fn views_and_commands_are_tagged_by_type() {
-    let hello = serde_json::to_value(View::Hello { version: VERSION, accent: "#00ffd5".into() }).unwrap();
-    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 2, "accent": "#00ffd5" }));
+    let hello = serde_json::to_value(View::Hello { version: VERSION }).unwrap();
+    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 5 }));
+    let theme = serde_json::to_value(View::Theme { vars: vec![("--unit".into(), "4px".into())] }).unwrap();
+    assert_eq!(theme, serde_json::json!({ "type": "theme", "vars": [["--unit", "4px"]] }));
     let locale =
         serde_json::to_value(View::Locale { tag: "zh-CN".into(), layers: vec!["panel-brand = X\n".into()], script: PanelScript::CjkSc })
             .unwrap();
@@ -66,5 +69,8 @@ fn a_device_gets_the_window_s_controls_and_bounds() {
     let slider = Control::of(&cheat("a", Kind::Slider, Args { min: Some(5.), max: Some(1.), ..Args::default() }));
     assert_eq!(slider, Control::Slider { min: 5., max: 105., step: 1. });
     let number = Control::of(&cheat("b", Kind::Number, Args { button: true, ..Args::default() }));
-    assert_eq!(number, Control::Number { min: None, max: None, step: 1., apply: true });
+    assert_eq!(number, Control::Number { min: None, max: None, step: 1., apply: true, once: false });
+    let line =
+        serde_json::to_value(Line::Unsupported { key: "s/unsupported".into(), level: 1, kinds: "Lua".into(), cheats: vec![3] }).unwrap();
+    assert_eq!(line, serde_json::json!({ "line": "unsupported", "key": "s/unsupported", "level": 1, "kinds": "Lua", "cheats": [3] }));
 }

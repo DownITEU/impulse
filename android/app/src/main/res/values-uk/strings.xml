@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">Підключення до ПК</string>
+    <string name="android_pair_body">В Impulse на ПК натисніть кнопку з телефоном у верхній панелі вікна й відскануйте QR-код.</string>
+    <string name="android_scan">Сканувати QR-код</string>
+    <string name="android_scan_prompt">Наведіть камеру на QR-код в Impulse</string>
+    <string name="android_scan_wrong">Це не QR-код Impulse</string>
+    <string name="android_connecting">Підключаємося до Impulse</string>
+    <string name="android_unreachable_title">Не вдається підключитися до Impulse</string>
+    <string name="android_unreachable_body">Перевірте, чи Impulse відкритий із увімкненим доступом з телефона і в тій самій мережі.</string>
+    <string name="android_retry">Спробувати ще раз</string>
+    <string name="android_camera_off_title">Немає доступу до камери</string>
+    <string name="android_camera_off_body">Дозвольте доступ до камери в налаштуваннях, щоб сканувати QR-код.</string>
+    <string name="android_network_off_title">Немає доступу до локальної мережі</string>
+    <string name="android_network_off_body">Дозвольте пошук пристроїв поруч у налаштуваннях, щоб підключитися до ПК.</string>
+    <string name="android_settings">Відкрити налаштування</string>
+    <string name="android_webview_old_title">Оновіть Android System WebView</string>
+    <string name="android_webview_old_body">Ця версія надто стара для показу пульта.</string>
+    <string name="android_update">Оновити</string>
+    <string name="android_app_update">Вийшла нова версія застосунку</string>
+    <string name="android_app_update_failed">Не вдалося оновити</string>
+    <string name="android_close">Закрити</string>
+</resources>

@@ -27,7 +27,7 @@ use windows_sys::Win32::{
     },
 };
 
-use crate::{key, lag::Lag, mouse};
+use crate::{lag::Lag, mouse};
 
 type Handler = Box<dyn FnMut(Stroke) -> bool>;
 
@@ -171,7 +171,7 @@ fn time(at: u32) {
 
 // The keyboard keys down now, by the sided codes the hook reports.
 fn held_keys() -> impl Iterator<Item = u8> {
-    let keyboard = (1..=0xFE).filter(|&vk| !model::mouse::is_mouse(vk) && !key::is_generic(vk));
+    let keyboard = (1..=0xFE).filter(|&vk| !model::mouse::is_mouse(vk) && !model::is_generic(vk));
     // SAFETY: a plain query of the system's key state.
     keyboard.filter(|&vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
 }

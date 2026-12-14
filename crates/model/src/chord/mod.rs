@@ -1,7 +1,10 @@
 //! Hotkey chords use virtual-key codes and reserve two codes for mouse wheel input.
 
+mod key;
 pub mod mouse;
 mod names;
+
+pub use key::{Key, Modifiers, Trigger, is_generic};
 
 /// Modifier bits in byte 0, up to seven other keys above it, the newest in byte 1.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -34,10 +37,7 @@ impl Chord {
         for &vk in vks {
             let vk = match u8::try_from(vk).ok()? {
                 0 => return None,
-                0x10 => 0xA0,
-                0x11 => 0xA2,
-                0x12 => 0xA4,
-                vk => vk,
+                vk => key::sided(vk),
             };
             if !held.takes(vk) {
                 return None;

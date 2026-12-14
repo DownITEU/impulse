@@ -16,15 +16,15 @@ use i18n::Arg;
 use model::Ref;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, note, text, text_field, textarea, toast},
+    widgets::{DialogHandle, checkbox, note, text, text_field, textarea, toast},
 };
 
-use super::{counts, say, tick};
+use super::{counts, say};
 use crate::{
     map::board::Board,
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
-        input::{input, relabel, trimmed},
+        input::{answered, input, relabel, trimmed},
         key,
         text::{failed, sized, t, tf},
     },
@@ -58,7 +58,7 @@ impl PackExport {
     pub fn open(board: Entity<Board>, title: String, window: &mut Window, cx: &mut App) {
         let export = cx.new(|cx| Self::new(board, title, window, cx));
         export.update(cx, |export, cx| {
-            export.dialog = show(titled(key::MAP_PACK_EXPORT_TITLE, WIDTH, cx.entity(), cx), window, cx);
+            export.dialog = show(titled(key::MAP_PACK_EXPORT_TITLE, Some(WIDTH), cx.entity(), cx), window, cx);
             // After the dialog took the focus for its card.
             export.name.update(cx, |name, cx| name.focus(window, cx));
         });
@@ -130,16 +130,13 @@ impl PackExport {
         self.busy = true;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let file = match asked.await {
-                Ok(Ok(Some(file))) => file,
-                _ => {
-                    this.update(cx, |this, cx| {
-                        this.busy = false;
-                        cx.notify();
-                    })
-                    .ok();
-                    return;
-                }
+            let Some(file) = answered(asked).await else {
+                this.update(cx, |this, cx| {
+                    this.busy = false;
+                    cx.notify();
+                })
+                .ok();
+                return;
             };
             // As picked: the picker asked before a file of that name was replaced.
             let shown = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -177,15 +174,15 @@ impl Render for PackExport {
         let holds = captioned(key::MAP_PACK_HOLDS, cx)
             .child(text(Text::Body, counts(self.counts, cx), cx))
             .children(size.map(|size| text(Text::Meta, size, cx).text_color(tk.color.text_3)))
-            .child(tick("map-pack-progress", t(cx, key::MAP_PACK_WITH_PROGRESS), self.share.progress, cx).on_press(cx.listener(
-                |export, _, _, cx| {
+            .child(checkbox("map-pack-progress", t(cx, key::MAP_PACK_WITH_PROGRESS), self.share.progress, cx).labelled().on_press(
+                cx.listener(|export, _, _, cx| {
                     export.share.progress ^= true;
                     cx.notify();
-                },
-            )))
+                }),
+            ))
             .when(self.views > 0, |holds| {
                 let label = tf(cx, key::MAP_PACK_WITH_VIEWS, &[("count", Arg::Num(self.views as f64))]);
-                holds.child(tick("map-pack-views", label, self.share.views, cx).on_press(cx.listener(|export, _, _, cx| {
+                holds.child(checkbox("map-pack-views", label, self.share.views, cx).labelled().on_press(cx.listener(|export, _, _, cx| {
                     export.share.views ^= true;
                     cx.notify();
                 })))

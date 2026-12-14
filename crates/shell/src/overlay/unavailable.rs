@@ -25,7 +25,7 @@ impl Unavailable {
 
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.dialog.is_open(cx) {
-            self.dialog = show(titled(key::OVERLAY_UNAVAILABLE, 480., cx.entity(), cx), window, cx);
+            self.dialog = show(titled(key::OVERLAY_UNAVAILABLE, None, cx.entity(), cx), window, cx);
         }
     }
 

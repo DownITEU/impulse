@@ -4,6 +4,7 @@
 
 pub mod api;
 pub mod bindings;
+pub mod engines;
 pub mod library;
 pub mod locales;
 pub mod looks;
@@ -25,4 +26,21 @@ pub enum Load<T> {
     Pending,
     Ready(T),
     Failed(model::Failure),
+}
+
+impl<T> Load<T> {
+    /// The value once it is there.
+    pub fn ready(&self) -> Option<&T> {
+        match self {
+            Self::Ready(value) => Some(value),
+            Self::Pending | Self::Failed(_) => None,
+        }
+    }
+
+    pub fn ready_mut(&mut self) -> Option<&mut T> {
+        match self {
+            Self::Ready(value) => Some(value),
+            Self::Pending | Self::Failed(_) => None,
+        }
+    }
 }

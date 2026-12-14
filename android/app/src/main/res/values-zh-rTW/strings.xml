@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">與電腦配對</string>
+    <string name="android_pair_body">在電腦上的 Impulse 標題列點選手機按鈕，然後掃描其 QR Code。</string>
+    <string name="android_scan">掃描 QR Code</string>
+    <string name="android_scan_prompt">請對準 Impulse 中的 QR Code</string>
+    <string name="android_scan_wrong">這不是 Impulse 的 QR Code</string>
+    <string name="android_connecting">正在連線至 Impulse</string>
+    <string name="android_unreachable_title">無法連線至 Impulse</string>
+    <string name="android_unreachable_body">請確認電腦已開啟 Impulse 與「手機連線」，且兩台裝置位於相同網路。</string>
+    <string name="android_retry">重試</string>
+    <string name="android_camera_off_title">沒有相機權限</string>
+    <string name="android_camera_off_body">請在設定中允許使用相機，才能掃描 QR Code。</string>
+    <string name="android_network_off_title">沒有區域網路權限</string>
+    <string name="android_network_off_body">請在設定中允許存取鄰近裝置，才能連線至您的電腦。</string>
+    <string name="android_settings">開啟設定</string>
+    <string name="android_webview_old_title">請更新 Android System WebView</string>
+    <string name="android_webview_old_body">目前版本過舊，無法顯示遠端面板。</string>
+    <string name="android_update">更新</string>
+    <string name="android_app_update">應用程式有新版本了</string>
+    <string name="android_app_update_failed">更新失敗</string>
+    <string name="android_close">關閉</string>
+</resources>

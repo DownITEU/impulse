@@ -113,6 +113,8 @@ struct Pc {
     steps: Vec<Step>,
     /// Its pictures and clips go too.
     media: bool,
+    /// Its hotkeys go too.
+    keys: Option<crate::bindings::Store>,
 }
 
 impl Pc {
@@ -121,7 +123,7 @@ impl Pc {
         let _ = fs::remove_dir_all(&dir);
         let paths = Paths::new(dir.clone());
         let cursor = Cursor::open(&paths, "me");
-        Self { dir, paths, cursor, stored: Held::default(), steps: Vec::new(), media: false }
+        Self { dir, paths, cursor, stored: Held::default(), steps: Vec::new(), media: false, keys: None }
     }
 
     /// A round over the maps this PC has, merged into its files; the cursor saved after, as the app does.
@@ -129,11 +131,18 @@ impl Pc {
         let paths = self.paths.clone();
         let local: Vec<Ref> = crate::map::state::known(&paths).unwrap().into_iter().map(|known| known.id).collect();
         let (mut steps, media) = (Vec::new(), self.media.then(|| paths.map_media()));
+        let keys = self.keys.as_mut().map(|store| {
+            async |documents: Vec<Vec<u8>>| {
+                store.merge(&documents)?;
+                Ok(store.document())
+            }
+        });
         let report = block_on(cycle(
             cloud,
             &mut self.cursor,
             &local,
             media,
+            keys,
             |step| steps.push(step),
             async |id, documents| merge_files(&paths, &id, &documents),
         ));
@@ -428,4 +437,36 @@ fn a_newer_build_s_bundle_of_this_pc_is_not_written_over_and_a_repeated_one_is_m
 #[test]
 fn maps_past_what_a_reader_takes_are_not_packed() {
     assert!(bundle::pack(&[vec![b'x'; bundle::MAX_BUNDLE as usize]], None).is_err());
+}
+
+#[test]
+fn hotkeys_go_with_a_round_and_are_written_only_when_they_change() {
+    use crate::bindings::{Choice, Global, Store, Target};
+    let cloud = Fake::default();
+    let (mut a, mut b) = (Pc::new("keys-a"), Pc::new("keys-b"));
+    a.keys = Some(Store::load(&a.paths));
+    b.keys = Some(Store::load(&b.paths));
+    a.keys.as_mut().unwrap().choose(&Target::Global(Global::Minimap), Choice::Unbound);
+    a.round(&cloud).unwrap();
+    let puts = cloud.puts.load(Ordering::Relaxed);
+    a.round(&cloud).unwrap();
+    assert_eq!(cloud.puts.load(Ordering::Relaxed), puts, "unchanged, not written again");
+    b.round(&cloud).unwrap();
+    assert_eq!(b.keys.as_ref().unwrap().global(Global::Minimap), None);
+
+    // A body of this format that is no document counts as damage.
+    let stranger = keys::name(&"ab".repeat(super::cursor::DEVICE_BYTES));
+    block_on(cloud.put(&stranger, br#"{"v":1}"#.to_vec(), None)).unwrap();
+    assert_eq!(b.round(&cloud).unwrap().damaged, 1);
+
+    // A newer build's own document is left as it is.
+    let own = keys::name(a.cursor.device());
+    let newer = br#"{"v":99}"#.to_vec();
+    block_on(cloud.put(&own, newer.clone(), None)).unwrap();
+    a.keys.as_mut().unwrap().choose(&Target::Global(Global::Minimap), Choice::Default);
+    let report = a.round(&cloud).unwrap();
+    assert!(report.newer > 0);
+    let stored =
+        cloud.objects.lock().unwrap().iter().filter(|(object, _)| object.name == own).map(|(_, bytes)| bytes.clone()).collect::<Vec<_>>();
+    assert!(stored.contains(&newer), "never written over");
 }

@@ -29,6 +29,9 @@ use crate::feed::{Release, secure};
 const RESTARTED: &str = "--restarted";
 /// The one entry of a release's zip.
 const ENTRY: &str = "Impulse.exe";
+/// The most a download, and the executable in it, may weigh: our own cap, not `fetch::MAX_BODY`, which an installed
+/// build cannot raise for the release that would.
+const MAX_SIZE: u64 = 256 << 20;
 
 /// `exe`'s sibling named like it plus `suffix`.
 fn beside(exe: &Path, suffix: &str) -> PathBuf {
@@ -41,21 +44,26 @@ fn beside(exe: &Path, suffix: &str) -> PathBuf {
 /// written, nor opened as a zip.
 pub fn download(release: &Release, exe: &Path) -> Result<()> {
     ensure!(secure(&release.url), "the download is not https");
-    let response = fetch::get(&release.url, None)?;
-    ensure!(response.status == 200, "the download answered {}", response.status);
-    verify(&response.body, &release.sha256)?;
-    let bytes = if release.zip { unzip(&response.body)? } else { response.body };
+    let stream = fetch::open(&release.url)?;
+    ensure!(stream.status == 200, "the download answered {}", stream.status);
+    let body = bounded(stream.body, "the download")?;
+    verify(&body, &release.sha256)?;
+    let bytes = if release.zip { unzip(&body)? } else { body };
     disk::replace(&beside(exe, ".new"), &bytes)
 }
 
 /// The bytes of the archive's `Impulse.exe`, and nothing else of it.
 fn unzip(archive: &[u8]) -> Result<Vec<u8>> {
     let mut zip = ZipArchive::new(Cursor::new(archive)).context("the download is not a zip")?;
-    let entry = zip.by_name(ENTRY).context("the zip has no Impulse.exe")?;
-    let mut bytes = Vec::new();
     // A header may lie about the size: the read is bounded.
-    entry.take(fetch::MAX_BODY + 1).read_to_end(&mut bytes).context("read Impulse.exe from the zip")?;
-    ensure!(bytes.len() as u64 <= fetch::MAX_BODY, "Impulse.exe in the zip is too large");
+    bounded(zip.by_name(ENTRY).context("the zip has no Impulse.exe")?, "Impulse.exe in the zip")
+}
+
+/// All of `read`, up to `MAX_SIZE`.
+fn bounded(read: impl Read, what: &str) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    read.take(MAX_SIZE + 1).read_to_end(&mut bytes).with_context(|| format!("read {what}"))?;
+    ensure!(bytes.len() as u64 <= MAX_SIZE, "{what} is too large");
     Ok(bytes)
 }
 

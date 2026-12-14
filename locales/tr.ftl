@@ -8,7 +8,23 @@ reveal = Şifreyi göster
 previous = Önceki
 next = Sonraki
 close = Kapat
+clear-filter = Filtreyi temizle
 cancel = İptal
+done = Bitti
+day ={ $day } { $month ->
+    [1] Oca
+    [2] Şub
+    [3] Mar
+    [4] Nis
+    [5] May
+    [6] Haz
+    [7] Tem
+    [8] Ağu
+    [9] Eyl
+    [10] Eki
+    [11] Kas
+   *[12] Ara
+} { $year }
 # A number's marks: between thousands, before decimals.
 number-group = .
 number-decimal = ,
@@ -28,12 +44,12 @@ failure-signed-out = giriş yapılmadı
 failure-full = yer kalmadı
 failure-not-found = bulunamadı
 failure-unsupported = henüz desteklenmiyor
-failure-setup-needed = bir ayar eksik. Ayarlar → Genel bölümüne bak
+failure-setup-needed = bir ayar eksik: Ayarlar → Kaynaklar bölümüne bak
 failure-game-not-found = oyun bulunamadı
 failure-launch-failed = başlatıcı oyunu başlatamadı, ayrıntılar logda
 failure-not-started = oyun zamanında başlamadı: başlatıcısını kontrol edip tekrar deneyin
 failure-not-running = oyun zamanında başlatılmadı: oyunu kendiniz başlatıp tekrar deneyin
-failure-external-launch = bu trainer yalnızca kendiniz başlattığınız bir oyunla çalışır: oyunu başlatın, sonra Oyun + trainer düğmesine basın
+failure-external-launch = bu trainer yalnızca kendin başlattığın oyunla çalışır: oyunu başlat, sonra Bağla'ya bas
 failure-game-exited = oyun, trainer bağlanmadan kapandı
 failure-refused = reddedildi
 failure-elevated = oyun yönetici olarak çalışıyor: Impulse'u yönetici olarak yeniden başlat
@@ -44,7 +60,7 @@ failure-load-failed = trainer oyuna yüklenemedi, ayrıntılar logda
 failure-trainer-failed = trainer oyunda başlamadı, ayrıntılar logda
 failure-restart = oyun zaten çalışıyor: kapat, sonra buradan başlat
 failure-internal = bir şeyler ters gitti, ayrıntılar logda
-failure-place = { $why }. Ayarlar → Genel bölümüne bak
+failure-place = { $why }: Ayarlar → Kaynaklar bölümüne bak
 
 ## Page
 
@@ -55,9 +71,8 @@ trouble-network-blocked-title = Impulse'un internet erişimi engellendi
 trouble-network-blocked = Bir güvenlik duvarı ya da antivirüs bağlantıyı engelliyor (Windows hatası 10013). Orada Impulse.exe için izin ver, sonra Impulse'u yeniden başlat.
 library-filter = filtrele
 picker-filter = oyun adı
-# Optional selector: $count
-page-search = { $trainers } trainer içinde ara
-page-search-none = trainer ara
+picker-find-filter = oyun, ayar veya eylem
+page-search-everything = her şeyde ara
 page-search-key = Ctrl K
 page-add-game = Oyun ekle
 page-get-on = { $store } üzerinden al
@@ -65,22 +80,37 @@ page-add-manually = Oyunu elle ekle...
 page-signed-out = Oturum yok
 page-admin = Yönetici olarak çalışıyor: yönetici olarak çalışan oyunlara da bağlanır
 page-overlay = Overlay
+page-overlay-mode = Overlay modu
+page-hotkeys = Kısayollar
+page-inherited = { $value } · Varsayılan
 page-star = Favorilere ekle
 page-unstar = Favorilerden kaldır
 page-folder = Oyunun klasörünü aç
 page-launcher = { $launcher } üzerinden aç
 page-source = Oyun seçenekleri
-page-overlay-default = Overlay: ayarlardaki gibi
-page-overlay-in-game = Overlay: oyun içi
-page-overlay-over = Overlay: oyun üstü
-page-overlay-off = Overlay: kapalı
+page-menu-game = Oyun
+page-engines = Motorlar
+page-tab-none = Yok
+page-tab-mods = { $count } hile
+page-tabs-locked = Oturum sürerken motor değiştirilemez
+page-tables = Tablolar
+page-tables-yours = Tabloların
+page-table-import = Tablo içe aktar…
+page-table-all = Tüm tablolar
+page-table-settings = Ayarlar
+page-table-remove = Bu oyundan kaldır
+page-table-none = Henüz tablo yok
+page-table-yours = Kendi dosyan
+page-table-removed = { $name } bu oyundan kaldırıldı
+page-undo = Geri al
+page-table-mods = { $count } hile
+page-table-wait = { $count } bekliyor
+page-as-settings = Ayarlardaki gibi
 page-custom = Özel
 page-live = Aktif
 page-active = { $active }/{ $total } açık
 page-idle = Boşta
 page-log = Log
-page-binding = Tuşlara bas · Esc iptal · Bksp sıfırla
-page-binding-unbind = Tuşlara bas · Esc iptal · Bksp sıfırla · Del kaldır
 page-hotkeys-on = Kısayol açık
 page-hotkeys-off = Kısayol kapalı
 disclaimer-title = Başlamadan önce
@@ -94,7 +124,27 @@ disclaimer-not = Impulse ne yapmaz
 disclaimer-not-password = Şifreni kaydetmez ve { $sources } dışında hiçbir yere göndermez.
 disclaimer-not-change = Hesabını veya { $sources } uygulamanı değiştirmez.
 disclaimer-not-analytics = Analiz verisi toplamaz ve geliştiricilerine seninle ilgili hiçbir bilgi göndermez.
-disclaimer-risk = Trainerlar çevrimiçi oyunlarda yasaklanmana yol açabilir. Kullanım sorumluluğu sana aittir.
+disclaimer-ban-risk = Trainerlar ve tablolar çevrimiçi oyunlarda yasaklanmana yol açabilir. Tablolar tek oyunculu oyunlar içindir. Sorumluluk sana aittir.
+disclaimer-everyone = Herkes
+disclaimer-account = { $sources } hesabın
+disclaimer-turn-off = Kapat
+disclaimer-understand = Anladım
+first-step-engines = Motorlar
+first-step-agree = Onayla
+first-step-setup = Kurulum
+engines-title = Impulse ne çalıştırsın?
+engines-body = Birini veya ikisini birden seç. Bunu daha sonra Ayarlar → Kaynaklar'dan değiştirebilirsin; kapalı bıraktığın motorların hiçbir şeyi indirilmez ve gösterilmez.
+engines-needs = Gerekenler
+engines-both = İkisi de: oyunlarda aralarında geçiş yapılır
+first-setup-title = Kurulum
+first-continue = Devam et
+first-back = Geri
+first-finish = Bitir
+first-finish-without = Onsuz bitir
+first-folder-pick = Klasörünü seç...
+first-folder-change = Başka klasör seç...
+first-sign-in = { $sources } hesabına giriş yap
+first-signed-in = { $name } olarak giriş yapıldı
 disclaimer-accept = Kabul ediyorum
 disclaimer-exit = Çık
 signed-out-title = Giriş yapılamadı
@@ -130,7 +180,6 @@ setup-progress-open = { $done } MB
 setup-check = Güncellemeleri denetle
 setup-checking = Denetleniyor…
 setup-current = Her şey güncel
-setup-open = Aç
 page-minimize = Simge durumuna küçült
 page-maximize = Ekranı kapla
 page-restore = Önceki boyutuna getir
@@ -140,10 +189,27 @@ page-restore = Önceki boyutuna getir
 library-favorites = Favoriler
 library-games = Oyunlar
 library-no-match = Eşleşen oyun yok
-library-add = + Ekle
+library-filtered = { $shown } / { $total }
+library-no-trainers = Trainer filtresiyle gizlendi
+library-show-all = Tüm oyunları göster
+library-add = Ekle
 library-add-game = Oyun ekle
 library-resize = Oyun listesini yeniden boyutlandır
 library-live = Aktif
+library-waiting = Bekliyor
+library-update = Güncelleme
+library-no-trainer = Trainer yok
+library-engine-count = { $engine } { $count }
+library-menu = Liste seçenekleri
+library-actions = Oyun işlemleri
+library-start-alone = Hilesiz başlat
+library-sort = Sırala
+library-sort-played = Son oynanan
+library-played-on = Son oynama: { $date }
+library-sort-most = En çok oynanan
+library-sort-name = Ad A-Z
+library-sort-name-back = Ad Z-A
+library-trainer-only = Yalnızca trainerı olan oyunlar
 library-scanning-tag = [ Tarama ]
 library-scanning = Kurulu oyunlar aranıyor
 library-scanning-body = Oyun kataloğu ve başlatıcıların taranıyor.
@@ -151,14 +217,76 @@ library-empty-tag = [ Oyun yok ]
 library-empty = Kurulu oyun bulunamadı
 library-empty-body = Impulse, trainerı olan oyunları Steam, Epic, GOG, Ubisoft, Xbox, Rockstar ve EA'da arar.
 library-source-exe = EXE  { $file }
-library-source-add = + .exe ekle
+library-source-add = .exe ekle
 library-source-change = .exe değiştir
 library-source-remove = .exe kaldır
 library-source-trainer = Trainer değiştir...
 library-source-own-trainer = Kendi trainer'ı
+library-source-import = { $name } içe aktar...
+library-import-pick = Dosya seç
+library-imported = Bu oyunun trainerı artık { $name }
+library-held = Çalışan bir oyun kullanıyor
+import-title = { $name } içe aktarılıyor
+import-replace-title = { $name } değiştirilsin mi?
+import-done = { $name } içe aktarıldı
+import-unlinked = { $name } içe aktarıldı, bu oyunun trainerı olarak ayarlanmadı
+import-failed = İçe aktarılmadı
+import-replace-failed = Yeni dosya kullanılmadı
+import-copied = { $done } / { $total }
+import-holds = İçindekiler
+import-wait-hint = betikleri açıldıktan sonra ayarlanabilir
+import-hotkeys = { $count ->
+    [one] Dosyadan 1 kısayol
+   *[other] Dosyadan { $count } kısayol
+}
+import-hotkeys-hint = diğer trainerlardaki gibi yeniden atanabilir
+import-single = Yalnızca tek oyunculu: oyunun belleğine yazar.
+import-checked = { $file } kontrol edildi.
+import-mods = Hileler
+import-added = { $count } eklendi
+import-removed = { $count } kaldırıldı
+import-kept = { $count } korundu
+import-yours = Seninkiler
+import-yours-kept = Korunan hilelerin kısayolları, sabitlemeleri ve koleksiyonları kalır
+import-serves = { $count ->
+    [one] 1 oyunda kullanılıyor
+   *[other] { $count } oyunda kullanılıyor
+}
+import-replace = Değiştir
+import-replaced = { $name } değiştirildi
+import-stays = { $name } olduğu gibi kaldı.
+import-another = Başka dosya seç
+import-more = { $names } ve { $count } tane daha
+sources-tables-empty = Henüz tablo yok
+sources-tables-empty-hint = Bir oyunun Cheat Engine sekmesinden içe aktar veya pencereye bir .CT dosyası bırak.
+sources-table-serves = { $games } için kullanılıyor
+sources-table-serves-none = şu an hiçbir oyunda kullanılmıyor
+sources-table-replace = Daha yeni bir dosyayla değiştir
+sources-table-show = Dosyayı göster
+sources-table-delete = Sil
+sources-table-delete-title = { $name } silinsin mi?
+sources-table-delete-serves = { $count ->
+    [one] Şu oyunda kullanılıyor: { $games }.
+   *[other] { $count } oyunda kullanılıyor: { $games }.
+}
+sources-table-delete-serves-none = Şu an hiçbir oyunda kullanılmıyor.
+sources-table-delete-goes = Sabitlemeleri, kısayolları ve koleksiyonları da silinir. Diskindeki dosya kalır.
+sources-table-not-deleted = Silinemedi: { $why }
+sources-table-code-trusted = Koda güvenildi
+sources-table-code-off = Kod kapalı
+sources-table-code-trust = Koduna güven
+sources-table-code-keep-off = Kodunu kapalı tut
+sources-table-code-failed = Değiştirilemedi: { $why }
+code-title = Bu tablo kendi kodunu çalıştırıyor
+code-cheats = Kodu çalıştıran kayıtlar
+code-more = ve { $count } tane daha
+code-hint = Her tablo için bir kez sorulur. Kapalı bırakılırsa listede desteklenmiyor olarak görünür. Ayarlar → Kaynaklar'dan değiştirebilirsin.
+code-keep-off = Kapalı tut
+code-trust = Bu tabloya güven
 library-source-version = Sürüm
-library-version-row = { $date } · { $count } hile
-library-version-latest = { $date } · { $count } hile · en son
+library-version-current-latest = En yeni
+library-version-newest = { $date } (en yeni)
+library-version-undated = Tarihsiz
 library-version-loading = Yükleniyor...
 library-version-none = Listelenen sürüm yok
 
@@ -172,8 +300,36 @@ picker-prompt = Oyunun .exe dosyasını seç
 picker-trainer-title = Trainer seç
 picker-trainer = Önce diğer mağazalar, sonra ada göre: başka sürüm için trainer uymayabilir
 picker-in-use = Kullanımda
-picker-find-title = Oyun bul
-picker-find = Tüm trainerlar ada göre · ↑ ↓ seç, Enter ile aç
+picker-find-title = Ara
+picker-find = Oyunlar, ayarlar ve eylemler · ↑ ↓ seç, Enter ile aç
+picker-switch = Şuna geç: { $engine }
+picker-recent = Son kullanılanlar
+picker-none = Sonuç bulunamadı
+add-program = Program
+add-trainer = Trainer
+add-change = Değiştir
+add-yes = Ekle
+add-named-catalog = Katalogdan { $name } adıyla
+add-named-folder = Klasöründen { $name } adıyla
+add-match-name = { $engine }: { $name }
+add-match = katalog eşleşmesi
+add-no-trainer = henüz trainer yok
+add-in-library = kütüphanende
+add-find = Katalogda bul...
+add-find-hint = eşleşme yok: ada göre seç
+add-import-hint = indirdiğin bir { $files } dosyası
+add-none = Şimdilik yok
+add-none-hint = daha sonra sayfasından ekleyebilirsin
+
+## Drop
+
+drop-import = İçe aktarmak için bırak
+drop-import-for = { $game } için { $kind }
+drop-open = Önce bir oyun aç
+drop-busy = Önce trainerı durdur
+drop-open-for = Ardından buraya bırak: { $kind }
+drop-add = Oyun eklemek için bırak
+drop-refused = Tek bir dosya bırak: { $types }
 
 ## Cheats
 
@@ -196,11 +352,31 @@ cheats-loading-tag = [ Yükleniyor ]
 cheats-loading = Hile listesi yükleniyor
 # Optional selector: $count
 cheats-shown = { $shown } hile
+cheats-filtered = { $shown } / { $total } hile
+cheats-hidden = Liste seçenekleri · { $count } gizli
+cheats-clashes = { $count ->
+    [one] Liste seçenekleri · 1 kısayol çakışıyor
+   *[other] Liste seçenekleri · { $count } kısayol çakışıyor
+}
+cheats-all-hidden = Tüm kategoriler gizli
+cheats-no-visible-match = Görünür kategorilerde eşleşme yok
 cheats-no-match = Eşleşen hile yok
 cheats-updated = Oyun güncellendi
 cheats-updated-body = Oyunun sürümü trainerın desteklediği sürümden daha yeni. Trainer güncellenene kadar bazı hileler çalışmayabilir.
+cheats-refused = { $count ->
+    [one] 1 hile uygulanamadı: trainer bu oyun sürümüne uymuyor olabilir
+   *[other] { $count } hile uygulanamadı: trainer bu oyun sürümüne uymuyor olabilir
+}
+cheats-refused-body = Bu oturum için aşağıda işaretlendiler.
+cheats-refused-show = Göster
+cheats-refused-all = Tümünü göster
 cheats-set = Ata
 cheats-set-done = OK
+cheats-send = Gönder
+cheats-sent = Gönderildi
+cheats-game = Oyun
+cheats-value = değer
+cheats-not-applied = Uygulanmadı
 cheats-execute = Uygula
 cheats-execute-done = Tamam
 cheats-save = Kaydet
@@ -208,7 +384,22 @@ cheats-save = Kaydet
 cheats-saved = { $saved } kayıtlı
 cheats-save-tip = Oturumu bitirirken açık bıraktığın hileler sonraki oturumda yeniden açılır.
 cheats-reset = Sıfırla
-cheats-no-collections = Koleksiyon yok
+cheats-reset-all = Tümünü sıfırla
+cheats-clear-saved = Kayıtlıları temizle
+cheats-menu = Liste seçenekleri
+cheats-menu-categories = Kategoriler
+cheats-menu-keyboard = Klavye
+cheats-menu-numpad = Numpad tuşlarını Alt + rakamlara taşı
+cheats-numpad-moved = { $count ->
+    [one] { $count } tuş numpad dışına taşındı
+   *[other] { $count } tuş numpad dışına taşındı
+}
+cheats-menu-reset-hotkeys = Kısayolları sıfırla
+cheats-menu-reset-filters = Tüm kategorileri göster
+cheats-reset-hotkeys-ask = { $name } için atadığın tüm tuşlar trainerın kendi varsayılanına döner.
+cheats-menu-unset-hotkeys = Tüm kısayolları kaldır
+cheats-unset-hotkeys-ask = { $name } için hiçbir tuş atanmış kalmaz, trainerın kendi tuşları da dahil.
+cheats-collections-empty = Koleksiyon yok: hileleri aç, sonra + düğmesine bas
 cheats-collect-tip = Açık hileleri koleksiyon olarak kaydet.
 cheats-edit = Düzenle
 cheats-delete = Sil
@@ -222,6 +413,16 @@ cheats-edit-collection = Koleksiyonu düzenle
 cheats-new-collection = Yeni koleksiyon
 cheats-pin = Sabitle
 cheats-unpin = Sabitlemeyi kaldır
+cheats-waits = Önce { $name } açılmalı
+cheats-unsupported = Desteklenmiyor
+cheats-on = { $count } açık
+cheats-unsupported-fold = { $count } desteklenmiyor: { $kinds }
+cheats-unsupported-count = { $count } desteklenmiyor
+cheats-table-title = { $game } için tablo yok
+cheats-table-drop = veya pencereye bir dosya bırak
+cheats-table-imported = içe aktarıldı: { $day }
+cheats-table-work = { $count } çalışıyor
+cheats-table-wait = { $count } tanesi betik bekliyor
 
 ## Hotkeys
 
@@ -233,17 +434,37 @@ hotkeys-enabled = Kısayollar
 hotkeys-enabled-hint = trainer kısayolları oturum boyunca çalışır
 hotkeys-works-in = Nerede çalışır?
 hotkeys-works-in-hint = oyun içi kısayollar sadece oyun penceresi öndeyken çalışır
-hotkeys-bind-hint = Esc iptal · Bksp sıfırla · Del kaldır
-hotkeys-clash = { $keys } zaten kullanımda: { $name }
-hotkeys-clash-overlay = { $keys } overlay için ayrılmış
-hotkeys-keep = İkisini de tut
-hotkeys-rebind = Yeniden ata
-hotkeys-shared-tip = başka bir hilede de bu kısayol var: ikisi de çalışır
+hotkeys-bind-hint = Esc iptal · Bksp varsayılan · Del kaldır
+hotkeys-bind-hint-required = Esc iptal · Bksp varsayılan
+hotkeys-clash-tip = Şunu da tetikler: { $names } · Düzeltmek için sağ tıkla
+hotkeys-menu = Kısayol
+hotkeys-change = Tuşları değiştir
+hotkeys-unset = Kaldır
+hotkeys-default = Varsayılan: { $keys }
+hotkeys-none = yok
+hotkeys-unset-other = Kaldır: { $name }
+hotkeys-block = Oyuna iletme
+hotkeys-blocked-tip = Bu tuş basımı oyuna gitmez
+hotkeys-hold = Yalnızca basılı tutarken
+hotkeys-held-tip = Yalnızca basılı tutulduğunda açık
+hotkeys-blocked-held-tip = Yalnızca basılı tutulduğunda açık · Bu tuş basımı oyuna gitmez
+hotkeys-app = Uygulama kısayolları
+hotkeys-app-hint = overlay ve harita tuşları
+hotkeys-group-pins = Harita işaretleri
+hotkeys-pin-here-hint = bulunduğun yere işaret bırakır
+hotkeys-pin-shot-hint = bulunduğun yere ekran görüntülü işaret bırakır
+hotkeys-reset-app = Uygulama kısayollarını sıfırla
+hotkeys-reset-app-ask = Tüm uygulama kısayolları varsayılanına döner.
+hotkeys-unset-app = Uygulama kısayollarını kaldır
+hotkeys-unset-app-ask = Overlay kısayolu dışında hiçbir uygulama kısayolu atanmış kalmaz.
 
 ## Trainer
 
 trainer-none = Trainer yok
-trainer-mods = { $count } hile
+trainer-mods = { $count ->
+    [one] { $count } hile
+   *[other] { $count } hile
+}
 trainer-from = { $store } trainer
 trainer-version = v{ $version }
 trainer-version-unknown = Sürüm bilinmiyor
@@ -260,6 +481,7 @@ trainer-played-hours = { $hours } sa
 ## Run
 
 run-no-cheats = hile listesi yüklenmedi
+run-switching = bir motor açılıyor veya kapanıyor, birazdan tekrar dene
 run-preparing = Trainer hazırlanıyor
 run-launching = Oyun açılıyor
 run-waiting = Oyun bekleniyor
@@ -267,6 +489,10 @@ run-attaching = Trainer yükleniyor
 run-stopping = Trainer kapanıyor
 run-stop = Durdur
 run-launch = Oyun + trainer
+run-attach = Bağla
+run-start-game = Oyunu başlat
+run-start-first = Önce oyunu başlat, sonra Bağla'ya bas
+run-running = { $exe } çalışıyor
 run-enter = Enter
 run-session = Oturum
 run-last-session = Son oturum
@@ -280,15 +506,14 @@ run-ask-cancel = İptal
 run-unconfirmed-play = Yine de başlat
 run-unconfirmed-ask = Oyun güncellenince sor
 run-unconfirmed-ask-hint = oyunun sürümü trainerın desteklediğinden yeniyse başlatmadan önce sor
-run-outside-title = Oyunu kendiniz başlatın
-run-outside-body = Bu trainer yalnızca Impulse dışında başlatılan bir oyuna bağlanır ve oyun çalışmıyor. Oyunu başlatın, yüklenmesini bekleyin, sonra Oyun + trainer düğmesine basın.
-run-outside-start = Oyunu başlat
 run-elevate-title = Oyun yönetici olarak çalışıyor
 run-elevate-body = Oyuna bağlanabilmesi, kısayolların ve overlay'in çalışabilmesi için Impulse da yönetici olarak çalışmalıdır.
 run-elevate-restart = Yönetici olarak yeniden başlat
 run-rival-wait = { $app } uygulamasının kapanması bekleniyor
 run-rival-close = { $app } uygulamasını kapat
 run-rival-elevated = { $app } yönetici olarak çalışıyor: kendin kapatıp tekrar başlat
+run-unstopped = Oyun yeniden başlatılana kadar hileler açık kalabilir
+run-ended = Oturum durdu: { $why }
 
 ## Map
 
@@ -603,6 +828,8 @@ overlay-dock-session = Oturum
 overlay-dock-minimap = Mini harita
 overlay-dock-nearby = Yakındaki
 overlay-dock-toasts = Bildirimler
+overlay-dock-full = Tam ekran
+overlay-dock-restore = Tam ekrandan çık
 overlay-nearby-sample-name = Örnek işaret
 overlay-nearby-sample-group = Grubu
 overlay-nearby-sample-note = İşaretin açıklaması burada, en fazla iki satır görünür.
@@ -669,6 +896,7 @@ overlay-exclusive-ask-hint = Overlay özel tam ekrandaki bir oyunun üzerinde a�
 
 settings = Ayarlar
 settings-appearance = Görünüm
+settings-sources = Kaynaklar
 settings-overlay = Overlay
 settings-hotkeys = Kısayol
 settings-app = Genel
@@ -676,12 +904,22 @@ settings-resources = Depolama
 settings-sync = Eşitleme
 settings-plugins = Eklentiler
 settings-about = Hakkında
+sources-engines = Motorlar
+sources-folders = Klasörler
+sources-off-kept = Bir motoru kapatmak onu tüm oyunlardan kaldırır. Onunla yaptığın ayarlar geri açtığın zaman için saklanır.
+sources-last-on = En az bir motor açık kalmalıdır
+sources-held = Önce oturumu durdur
 accent = Vurgu rengi
-accent-hint = yalnızca aktif durumu vurgular
+accent-hint = seçimleri ve etkin kontrolleri vurgular
 sidebar = Yan çubuk
 sidebar-hint = oyun adının yanında ne görünsün?
 sidebar-number = Numara
 sidebar-thumbnail = Küçük resim
+badges = Rozetler
+badges-hint = İki motor açıkken oyunun trainerları
+badges-text = Metin
+badges-dots = Noktalar
+badges-hidden = Gizli
 panels = Paneller
 panels-hint = harita ve oturum panelleri hilelerin üstünde mi, yanında mı?
 panels-top = Üst
@@ -703,7 +941,11 @@ close-to-tray = Tepsiye küçült
 close-to-tray-hint = Kapat düğmesi Impulse'u gizler. Çıkmak için sistem tepsisi simgesini kullan.
 hide-from-capture = Kayıtta gizle
 hide-from-capture-hint = ekran görüntüleri, kayıtlar ve yayınlarda Impulse penceresi görünmez
-hide-from-capture-inside = oyun içi overlay oyunun görüntüsünün bir parçasıdır: yalnızca Impulse penceresi gizlenir, oyunun içine çizdikleri gizlenmez
+hide-from-capture-inside = yalnızca pencereyi gizler: oyun içi overlay yakalanmaya devam eder
+proxy = Proxy
+proxy-hint = indirmeler, güncellemeler ve Drive için; boş bırakılırsa sisteminkini kullanır
+proxy-placeholder = sunucu:port
+proxy-refused = Geçerli bir proxy adresi değil: son kullanılan geçerli kalır
 folder-path = klasör yolu
 folder-select = Klasörü seç
 folder-choices = Bulunan klasörler
@@ -845,11 +1087,21 @@ remote-switch = Telefon erişimi
 remote-hint = Impulse'u aynı ağa bağlı telefonundan kontrol et
 remote-address = Adres
 remote-address-hint = QR kodunu telefonunun kamerasıyla tara. Kod tek kullanımlık ve beş dakikada bir yenilenir.
+remote-copy-link = eşleştirme bağlantısını kopyala
 remote-failed = kullanılabilir ağ adresi bulunamadı
+remote-network = Ağ
+remote-network-hint = telefonun bağlı olduğu ağ
+remote-network-auto = Otomatik
+remote-network-auto-on = Otomatik ({ $network })
+remote-network-adapter = { $adapter } · { $address }
+remote-network-lost = Şu an bu bilgisayarda yok
+remote-network-lost-on = Şu an bu bilgisayarda yok: { $network } üzerinden sunuluyor
 remote-devices = Cihazlar
 remote-devices-hint = Eşleşen telefonlar ve tarayıcılar. Kaldırdığın cihazın oturumu hemen kapanır.
 remote-no-devices = henüz cihaz yok
 remote-device = cihaz { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+remote-device-via = { $client } · cihaz { $number }
 remote-unknown-device = Tarayıcı
 remote-revoke = Kaldır
 remote-trust = Bağlantı şifrelenmez (HTTP). Bu ağdaki herkes trafiği görebilir. Sadece güvendiğin ağlarda kullan.
@@ -861,6 +1113,9 @@ remote-allow-failed = Güvenlik duvarı kuralı eklenemedi: loga bak.
 remote-public = Bu ağ Genel profilinde
 remote-public-body = Windows, Genel ağlarda telefonları engeller: güveniyorsan ağı Özel yap.
 remote-network-settings = Ağ ayarları
+remote-app = Android için Impulse
+remote-app-body = Kodu tarar ve ekranı açık tutar
+remote-app-get = Uygulamayı edin
 remote-tips = Telefon bağlanmazsa
 remote-tip-network = Telefon ve bilgisayar aynı ağda olmalı. Mobil veri, misafir Wi-Fi ağı veya VPN kullanma.
 remote-tip-firewall = Windows Güvenlik Duvarı, özellikle genel ağlarda, Impulse'u uyarı vermeden engelleyebilir. Ağ profilini Özel yap veya Windows Güvenliği → Güvenlik duvarı ve ağ koruması → Güvenlik duvarı üzerinden bir uygulamaya izin ver yolunu izleyip Impulse'a izin ver.
@@ -871,6 +1126,12 @@ remote-note-busy = Başka bir oturum açık ya da trainer henüz hazır değil.
 remote-note-nothing-on = Önce en az bir hile aç.
 remote-note-name = Önce koleksiyona ad ver.
 remote-note-full = Bu trainer için çok fazla koleksiyon var.
+remote-start-busy = Başka bir oturum açık.
+remote-start-not-installed = Bu bilgisayarda kurulu değil.
+remote-start-not-hosted = Burada yalnızca Impulse'un başlatıldığı oyun çalıştırılabilir.
+remote-start-no-trainer = Trainer henüz yüklenmedi.
+remote-start-not-running = Önce oyunu bilgisayarda başlat.
+remote-run-ended = Oturum durdu: { $why }. Oyun yeniden başlatılana kadar hileler açık kalabilir.
 
 ## Plugins
 
@@ -982,7 +1243,6 @@ about-contact-hint = diğer her şey ya da özel bir konu için: { $address }
 about-email = E-posta
 alpha = Alpha
 plugins-alpha-hint = Eklentiler deneysel. Biçim değişebilir ve bir eklenti güncellemeden sonra çalışmayabilir.
-remote-copy = adresi kopyala
 
 ## Updates
 
@@ -992,6 +1252,7 @@ update-state-current = en son sürümdesin, { $version }
 update-state-skipped = { $version } sürümü atlandı: Şimdi denetle onu yeniden sunar
 update-state-checking = güncellemeler aranıyor...
 update-state-available = { $version } sürümü hazır
+update-state-available-unreached = { $version } sürümü hazır, ancak sürüm listesine ulaşılamadı
 update-state-downloading = { $version } indiriliyor...
 update-state-ready = { $version } hazır: kurmak için Impulse'u yeniden başlat
 update-check-failed = sürüm listesine ulaşılamadı
@@ -1035,6 +1296,7 @@ tour-missing = Şu an ekranda değil: bu adımı atla ya da turu bitir.
 tour-onboarding-title = Başlangıç
 tour-onboarding-keywords = başlangıç ilk temel genel bakış tur hoş geldin
 tour-onboarding-search = Trainerı olan herhangi bir oyunu burada bul ya da her yerden Ctrl K tuşlarına bas.
+tour-onboarding-search-own = Oyunlarını burada bul ya da her yerden Ctrl K tuşlarına bas.
 tour-onboarding-add = Listede bir oyun eksik mi? .exe dosyasını seçerek buradan ekle.
 tour-onboarding-links = Haberleri takip etmek için Discord sunucumuza katıl, hataları GitHub'da bildir veya sponsor olarak Impulse'u destekle.
 tour-onboarding-log = Bir şeyler ters mi gitti? Buradaki log nedenini gösterir. Hata bildirirken lütfen onu da ekle.
@@ -1052,7 +1314,7 @@ tour-map-pin-here = Oyun çalışırken bulunduğun yere işaret bırakabilir, i
 tour-map-packs = Harita güncel değil mi ya da küçük ayrıntılar mı eksik? Başka bir oyuncunun paketi kendi işaretlerini ekler, oyundan kalkmış olanları gizler ve yeri değişenleri taşır. Buradan bir paket içe aktarabilir ya da paylaşmak için kendininkini dışa aktarabilirsin. Bir paketi istediğin zaman kapatabilirsin; kendi işaretlerin olduğu gibi kalır.
 tour-map-again = Bu tura istediğin zaman buradan yeniden başlayabilirsin.
 answer-missing-game-title = Oyunum listede yok
-answer-missing-game-body = Impulse, başlatıcılarının bildiği oyunları listeler. Arama (Ctrl K) trainerı olan tüm oyunları bulur; Oyun ekle ile başka bir yere kurulu oyunu .exe dosyasından ekleyebilirsin.
+answer-missing-game-body = Impulse, başlatıcılarının bildiği oyunları listeler. Başka bir yere kurulu bir oyun için + Ekle'ye tıklayıp oyunun çalıştırılabilir dosyasını seç.
 answer-missing-game-keywords = bulunamadı eksik liste ekle exe çalıştırılabilir algıla kurulu
 answer-hotkeys-title = Kısayollar çalışmıyor
 answer-hotkeys-body = Kısayollar bir trainer çalışırken işler. Ayarlar → Kısayol bölümünden açık olduklarını kontrol et; Oyun içi seçeneği yalnızca oyun penceresi öndeyken çalışır.
@@ -1073,6 +1335,12 @@ wand-store-trainer-files = Trainer dosyaları
 wand-store-trainer-files-hint = CDN'den trainer DLL'leri
 wand-store-browser = Tarayıcı
 wand-store-browser-hint = WebView2 önbelleği
+wand-engine = Wand trainerları
+wand-engine-hint = Wand kataloğundaki trainerlar, Wand çalışma zamanıyla çalışır. Wand hesabını ve bileşenlerini gerektirir.
+wand-engine-tag = Wand
+wand-engine-about = Binlerce oyun için Wand kataloğundan trainerlar: sürüm notları, oyun sürümü kontrolü, konumunu gösteren haritalar ve oyun içi overlay.
+wand-engine-needs-account = Wand hesabın
+wand-engine-needs-parts = İndir'e bastığında indirilen Wand bileşenleri
 wand-folder = Wand klasörü
 wand-folder-hint = Impulse trainer dosyalarını bu klasörden alır
 wand-folder-empty = bu klasörde Wand trainer dosyası yok
@@ -1082,6 +1350,46 @@ wand-part-files-site = Wand'ı kendi sitesinden kur ve orada giriş yap (öneril
 wand-part-files-about = Wand'ın trainerları çalıştıran dosyaları, yaklaşık 70 MB
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = Giriş yapmak için Microsoft'un tarayıcısı, yaklaşık 300 MB
+tables-name = Hile tabloları
+tables-kind = Cheat Engine tablosu
+tables-kind-about = Tablo, oyuncuların paylaştığı bir .CT dosyasıdır. Kendi Cheat Engine uygulaman tarafından arka planda çalıştırılır; her oyun sürümüne uymayabilir.
+tables-kind-off = Kapatıldığında oyunun kodu eski haline döner, bir hilenin yazdığı değerler değil
+tables-engine = CE tabloları
+tables-engine-hint = İçe aktardığın veya eklentilerin getirdiği tablolar, kendi Cheat Engine uygulamanla arka planda çalışır. Cheat Engine kurulu olmalıdır.
+tables-engine-tag = CE
+tables-engine-about = Katalogda olmayan oyunlar veya daha iyi trainerlar için oyuncuların paylaştığı tablolar (.CT dosyaları). Kendi Cheat Engine uygulamanla arka planda çalışır.
+tables-engine-needs-install = Senin kurduğun Cheat Engine
+tables-engine-needs-tables = indirdiğin tablolar veya bunları getiren bir eklenti
+tables-folder = Cheat Engine klasörü
+tables-folder-hint = hile tabloları için Cheat Engine'in kopyalanacağı yer
+tables-folder-empty = bu klasörde Cheat Engine yok
+tables-folder-ours = bu Impulse'un kendi kopyası, asıl Cheat Engine kurulumunu seç
+tables-part-about = hile tablolarını çalıştırır, yaklaşık 90 MB
+tables-part-site = Geliştiricisinin sitesinden indir
+tables-read-failed = Cheat Engine bu tabloyu okuyamadı
+tables-not-a-table = bir Cheat Engine tablosu değil
+tables-step-checked = Dosya kontrol edildi
+tables-step-checked-detail = bir Cheat Engine tablosu, { $count } kayıt
+tables-step-copying = Impulse için Cheat Engine kopyalanıyor
+tables-step-copying-detail = bir kez, yalnızca ilk seferde
+tables-step-reading = Tablo okunuyor
+tables-step-reading-detail = yaklaşık bir saniye
+tables-taken = Bu dosya zaten { $name } tablosu
+tables-changed = Dosya kontrol edildikten sonra bu tablo değişti
+tables-ce-closed = Cheat Engine kapandı
+tables-set-refused = Tablo bu oyun sürümüne uymuyor olabilir
+tables-unreached = Henüz ulaşılmadı: oynamaya devam edip tekrar dene
+tables-ungrouped = Genel
+tables-freeze = Dondur
+tables-unsupported-lua = Lua
+tables-unsupported-text = metin
+tables-unsupported-bytes = bayt dizisi
+tables-unsupported-other = başka bir tür
+tables-lua-about = { $count ->
+    [one] { $name } tablosunda 1 kayıt Lua çalıştırıyor
+   *[other] { $name } tablosunda { $count } kayıt Lua çalıştırıyor
+}. Lua bu bilgisayarda senin yapabileceğin her şeyi yapabilir. Bu tabloya yalnızca geldiği yere güveniyorsan güven.
+tables-trust-changed = Bu tablo bu arada değişti
 wand-files-unsigned = indirilen bir dosya WeMod tarafından imzalanmamış
 wand-browser-unfinished = WebView2 yükleyicisi tamamlanmadı
 wand-category-challenge = Zorluk
@@ -1107,36 +1415,39 @@ wand-proxy-missing = Wand klasöründe GameLauncher.exe yok, Wand'ı güncelle y
 wand-proxy-failed = oyun hile koruması olmadan başlayacak şekilde hazırlanamadı
 wand-proxy-restart = oyunun hile koruması çalışıyor: oyunu kapat ve trainer ile başlat
 wand-service-silent = Wand hizmeti yanıt vermedi, Wand'ı güncelle ya da geçerli klasörünü ayarla
+wand-service-taken = oyunda başka bir trainer hâlâ çalışıyor: oyunu yeniden başlat, sonra tekrar dene
 wand-activate-unsupported = bu trainer Wand'ın kendi yükleme yöntemini gerektiriyor, bu henüz desteklenmiyor
 wand-trainer-file-missing = trainer dosyası bulunamadı (404): oyunu yeniden aç ya da trainer'ı bir kez Wand'da çalıştır
 
 ## Panel
 
-panel-brand = Impulse · Uzaktan kontrol
-panel-no-game = Açık oyun yok
-panel-dock-no-run = Oturum yok
 panel-drawer-close = Kapat
 panel-search-clear = Aramayı temizle
 panel-link-open = Çevrimiçi
 panel-link-connecting = Bağlanıyor
 panel-link-lost = Çevrimdışı
 panel-connection-title = Bağlantı
-panel-connection-close = Bağlantı panelini kapat
 panel-connection-pairing = Başka bir cihazı eşleştirmek için Impulse'un üst çubuğundaki telefon simgesine tıkla. QR kodunu eşleştireceğin cihazla tara.
-panel-connection-follows = Panel, Impulse'taki dil ve vurgu rengini kullanır.
+panel-connection-follows = Dil ve tema Impulse ile aynıdır.
+panel-connection-address = Bilgisayar
+panel-connection-link = Bağlantı
+panel-connection-since = Başlangıç
+panel-link-lost-body = Bağlantı koptu. Impulse yeniden yanıt verene kadar hileler bekler.
 panel-placeholder-refused = Cihaz eşleştirilemedi
 panel-placeholder-refused-body = Kod kullanılmış, süresi dolmuş ya da çok fazla denenmiş. Impulse'taki QR kodunu yeniden tara.
 panel-placeholder-outdated = Sayfayı yenile
 panel-placeholder-outdated-body = Impulse güncellendi. Devam etmek için bu sayfayı yenile.
 panel-placeholder-reload = Yenile
 panel-placeholder-offline = Bağlantı yok
-panel-placeholder-offline-body = Bilgisayarında Impulse'u aç ve üst çubuktaki telefon simgesine tıkla. Telefon erişimini açıp QR kodunu tara. Bu cihaz bilgisayarla aynı ağda olmalı.
+panel-offline-step-1 = Bilgisayarında Impulse'u aç.
+panel-offline-step-2 = Başlık çubuğundaki telefon düğmesine tıkla.
+panel-offline-step-3 = Telefon erişimini aç ve QR kodunu tara.
+panel-offline-step-4 = Bu cihazı aynı ağda tut.
 panel-placeholder-connecting = Impulse'a bağlanıyor
 panel-placeholder-pick = Bir oyun seç
 panel-placeholder-pick-body = Açık oyun yok. Kütüphaneyi açıp birini seç.
 panel-placeholder-browse = Kütüphaneyi aç
 panel-library-title = Kütüphane
-panel-library-close = Kütüphaneyi kapat
 panel-library-count = { $count ->
     [one] { $count } oyun
    *[other] { $count } oyun
@@ -1145,7 +1456,7 @@ panel-library-search = Oyun ara
 panel-library-playing = Aktif oyun
 panel-library-favorites = Favoriler
 panel-library-all = Tüm oyunlar
-panel-library-open = Açık
+panel-library-live = Aktif
 panel-library-no-match = “{ $query }” ile eşleşen oyun yok
 panel-library-empty = Kütüphane boş.
 panel-game-start = Oyunu ve trainerı başlat
@@ -1156,7 +1467,11 @@ panel-run-idle = Trainer kapalı
 panel-run-starting = Başlatılıyor
 panel-run-live = Trainer açık
 panel-run-stopping = Trainer kapanıyor
-panel-run-failed = Başlatılamadı
+panel-run-failed = Başarısız
+panel-run-start = Başlat
+panel-run-stop = Durdur
+panel-session = Oturum
+panel-session-on = { $on }/{ $toggles } açık
 panel-sheet-none = Henüz trainer yok
 panel-sheet-none-body = Bu oyun için henüz trainer yok. Çıktığında kütüphanende görürsün.
 panel-sheet-pending = Hile listesi yükleniyor
@@ -1164,39 +1479,80 @@ panel-sheet-failed = Hile listesi indirilemedi
 panel-sheet-search = Hile ara
 panel-sheet-start-first = Hileleri kullanmak için oyunu başlat.
 panel-sheet-no-match = “{ $query }” ile eşleşen hile yok
+panel-sheet-refused = { $count ->
+    [one] 1 hile uygulanamadı: trainer bu oyun sürümüne uymuyor olabilir
+   *[other] { $count } hile uygulanamadı: trainer bu oyun sürümüne uymuyor olabilir
+}
+panel-sheet-refused-body = Bu oturum için aşağıda işaretlendiler.
 panel-sheet-matches = { $count ->
     [one] { $count } sonuç
    *[other] { $count } sonuç
-}
-panel-sheet-end = Son · { $count ->
-    [one] { $count } hile
-   *[other] { $count } hile
 }
 panel-section-mods = { $count ->
     [one] { $count } hile
    *[other] { $count } hile
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } hile
-   *[other] { $count } hile
-} · { $on }/{ $toggles } açık
+panel-section-unsupported = { $count } desteklenmiyor: { $kinds }
+panel-section-unsupported-found = { $count } desteklenmiyor
 panel-cheat-pin = Sabitle: { $name }
 panel-cheat-unpin = Sabitlemeyi kaldır: { $name }
+panel-cheat-keys = Kısayollar: { $keys }
+panel-off = Kapalı
+panel-on = Açık
+panel-cheat-waits = Önce { $name } açılmalı
+panel-cheat-unsupported = Desteklenmiyor
+panel-cheat-refused = Uygulanmadı
+panel-cheat-sent = Gönderilen: { $value }
 panel-actions-reset = Sıfırla
 panel-actions-collect = Koleksiyon
 panel-actions-forget = { $name } koleksiyonunu sil
+panel-collections-title = Koleksiyonlar
+panel-collections-none = Koleksiyon yok
+panel-forget-title = { $name } koleksiyonu silinsin mi?
+panel-forget-body = Hileler olduğu gibi kalır.
+panel-forget-confirm = Sil
+panel-reset-title = Tüm hileler kapatılsın mı?
+panel-reset-body = Tüm hileler şimdi kapanır. Sabitlemeler ve koleksiyonlar kalır.
+panel-cancel = İptal
 panel-collect-title = Yeni koleksiyon
 panel-collect-tip = Açık hileleri koleksiyon olarak kaydet.
 panel-collect-name = Ad
-panel-collect-cancel = İptal
 panel-collect-save = Kaydet
-panel-collect-close = Kapat
 panel-control-press = Uygula
 panel-control-apply = Uygula
+panel-control-send = Gönder
+panel-control-value-placeholder = değer
+panel-control-staged = Uygulanmadı
 panel-control-value = { $name }: değer
 panel-control-decrease = { $name } değerini azalt
 panel-control-increase = { $name } değerini artır
 panel-control-no-options = Seçenek yok
+panel-notes = Notlar
+panel-note-dismiss = Kapat
+panel-scan = QR kodu tara
+
+## Android app
+
+android-pair-title = Bilgisayarınla eşleştir
+android-pair-body = Bilgisayarındaki Impulse'un başlık çubuğunda bulunan telefon düğmesine tıkla ve QR kodunu tara.
+android-scan = QR kodu tara
+android-scan-prompt = Kamerayı Impulse'taki QR koda tut
+android-scan-wrong = Bu bir Impulse QR kodu değil
+android-connecting = Impulse'a bağlanılıyor
+android-unreachable-title = Impulse'a ulaşılamıyor
+android-unreachable-body = Aynı ağda Impulse'un açık ve telefon erişiminin etkin olduğundan emin ol.
+android-retry = Tekrar dene
+android-camera-off-title = Kamera erişimi yok
+android-camera-off-body = QR kodu taramak için ayarlardan kameraya izin ver.
+android-network-off-title = Yerel ağ erişimi yok
+android-network-off-body = Bilgisayarına ulaşmak için ayarlardan yakındaki cihazlara izin ver.
+android-settings = Ayarları aç
+android-webview-old-title = Android System WebView'ı güncelle
+android-webview-old-body = Bu sürüm paneli göstermek için çok eski.
+android-update = Güncelle
+android-app-update = Uygulamanın yeni sürümü çıktı
+android-app-update-failed = Güncelleme başarısız oldu
+android-close = Kapat
 
 ## SYNC
 sync-title = Haritaların her bilgisayarda aynı kalsın
@@ -1217,6 +1573,8 @@ sync-kind-maps = Harita ilerlemesi ve işaretler
 sync-kind-maps-hint = bulunan işaretler, kendi işaretlerin, gruplar, simgeler
 sync-kind-files = Resimler ve klipler
 sync-kind-files-hint = işaretlerindeki medya dosyaları
+sync-kind-keys = Kısayollar
+sync-kind-keys-hint = uygulamanın ve her trainerın tuşları
 sync-connected = Google Drive bağlı
 sync-disconnect = Bağlantıyı kes
 sync-state-synced = Eşitlendi

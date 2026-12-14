@@ -11,14 +11,15 @@ use futures::{
     channel::{mpsc, oneshot},
 };
 
-use super::{Command, PanelScript, View};
+use super::{Command, PanelScript, VERSION, View};
 
 /// Asks waiting for the app; a full queue holds the asking socket back.
 const ASKS: usize = 64;
 /// Notes kept until their device reads them.
 const NOTES: usize = 16;
-/// Kept views, in the order a device needs them: Locale follows Hello, values name the sheet the trainer view brought.
-const KINDS: usize = 6;
+/// Kept views, in the order a device needs them: Theme and Locale follow Hello, values name the sheet the trainer view
+/// brought.
+const KINDS: usize = 7;
 /// Cap on a serialized `Locale` frame so it stays well under `remote`'s 64 KB WebSocket limit.
 const LOCALE_LIMIT: usize = 32 * 1024;
 
@@ -59,11 +60,13 @@ impl ServerSide {
     }
 }
 
-/// The server's side, and the app's: the views it publishes and the asks it answers.
+/// The server's side, and the app's: the views it publishes, the hello already among them, and the asks it answers.
 pub fn link() -> (ServerSide, Views, impl Stream<Item = Ask> + Unpin) {
     let (sender, receiver) = mpsc::channel(ASKS);
     let board = Arc::new(Mutex::new(Board::default()));
-    (ServerSide { asks: sender, feed: Feed(board.clone()) }, Views(board), receiver)
+    let views = Views(board.clone());
+    views.publish(&View::Hello { version: VERSION });
+    (ServerSide { asks: sender, feed: Feed(board) }, views, receiver)
 }
 
 /// The app's hand on the board.
@@ -89,6 +92,7 @@ struct Board {
     closed: Vec<u32>,
     // One per socket; a full one already has a wake waiting.
     wakes: Vec<mpsc::Sender<()>>,
+    style: Option<Arc<str>>,
 }
 
 /// What a socket has sent.
@@ -107,14 +111,18 @@ impl Views {
         let Some(json) = json else { return };
         let kind = match view {
             View::Hello { .. } => 0,
-            View::Locale { .. } => 1,
-            View::Library { .. } => 2,
-            View::Trainer { .. } => 3,
-            View::Values { .. } => 4,
-            View::Run { .. } => 5,
+            View::Theme { .. } => 1,
+            View::Locale { .. } => 2,
+            View::Library { .. } => 3,
+            View::Trainer { .. } => 4,
+            View::Values { .. } => 5,
+            View::Run { .. } => 6,
             View::Note { .. } => return log::warn!("a note is for a device: Views::note"),
         };
         let mut board = lock(&self.0);
+        if let View::Theme { vars } = view {
+            board.style = Some(style(vars).into());
+        }
         board.slots[kind].json = Some(json.into());
         board.slots[kind].version += 1;
         board.wake();
@@ -148,6 +156,11 @@ impl Feed {
         board.wakes.retain(|wake| !wake.is_closed());
         board.wakes.push(sender);
         (receiver, Seen { versions: [0; KINDS], note: board.noted })
+    }
+
+    /// The newest theme as an HTML `style` attribute's value, escaped.
+    pub fn style(&self) -> Option<Arc<str>> {
+        lock(&self.0).style.clone()
     }
 
     /// What `device` has not been sent, in order; `None`: it was revoked.
@@ -185,6 +198,11 @@ pub fn coalesce(mut burst: Vec<Ask>) -> Vec<Ask> {
     });
     burst.reverse();
     burst
+}
+
+fn style(vars: &[(String, String)]) -> String {
+    let css: String = vars.iter().map(|(name, value)| format!("{name}:{value};")).collect();
+    css.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
 }
 
 fn locale_json(tag: &str, layers: &[String], script: PanelScript) -> Option<String> {
@@ -235,8 +253,9 @@ mod tests {
         views.note(7, "refused");
         views.note(8, "other");
         let sent = server.feed().since(7, &mut seen).unwrap();
-        assert_eq!(sent.len(), 3);
-        assert!(sent[0].contains(r#""type":"trainer""#) && sent[1].contains(r#""game":2"#) && sent[2].contains("refused"));
+        assert_eq!(sent.len(), 4);
+        assert!(sent[0].contains(r#""type":"hello""#) && sent[1].contains(r#""type":"trainer""#));
+        assert!(sent[2].contains(r#""game":2"#) && sent[3].contains("refused"));
         assert!(server.feed().since(7, &mut seen).unwrap().is_empty());
         views.close(7);
         assert!(server.feed().since(7, &mut seen).is_none());
@@ -271,15 +290,24 @@ mod tests {
     }
 
     #[test]
-    fn locale_is_delivered_right_after_hello_on_connect() {
+    fn theme_and_locale_are_delivered_right_after_hello_on_connect() {
         let (server, views, _) = link();
         let (_wake, mut seen) = server.feed().watch();
         views.publish(&View::Library { games: Vec::new() });
         views.publish(&View::Locale { tag: "ja".into(), layers: Vec::new(), script: PanelScript::Ja });
-        views.publish(&View::Hello { version: 2, accent: "#00ffd5".into() });
+        views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into())] });
         let sent = server.feed().since(1, &mut seen).unwrap();
-        assert_eq!(sent.len(), 3);
-        assert!(sent[0].contains(r#""type":"hello""#) && sent[1].contains(r#""type":"locale""#) && sent[2].contains(r#""type":"library""#));
+        let kinds: Vec<_> = sent.iter().map(|json| serde_json::from_str::<serde_json::Value>(json).unwrap()["type"].clone()).collect();
+        assert_eq!(kinds, ["hello", "theme", "locale", "library"]);
+    }
+
+    #[test]
+    fn a_theme_is_kept_as_an_escaped_style() {
+        let (server, views, _) = link();
+        assert!(server.feed().style().is_none());
+        let font = ("--font".into(), r#""A&B", sans-serif"#.into());
+        views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into()), font] });
+        assert_eq!(server.feed().style().as_deref(), Some("--unit:4px;--font:&quot;A&amp;B&quot;, sans-serif;"));
     }
 
     #[test]
@@ -290,9 +318,9 @@ mod tests {
         let huge = format!("panel-big = {}", "x".repeat(LOCALE_LIMIT));
         views.publish(&View::Locale { tag: "fr".into(), layers: vec![huge, small.clone()], script: PanelScript::Default });
         let sent = server.feed().since(1, &mut seen).unwrap();
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].len() < LOCALE_LIMIT);
-        let parsed: serde_json::Value = serde_json::from_str(&sent[0]).unwrap();
+        let [_hello, locale] = &sent[..] else { panic!("{} views", sent.len()) };
+        assert!(locale.len() < LOCALE_LIMIT);
+        let parsed: serde_json::Value = serde_json::from_str(locale).unwrap();
         assert_eq!(parsed["layers"], serde_json::json!([small]));
     }
 }

@@ -84,12 +84,55 @@ impl Caches for Fake {
     }
 }
 
+/// One trainer named after the source, which a stream keeps listing.
+impl Imports for Fake {
+    fn kind(&self) -> ImportKind {
+        ImportKind {
+            name: Text::Plain(String::new()),
+            extensions: vec![self.id.as_str().to_owned()],
+            engine: model::EngineId::new("e").unwrap(),
+            about: None,
+            off: None,
+        }
+    }
+
+    fn imported(&self) -> BoxStream<'static, Vec<Imported>> {
+        stream::once(future::ready(vec![self.trainer(self.id.as_str())])).chain(stream::pending()).boxed()
+    }
+
+    fn import(&self, path: PathBuf) -> BoxStream<'static, ImportStep<Imported>> {
+        stream::iter([ImportStep::Done(Ok(self.trainer(&path.to_string_lossy())))]).boxed()
+    }
+}
+
+impl model::Accounts for Fake {
+    fn sign_in(&self) -> BoxStream<'static, SignIn> {
+        stream::iter([SignIn::Cleared]).boxed()
+    }
+}
+
+impl AccountMaps for Fake {
+    fn account_map(&self, map: &Ref) -> BoxFuture<'static, Result<AccountMap, Failure>> {
+        self.log.lock().unwrap().push(format!("account_map {map}"));
+        future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
+    }
+}
+
+impl Fake {
+    fn trainer(&self, name: &str) -> Imported {
+        let offer =
+            Offer { id: Ref::new(&self.id, "t"), engine: model::EngineId::new("e").unwrap(), cheats: 0, builds: None, revision: None };
+        Imported { offer, name: name.to_owned(), file: None, imported: None, code: None }
+    }
+}
+
 fn every(fake: &Arc<Fake>) -> Capabilities {
     Capabilities {
         maps: Some(fake.clone()),
         downloads: Some(fake.clone()),
         folders: Some(fake.clone()),
         caches: Some(fake.clone()),
+        imports: Some(fake.clone()),
         ..Capabilities::default()
     }
 }
@@ -99,7 +142,6 @@ fn registry() -> (Registry, Arc<Fake>, Arc<Fake>) {
     let registry = Registry::default();
     registry.add(every(&a));
     registry.add(every(&b));
-    registry.consent();
     (registry, a, b)
 }
 
@@ -153,6 +195,30 @@ fn a_game_whose_source_has_no_overlay_is_unsupported() {
 }
 
 #[test]
+fn imports_list_every_source_and_go_to_the_one_named() {
+    let (registry, ..) = registry();
+    let first: Vec<Imported> = block_on(registry.imported().next()).unwrap();
+    let mut names: Vec<&str> = first.iter().map(|imported| imported.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["a", "b"], "once every source answered");
+    assert_eq!(block_on(Registry::default().imported().collect::<Vec<_>>()).len(), 1, "none imports: one empty list");
+    let kinds: Vec<Vec<String>> = registry.import_kinds().into_iter().map(|(_, kind)| kind.extensions).collect();
+    assert_eq!(kinds, [["a"], ["b"]]);
+
+    let done = |source: &str, path: &str| match block_on(
+        registry.import(&SourceId::new(source).unwrap(), PathBuf::from(path)).collect::<Vec<_>>(),
+    )
+    .pop()
+    {
+        Some(ImportStep::Done(done)) => done,
+        _ => panic!("no end"),
+    };
+    let imported = done("b", "file").ok().unwrap();
+    assert_eq!((imported.offer.id.to_string(), imported.name), ("b:t".into(), "file".into()));
+    assert_eq!(done("c", "").err().map(|e| e.kind), Some(FailureKind::Unsupported));
+}
+
+#[test]
 fn folders_and_caches_list_every_source() {
     let (registry, ..) = registry();
     let folders: Vec<_> = block_on(registry.folders()).iter().map(|folder| folder.id.to_string()).collect();
@@ -162,15 +228,36 @@ fn folders_and_caches_list_every_source() {
     assert!(matches!(block_on(Registry::default().sign_in().next()), Some(SignIn::Failed(_))));
 }
 
+fn with_account(fake: &Arc<Fake>) -> Capabilities {
+    Capabilities { accounts: Some(fake.clone()), ..every(fake) }
+}
+
 #[test]
-fn the_account_s_asks_wait_for_consent() {
+fn an_account_source_waits_for_its_own_consent_and_an_accountless_one_for_none() {
+    let (a, b) = (Fake::new("a"), Fake::new("b"));
+    let registry = Registry::default();
+    registry.add(with_account(&a));
+    registry.add(every(&b));
+    let (mut map, mut sign_in) = (ask(&registry, "a:x"), registry.sign_in());
+    assert!(matches!(ask(&registry, "b:x").next().now_or_never(), Some(Some(Snapshot::Fresh(Err(_))))), "no account, no wait");
+    registry.consent(&b.id);
+    assert!(map.next().now_or_never().is_none() && sign_in.next().now_or_never().is_none(), "nothing before its consent");
+    registry.consent(&a.id);
+    assert!(matches!(block_on(map.next()), Some(Snapshot::Fresh(Err(_)))), "asked before, answered once agreed");
+    assert!(matches!(block_on(sign_in.next()), Some(SignIn::Cleared)));
+}
+
+#[test]
+fn a_wait_for_consent_ends_with_its_registration_and_consent_outlives_it() {
     let a = Fake::new("a");
     let registry = Registry::default();
-    registry.add(every(&a));
-    let mut map = ask(&registry, "a:x");
-    assert!(map.next().now_or_never().is_none(), "nothing before consent");
-    registry.consent();
-    assert!(matches!(block_on(map.next()), Some(Snapshot::Fresh(Err(_)))), "asked before, answered once agreed");
+    registry.add(with_account(&a));
+    let mut waiting = ask(&registry, "a:x");
+    registry.remove(&a.id);
+    assert!(block_on(waiting.next()).is_none(), "removed while waiting: ends, never asks the old one");
+    registry.consent(&a.id);
+    registry.add(with_account(&a));
+    assert!(matches!(ask(&registry, "a:x").next().now_or_never(), Some(Some(Snapshot::Fresh(Err(_))))), "agreed before it came back");
 }
 
 #[test]
@@ -192,17 +279,24 @@ fn a_removed_source_ends_its_streams_lets_nothing_late_through_and_answers_again
     assert!(again.next().now_or_never().is_some_and(|item| item.is_none()), "added again: the older registration's streams end");
     drop(registry);
     let changes: Vec<_> = block_on(changes.collect());
-    let (added, removed) = (Change::Added(a.id.clone()), Change::Removed(a.id.clone()));
+    let told = |added| Change { source: a.id.clone(), added, plays: false };
+    let (added, removed) = (told(true), told(false));
     assert_eq!(changes, [removed.clone(), added.clone(), removed, added]);
 }
 
 #[test]
-fn a_source_plays_only_with_games_trainers_or_accounts() {
+fn a_source_plays_only_with_games_trainers_or_accounts_and_each_change_says_so_of_its_own_registration() {
     let (registry, a, b) = registry();
+    let changes = registry.changes();
     registry.add(Capabilities { games: Some(a.clone()), ..Capabilities::default() });
     assert!(registry.plays(&a.id));
     assert!(!registry.plays(&b.id));
     assert!(!registry.plays(&SourceId::new("c").unwrap()));
+    registry.remove(&a.id);
+    drop(registry);
+    let told: Vec<_> = block_on(changes.collect::<Vec<_>>()).into_iter().map(|change| (change.added, change.plays)).collect();
+    // The fixture's `a` had none of them: replaced, it says so; the new one gone says it played.
+    assert_eq!(told, [(false, false), (true, true), (false, true)]);
 }
 
 #[test]
@@ -214,7 +308,34 @@ fn a_capability_of_another_source_is_refused() {
 
 #[test]
 fn the_releases_of_a_trainer_nobody_serves_fail_as_unsupported() {
-    let offer = Offer { id: Ref::parse("c:x").unwrap(), cheats: 1, builds: Vec::new(), revision: None };
+    let offer =
+        Offer { id: Ref::parse("c:x").unwrap(), engine: model::EngineId::new("e").unwrap(), cheats: 1, builds: None, revision: None };
     let failure = block_on(registry().0.versions(&offer, &Locale::new("en"))).unwrap_err();
     assert_eq!((failure.kind, failure.detail.as_str()), (FailureKind::Unsupported, "no source for c:x"));
+}
+
+#[test]
+fn an_account_map_asked_before_consent_is_never_asked_of_a_removed_registration() {
+    let a = Fake::new("a");
+    let registry = Registry::default();
+    registry.add(Capabilities { account_maps: Some(a.clone()), ..with_account(&a) });
+    let mut asked = registry.account_map(&Ref::parse("a:m").unwrap());
+    assert!((&mut asked).now_or_never().is_none(), "no consent yet");
+    registry.remove(&a.id);
+    let again = Fake::new("a");
+    registry.add(Capabilities { account_maps: Some(again.clone()), ..with_account(&again) });
+    registry.consent(&a.id);
+    assert!(block_on(asked).is_err(), "the registration ended before consent");
+    assert!(a.logged().is_empty() && again.logged().is_empty(), "no source was asked");
+}
+
+#[test]
+fn an_accountless_source_removed_before_its_ask_is_first_polled_is_never_asked() {
+    let a = Fake::new("a");
+    let registry = Registry::default();
+    registry.add(Capabilities { account_maps: Some(a.clone()), ..every(&a) });
+    let asked = registry.account_map(&Ref::parse("a:m").unwrap());
+    registry.remove(&a.id);
+    assert!(block_on(asked).is_err());
+    assert!(a.logged().is_empty(), "the removed registration was not asked");
 }

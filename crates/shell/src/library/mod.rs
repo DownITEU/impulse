@@ -1,12 +1,18 @@
 //! The game list: the source's catalog joined with the installed games and the executables the user picked,
 //! and the game open in the page.
 
+mod code;
+mod importing;
+mod imports;
 mod picker;
+mod scan;
 mod sidebar;
 mod source_menu;
+mod tables;
+mod tables_list;
 
 use std::{
-    collections::HashSet,
+    mem,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -14,17 +20,26 @@ use std::{
 use blocking::unblock;
 use client::{
     Registry,
-    library::{self as listing, Forgotten, Game, GameId, Landing, Links, Picked, sources},
+    library::{self as listing, Choice, Forgotten, Game, GameId, Holds, Landing, Links, Picked, Selections, sources},
     storage::Paths,
 };
-use futures::StreamExt;
-use gpui_kit::{AsyncApp, Context, Entity, EventEmitter, Task, WeakEntity};
-use model::{Ref, Snapshot};
+use futures::channel::oneshot;
+use gpui_kit::{App, Context, Entity, EventEmitter, Task};
+use model::{Failure, FailureKind, ImportKind, Imported, Ref, SourceId};
+use scan::{catalog, listen, rescan};
 
-use crate::{Load, settings::Settings};
-pub use picker::GamePicker;
-pub use sidebar::{Marks, Sidebar, edge as sidebar_edge, vacant};
+use crate::{
+    engines::Engines,
+    settings::Settings,
+    sources::{Sources, SourcesChanged},
+};
+pub use code::{ask_trust, save_trust};
+pub use importing::{Changes, Doing, Done, Importing, import};
+pub use picker::{Above, Command, Commands, GamePicker, Run};
+pub use sidebar::{Actions, Favorite, Marks, Played, Sidebar, catalog_failed, edge as sidebar_edge, vacant};
 pub use source_menu::{pick_source, source_options, version_rows};
+pub use tables::{remove_from_game, replace_file};
+pub use tables_list::TablesList;
 
 pub enum LibraryEvent {
     Listed,
@@ -36,25 +51,47 @@ pub enum LibraryEvent {
     Linked,
     /// The user chose another record's trainer for the game, or its own again.
     Retrained(GameId),
+    /// An import or a replace's check began: its dialog shows `importing`.
+    Importing,
+    /// The import under way moved on (a stage, its end, its commit) or was let go. Not a notify: a copy's progress
+    /// would rebuild every view of the library.
+    ImportChanged,
+    /// An import deleted: what the user kept of it goes too.
+    Deleted(Ref),
 }
 
 /// What `+ ADD` found for an executable.
+#[derive(Clone)]
 pub struct Found {
     pub exe: PathBuf,
     /// The catalog: the list is scanned again with it.
     pub games: Arc<Vec<model::Game>>,
     /// Indices into `games` of those that keep their executable where `exe` is.
     pub owners: Vec<usize>,
+    /// The name it takes as a game of its own.
+    pub named: String,
 }
 
 pub struct Library {
     registry: Arc<Registry>,
     settings: Entity<Settings>,
+    /// Which engines are on: a game's choice of one off gives way.
+    engines: Entity<Engines>,
+    /// The games a run holds: their trainer is not changed under it.
+    holds: Holds,
     paths: Paths,
     picked: Picked,
     links: Links,
-    trainer_links: Links,
-    list: Load<listing::Library>,
+    selections: Selections,
+    /// What the sources importing list now: a trainer link may name one.
+    imports: Vec<Imported>,
+    /// What each importing source takes, as of its last list.
+    kinds: Vec<(SourceId, ImportKind)>,
+    importing: Option<Importing>,
+    /// `None` until the first list: a list is made even without a catalog.
+    list: Option<listing::Library>,
+    /// Why there is no catalog, while there is none: the list holds the launchers' games without their records.
+    catalog_failure: Option<Failure>,
     /// The listed game open, kept in the prefs.
     open: Option<GameId>,
     /// A catalog game open in its place, not installed.
@@ -62,40 +99,75 @@ pub struct Library {
     /// The record of the browse under way, until it shows, and whether it opens (else it refreshes the one shown): a
     /// list made meanwhile asks again with its catalog.
     wanted: Option<(Ref, bool)>,
+    /// The id the browse shows under: a starred install's that is gone, else the record's.
+    shown_as: Option<GameId>,
     // Replaced by the next browse, dropped by an open: a late one never lands.
     _browsing: Option<Task<()>>,
     // Dropped by a reload.
     _listing: Task<()>,
+    _imports: Task<()>,
     // A newer scan's list or `installs.json` is never overwritten by an older one.
     scan_seq: u64,
+    /// Games added since the last scan landed: told by the next one whether it lists them.
+    adding: Vec<(GameId, oneshot::Sender<Option<GameId>>)>,
 }
 
 impl EventEmitter<LibraryEvent> for Library {}
 
 impl Library {
-    pub fn new(registry: Arc<Registry>, paths: &Paths, settings: Entity<Settings>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        registry: Arc<Registry>,
+        paths: &Paths,
+        settings: Entity<Settings>,
+        sources: &Entity<Sources>,
+        engines: Entity<Engines>,
+        holds: Holds,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(&engines, |library, _, cx| library.relink(cx)).detach();
+        cx.subscribe(sources, |library, _, changed: &SourcesChanged, cx| {
+            if changed.plays {
+                library.relist(cx);
+            }
+        })
+        .detach();
         // Opens once the list holds it.
         let open = settings.read(cx).prefs().game.clone();
         Self {
             _listing: listen(&registry, cx),
+            _imports: imports::listen(&registry, cx),
             registry,
             settings,
+            engines,
+            holds,
             paths: paths.clone(),
             picked: Picked::load(paths),
             links: Links::maps(paths),
-            trainer_links: Links::trainers(paths),
-            list: Load::Pending,
+            selections: Selections::load(paths),
+            imports: Vec::new(),
+            kinds: Vec::new(),
+            importing: None,
+            list: None,
+            catalog_failure: None,
             open,
             browsed: None,
             wanted: None,
+            shown_as: None,
             _browsing: None,
             scan_seq: 0,
+            adding: Vec::new(),
         }
     }
 
     /// Lists anew after the source's caches were cleared; a browsed game goes with its catalog.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
-        self.list = Load::Pending;
+        self.list = None;
+        self.relist(cx);
+    }
+
+    /// Lists again over the list shown: a source came or went.
+    fn relist(&mut self, cx: &mut Context<Self>) {
+        self.catalog_failure = None;
         self._listing = listen(&self.registry, cx);
         if self.stop_browsing() {
             cx.emit(LibraryEvent::Opened);
@@ -105,19 +177,31 @@ impl Library {
 
     /// Drops the browsed game and the browse under way; `true` when one was shown.
     fn stop_browsing(&mut self) -> bool {
-        (self.wanted, self._browsing) = (None, None);
+        (self.wanted, self.shown_as, self._browsing) = (None, None, None);
         self.browsed.take().is_some()
     }
 
-    pub fn list(&self) -> &Load<listing::Library> {
-        &self.list
+    pub fn list(&self) -> Option<&listing::Library> {
+        self.list.as_ref()
+    }
+
+    /// Why the catalog could not be read; none without a source of one.
+    pub fn catalog_failure(&self) -> Option<&Failure> {
+        self.catalog_failure.as_ref().filter(|_| !self.no_catalog())
+    }
+
+    /// The engines, as the list was last resolved against them: a switch relinks and notifies.
+    pub fn engines<'a>(&self, cx: &'a App) -> &'a Engines {
+        self.engines.read(cx)
+    }
+
+    /// No source has a catalog: the games are the launchers' alone.
+    pub fn no_catalog(&self) -> bool {
+        self.catalog_failure.as_ref().is_some_and(|failure| failure.kind == FailureKind::Unsupported)
     }
 
     pub fn games(&self) -> &[Arc<Game>] {
-        match &self.list {
-            Load::Ready(list) => &list.games,
-            _ => &[],
-        }
+        self.list.as_ref().map_or(&[], |list| &list.games)
     }
 
     pub fn game(&self, id: &GameId) -> Option<&Arc<Game>> {
@@ -129,11 +213,9 @@ impl Library {
         self.games().iter().find(|game| game.runs_from(exe))
     }
 
-    /// The catalog records of `ids`, listed or not, in one pass and catalog order.
-    pub fn records(&self, ids: &[GameId]) -> Vec<&model::Game> {
-        let Load::Ready(list) = &self.list else { return Vec::new() };
-        let ids: HashSet<Ref> = ids.iter().filter_map(GameId::game).collect();
-        list.catalog.iter().filter(|record| ids.contains(&record.id)).collect()
+    /// The listed game the catalog record `record` shows in, else one that holds it.
+    pub fn row_of(&self, record: &Ref) -> Option<&GameId> {
+        self.list.as_ref()?.row_of(record)
     }
 
     /// The open game's id; before the list comes, the one open at the last start.
@@ -159,12 +241,17 @@ impl Library {
         self.open = Some(id);
     }
 
-    /// Opens the catalog record `record`, a listed game as it is. Not kept: the next start opens the last listed game.
-    pub fn browse(&mut self, record: Ref, cx: &mut Context<Self>) {
-        let id = GameId::of(&record);
-        if self.game(&id).is_some() {
+    /// Opens the catalog record `record`, a listed game as it is, else shown as `shown_as` (a starred install that is
+    /// gone) or itself. Not kept: the next start opens the last listed game.
+    pub fn browse(&mut self, record: Ref, shown_as: Option<GameId>, cx: &mut Context<Self>) {
+        let listed = match &shown_as {
+            Some(id) => self.game(id).map(|game| game.id.clone()),
+            None => self.row_of(&record).cloned(),
+        };
+        if let Some(id) = listed {
             return self.open(id, cx);
         }
+        self.shown_as = shown_as;
         self.load_browsed(record, true, cx);
     }
 
@@ -172,11 +259,12 @@ impl Library {
     /// new copy of the one shown); one gone from the catalog gives the listed game back. Only the latest lands: an
     /// open, another browse or a list of a new catalog drops it.
     fn load_browsed(&mut self, record: Ref, opens: bool, cx: &mut Context<Self>) {
-        let Load::Ready(list) = &self.list else { return };
+        let Some(list) = &self.list else { return };
         let (catalog, paths, asked) = (list.catalog.clone(), self.paths.clone(), record.clone());
+        let shown_as = self.shown_as.clone().unwrap_or_else(|| GameId::record(&record));
         self.wanted = Some((record, opens));
         self._browsing = Some(cx.spawn(async move |library, cx| {
-            let game = unblock(move || listing::browse(&catalog, &asked, &paths)).await;
+            let game = unblock(move || listing::browse(&catalog, &asked, shown_as, &paths)).await;
             library
                 .update(cx, |library, cx| {
                     let event = if opens || game.is_none() { LibraryEvent::Opened } else { LibraryEvent::Switched };
@@ -190,7 +278,7 @@ impl Library {
 
     /// Uses the game's other install.
     pub fn switch(&mut self, id: &GameId, cx: &mut Context<Self>) {
-        let Load::Ready(list) = &mut self.list else { return };
+        let Some(list) = &mut self.list else { return };
         if list.switch(id, &mut self.picked) {
             switched(cx);
         }
@@ -215,35 +303,35 @@ impl Library {
         }
     }
 
-    /// The user's choice of the catalog record whose trainer `id` uses; `None` or its own record is its own.
-    pub fn set_trainer(&mut self, id: &GameId, record: Option<Ref>, cx: &mut Context<Self>) {
+    /// The user's choice of the trainer `id` uses: a catalog record's or an import's; `None` or its own is its own.
+    pub fn set_trainer(&mut self, id: &GameId, choice: Option<Choice>, cx: &mut Context<Self>) -> bool {
         // A list replaced meanwhile may have let the game go.
-        let Some((own, was)) = self.game(id).map(|game| (game.source.id.clone(), game.stamp.trainer.clone())) else { return };
-        match record.filter(|record| *record != own) {
-            Some(record) => self.trainer_links.set(id, &record),
-            None => drop(self.trainer_links.clear(id)),
+        let Some(game) = self.game(id) else { return false };
+        let (own, engine) =
+            (game.record_id().cloned(), game.record.as_ref().and_then(|record| Some(record.trainer.as_ref()?.engine.clone())));
+        if self.holds.holds(id) {
+            return false;
         }
-        if let Load::Ready(list) = &mut self.list {
-            list.relink(|game| self.trainer_links.get(game));
+        match choice.filter(|choice| choice.instead_of(own.as_ref())) {
+            Some(choice) => self.selections.choose(id, &choice),
+            None => self.selections.own(id, engine.as_ref()),
         }
-        // The trainer in use picked again reloads nothing.
-        if self.game(id).is_some_and(|game| game.stamp.trainer != was) {
-            cx.emit(LibraryEvent::Retrained(id.clone()));
-        }
-        cx.notify();
+        self.relink(cx);
+        true
     }
 
-    /// Makes `exe` the source of a listed game.
-    pub fn pick(&mut self, id: GameId, exe: PathBuf, cx: &mut Context<Self>) {
+    /// Makes `exe` the source of a listed game, read as the catalog record `record` (its own when `None`).
+    pub fn pick(&mut self, id: GameId, exe: PathBuf, record: Option<&Ref>, cx: &mut Context<Self>) {
         let Some(game) = self.game(&id) else { return };
-        let source = game.source.clone();
+        let chosen = record.and_then(|record| self.list.as_ref()?.catalog.iter().find(|game| game.id == *record));
+        let source = chosen.map_or_else(|| game.record.clone(), |record| Some(Arc::new(record.clone())));
         cx.spawn(async move |library, cx| {
-            let Some((install, exe)) = unblock(move || sources::install(&source, &exe).map(|install| (install, exe))).await else { return };
+            let Some(install) = unblock(move || sources::install(source.as_deref(), &exe)).await else { return };
             library
                 .update(cx, |library, cx| {
                     match &mut library.list {
-                        Load::Ready(list) => list.pick(&id, exe, install, &mut library.picked),
-                        _ => library.picked.set(&id, Some(exe)),
+                        Some(list) => list.pick(&id, install, &mut library.picked),
+                        None => library.picked.keep(&id, &install),
                     }
                     switched(cx);
                 })
@@ -254,8 +342,8 @@ impl Library {
 
     /// Forgets the game's picked executable; a game the user added leaves the list with it.
     pub fn forget(&mut self, id: &GameId, cx: &mut Context<Self>) {
-        let Load::Ready(list) = &mut self.list else {
-            self.picked.set(id, None);
+        let Some(list) = &mut self.list else {
+            self.picked.forget(id);
             return;
         };
         match list.forget(id, &mut self.picked) {
@@ -265,64 +353,86 @@ impl Library {
         }
     }
 
-    /// The catalog and the games `exe` may belong to.
-    pub fn find(&self, exe: PathBuf, cx: &mut Context<Self>) -> Task<Option<Found>> {
+    /// The catalog and the games `exe` may belong to; no catalog, none.
+    pub fn find(&self, exe: PathBuf, cx: &mut Context<Self>) -> Task<Found> {
         let registry = self.registry.clone();
         cx.spawn(async move |_, _| {
-            let Some(games) = catalog(registry.as_ref()).await else {
-                log::warn!("no catalog to add {} from", exe.display());
-                return None;
-            };
-            let found = unblock(move || {
-                let owners = sources::owners(&games, &exe);
-                Found { exe, games: Arc::new(games), owners }
-            });
-            Some(found.await)
+            let games = catalog(registry.as_ref()).await.unwrap_or_default();
+            unblock(move || {
+                let (owners, named) = (sources::owners(&games, &exe), sources::own_name(&exe));
+                Found { exe, games: Arc::new(games), owners, named }
+            })
+            .await
         })
     }
 
-    /// Adds `games[at]` with its executable and opens it; a listed game takes it as its source.
-    pub fn add(&mut self, exe: PathBuf, games: Arc<Vec<model::Game>>, at: usize, cx: &mut Context<Self>) {
-        let id = GameId::of(&games[at].id);
-        if self.game(&id).is_some() {
-            self.pick(id.clone(), exe, cx);
-            return self.open(id, cx);
+    /// Adds `games[at]` with its executable and opens it; a listed game takes it as its source. No `at`: a game of its
+    /// own, with no record. Its id once it is listed and open.
+    pub fn add(&mut self, exe: PathBuf, games: Arc<Vec<model::Game>>, at: Option<usize>, cx: &mut Context<Self>) -> Task<Option<GameId>> {
+        // A row added from this path keeps it, its executable changed since or not.
+        let id = GameId::exe(&exe);
+        let record = at.map(|at| &games[at].id);
+        let row = match self.game(&id) {
+            Some(_) => Some(id.clone()),
+            None => record.and_then(|record| self.row_of(record)).cloned(),
+        };
+        if let Some(row) = row {
+            if row != id {
+                self.pick(row.clone(), exe, record, cx);
+            }
+            self.open(row.clone(), cx);
+            return Task::ready(Some(row));
         }
-        self.picked.set(&id, Some(exe));
-        cx.spawn(async move |library, cx| {
-            rescan(&library, games, cx).await;
-            library
-                .update(cx, |library, cx| {
-                    // Gone if the file went meanwhile.
-                    if library.game(&id).is_some() {
-                        library.open(id, cx);
-                    }
-                })
-                .ok();
-        })
-        .detach();
+        self.picked.set(&id, exe, record);
+        let (told, landed) = oneshot::channel();
+        self.adding.push((id, told));
+        // A newer scan may take this one's place: whichever lands tells.
+        cx.spawn(async move |library, cx| rescan(&library, games, cx).await).detach();
+        cx.spawn(async move |_, _| landed.await.ok().flatten())
+    }
+
+    /// A scan with every pick landed: the games added before it open, and their adds learn whether their file was there.
+    fn landed(&mut self, cx: &mut Context<Self>) {
+        for (id, told) in mem::take(&mut self.adding) {
+            let listed = self.game(&id).is_some();
+            if listed {
+                self.open(id.clone(), cx);
+            }
+            told.send(listed.then_some(id)).ok();
+        }
     }
 
     /// Adds `exe` as the catalog record `record` of the list shown now: a list made meanwhile may hold it elsewhere.
     pub fn add_as(&mut self, exe: PathBuf, record: &Ref, cx: &mut Context<Self>) {
-        let Load::Ready(list) = &self.list else { return };
+        let Some(list) = &self.list else { return };
         let Some(at) = list.catalog.iter().position(|game| game.id == *record) else { return };
         let games = list.catalog.clone();
-        self.add(exe, games, at, cx);
+        self.add(exe, games, Some(at), cx).detach();
     }
 
-    /// Shows `list` with the trainers chosen now: a scan that ran meanwhile has the old choice.
+    /// Shows `list` with the trainers chosen now: a scan that ran meanwhile has the old choice. What is kept by a
+    /// record's id or a moved install's goes to its row (`moved_to`).
     fn set(&mut self, mut list: listing::Library, cx: &mut Context<Self>) {
-        list.relink(|game| self.trainer_links.get(game));
         let was = self.open_id().cloned();
+        self.picked.moved(&list.picks_moved);
+        let moved_to = |id: &GameId| list.moved_to(id).cloned();
+        self.links.moved(moved_to);
+        self.selections.moved(moved_to);
+        // The one kept, not the one open: a list without its row (no catalog yet) may have opened the first meanwhile.
+        let saved = self.settings.read(cx).prefs().game.clone();
+        if let Some(row) = saved.as_ref().and_then(moved_to) {
+            self.keep_open(row, cx);
+        }
+        // An away favorite shows under its install's id: the install now elsewhere lists it.
+        if let Some(row) = self.shown_as.as_ref().and_then(moved_to) {
+            self.shown_as = Some(row);
+        }
+        let on = self.on(cx);
+        list.select(&mut self.selections, &self.imports, &on);
         // The browse under way, else the game shown.
-        let browsed = self.wanted.clone().or_else(|| self.browsed.as_ref().map(|game| (game.source.id.clone(), false)));
-        let before = match &self.list {
-            Load::Ready(before) => Some(before),
-            _ => None,
-        };
-        let landing = list.land(before, self.open.as_ref(), browsed);
-        self.list = Load::Ready(list);
+        let browsed = self.wanted.clone().or_else(|| Some((self.browsed.as_ref()?.record_id()?.clone(), false)));
+        let landing = list.land(self.list.as_ref(), self.open.as_ref(), browsed, self.shown_as.as_ref());
+        self.list = Some(list);
         let listed = match landing {
             Landing::Listed(id) => {
                 self.stop_browsing();
@@ -348,90 +458,4 @@ impl Library {
 fn switched(cx: &mut Context<Library>) {
     cx.emit(LibraryEvent::Switched);
     cx.notify();
-}
-
-fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Task<()> {
-    let mut games = registry.games();
-    cx.spawn(async move |library, cx| {
-        let mut have_copy = false;
-        while let Some(snapshot) = games.next().await {
-            match snapshot {
-                Snapshot::Cached(Some(all)) | Snapshot::Fresh(Ok(all)) => {
-                    have_copy = true;
-                    rescan(&library, Arc::new(all), cx).await;
-                }
-                Snapshot::Fresh(Err(e)) if !have_copy => {
-                    library
-                        .update(cx, |library, cx| {
-                            library.list = Load::Failed(e);
-                            cx.notify();
-                        })
-                        .ok();
-                }
-                _ => {}
-            }
-        }
-    })
-}
-
-/// Lists the installed games of `games` anew, with the executables the user picked. A first list shows the last
-/// scan's installs at once: reading the launchers takes minutes on a cold disk with hundreds of games.
-async fn rescan(library: &WeakEntity<Library>, mut games: Arc<Vec<model::Game>>, cx: &mut AsyncApp) {
-    loop {
-        let Ok((picked, version, seq, paths, registry, first)) = library.update(cx, |library, _| {
-            library.scan_seq += 1;
-            let first = matches!(library.list, Load::Pending);
-            (library.picked.snapshot(), library.picked.version(), library.scan_seq, library.paths.clone(), library.registry.clone(), first)
-        }) else {
-            return;
-        };
-        if first {
-            let (all, picked, paths) = (games.clone(), picked.clone(), paths.clone());
-            if let Some(list) = unblock(move || listing::kept(&all, &picked, &paths)).await {
-                library
-                    .update(cx, |library, cx| {
-                        // Another scan's list may have come meanwhile: it is newer.
-                        if matches!(library.list, Load::Pending) && library.picked.version() == version {
-                            library.set(list, cx);
-                        }
-                    })
-                    .ok();
-            }
-        }
-        let (all, scan_paths) = (games.clone(), paths.clone());
-        let (list, installs) = unblock(move || listing::scan(&all, &picked, &scan_paths)).await;
-        // `Some(true)`: shown; `Some(false)`: the picked executables changed meanwhile; `None`: a newer scan runs.
-        let shown = library.update(cx, |library, cx| {
-            if library.scan_seq != seq {
-                return None;
-            }
-            let current = library.picked.version() == version;
-            if current {
-                library.set(list, cx);
-            }
-            Some(current)
-        });
-        match shown {
-            // Kept once shown: a list dropped for a newer one never reaches the next start.
-            Ok(Some(true)) => return unblock(move || installs.keep(&paths)).await,
-            Ok(Some(false)) => {}
-            _ => return,
-        }
-        // Again, with the catalog as it is now.
-        let Some(all) = catalog(registry.as_ref()).await else { return };
-        games = Arc::new(all);
-    }
-}
-
-/// The source's games, the disk copy when there is one.
-async fn catalog(registry: &Registry) -> Option<Vec<model::Game>> {
-    let mut snapshots = registry.games();
-    while let Some(snapshot) = snapshots.next().await {
-        match snapshot {
-            Snapshot::Cached(Some(all)) | Snapshot::Fresh(Ok(all)) => return Some(all),
-            Snapshot::Fresh(Err(_)) => return None,
-            Snapshot::Cached(None) => {}
-        }
-    }
-    None
 }

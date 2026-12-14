@@ -1,6 +1,8 @@
 //! The release feed: a GitHub-shaped JSON array (Gitea, Forgejo and a static copy answer alike), reduced to the
 //! releases that can be installed.
 
+use std::{fmt, time::Duration};
+
 use anyhow::{Result, bail, ensure};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -131,14 +133,28 @@ pub(crate) fn secure(url: &str) -> bool {
     !authority.contains('@') && matches!(authority.split(':').next(), Some("127.0.0.1" | "localhost"))
 }
 
-/// Asks the feed; with the `etag` of the last answer a 304 costs nothing against the host's limit.
+/// The feed's host refused for its rate limit (GitHub's: 60 an hour per address, a 304 too, unsigned): the next check
+/// waits this long.
+#[derive(Debug)]
+pub struct Limited(pub Duration);
+
+impl fmt::Display for Limited {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the release feed's rate limit for this address is spent for {} min", self.0.as_secs().div_ceil(60))
+    }
+}
+
+impl std::error::Error for Limited {}
+
+/// Asks the feed with the `etag` of the last answer: a 304 has no body to read.
 pub fn check(feed: &str, etag: Option<&str>) -> Result<Check> {
     ensure!(secure(feed), "the release feed is not https");
     let response = fetch::get(feed, etag)?;
-    match response.status {
-        304 if etag.is_some() => Ok(Check::Same),
-        200 => Ok(Check::New(Fetched { etag: response.etag, releases: parse(&response.body)? })),
-        status => bail!("the release feed answered {status}"),
+    match (response.status, response.wait) {
+        (304, _) if etag.is_some() => Ok(Check::Same),
+        (200, _) => Ok(Check::New(Fetched { etag: response.etag, releases: parse(&response.body)? })),
+        (_, Some(wait)) => Err(Limited(wait).into()),
+        (status, None) => bail!("the release feed answered {status}"),
     }
 }
 

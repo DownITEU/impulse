@@ -32,7 +32,7 @@ use crate::{
     trainer::Trainers,
     ui::{
         assets::Icon,
-        dialog::{Kept, card, show},
+        dialog::{Kept, headed, show},
         input::input,
         key,
         text::{t, tf},
@@ -86,7 +86,7 @@ impl CheatList {
                     .h_full()
                     .gap(tk.u(1.5))
                     .when(collections.is_empty(), |bar| {
-                        bar.child(text(Text::Meta, t(cx, key::CHEATS_NO_COLLECTIONS), cx).text_color(tk.color.text_4))
+                        bar.child(text(Text::Meta, t(cx, key::CHEATS_COLLECTIONS_EMPTY), cx).text_color(tk.color.text_4))
                     })
                     .children(chips)
                     // The kit's scroller: inside the pane's, a plain one never gets the wheel.
@@ -136,7 +136,10 @@ impl CheatList {
                 })
                 .ok();
         };
-        let items = [Item::new(t(cx, key::CHEATS_EDIT)), Item::new(t(cx, key::CHEATS_DELETE)).danger()];
+        let items = [
+            Item::new(t(cx, key::CHEATS_EDIT)).icon(Icon::Edit.path()),
+            Item::new(t(cx, key::CHEATS_DELETE)).icon(Icon::Trash.path()).danger(),
+        ];
         context_menu(collection.name.clone(), chip, items, pick).open(self.menu == Some(menu), on_open)
     }
 
@@ -227,7 +230,7 @@ impl CollectionEditor {
             // Six tiles across, inside the padding and the borders.
             let tk = tokens(cx);
             let (gap, pad) = (f32::from(tk.u(2.)), f32::from(tk.u(4.)) * 2. + 2.);
-            card(t(cx, title), 6. * TILE + 5. * gap + pad, Some(handle), view.clone(), cx)
+            headed(t(cx, title), 6. * TILE + 5. * gap + pad, Some(handle), view.clone(), cx)
         })
         .on_close(move |_, cx| {
             closed.update(cx, |_, cx| cx.emit(EditorClosed)).ok();

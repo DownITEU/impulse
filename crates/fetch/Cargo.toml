@@ -9,6 +9,8 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+log.workspace = true
 model.workspace = true
-ureq.workspace = true
+ureq = { workspace = true, features = ["socks-proxy"] }
 url.workspace = true
+windows-registry.workspace = true

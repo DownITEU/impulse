@@ -21,7 +21,6 @@ use super::{
     titles::{Titles, TitlesEvent},
 };
 use crate::{
-    Load,
     library::{Library, LibraryEvent},
     run::{RunEvent, Runs},
     sources::{Sources, SourcesChanged},
@@ -103,7 +102,7 @@ impl Maps {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&runs, |maps, _, event: &RunEvent, cx| {
-            if !matches!(event, RunEvent::Pressed(_)) {
+            if event.changes_state() {
                 maps.follow(cx);
             }
         })
@@ -118,10 +117,16 @@ impl Maps {
         })
         .detach();
         cx.observe_global::<Texts>(Self::relocalize).detach();
-        cx.subscribe(&library, |maps, _, _: &LibraryEvent, cx| maps.gather(cx)).detach();
+        cx.subscribe(&library, |maps, _, event: &LibraryEvent, cx| {
+            // An import's progress changes no game.
+            if !matches!(event, LibraryEvent::Importing | LibraryEvent::ImportChanged) {
+                maps.gather(cx);
+            }
+        })
+        .detach();
         // After `Titles`' own: a source gone has left the titles before the offers are gathered.
         let titles = cx.new(|cx| Titles::new(registry.clone(), sources, cx));
-        cx.subscribe(sources, |maps, _, SourcesChanged(changed), cx| maps.sources_changed(changed, cx)).detach();
+        cx.subscribe(sources, |maps, _, SourcesChanged { changed, .. }, cx| maps.sources_changed(changed, cx)).detach();
         // Whoever offers LINK A MAP reads the titles through `Maps`.
         cx.subscribe(&titles, |maps, _, _: &TitlesEvent, cx| {
             maps.gather(cx);
@@ -270,10 +275,8 @@ impl Maps {
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(offer) = self.offers.get(self.chosen).cloned() else { return };
         // A map that failed or still loads is asked again too; it has no tiles to forget yet.
-        let templates: Vec<String> = match &self.board.read(cx).map {
-            Load::Ready(map) => map.tile_sets.iter().map(|set| set.tiles.template.clone()).collect(),
-            _ => Vec::new(),
-        };
+        let sets = self.board.read(cx).map.ready().map_or(&[][..], |map| &map.tile_sets[..]);
+        let templates: Vec<String> = sets.iter().map(|set| set.tiles.template.clone()).collect();
         self.registry.refresh(&offer.id);
         let (tiles, board) = (self.tiles.clone(), self.board.downgrade());
         // As `_load`: choosing another map or language drops it.

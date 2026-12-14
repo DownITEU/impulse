@@ -11,7 +11,7 @@ mod link;
 pub use link::{Ask, Feed, Seen, ServerSide, Views, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 5;
 
 /// Closed script hint for the panel's CSS font stack (only scripts for languages Impulse ships).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -30,10 +30,13 @@ pub enum PanelScript {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum View {
-    /// First on each connection. `accent`: `#rrggbb`.
+    /// First on each connection.
     Hello {
         version: u32,
-        accent: String,
+    },
+    /// The desktop's theme as the web kit's CSS custom properties (`tweak_theme::css`), with no backdrop.
+    Theme {
+        vars: Vec<(String, String)>,
     },
     /// Active UI language, projected override layers (`panel-*` only), and script for fonts.
     Locale {
@@ -50,12 +53,17 @@ pub enum View {
         game: Option<u32>,
         trainer: Sheet,
     },
-    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number.
+    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number; and
+    /// whether it waits on its parent, its control off. `sent`: a one-time write the run took, its value; `refused`:
+    /// why the run refused a cheat's last write, worded; both by cheat, in its order.
     Values {
         sheet: u32,
         values: Vec<f64>,
+        waits: Vec<bool>,
+        sent: Vec<(u32, f64)>,
+        refused: Vec<(u32, String)>,
     },
-    /// `since`: when the run went live, in Unix seconds; `why`: a failed start's reason, worded.
+    /// `since`: when the run went live, in Unix seconds; `why`: why the last run failed, worded.
     Run {
         state: RunState,
         game: Option<u32>,
@@ -77,8 +85,8 @@ pub struct Game {
     pub favorite: bool,
     pub open: bool,
     pub live: bool,
-    /// A run can start: installed, with a trainer, and no other run.
-    pub startable: bool,
+    /// Why a run cannot start, worded; none when it can.
+    pub blocked: Option<String>,
     /// The game has a cover: `/art/<game>` serves it once the window has shown it, else answers 404.
     pub art: bool,
 }
@@ -100,13 +108,39 @@ pub enum Sheet {
     },
 }
 
-/// A section as the window prints it, pinned first; `cheats` are indexes.
+/// A section as the window prints it, pinned first, with every row shown: the panel folds its own. A `key` names a
+/// fold, the same across the trainer's revisions.
 #[derive(Serialize, Clone, PartialEq, Debug)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Section {
+    pub key: String,
     pub name: String,
     pub pinned: bool,
-    pub cheats: Vec<u32>,
+    pub lines: Vec<Line>,
+}
+
+/// A line of a section, in order; `level`: how many groups in, under the section. Cheats are indexes.
+#[derive(Serialize, Clone, PartialEq, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "line", rename_all = "snake_case")]
+pub enum Line {
+    /// A deeper group's header, at `level` 1 and down; the lines after it are its own until one of its level or less.
+    Group {
+        key: String,
+        name: String,
+        level: u32,
+    },
+    Row {
+        cheat: u32,
+        level: u32,
+    },
+    /// What cannot be set in the group above, on one line that opens: `kinds` worded ("Lua, text").
+    Unsupported {
+        key: String,
+        level: u32,
+        kinds: String,
+        cheats: Vec<u32>,
+    },
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -116,7 +150,19 @@ pub struct CheatRow {
     pub description: Option<String>,
     pub instructions: Option<String>,
     pub pinned: bool,
+    /// Only a top row that can be set takes a pin.
+    pub pinnable: bool,
+    /// The bound hotkeys as the desktop's caps print them (`↓ F4`); none for a mod without keys.
+    pub keys: Vec<String>,
     pub control: Control,
+    /// The cheat it waits on, by index.
+    pub parent: Option<u32>,
+    /// How many parents up it nests.
+    pub depth: u32,
+    /// A value's actions (its freeze, a set, a step), drawn on its row, by index.
+    pub actions: Vec<u32>,
+    /// An action's label on its value's row ("Freeze", "= 100000").
+    pub label: Option<String>,
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -125,12 +171,13 @@ pub struct CheatRow {
 pub enum Control {
     Toggle,
     Button,
-    /// `apply`: typed, then sent with a button.
+    /// `apply`: typed, then sent with a button; `once`: a one-time write, sent and then the game's (Send).
     Number {
         min: Option<f64>,
         max: Option<f64>,
         step: f64,
         apply: bool,
+        once: bool,
     },
     Slider {
         min: f64,
@@ -149,7 +196,7 @@ impl Control {
         match cheat.kind {
             Kind::Toggle => Self::Toggle,
             Kind::Button => Self::Button,
-            Kind::Number => Self::Number { min: args.min, max: args.max, step: args.stride(), apply: args.button },
+            Kind::Number => Self::Number { min: args.min, max: args.max, step: args.stride(), apply: args.button, once: args.once },
             Kind::Slider => {
                 let Span { min, max, step } = Span::of(args);
                 Self::Slider { min, max, step }
@@ -175,7 +222,7 @@ pub enum RunState {
     Starting,
     Live,
     Stopping,
-    /// The last start failed; `Run::why` says why, until the next run.
+    /// The last run failed to start or ended failing; `Run::why` says why, until the next.
     Failed,
 }
 

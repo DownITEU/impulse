@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">จับคู่กับพีซี</string>
+    <string name="android_pair_body">เปิด Impulse บนพีซี กดปุ่มโทรศัพท์ในแถบชื่อ แล้วสแกนคิวอาร์โค้ด</string>
+    <string name="android_scan">สแกนคิวอาร์โค้ด</string>
+    <string name="android_scan_prompt">เล็งกล้องไปที่คิวอาร์โค้ดใน Impulse</string>
+    <string name="android_scan_wrong">ไม่ใช่คิวอาร์โค้ดของ Impulse</string>
+    <string name="android_connecting">กำลังเชื่อมต่อกับ Impulse</string>
+    <string name="android_unreachable_title">เชื่อมต่อ Impulse ไม่ได้</string>
+    <string name="android_unreachable_body">ตรวจสอบว่า Impulse เปิดอยู่ เปิดการเข้าถึงจากโทรศัพท์แล้ว และอยู่ในเครือข่ายเดียวกัน</string>
+    <string name="android_retry">ลองใหม่</string>
+    <string name="android_camera_off_title">ไม่มีสิทธิ์เข้าถึงกล้อง</string>
+    <string name="android_camera_off_body">อนุญาตให้ใช้กล้องในการตั้งค่าเพื่อสแกนคิวอาร์โค้ด</string>
+    <string name="android_network_off_title">ไม่มีสิทธิ์เข้าถึงเครือข่ายภายใน</string>
+    <string name="android_network_off_body">อนุญาตอุปกรณ์ใกล้เคียงในการตั้งค่าเพื่อเชื่อมต่อกับพีซี</string>
+    <string name="android_settings">เปิดการตั้งค่า</string>
+    <string name="android_webview_old_title">อัปเดต Android System WebView</string>
+    <string name="android_webview_old_body">เวอร์ชันนี้เก่าเกินไปที่จะแสดงแผงรีโมตได้</string>
+    <string name="android_update">อัปเดต</string>
+    <string name="android_app_update">แอปมีเวอร์ชันใหม่แล้ว</string>
+    <string name="android_app_update_failed">อัปเดตไม่สำเร็จ</string>
+    <string name="android_close">ปิด</string>
+</resources>

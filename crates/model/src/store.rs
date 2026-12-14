@@ -49,6 +49,10 @@ impl Origin {
             Origin::Picked(_) => None,
         }
     }
+
+    pub fn is_picked(&self) -> bool {
+        matches!(self, Origin::Picked(_))
+    }
 }
 
 #[cfg(test)]

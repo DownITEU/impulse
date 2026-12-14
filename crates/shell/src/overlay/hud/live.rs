@@ -29,14 +29,14 @@ impl Hud {
     /// Only a live game with a map has a minimap to toggle.
     pub(super) fn minimap_key(&mut self, cx: &mut Context<Self>) {
         let live = self.runs.read(cx).live().and_then(|live| self.library.read(cx).game(live));
-        if live.is_some_and(|game| !game.source.maps.is_empty()) {
+        if live.is_some_and(|game| !game.maps().is_empty()) {
             self.docks.update(cx, |docks, cx| docks.toggle(&MINIMAP_DOCK, cx));
         }
     }
 
     /// The open game has maps of its own: the minimap follows a record's maps alone, a discovered one has no `Frame`.
     pub(super) fn minimapped(&self, cx: &App) -> bool {
-        self.library.read(cx).opened().is_some_and(|game| !game.source.maps.is_empty())
+        self.library.read(cx).opened().is_some_and(|game| !game.maps().is_empty())
     }
 
     /// The dock's minimap lets go of its tiles, its toast of its picture, once not drawn: out of the overlay, the dock

@@ -16,11 +16,22 @@ pub enum Landing {
 }
 
 impl Library {
-    /// `before`: the list shown; `open`: its listed game open; `browsed`: the record browsed and whether it opens.
-    pub fn land(&self, before: Option<&Library>, open: Option<&GameId>, browsed: Option<(Ref, bool)>) -> Landing {
+    /// `before`: the list shown; `open`: its listed game open; `browsed`: the record browsed and whether it opens,
+    /// `shown_as` the starred install it shows for, listed only as that one.
+    pub fn land(
+        &self,
+        before: Option<&Library>,
+        open: Option<&GameId>,
+        browsed: Option<(Ref, bool)>,
+        shown_as: Option<&GameId>,
+    ) -> Landing {
         let listed = |id: &GameId| self.games.iter().any(|game| game.id == *id);
-        if let Some(id) = browsed.as_ref().map(|(record, _)| GameId::of(record)).filter(|id| listed(id)) {
-            return Landing::Listed(id);
+        let row = |record: &Ref| match shown_as {
+            Some(id) => listed(id).then_some(id),
+            None => self.row_of(record),
+        };
+        if let Some(id) = browsed.as_ref().and_then(|(record, _)| row(record)) {
+            return Landing::Listed(id.clone());
         }
         let open = open.filter(|id| listed(id)).or_else(|| self.games.first().map(|game| &game.id)).cloned();
         // The same catalog makes the same game.
@@ -42,8 +53,8 @@ mod tests {
     }
 
     fn list(catalog: &Arc<Vec<model::Game>>, listed: &[&str]) -> Library {
-        let games = listed.iter().map(|text| Arc::new(browse(catalog, &id(text), &paths()).unwrap())).collect();
-        Library { games, trainers: 0, catalog: catalog.clone() }
+        let games = listed.iter().map(|text| Arc::new(browse(catalog, &id(text), game(text), &paths()).unwrap())).collect();
+        Library::new(games, catalog.clone())
     }
 
     fn id(text: &str) -> Ref {
@@ -51,7 +62,7 @@ mod tests {
     }
 
     fn game(text: &str) -> GameId {
-        GameId::of(&id(text))
+        GameId::record(&id(text))
     }
 
     #[test]
@@ -59,7 +70,10 @@ mod tests {
         let all = catalog();
         let (before, now) = (list(&all, &["wand:1"]), list(&all, &["wand:1", "wand:2"]));
         for opens in [true, false] {
-            let landing = now.land(Some(&before), Some(&game("wand:1")), Some((id("wand:2"), opens)));
+            let landing = now.land(Some(&before), Some(&game("wand:1")), Some((id("wand:2"), opens)), None);
+            let away = GameId::parse("exe:gone").unwrap();
+            let shown = now.land(Some(&before), Some(&game("wand:1")), Some((id("wand:2"), opens)), Some(&away));
+            assert!(matches!(shown, Landing::Kept { .. }), "a starred install that is gone stays browsed");
             assert_eq!(landing, Landing::Listed(game("wand:2")));
         }
     }
@@ -71,10 +85,10 @@ mod tests {
         for opens in [true, false] {
             let browsed = Some((id("wand:3"), opens));
             let open = Some(game("wand:1"));
-            let landing = list(&catalog(), &["wand:1"]).land(Some(&before), open.as_ref(), browsed.clone());
+            let landing = list(&catalog(), &["wand:1"]).land(Some(&before), open.as_ref(), browsed.clone(), None);
             assert_eq!(landing, Landing::Kept { open: open.clone(), browse: browsed.clone() });
             // A game forgotten: the same catalog, another list.
-            let landing = list(&all, &["wand:2"]).land(Some(&before), open.as_ref(), browsed);
+            let landing = list(&all, &["wand:2"]).land(Some(&before), open.as_ref(), browsed, None);
             assert_eq!(landing, Landing::Kept { open: Some(game("wand:2")), browse: None });
         }
     }
@@ -83,8 +97,8 @@ mod tests {
     fn the_open_game_stays_while_listed_else_the_first_opens() {
         let all = catalog();
         let now = list(&all, &["wand:2", "wand:3"]);
-        assert_eq!(now.land(None, Some(&game("wand:3")), None), Landing::Kept { open: Some(game("wand:3")), browse: None });
-        assert_eq!(now.land(None, Some(&game("wand:1")), None), Landing::Kept { open: Some(game("wand:2")), browse: None });
-        assert_eq!(list(&all, &[]).land(None, Some(&game("wand:1")), None), Landing::Kept { open: None, browse: None });
+        assert_eq!(now.land(None, Some(&game("wand:3")), None, None), Landing::Kept { open: Some(game("wand:3")), browse: None });
+        assert_eq!(now.land(None, Some(&game("wand:1")), None, None), Landing::Kept { open: Some(game("wand:2")), browse: None });
+        assert_eq!(list(&all, &[]).land(None, Some(&game("wand:1")), None, None), Landing::Kept { open: None, browse: None });
     }
 }

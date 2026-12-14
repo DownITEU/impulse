@@ -1,7 +1,6 @@
 use gpui_kit::{
     AnyView, App, Context, Div, IntoElement, Render, SharedString, Window,
     component::{h_flex, v_flex},
-    div,
     prelude::*,
     px,
 };
@@ -50,7 +49,6 @@ fn page(updates: &AnyView, cx: &App) -> impl IntoElement {
         .child(
             h_flex()
                 .gap(tk.u(2.5))
-                .child(div().size(px(10.)).flex_none().bg(tk.color.accent.base))
                 .child(text(Text::Headline, "IMPULSE", cx).text_color(tk.color.text_1))
                 .child(text(Text::Meta, version, cx).text_color(tk.color.text_4)),
         )
@@ -58,8 +56,6 @@ fn page(updates: &AnyView, cx: &App) -> impl IntoElement {
         .child(text(Text::Body, t(cx, key::ABOUT_INTRO), cx).text_color(tk.color.text_3));
     let contact = tf(cx, key::ABOUT_CONTACT_HINT, &[("address", Arg::Str(EMAIL))]);
     v_flex()
-        .px(tk.u(4.5))
-        .py(tk.u(1.5))
         .child(intro)
         .child(updates.clone())
         .child(entry(cx, Icon::Github, Link::Repo, [key::ABOUT_GITHUB, key::ABOUT_STAR], t(cx, key::ABOUT_GITHUB_HINT), true))

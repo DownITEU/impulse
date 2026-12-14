@@ -1,17 +1,20 @@
 //! The trainers of the games opened in this run: the open game's loading, which copy shows while a run holds it,
 //! and what the user keeps about a game (`games.json`).
 
+mod game;
+mod shape;
 mod title;
 
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use client::{
     Load, Registry,
     library::{Game, GameId, Stamp, Support},
-    profile::{Collection, GameProfile, OverlayMode, Profiles, TrainerProfile, Values},
+    profile::{Collection, GameProfile, Profiles, TrainerProfile, Values},
     run,
     storage::Paths,
     trainer::{Sheet, Shelf},
@@ -23,6 +26,7 @@ use model::{Chord, Locale, Ref, Snapshot, TrainerVersion};
 use crate::{
     account::{Account, SignedIn},
     library::{Library, LibraryEvent},
+    sources::{Sources, SourcesChanged},
     ui::text::{Texts, content_locale},
 };
 pub use title::title;
@@ -31,7 +35,15 @@ pub enum TrainerEvent {
     /// A copy of the game's trainer shows: the first, a newer one, or the one that waited.
     Installed(GameId),
     Rebound(GameId),
+    /// The game's own hotkeys switch changed (`set_hotkeys`).
+    HotkeysSwitched(GameId),
     Set {
+        game: GameId,
+        index: usize,
+        value: f64,
+    },
+    /// The live run's session took a one-time write of `value` (`Sheet::sent`): the game owns it now.
+    Sent {
         game: GameId,
         index: usize,
         value: f64,
@@ -51,7 +63,7 @@ pub struct Trainers {
     profiles: Profiles,
     shelf: Shelf,
     /// The games' loads, by the trainer and release each asks for.
-    loading: HashSet<(GameId, Ref, Option<String>)>,
+    loading: HashSet<(GameId, Stamp)>,
     /// The release the user chose, by trainer: a release is its trainer's, so a change of trainer needs no cleanup.
     chosen: HashMap<Ref, String>,
     /// A trainer's releases, asked when the hero's menu opens; again after a failure.
@@ -68,15 +80,37 @@ impl Trainers {
         paths: &Paths,
         library: Entity<Library>,
         account: &Entity<Account>,
+        sources: &Entity<Sources>,
         cx: &mut Context<Self>,
     ) -> Self {
+        // A gone source's copies and releases go; the open game's loads again with the library's next list.
+        cx.subscribe(sources, |trainers, _, changed: &SourcesChanged, cx| {
+            if changed.plays {
+                trainers.releases.clear();
+                for game in trainers.shelf.drop_unheld() {
+                    cx.emit(TrainerEvent::Changed(game));
+                }
+                cx.notify();
+            }
+        })
+        .detach();
         cx.subscribe(&library, |trainers, _, event: &LibraryEvent, cx| match event {
-            // A map link is not the trainer's.
-            LibraryEvent::Linked => {}
+            // A map link is not the trainer's; an import's trainer comes as `Retrained`.
+            LibraryEvent::Linked | LibraryEvent::Importing | LibraryEvent::ImportChanged => {}
+            LibraryEvent::Deleted(trainer) => trainers.profiles.forget_trainer(trainer),
             LibraryEvent::Retrained(game) => {
                 trainers.shelf.forget(game);
                 trainers.open(cx);
                 cx.notify();
+            }
+            LibraryEvent::Listed => {
+                // What a record's id or a moved install's kept is its row's now.
+                let library = trainers.library.read(cx);
+                let moved = library.list().is_some_and(|list| trainers.profiles.moved(|id| list.moved_to(id).cloned()));
+                if let Some(open) = moved.then(|| library.open_id().cloned()).flatten() {
+                    cx.emit(TrainerEvent::Changed(open));
+                }
+                trainers.open(cx);
             }
             _ => trainers.open(cx),
         })
@@ -133,13 +167,18 @@ impl Trainers {
         cx.notify();
     }
 
-    /// The open game's trainer as its `at`-th release, from the list `releases` shows.
-    pub fn choose_release(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(game) = self.library.read(cx).opened().cloned() else { return };
-        let Some(offer) = game.offer() else { return };
-        let Some(Load::Ready(releases)) = self.releases.get(&offer.id) else { return };
+    /// An open menu's release index belongs to the trainer it was drawn for.
+    pub fn choose_release(&mut self, id: &GameId, trainer: &Ref, at: usize, cx: &mut Context<Self>) {
+        let library = self.library.read(cx);
+        if library.open_id() != Some(id)
+            || library.held(id)
+            || library.opened().and_then(|game| game.offer()).map(|offer| &offer.id) != Some(trainer)
+        {
+            return;
+        }
+        let Some(Load::Ready(releases)) = self.releases.get(trainer) else { return };
         let Some(release) = releases.get(at).map(|release| release.id.clone()) else { return };
-        self.chosen.insert(offer.id.clone(), release);
+        self.chosen.insert(trainer.clone(), release);
         self.open(cx);
         cx.notify();
     }
@@ -164,8 +203,9 @@ impl Trainers {
         self.profiles.game(game)
     }
 
-    pub fn favorites(&self) -> impl Iterator<Item = &GameId> {
-        self.profiles.favorites()
+    /// What the user keeps about every game: the starred ones, those Impulse ran.
+    pub fn profiles(&self) -> &Profiles {
+        &self.profiles
     }
 
     /// The shown copy's trainer profile; a blank one without a copy.
@@ -228,59 +268,34 @@ impl Trainers {
         }
     }
 
-    pub fn set(&mut self, game: &GameId, index: usize, value: f64, cx: &mut Context<Self>) {
-        let Some(sheet) = self.shelf.sheet_mut(game) else { return };
-        sheet.values[index] = value;
+    /// The write's number (`Sheet::set`); `None`: the cheat waits for its parent.
+    pub fn set(&mut self, game: &GameId, index: usize, value: f64, cx: &mut Context<Self>) -> Option<u32> {
+        let write = self.shelf.sheet_mut(game)?.set(index, value)?;
         cx.emit(TrainerEvent::Set { game: game.clone(), index, value });
         cx.notify();
+        Some(write)
+    }
+
+    /// The run's session took or refused `index`'s write `write` of `sent` (`Sheet::answered`).
+    pub fn answered(&mut self, game: &GameId, index: usize, write: u32, sent: f64, taken: bool, cx: &mut Context<Self>) {
+        let Some(sheet) = self.shelf.sheet_mut(game) else { return };
+        let was = sheet.values[index];
+        let once = sheet.answered(index, write, sent, taken);
+        let value = sheet.values[index];
+        if value != was {
+            cx.emit(TrainerEvent::Set { game: game.clone(), index, value });
+            cx.notify();
+        }
+        if once {
+            cx.emit(TrainerEvent::Sent { game: game.clone(), index, value: sent });
+            cx.notify();
+        }
     }
 
     /// Every cheat at rest, as a trainer starts.
     pub fn reset(&mut self, game: &GameId, cx: &mut Context<Self>) {
         let Some(sheet) = self.shelf.sheet_mut(game) else { return };
         sheet.reset();
-        cx.emit(TrainerEvent::Changed(game.clone()));
-        cx.notify();
-    }
-
-    pub fn toggle_pin(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
-        if self.edit_sheet(game, |sheet, profile| sheet.toggle_pin(index, profile)) {
-            cx.emit(TrainerEvent::Changed(game.clone()));
-            cx.notify();
-        }
-    }
-
-    pub fn toggle_fold(&mut self, game: &GameId, section: &str, cx: &mut Context<Self>) {
-        if self.edit_sheet(game, |sheet, profile| sheet.toggle_fold(section, profile)) {
-            cx.notify();
-        }
-    }
-
-    /// Edits the profile of `game`'s trainer through its sheet; every copy of that trainer shows the change.
-    fn edit_sheet(&mut self, game: &GameId, change: impl FnOnce(&Sheet, &mut TrainerProfile)) -> bool {
-        let Some(sheet) = self.shelf.sheet(game) else { return false };
-        let trainer = sheet.trainer.clone();
-        self.profiles.edit_trainer(&trainer, |profile| change(sheet, profile));
-        self.shelf.restore(&trainer, self.profiles.trainer(&trainer));
-        true
-    }
-
-    pub fn toggle_favorite(&mut self, game: &GameId, cx: &mut Context<Self>) {
-        self.profiles.edit_game(game, |profile| profile.favorite = !profile.favorite);
-        cx.emit(TrainerEvent::Changed(game.clone()));
-        cx.notify();
-    }
-
-    /// The map's TELEPORT HEIGHT for the game, as kept (not a number is 0). Only the map shows it: no `TrainerEvent`.
-    pub fn set_teleport_lift(&mut self, game: &GameId, lift: f64) -> f64 {
-        let lift = if lift.is_finite() { lift } else { 0. };
-        self.profiles.edit_game(game, |profile| profile.teleport_lift = (lift != 0.).then_some(lift));
-        lift
-    }
-
-    /// The game's own overlay mode; `None`: the OVERLAY tab's.
-    pub fn set_overlay(&mut self, game: &GameId, mode: Option<OverlayMode>, cx: &mut Context<Self>) {
-        self.profiles.edit_game(game, |profile| profile.set_overlay(mode));
         cx.emit(TrainerEvent::Changed(game.clone()));
         cx.notify();
     }
@@ -321,12 +336,13 @@ impl Trainers {
     pub fn run_opened(&mut self, game: &GameId, cx: &mut Context<Self>) -> Option<Values> {
         cx.notify();
         let trainer = self.shelf.sheet(game)?.trainer.clone();
-        self.profiles.edit_run(game, &trainer, run::opened)
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        self.profiles.edit_run(game, &trainer, |game, trainer| run::opened(game, trainer, now))
     }
 
     /// Keeps a run's time and what it leaves on.
     pub fn run_closed(&mut self, game: &GameId, secs: u64, cx: &mut Context<Self>) {
-        match self.shelf.sheet(game).map(|sheet| (sheet.trainer.clone(), sheet.live_values())) {
+        match self.shelf.sheet(game).map(|sheet| (sheet.trainer.clone(), sheet.left())) {
             Some((trainer, left)) => self.profiles.edit_run(game, &trainer, |game, trainer| run::closed(game, trainer, secs, Some(left))),
             // The caches were cleared: only the time is kept.
             None => self.profiles.edit_game(game, |game| run::closed(game, &mut TrainerProfile::default(), secs, None)),
@@ -343,8 +359,8 @@ impl Trainers {
         if game.support == Support::NoTrainer || self.shelf.is_current(&game.id, &stamp) {
             return;
         }
-        // One task per game, trainer and release: a second open while it runs changes nothing.
-        let key = (game.id.clone(), offer.id.clone(), stamp.version.clone());
+        // One task per game and stamp: a second open while it runs changes nothing.
+        let key = (game.id.clone(), stamp.clone());
         if !self.loading.insert(key.clone()) {
             return;
         }
@@ -355,7 +371,7 @@ impl Trainers {
                 trainers
                     .update(cx, |trainers, cx| {
                         // Its copies would show over the trainer or release chosen meanwhile.
-                        if trainers.replaced(&id, &trainer_id, &stamp, cx) {
+                        if trainers.replaced(&id, &stamp, cx) {
                             return;
                         }
                         match snapshot {
@@ -383,7 +399,7 @@ impl Trainers {
                 .update(cx, |trainers, cx| {
                     trainers.loading.remove(&key);
                     // The trainer or release chosen meanwhile has its own load.
-                    if trainers.replaced(&id, &trainer_id, &stamp, cx) {
+                    if trainers.replaced(&id, &stamp, cx) {
                         return;
                     }
                     cx.emit(TrainerEvent::Changed(id.clone()));
@@ -410,16 +426,19 @@ impl Trainers {
         Stamp { version: chosen.cloned(), ..game.stamp.clone() }
     }
 
-    /// Another trainer than `trainer`, or another release than `stamp`'s, is in use for `game` now.
-    fn replaced(&self, game: &GameId, trainer: &Ref, stamp: &Stamp, cx: &App) -> bool {
-        self.superseded(game, trainer, cx) || self.chosen.get(trainer) != stamp.version.as_ref()
+    /// `game` asks for another copy than `stamp` now: another trainer, file (revision), build or release.
+    fn replaced(&self, game: &GameId, stamp: &Stamp, cx: &App) -> bool {
+        self.listed(game, cx).is_some_and(|game| self.asked(game) != *stamp)
     }
 
     /// Another trainer than `trainer` is in use for `game` now.
     fn superseded(&self, game: &GameId, trainer: &Ref, cx: &App) -> bool {
+        self.listed(game, cx).is_some_and(|game| game.stamp.trainer.as_ref() != Some(trainer))
+    }
+
+    fn listed<'a>(&self, game: &GameId, cx: &'a App) -> Option<&'a Game> {
         let library = self.library.read(cx);
-        let current = library.opened().filter(|open| open.id == *game).or_else(|| library.game(game));
-        current.is_some_and(|game| game.stamp.trainer.as_ref() != Some(trainer))
+        library.opened().filter(|open| open.id == *game).or_else(|| library.game(game)).map(|game| &**game)
     }
 
     /// Drops `game`'s copy of a trainer it no longer uses, unless a run holds it; whether a shown one went.

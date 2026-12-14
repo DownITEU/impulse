@@ -8,11 +8,12 @@ use std::{
 use client::Registry;
 use futures::{StreamExt, stream::BoxStream};
 use gpui_kit::{Context, Entity, EventEmitter, Task};
-use model::{Failure, SignIn};
+use model::{Failure, FailureKind, SignIn};
 
 use crate::{
     library::{Library, LibraryEvent},
     setup::{Setup, SetupEvent},
+    sources::{Sources, SourcesChanged},
 };
 
 const SHOWN_TRYING: Duration = Duration::from_millis(600);
@@ -33,7 +34,22 @@ pub struct Account {
 impl EventEmitter<SignedIn> for Account {}
 
 impl Account {
-    pub fn new(registry: Arc<Registry>, library: &Entity<Library>, setup: &Entity<Setup>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        registry: Arc<Registry>,
+        library: &Entity<Library>,
+        setup: &Entity<Setup>,
+        sources: &Entity<Sources>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        // The account source may be another, or none: what showed was the old one's.
+        cx.subscribe(sources, |account, _, changed: &SourcesChanged, cx| {
+            if changed.plays {
+                account.cancel(cx);
+                (account.user, account.failure) = (None, None);
+                account.reload(cx);
+            }
+        })
+        .detach();
         // A game's trainer needs the session: opening one while signed out asks again.
         cx.subscribe(library, |account, _, event: &LibraryEvent, cx| {
             if account.signed_out() && matches!(event, LibraryEvent::Opened) {
@@ -58,7 +74,7 @@ impl Account {
         self.user.as_ref()
     }
 
-    /// No session, as last asked.
+    /// No session, as last asked; never without an account source.
     pub fn signed_out(&self) -> bool {
         self.failure.is_some()
     }
@@ -112,6 +128,8 @@ impl Account {
                         SignIn::Account(user) => account.user = Some(user),
                         SignIn::Cleared => account.user = None,
                         SignIn::Confirming(asked) => account.confirming = asked,
+                        // No account source: nothing to sign in to.
+                        SignIn::Failed(failure) if failure.kind == FailureKind::Unsupported => {}
                         SignIn::Failed(failure) => failed = Some(failure),
                     }
                     cx.notify();
@@ -125,10 +143,14 @@ impl Account {
                 cx.background_executor().timer(left).await;
             }
             let _ = account.update(cx, |account, cx| {
-                if account.signed_out() && failed.is_none() {
-                    cx.emit(SignedIn);
+                // With no account source left the stream was cut short: it said nothing of the session.
+                if !account.registry.account_sources().is_empty() {
+                    if account.signed_out() && failed.is_none() {
+                        cx.emit(SignedIn);
+                    }
+                    account.failure = failed;
                 }
-                (account.failure, account.trying, account.confirming) = (failed, false, false);
+                (account.trying, account.confirming) = (false, false);
                 cx.notify();
             });
         });

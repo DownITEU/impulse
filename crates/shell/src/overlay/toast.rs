@@ -18,11 +18,12 @@ use tweak_ui::{
     widgets::{Shade, clipped, icon, panel, rule, text},
 };
 
-use super::{Layer, Slot, caps::key_hint};
+use super::{Layer, caps::key_hint};
 use crate::{
     map::{Face, KeptPictures, Maps, Picture, faint, fill, picture},
     ui::{assets::Icon, key, text::t},
 };
+use client::bindings::Global;
 
 // The card's width in a dock and in the window, borders out; the picture 16:9 across it.
 const WIDTH: f32 = 318.;
@@ -96,8 +97,8 @@ impl NearbyToast {
         }
     }
 
-    fn key_hint(&self, slot: Slot, id: &'static str, label: Key, live: bool, cx: &Context<Self>) -> Option<AnyElement> {
-        key_hint(&self.layer, slot, id, label, (self.docked, live), cx)
+    fn key_hint(&self, global: Global, id: &'static str, label: Key, live: bool, cx: &Context<Self>) -> Option<AnyElement> {
+        key_hint(&self.layer, global, id, label, (self.docked, live), cx)
     }
 }
 
@@ -131,10 +132,10 @@ impl Render for NearbyToast {
         let marks = !live || self.maps.read(cx).marks_nearby(cx);
         let hints: Vec<_> = match settings.hotkey {
             true => [
-                marks.then(|| self.key_hint(Slot::MarkNearby, "nearby-found", key::MAP_MARK_FOUND, live, cx)).flatten(),
-                self.key_hint(Slot::ShowNearby, "nearby-show", key::MAP_SHOW_ON_MAP, live, cx),
+                marks.then(|| self.key_hint(Global::MarkNearby, "nearby-found", key::MAP_MARK_FOUND, live, cx)).flatten(),
+                self.key_hint(Global::ShowNearby, "nearby-show", key::MAP_SHOW_ON_MAP, live, cx),
                 (!live || self.maps.read(cx).teleports_nearby(cx))
-                    .then(|| self.key_hint(Slot::TeleportNearby, "nearby-teleport", key::MAP_TELEPORT, live, cx))
+                    .then(|| self.key_hint(Global::TeleportNearby, "nearby-teleport", key::MAP_TELEPORT, live, cx))
                     .flatten(),
             ]
             .into_iter()

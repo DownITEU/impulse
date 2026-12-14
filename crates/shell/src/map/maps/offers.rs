@@ -23,7 +23,7 @@ impl Maps {
             (self.game, self.asked, self._offers) = (id, None, Task::ready(()));
             self.discovered.clear();
         }
-        self.native = game.as_ref().map_or_else(Vec::new, |game| game.source.maps.clone());
+        self.native = game.as_ref().map_or_else(Vec::new, |game| game.maps().to_vec());
         let locale = content_locale(cx);
         let ready = self.titles.read(cx).ready(&locale);
         if !ready && self.asked.as_ref().is_some_and(|(_, asked)| *asked != locale) {

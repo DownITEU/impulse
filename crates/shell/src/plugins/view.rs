@@ -140,8 +140,6 @@ impl Render for PluginsView {
         let warning =
             callout(Role::Warning, t(cx, key::ALPHA)).description(t(cx, key::PLUGINS_ALPHA_HINT)).glyph(Icon::Warn.path()).my(tk.u(2.5));
         v_flex()
-            .px(tk.u(4.5))
-            .py(tk.u(1.5))
             .child(warning)
             .child(install)
             .children(failure.map(|failure| drawn(Text::Meta, why(cx, &failure), cx).pt(tk.u(2.5)).text_color(tk.color.danger.ink)))

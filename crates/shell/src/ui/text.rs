@@ -10,6 +10,7 @@ use std::{
     },
 };
 
+use chrono::Datelike;
 use gpui_kit::{App, Global, SharedString};
 use i18n::{Arg, Catalog, Key, Language};
 use model::{Failure, FailureKind, Files, Locale, SourceId, Text};
@@ -157,6 +158,25 @@ pub fn tf(cx: &App, key: Key, args: &[(&str, Arg)]) -> SharedString {
     cx.global::<Texts>().formatted(key, args)
 }
 
+pub fn played(secs: u64, cx: &App) -> SharedString {
+    match secs {
+        0..3600 => tf(cx, key::TRAINER_PLAYED_MIN, &[("count", Arg::Num((secs / 60) as f64))]),
+        _ => {
+            let hours = secs as f64 / 3600.;
+            tf(cx, key::TRAINER_PLAYED_HOURS, &[("hours", Arg::Str(&digits(cx, &format!("{hours:.1}")))), ("count", Arg::Num(hours))])
+        }
+    }
+}
+
+/// A Unix time's day in the local calendar.
+pub fn day(cx: &App, secs: u64) -> Option<SharedString> {
+    let day = chrono::DateTime::from_timestamp(secs.try_into().ok()?, 0)?.with_timezone(&chrono::Local);
+    // The year as text: a number would take the language's thousands mark.
+    let year = day.year().to_string();
+    let args = [("day", Arg::Num(day.day().into())), ("month", Arg::Num(day.month().into())), ("year", Arg::Str(&year))];
+    Some(tf(cx, key::DAY, &args))
+}
+
 /// A number as Rust prints it (`,` between thousands, `.` before decimals) with the language's marks.
 pub fn digits(cx: &App, printed: &str) -> String {
     cx.global::<Texts>().digits(printed)
@@ -183,7 +203,7 @@ fn size(bytes: u64) -> (String, usize) {
 
 /// The app's own message as a `Text`, for what a source would say.
 pub fn app_text(key: Key) -> Text {
-    Text::key(&SourceId::app(), key.0)
+    Text::app(key.0)
 }
 
 pub fn text(cx: &App, text: &Text) -> SharedString {

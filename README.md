@@ -5,8 +5,8 @@
 <h1 align="center">Impulse</h1>
 
 <p align="center">
-  Impulse is a lightweight alternative Windows client for game trainers.<br>
-  Use hotkeys, an overlay, or your phone to control your trainer without switching out of the game.
+  Impulse is a lightweight alternative Windows client for game trainers and Cheat Engine tables.<br>
+  Use hotkeys, an overlay, or your phone to control them without switching out of the game.
 </p>
 
 <p align="center">
@@ -28,8 +28,8 @@
 
 ## Usage
 
-1. On Windows 10 or 11 (x64), download `Impulse.zip` from the [latest release](https://github.com/tweak-for-me/impulse/releases/latest), take `Impulse.exe` out of it, run it and follow the steps in the app. They set up Wand (WeMod), the trainer source in the current release, and your sign-in. Impulse ships no Wand binaries.
-2. Pick a game from your library, or add its executable with **+ Add**. Click **Launch + Attach** to start the game and trainer or attach to a game that's already running.
+1. On Windows 10 or 11 (x64), download `Impulse.zip` from the [latest release](https://github.com/tweak-for-me/impulse/releases/latest), take `Impulse.exe` out of it, run it and follow the steps in the app. First pick what Impulse runs: Wand (WeMod) trainers, Cheat Engine tables, or both. Then it sets up each one: Wand with your sign-in, Cheat Engine from your own install. Impulse ships no Wand binaries.
+2. Pick a game from your library, or add its executable with **+ Add**. Click **Launch + Attach** to start the game and trainer or attach to a game that's already running. With a Cheat Engine table, click **Start game**, then **Attach** once the game runs.
 
 > [!TIP]
 > **Overlay:** press **Ctrl+Shift+O** while your game is in front.
@@ -71,6 +71,7 @@ The overlay works inside the game's own picture only. In some Vulkan games, such
 
 - **Keep your usual controls.** Import your hotkeys, set your own, or limit them to the active game. Pin favorite mods and save sets of values as collections.
 - **Stay in the game.** Put your mods, map, minimap, and session in movable overlay panels, or control the trainer from your phone. On supported maps you can see your live position and heading, mark places, and teleport.
+- **Bring your own cheat tables.** Import a Cheat Engine table (`.CT`) as a game's trainer and use it like any other: hotkeys, overlay, phone. It runs through your own Cheat Engine install, hidden in the background. Tables are for single-player games only.
 - **Keep the footprint small.** The native app is built for low memory use. Previously opened content is cached locally, trainer files download on first use, and closing the window can send it to the tray.
 
 ## Screenshots

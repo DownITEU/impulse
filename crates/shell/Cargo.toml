@@ -11,10 +11,12 @@ workspace = true
 capture.workspace = true
 client.workspace = true
 disk.workspace = true
+fetch.workspace = true
 firewall.workspace = true
 i18n.workspace = true
 journal.workspace = true
 keyhook.workspace = true
+logo.workspace = true
 model.workspace = true
 sound.workspace = true
 topmost.workspace = true
@@ -25,6 +27,7 @@ updater.workspace = true
 video.workspace = true
 
 anyhow.workspace = true
+chrono = { workspace = true, features = ["clock"] }
 blocking.workspace = true
 futures.workspace = true
 gpui-kit.workspace = true

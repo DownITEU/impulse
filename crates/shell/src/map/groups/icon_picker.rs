@@ -5,8 +5,7 @@ use std::rc::Rc;
 
 use client::map::state::{Face, IconRef, Link};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, PathPromptOptions, Render, SharedString, Stateful, Subscription, Toggled, Window,
-    base::Align,
+    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Stateful, Subscription, Toggled, Window,
     component::{
         h_flex,
         input::{InputEvent, InputState},
@@ -18,9 +17,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, tokens,
-    widgets::{
-        Popover, PopoverHandle, Press, Size, Tipped, Variant, WithTip, button, eyebrow, popover, pressable, text_field, tip, toggle,
-    },
+    widgets::{Popover, PopoverHandle, Press, Size, Tipped, Variant, WithTip, button, eyebrow, pressable, text_field, tip, toggle},
 };
 
 use crate::{
@@ -28,7 +25,12 @@ use crate::{
         board::{Board, Target},
         markers::{Images, legible},
     },
-    ui::{input::input, key, select::select_face, text::t},
+    ui::{
+        input::{Pick, ask_paths, input},
+        key,
+        select::{self, Picker, select_face},
+        text::t,
+    },
 };
 
 const WIDTH: f32 = 284.;
@@ -75,38 +77,12 @@ impl IconPicker {
 
     /// The icon select, `shown` on its face, and the picker it opens, for the pin whose card is open.
     pub fn popover(picker: &Entity<Self>, shown: impl IntoElement, cx: &App) -> Popover {
-        let (held, changed) = (picker.clone(), picker.downgrade());
-        popover(t(cx, key::MAP_ICON_PICK), select_face("map-icon", shown, cx), move |handle, _, cx| {
-            held.update(cx, |picker, _| picker.handle = Some(handle.clone()));
-            held
-        })
-        .align(Align::Start)
-        .tight()
-        .on_open_change(move |open, window, cx| {
-            let changed = changed.clone();
-            // A close comes from inside the picker's own update too (`dismiss`).
-            match open {
-                true => _ = changed.update(cx, |picker, cx| picker.opened(true, window, cx)),
-                false => window.defer(cx, move |window, cx| _ = changed.update(cx, |picker, cx| picker.opened(false, window, cx))),
-            }
-        })
-    }
-
-    fn opened(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.target = open.then(|| (self.aim)(self.board.read(cx))).flatten();
-        if open {
-            self.query.update(cx, |query, cx| query.set_value("", window, cx));
-            drop_images(&mut self.images, window);
-        } else {
-            self.handle = None;
-        }
+        select::picker(picker, t(cx, key::MAP_ICON_PICK), select_face("map-icon", shown, cx))
     }
 
     /// Closes the popover: the card it was for is gone or shows another pin.
     pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(handle) = self.handle.take() {
-            handle.close(window, cx);
-        }
+        self.close_popover(window, cx);
         self.target = None;
     }
 
@@ -124,11 +100,9 @@ impl IconPicker {
         self.dismiss(window, cx);
         self.picks += 1;
         let (picks, board) = (self.picks, self.board.downgrade());
-        let prompt = Some(t(cx, key::MAP_ICON_UPLOAD));
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter: None });
+        let picked = ask_paths(Pick::File, key::MAP_ICON_UPLOAD, None, cx);
         cx.spawn(async move |picker, cx| {
-            let Ok(Ok(Some(mut files))) = picked.await else { return };
-            let Some(file) = files.pop() else { return };
+            let Some(file) = picked.await.pop() else { return };
             let Ok(kept) = board.update(cx, |board, cx| board.import_icon(target.clone(), file, cx)) else { return };
             let Some(icon) = kept.await else { return };
             _ = picker.update(cx, |picker, cx| {
@@ -177,6 +151,20 @@ pub fn named(board: &Board, icon: Option<&IconRef>, cx: &App) -> SharedString {
 pub fn drop_images(images: &mut Images, window: &mut Window) {
     for image in images.clear() {
         let _ = window.drop_image(image);
+    }
+}
+
+impl Picker for IconPicker {
+    fn handle(&mut self) -> &mut Option<PopoverHandle> {
+        &mut self.handle
+    }
+
+    fn opened(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.target = open.then(|| (self.aim)(self.board.read(cx))).flatten();
+        if open {
+            self.query.update(cx, |query, cx| query.set_value("", window, cx));
+            drop_images(&mut self.images, window);
+        }
     }
 }
 

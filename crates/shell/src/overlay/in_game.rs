@@ -10,10 +10,10 @@ use std::{
 };
 
 use blocking::unblock;
-use client::{Registry, library::GameId, profile::OverlayMode};
+use client::{Registry, profile::OverlayMode};
 use futures::StreamExt;
 use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, MirrorFrame, Task, WeakEntity};
-use model::{Canvas, CanvasEvent, Cursor, Failure, Layers, Process, Rect, Texture};
+use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Layers, Process, Rect, Texture};
 
 use crate::{
     run::{RunEvent, Runs},
@@ -137,7 +137,7 @@ impl InGame {
                 in_game.remode(cx);
                 in_game.enter(cx);
             }
-            RunEvent::Pressed(_) => {}
+            RunEvent::Pressed(_) | RunEvent::Seen | RunEvent::Refusals => {}
             RunEvent::Starting | RunEvent::Failed | RunEvent::Stopping | RunEvent::Ended => {
                 in_game.remode(cx);
                 in_game.leave(cx)
@@ -169,7 +169,12 @@ impl InGame {
     /// The live game's overlay: its own mode, else the app's; under Wine never over the game, where no window works.
     fn mode(&self, cx: &App) -> OverlayMode {
         let own = self.runs.read(cx).live().and_then(|game| self.trainers.read(cx).game_profile(game).overlay());
-        let app = if self.settings.read(cx).prefs().overlay_in_game() { OverlayMode::InGame } else { OverlayMode::Over };
+        Self::preferred(own, self.settings.read(cx))
+    }
+
+    /// The mode selected for a game, before any runtime fallback.
+    pub fn preferred(own: Option<OverlayMode>, settings: &Settings) -> OverlayMode {
+        let app = if settings.prefs().overlay_in_game() { OverlayMode::InGame } else { OverlayMode::Over };
         match own.unwrap_or(app) {
             OverlayMode::Over if client::wine() => OverlayMode::InGame,
             mode => mode,
@@ -289,7 +294,11 @@ impl InGame {
             return;
         }
         let runs = self.runs.read(cx);
-        let (Some(game), Some(process)) = (runs.live().and_then(GameId::game), runs.process().cloned()) else { return };
+        let Some(process) = runs.process().cloned() else { return };
+        let Some(game) = runs.live_record(cx) else {
+            // No source draws in a game no catalog names.
+            return self.arrived(self.generation, Err(Failure::new(FailureKind::Unsupported)), cx);
+        };
         self.asking = true;
         let bound = self.entered.as_ref() == Some(&process);
         let (generation, registry, pid, entering) = (self.generation, self.registry.clone(), process.pid, process.clone());

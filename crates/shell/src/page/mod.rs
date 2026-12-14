@@ -1,38 +1,47 @@
 //! The combined page: the title bar, the installed games, the open game's pane and the status
 //! bar. It makes the slices' entities and lays out their views; over a game the overlay's `Hud` takes its place.
 
-mod disclaimer;
+mod code_notice;
 mod header;
 mod hero;
 mod hosted;
+mod import_dialog;
+mod keys;
+mod list;
 mod pane;
 mod setup_notice;
 mod signed_out;
 mod status;
+mod tables;
 mod trouble_notice;
 mod update_notice;
 
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
-use client::{Registry, library::Game, storage::Paths};
+use self::tables::{OpenSources, TableSelect};
+
+use client::{Registry, library::Holds, storage::Paths};
 use gpui_kit::{
-    App, Context, Entity, IntoElement, KeystrokeEvent, Modifiers, Render, ScrollHandle, StyleRefinement, Window,
+    App, Context, Entity, IntoElement, Render, StyleRefinement, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
     px,
 };
-use tweak_ui::widgets::Dialogs;
 
 use crate::{
     about::AboutView,
     account::Account,
+    agreements::Agreements,
     cheats::CheatList,
     crash,
+    drop::{Covered, Drops},
+    engines::Engines,
+    first_run::{FirstRun, FirstRunView, Parts, SignIn},
     help::{Bridge, Help},
     hotkeys::{HotkeySettings, Hotkeys},
     input::Input,
-    library::{GamePicker, Library, Marks, Sidebar, sidebar_edge},
+    library::{Above, GamePicker, Library, Sidebar, TablesList, sidebar_edge},
     log_view::{LogEvent, LogView},
     map::{MapEvent, MapView, Maps},
     overlay::{Entered, Hud, InGame, Layer, OverlaySettings, pin_caps},
@@ -40,7 +49,7 @@ use crate::{
     remote::{Remote, RemoteView, Serve},
     resources::{Resources, ResourcesEvent, ResourcesView},
     run::{Ask, Elevation, RunEvent, Runs},
-    settings::{Folders, Looked, Settings, SettingsView, Tabs},
+    settings::{FolderSet, Folders, Looked, PrefsFile, Settings, SettingsLink, SettingsTab, SettingsView, Tabs},
     setup::Setup,
     sounds::{Cues, SoundsView},
     sources::Sources,
@@ -49,10 +58,12 @@ use crate::{
     trainer::{TrainerEvent, Trainers},
     update::{UpdatePanel, Updates},
 };
-use disclaimer::Disclaimer;
-use header::{header, search_box};
+use code_notice::CodeNotice;
+use header::{bare_header, header, pulse, search_box};
 use hero::Hero;
 use hosted::HostedGame;
+use import_dialog::ImportDialog;
+use pane::Pane;
 use setup_notice::SetupNotice;
 use signed_out::SignedOut;
 use status::status_bar;
@@ -66,11 +77,12 @@ pub struct Page {
     hotkeys: Entity<Hotkeys>,
     sidebar: Entity<Sidebar>,
     picker: Entity<GamePicker>,
-    settings: Entity<Settings>,
     settings_view: Entity<SettingsView>,
+    pane: Entity<Pane>,
     /// None in a build without the remote panel's server.
     remote_view: Option<Entity<RemoteView>>,
     help: Entity<Help>,
+    drops: Entity<Drops>,
     /// Impulse runs as administrator.
     elevated: bool,
     _tray: Entity<TrayIcon>,
@@ -83,16 +95,18 @@ pub struct Page {
     resources: Entity<Resources>,
     cheat_list: Entity<CheatList>,
     hero: Entity<Hero>,
-    /// The open game's pane: the hero's bar stays over it.
-    scroll: ScrollHandle,
     updates: Entity<Updates>,
     // The notices open their own dialogs; the page keeps the last of the chain, which holds those before it. The
     // header opens the sign-in again.
     signed_out: Entity<SignedOut>,
+    /// Up on a first start, over the whole window until Finish.
+    first_run: Entity<FirstRun>,
+    first_run_view: Entity<FirstRunView>,
     _update_notice: Entity<UpdateNotice>,
     _hosted: Option<Entity<HostedGame>>,
     _cues: Entity<Cues>,
     _sources: Entity<Sources>,
+    _import_dialog: Entity<ImportDialog>,
 }
 
 /// What the app gives the window besides the registry and the plugins.
@@ -101,6 +115,9 @@ pub struct Provided {
     pub serve: Option<Serve>,
     pub elevation: Elevation,
     pub cloud: CloudSync,
+    pub engines: Arc<client::engines::Engines>,
+    /// Loaded before the engines were composed.
+    pub prefs: PrefsFile,
 }
 
 impl Page {
@@ -112,22 +129,39 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let Provided { serve, elevation, cloud } = provided;
+        let Provided { serve, elevation, cloud, engines, prefs } = provided;
         let sources = cx.new(|cx| Sources::new(&registry, cx));
-        let settings = cx.new(|cx| Settings::new(&paths, registry.clone(), &sources, cx));
+        let settings = cx.new(|cx| Settings::new(prefs, &paths, registry.clone(), &sources, cx));
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        let disclaimer = cx.new(|cx| Disclaimer::new(settings.clone(), registry.clone(), window, cx));
+        let switches = cx.new(|_| Engines::new(engines.clone()));
+        let first_start = settings.read(cx).first_start();
+        let first_run = cx.new(|cx| FirstRun::new(first_start, switches.clone(), cx));
+        cx.observe(&first_run, |_, _, cx| cx.notify()).detach();
+        let agreements =
+            cx.new(|cx| Agreements::new(settings.clone(), registry.clone(), &sources, switches.clone(), first_run.clone(), window, cx));
         let setup = cx.new(|cx| Setup::new(registry.clone(), &sources, cx));
-        let folders = cx.new(|cx| Folders::new(registry.clone(), &setup, cx));
-        let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), cx));
+        let folders = cx.new(|cx| Folders::new(registry.clone(), &setup, &sources, cx));
+        let read = setup.downgrade();
+        cx.subscribe(&folders, move |_, _, _: &FolderSet, cx| _ = read.update(cx, |setup, cx| setup.read(cx))).detach();
+        let holds = Holds::default();
+        let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, switches.clone(), holds.clone(), cx));
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
-        let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, cx));
+        let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, &sources, cx));
         cx.observe(&account, |_, _, cx| cx.notify()).detach();
-        let setup_notice = cx.new(|cx| SetupNotice::new(setup, disclaimer, window, cx));
-        let signed_out = cx.new(|cx| SignedOut::new(account.clone(), setup_notice.clone(), registry.clone(), window, cx));
-        let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, cx));
+        let setup_notice = cx.new(|cx| SetupNotice::new(setup.clone(), agreements, first_start, window, cx));
+        let signed_out = cx.new(|cx| SignedOut::new(account.clone(), setup_notice.clone(), registry.clone(), first_start, window, cx));
+        let first_run_view = {
+            let signed_out = signed_out.clone();
+            let sign_in: SignIn = Rc::new(move |window, cx| signed_out.update(cx, |notice, cx| notice.open(window, cx)));
+            let (settings, registry, engines) = (settings.clone(), registry.clone(), switches.clone());
+            let parts =
+                Parts { settings, registry, engines, setup: setup.clone(), folders: folders.clone(), account: account.clone(), sign_in };
+            cx.new(|cx| FirstRunView::new(first_run.clone(), parts, window, cx))
+        };
+        let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, &sources, cx));
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
-        let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), elevation.resume, elevation.restart, cx));
+        let import_dialog = cx.new(|cx| ImportDialog::new(library.clone(), trainers.clone(), setup_notice.clone(), window, cx));
+        let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), engines, holds, elevation.resume, elevation.restart, cx));
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
         let hosted = elevation.hosted.map(|game| cx.new(|cx| HostedGame::new(game, signed_out.clone(), account.clone(), runs.clone(), cx)));
         crash::watch(&runs, cx);
@@ -138,7 +172,9 @@ impl Page {
         cx.observe(&maps, |_, _, cx| cx.notify()).detach();
         let resources = cx.new(|cx| Resources::new(registry.clone(), &paths, &sources, maps.clone(), cx));
         let plugins = cx.new(|cx| Plugins::new(plugins, cx));
-        let sync = cx.new(|cx| Syncer::new(cloud.store, cloud.account, maps.clone(), settings.clone(), &paths, cx));
+        let input = cx.new(|cx| Input::new(&runs, cx));
+        let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input.clone(), window, cx));
+        let sync = cx.new(|cx| Syncer::new(cloud.store, cloud.account, maps.clone(), hotkeys.clone(), settings.clone(), &paths, cx));
         cx.subscribe(&sync, |page, _, _: &FilesCame, cx| page.maps.update(cx, |maps, cx| maps.files_came(cx))).detach();
         // Only a source the page reads from reloads it: a plugin's answer cache must not stop a live trainer.
         let plays = registry.clone();
@@ -147,17 +183,23 @@ impl Page {
             ResourcesEvent::Cleared(_) => {}
         })
         .detach();
-        let picker = cx.new(|_| GamePicker::new(library.clone()));
-        let in_game = cx.new(|cx| InGame::new(registry.clone(), &runs, &settings, &trainers, cx));
-        let input = cx.new(|cx| Input::new(&runs, cx));
-        let layer = cx.new(|cx| Layer::new(&paths, &runs, &settings, input.clone(), in_game.clone(), window, cx));
         let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
-        let hero = cx.new(|cx| {
-            Hero::new(library.clone(), trainers.clone(), runs.clone(), ask.clone(), layer.clone(), picker.clone(), settings.clone(), cx)
-        });
-        let hotkeys = cx.new(|cx| Hotkeys::new(&paths, &library, trainers.clone(), runs.clone(), input, window, cx));
+        let (actions, game) = list::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
+        let above = Above { game, played: Box::new(list::history(trainers.clone())), pages: keys::settings_pages(cx.weak_entity()) };
+        let picker = cx.new(|_| GamePicker::new(library.clone(), above));
+        let drops = {
+            let page = cx.weak_entity();
+            let covered: Covered = Box::new(move |window, cx| page.upgrade().is_none_or(|page| page.read(cx).covered(window, cx)));
+            cx.new(|cx| Drops::new(library.clone(), runs.clone(), picker.clone(), covered, cx))
+        };
+        let in_game = cx.new(|cx| InGame::new(registry.clone(), &runs, &settings, &trainers, cx));
+        let layer = cx.new(|cx| Layer::new(&hotkeys, &runs, &settings, input, in_game.clone(), window, cx));
         cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
-        let pin_caps = pin_caps(&layer, &hotkeys, &trainers, cx);
+        let hero = cx.new(|cx| {
+            let (ask, layer, picker, settings, engines) = (ask.clone(), layer.clone(), picker.clone(), settings.clone(), switches.clone());
+            Hero::new(library.clone(), trainers.clone(), runs.clone(), ask, layer, picker, settings, engines, hotkeys.clone(), cx)
+        });
+        let pin_caps = pin_caps(&hotkeys, cx);
         let chip = cx.new(|cx| SyncChip::new(sync.clone(), cx));
         let map = cx.new(|cx| MapView::new(maps.clone(), &library, &paths, pin_caps, chip.clone().into(), window, cx));
         cx.subscribe_in(&map, window, |page, map, event: &MapEvent, window, cx| match event {
@@ -170,7 +212,6 @@ impl Page {
         .detach();
         let cheat_list =
             cx.new(|cx| CheatList::new(library.clone(), trainers.clone(), runs.clone(), hotkeys.clone(), picker.clone(), window, cx));
-        cx.observe(&cheat_list, |_, _, cx| cx.notify()).detach();
         let cues = cx.new(|cx| Cues::new(&runs, &trainers, &settings, cx));
         let updates = cx.new(|cx| Updates::new(settings.clone(), runs.clone(), &paths, cx));
         cx.observe(&updates, |_, _, cx| cx.notify()).detach();
@@ -179,19 +220,26 @@ impl Page {
         let update_panel = cx.new(|cx| UpdatePanel::new(updates.clone(), settings.clone(), cx));
         let resources_view = cx.new(|cx| ResourcesView::new(resources.clone(), hotkeys.clone(), sync.clone(), cx));
         let tabs = Tabs {
-            overlay: cx.new(|cx| OverlaySettings::new(layer.clone(), hotkeys.clone(), trainers.clone(), settings.clone(), cx)).into(),
+            overlay: cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), cx)).into(),
             hotkeys: cx.new(|cx| HotkeySettings::new(hotkeys.clone(), cx)).into(),
             sounds: cx.new(|cx| SoundsView::new(settings.clone(), cues.clone(), cx)).into(),
             resources: resources_view.clone().into(),
             sync: cx.new(|cx| SyncView::new(sync, cx)).into(),
             plugins: cx.new(|cx| PluginsView::new(plugins.clone(), window, cx)).into(),
             about: cx.new(|_| AboutView::new(update_panel.into())).into(),
+            tables: cx.new(|cx| TablesList::new(library.clone(), cx)).into(),
         };
-        let open_setup = move |window: &mut Window, cx: &mut App| setup_notice.update(cx, |notice, cx| notice.open(window, cx));
-        let settings_view = cx.new(|cx| SettingsView::new(settings.clone(), folders, tabs, open_setup, window, cx));
+        let settings_view = cx.new(|cx| SettingsView::new(settings.clone(), folders, switches, tabs, setup, window, cx));
         // The sync's chip beside the map, and the Resources row that names it, lead to its tab.
-        cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_sync(window, cx)).detach();
-        cx.subscribe_in(&resources_view, window, |page, _, _: &OpenSync, window, cx| page.open_sync(window, cx)).detach();
+        cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::SYNC, window, cx)).detach();
+        cx.subscribe_in(&resources_view, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::SYNC, window, cx)).detach();
+        let table_select = {
+            let page = cx.weak_entity();
+            let open_sources: OpenSources = Rc::new(move |window, cx| {
+                page.update(cx, |page, cx| page.open_at(SettingsLink::Tables, window, cx)).ok();
+            });
+            cx.new(|cx| TableSelect::new(library.clone(), trainers.clone(), runs.clone(), open_sources, cx))
+        };
         let remote_view = serve.map(|serve| {
             let owners = (library.clone(), trainers.clone(), runs.clone());
             let remote = cx.new(|cx| Remote::new(serve, settings.clone(), owners, &paths, cx));
@@ -213,10 +261,7 @@ impl Page {
             }),
         };
         let help = cx.new(|cx| Help::new(bridge, settings.clone(), window, cx));
-        let marks = {
-            let (trainers, runs) = (trainers.clone(), runs.clone());
-            move |cx: &App| Marks { favorites: trainers.read(cx).favorites().cloned().collect(), live: runs.read(cx).live().cloned() }
-        };
+        let marks = list::marks(trainers.clone(), runs.clone());
         let touring = {
             let help = help.clone();
             move |cx: &App| help.read(cx).touring(cx)
@@ -230,21 +275,46 @@ impl Page {
             })
             .detach();
             cx.subscribe(&runs, |sidebar: &mut Sidebar, _, event: &RunEvent, cx| {
-                if !matches!(event, RunEvent::Pressed(_)) {
+                if event.changes_state() {
                     sidebar.remark(cx);
                 }
             })
             .detach();
             cx.observe(&help, |_, _, cx| cx.notify()).detach();
-            Sidebar::new(library.clone(), settings.clone(), picker.clone(), marks, touring, window, cx)
+            Sidebar::new(library.clone(), settings.clone(), picker.clone(), marks, touring, actions, window, cx)
         });
-        cx.subscribe_in(&update_notice, window, |page, _, _: &Settled, window, cx| {
+        let pane = cx.new(|cx| {
+            let (library, trainers, runs, hotkeys, settings) =
+                (library.clone(), trainers.clone(), runs.clone(), hotkeys.clone(), settings.clone());
+            Pane::new(
+                library,
+                trainers,
+                runs,
+                hotkeys,
+                settings,
+                &maps,
+                map.clone(),
+                cheat_list.clone(),
+                hero.clone(),
+                table_select,
+                &sidebar,
+                cx,
+            )
+        });
+        // Held by the subscription: nothing else calls it.
+        let code_notice = cx.new(|cx| CodeNotice::new(library.clone(), runs.clone(), window, cx));
+        cx.subscribe_in(&update_notice, window, move |page, _, _: &Settled, window, cx| {
             page.help.update(cx, |help, cx| help.onboard(window, cx));
+            code_notice.update(cx, |notice, cx| notice.settle(window, cx));
         })
         .detach();
-        cx.subscribe(&settings_view, move |page, _, _: &Looked, cx| {
-            page.resources.update(cx, |resources, cx| resources.measure(cx));
-            plugins.update(cx, |plugins, cx| plugins.refresh(cx));
+        cx.subscribe(&settings_view, move |page, _, &Looked(tab), cx| {
+            setup_notice.update(cx, |notice, _| notice.inline(tab == Some(SettingsTab::Sources)));
+            match tab {
+                Some(SettingsTab::Resources) => page.resources.update(cx, |resources, cx| resources.measure(cx)),
+                Some(SettingsTab::Plugins) => plugins.update(cx, |plugins, cx| plugins.refresh(cx)),
+                _ => {}
+            }
         })
         .detach();
         let hud = cx.new(|cx| {
@@ -283,10 +353,10 @@ impl Page {
             library,
             trainers,
             runs,
-            settings,
             settings_view,
             remote_view,
             help,
+            drops,
             elevated: elevation.elevated,
             _tray: tray,
             layer,
@@ -297,20 +367,23 @@ impl Page {
             resources,
             cheat_list,
             hero,
-            scroll: ScrollHandle::new(),
+            pane,
             updates,
             signed_out,
+            first_run,
+            first_run_view,
             _update_notice: update_notice,
             _hosted: hosted,
             _cues: cues,
             _sources: sources,
+            _import_dialog: import_dialog,
         }
     }
 
-    /// Settings on its SYNC tab; not over a game, where a dialog of the window would hide behind it.
-    fn open_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Over a game a dialog of the window would hide behind it.
+    fn open_at(&mut self, link: SettingsLink, window: &mut Window, cx: &mut Context<Self>) {
         if !self.layer.read(cx).is_over() {
-            self.settings_view.update(cx, |view, cx| view.open_sync(window, cx));
+            self.settings_view.update(cx, |view, cx| view.open_at(link, window, cx));
         }
     }
 
@@ -324,13 +397,14 @@ impl Page {
         &self.help
     }
 
+    /// What a file dragged over the window would do, which `Root` draws over the page.
+    pub fn drops(&self) -> &Entity<Drops> {
+        &self.drops
+    }
+
     /// Whether the page is over a game: `Root` draws no stage then.
     pub fn layer(&self) -> &Entity<Layer> {
         &self.layer
-    }
-
-    fn game(&self, cx: &App) -> Option<Arc<Game>> {
-        self.library.read(cx).opened().cloned()
     }
 
     /// The open map shows over the page; over a game it is in a dock.
@@ -341,6 +415,7 @@ impl Page {
     /// Closes what lies over the page: its menus, dialogs and the log.
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hero.update(cx, |hero, cx| hero.close(cx));
+        self.sidebar.update(cx, |sidebar, cx| sidebar.close(cx));
         self.help.update(cx, |help, cx| help.close(window, cx));
         self.picker.update(cx, |picker, cx| picker.dismiss(window, cx));
         self.settings_view.update(cx, |view, cx| view.close(window, cx));
@@ -362,33 +437,6 @@ impl Page {
         self.trainers.update(cx, |trainers, cx| trainers.clear(cx));
         cx.notify();
     }
-
-    /// Ctrl+K (the search), Ctrl+F (the mods' filter) and F1 (HELP), seen whatever has the focus (a key nobody binds
-    /// reaches no element then); not over the game, a dialog or a tour.
-    fn keys(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let keystroke = &event.keystroke;
-        let control = keystroke.modifiers == Modifiers::control();
-        let help = keystroke.key == "f1" && !keystroke.modifiers.modified();
-        let (search, filter) = (control && keystroke.key == "k", control && keystroke.key == "f");
-        if !(search || filter || help) {
-            return;
-        }
-        let covered = Dialogs::of(window, cx).is_some_and(|dialogs| dialogs.any_open(cx))
-            || self.help.read(cx).touring(cx)
-            || self.log.read(cx).is_open()
-            || self.layer.read(cx).is_over()
-            || self.map_modal(cx);
-        if covered {
-            return;
-        }
-        if search {
-            self.picker.update(cx, |picker, cx| picker.find(window, cx));
-        } else if filter {
-            self.cheat_list.update(cx, |list, cx| list.find(window, cx));
-        } else {
-            self.help.update(cx, |help, cx| help.open(window, cx));
-        }
-    }
 }
 
 impl Render for Page {
@@ -396,11 +444,21 @@ impl Render for Page {
         if self.layer.read(cx).is_over() {
             return self.hud.clone().into_any_element();
         }
+        // Only the window's buttons: what the rest of the page does waits for Finish.
+        if self.first_run.read(cx).is_up() {
+            return v_flex()
+                .relative()
+                .size_full()
+                .child(bare_header(window, cx))
+                .child(div().flex_1().min_h_0().child(self.first_run_view.clone()))
+                .child(pulse(cx))
+                .into_any_element();
+        }
         v_flex()
             .relative()
             .size_full()
             .child(header(
-                search_box(self.library.read(cx), &self.picker, cx),
+                search_box(&self.picker, cx),
                 self.account.read(cx),
                 &self.signed_out,
                 &self.settings_view,
@@ -418,7 +476,7 @@ impl Render for Page {
                     .child(
                         self.sidebar.clone().cached(StyleRefinement::default().w(px(self.sidebar.read(cx).width(cx))).h_full().flex_none()),
                     )
-                    .child(self.pane(window, cx))
+                    .child(self.pane.clone().cached(StyleRefinement::default().flex_1().min_w_0().h_full()))
                     // After the pane, whose hitboxes would cover it.
                     .children(sidebar_edge(&self.sidebar, cx))
                     .when(self.log.read(cx).is_open(), |body| {
@@ -434,6 +492,7 @@ impl Render for Page {
                 self.hotkeys.read(cx),
                 cx,
             ))
+            .child(pulse(cx))
             .into_any_element()
     }
 }

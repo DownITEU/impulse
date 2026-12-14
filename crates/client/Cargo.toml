@@ -13,6 +13,7 @@ disk.workspace = true
 fetch.workspace = true
 launchers.workspace = true
 model.workspace = true
+pe.workspace = true
 
 anyhow.workspace = true
 blocking.workspace = true
@@ -20,7 +21,7 @@ blocking.workspace = true
 flate2.workspace = true
 futures.workspace = true
 getrandom.workspace = true
-image = { workspace = true, features = ["jpeg"] }
+image = { workspace = true, features = ["ico", "jpeg", "png"] }
 log.workspace = true
 rustc-hash.workspace = true
 serde = { workspace = true, features = ["derive", "rc"] }

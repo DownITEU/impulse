@@ -20,7 +20,7 @@ use super::pack_badge;
 use crate::{
     map::group,
     ui::{
-        dialog::card,
+        dialog::headed,
         key,
         text::{t, tf},
     },
@@ -70,7 +70,7 @@ pub fn details(pack: Rc<Pack>, map: &Map, compare: Option<OnCompare>, cx: &App) 
         let (tk, about) = (tokens(cx), &pack.about);
         let who = h_flex()
             .gap(tk.u(2.))
-            .child(pack_badge(&pack, cx))
+            .child(pack_badge(&pack))
             .child(clipped("pack-details-name", Text::Name, about.name.clone()).flex_1().min_w_0().text_color(tk.color.text_1))
             .child(text(Text::Meta, about.author.clone(), cx).text_color(tk.color.text_3));
         let words = (!about.description.is_empty()).then(|| text(Text::Body, about.description.clone(), cx).text_color(tk.color.text_2));
@@ -93,7 +93,7 @@ pub fn details(pack: Rc<Pack>, map: &Map, compare: Option<OnCompare>, cx: &App) 
                 });
             h_flex().justify_end().px(tk.u(4.)).pb(tk.u(4.)).child(press)
         });
-        card(t(cx, key::MAP_PACK_CHANGES), WIDTH, Some(handle), v_flex().child(list).children(compare), cx)
+        headed(t(cx, key::MAP_PACK_CHANGES), WIDTH, Some(handle), v_flex().child(list).children(compare), cx)
     })
 }
 
@@ -103,7 +103,7 @@ fn kind(at: usize, title: Key, rows: &[Row], cx: &App) -> Stateful<Div> {
     let lines = rows.iter().enumerate().map(|(index, (new, name, count))| {
         h_flex()
             .gap(tk.u(2.))
-            .when(*new, |line| line.child(badge(t(cx, key::MAP_NEW), Role::Accent, cx)))
+            .when(*new, |line| line.child(badge(t(cx, key::MAP_NEW), Role::Accent)))
             .child(clipped(("line", index), Text::Name, name.clone()).flex_1().min_w_0().text_color(tk.color.text_2))
             .child(text(Text::Meta, count.clone(), cx).text_color(tk.color.text_3))
     });

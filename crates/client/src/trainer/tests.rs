@@ -1,7 +1,7 @@
 use std::{fs, sync::Arc, time::Duration};
 
 use futures::future::BoxFuture;
-use model::{Args, Attach, Cheat, Failure, FailureKind, Kind, Launch, Pick, Plan, Ref, Runner, Target, Trainer};
+use model::{Args, Attach, Cheat, Failure, FailureKind, Kind, Launch, Pick, Plan, Ref, Runner, Shown, Target, Trainer};
 
 use super::{PINNED, Sheet, Shelf, Span, Step, Values, changes, round_to, settle, step};
 use crate::{
@@ -23,6 +23,8 @@ pub(crate) fn cheat(id: &str, kind: Kind, args: Args) -> Cheat {
         hotkeys: Vec::new(),
         instructions: None,
         description: None,
+        parent: None,
+        shown: Shown::default(),
     }
 }
 
@@ -65,7 +67,7 @@ fn a_selection_wraps_and_an_empty_one_does_nothing() {
 fn a_toggle_flips_a_button_presses_and_an_unknown_does_nothing() {
     assert_eq!(step(&cheat("god", Kind::Toggle, Args::default()), 0., 0), Some(Step::Set(1.)));
     assert_eq!(step(&cheat("god", Kind::Toggle, Args::default()), 1., 0), Some(Step::Set(0.)));
-    assert_eq!(step(&cheat("heal", Kind::Button, Args { pressed: 7., ..Args::default() }), 0., 0), Some(Step::Press(7.)));
+    assert_eq!(step(&cheat("heal", Kind::Button, Args { pressed: 7., ..Args::default() }), 0., 0), Some(Step::Press));
     assert_eq!(step(&cheat("odd", Kind::Unknown, Args::default()), 0., 0), None);
 }
 
@@ -122,13 +124,17 @@ fn stamp(build: u32) -> Stamp {
 }
 
 fn game(id: &str) -> GameId {
-    GameId::of(&Ref::parse(&format!("s:{id}")).unwrap())
+    GameId::record(&Ref::parse(&format!("s:{id}")).unwrap())
 }
 
 fn sheet_of(build: u32, profile: &TrainerProfile) -> Sheet {
+    let cheats = vec![Cheat { category: "player".into(), ..cheat("god", Kind::Toggle, Args::default()) }];
+    sheet_with(cheats, build, profile)
+}
+
+pub(crate) fn sheet_with(cheats: Vec<Cheat>, build: u32, profile: &TrainerProfile) -> Sheet {
     let target = Target { image: None, minimum_age: Duration::ZERO, pick: Pick::Biggest, arguments: None };
     let plan = Plan { target, launch: Launch::User, launch_arguments: None, launch_within: None, rival: None, runner: Arc::new(Idle) };
-    let cheats = vec![Cheat { category: "player".into(), ..cheat("god", Kind::Toggle, Args::default()) }];
     let trainer = Trainer { cheats, pinned: Vec::new(), location: false, teleport: false, notes: None, version: None, plan };
     Sheet::new(trainer, self::trainer(), stamp(build), profile)
 }
@@ -235,12 +241,63 @@ fn a_v1_fold_label_becomes_an_id_and_an_unknown_one_stays() {
 }
 
 #[test]
-fn sections_put_the_pins_first_then_categories_in_order() {
+fn a_child_waits_for_its_parent_and_goes_to_rest_before_it() {
+    let child = |id, kind, parent: &str| Cheat { parent: Some(parent.into()), ..cheat(id, kind, Args::default()) };
+    let cheats =
+        vec![cheat("hook", Kind::Toggle, Args::default()), child("gold", Kind::Number, "hook"), child("orphan", Kind::Toggle, "gone")];
+    let mut sheet = sheet_with(cheats, 1, &TrainerProfile::default());
+    assert!(sheet.set(1, 5.).is_none() && sheet.values[1] == 0. && sheet.waits(1) && !sheet.waits(0));
+    assert_eq!((sheet.parent(1), sheet.parent(2)), (Some(0), None));
+    let on: Values = [("hook", 1.), ("gold", 5.), ("orphan", 1.)].map(|(id, value)| (id.to_owned(), value)).into();
+    assert_eq!(sheet.changes(&on), [(0, 1.), (1, 5.), (2, 1.)], "parents first");
+    let hook = sheet.set(0, 1.).unwrap();
+    assert!(sheet.set(1, 5.).is_some() && !sheet.sendable(1, 5.), "its parent's activation not taken yet");
+    sheet.answered(0, hook, 1., true);
+    assert!(sheet.sendable(1, 5.) && sheet.sendable(2, 0.));
+    assert!(sheet.set(2, 1.).is_none(), "a parent not listed never comes");
+    assert_eq!(sheet.changes(&sheet.rest(&sheet.live_values())), [(1, 0.), (0, 0.)], "children first");
+    sheet.set(0, 0.);
+    assert!(!sheet.waits(1), "on, it can still go to rest");
+    assert!(sheet.set(1, 0.).is_some(), "to rest without its parent");
+    assert!(sheet.waits(1));
+}
+
+#[test]
+fn a_write_has_no_rest_is_never_kept_and_always_waits_for_its_parent() {
+    let once = Args { min: Some(-10.), max: Some(10.), once: true, ..Args::default() };
+    let cheats =
+        vec![cheat("hook", Kind::Toggle, Args::default()), Cheat { parent: Some("hook".into()), ..cheat("gold", Kind::Number, once) }];
+    let mut sheet = sheet_with(cheats, 1, &TrainerProfile::default());
+    assert_eq!(sheet.values[1], 0., "starts at zero, not its minimum");
+    assert!(sheet.set(1, 0.).is_none(), "even zero waits for the hook");
+    let hook = sheet.set(0, 1.).unwrap();
+    sheet.answered(0, hook, 1., true);
+    let gold = sheet.set(1, 5.).unwrap();
+    assert!(sheet.answered(1, gold, 5., true), "a one-time write taken");
+    assert!(!sheet.is_live(1) && sheet.active() == 1);
+    assert_eq!(sheet.left(), Values::from([("hook".to_owned(), 1.)]), "the write is the game's now");
+    assert_eq!(sheet.changes(&sheet.rest(&Values::from([("hook".to_owned(), 1.), ("gold".to_owned(), 5.)]))), [(0, 0.)]);
+    assert_eq!((sheet.sent(0), sheet.sent(1)), (None, Some(5.)), "a taken write is sent; a toggle is no write");
+    let refused = sheet.set(1, 7.).unwrap();
+    assert!(!sheet.answered(1, refused, 7., false));
+    assert_eq!(sheet.sent(1), Some(5.), "a refused one leaves the last taken");
+    sheet.reset();
+    assert_eq!(sheet.sent(1), None, "a new run has sent nothing");
+}
+
+#[test]
+fn a_refused_value_goes_back_to_the_last_taken_unless_written_since() {
     let mut sheet = sheet(1);
-    let of = |id, category: &str| Cheat { category: category.into(), ..cheat(id, Kind::Toggle, Args::default()) };
-    sheet.cheats = vec![of("a", "world"), of("b", "player"), of("c", "world")];
-    sheet.pinned = [1].into();
-    assert_eq!(sheet.sections(), [(PINNED, vec![1]), ("world", vec![0, 2])]);
+    let on = sheet.set(0, 1.).unwrap();
+    sheet.answered(0, on, 1., true);
+    let off = sheet.set(0, 0.).unwrap();
+    sheet.answered(0, off, 0., false);
+    assert_eq!(sheet.values[0], 1., "back to the last taken");
+    let (off, on) = (sheet.set(0, 0.).unwrap(), sheet.set(0, 1.).unwrap());
+    sheet.answered(0, off, 0., false);
+    assert_eq!(sheet.values[0], 1., "written since: kept");
+    sheet.answered(0, on, 1., true);
+    assert_eq!(sheet.left(), Values::from([("god".to_owned(), 1.)]), "a run leaves what was taken");
 }
 
 #[test]

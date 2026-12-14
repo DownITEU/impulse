@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">Bilgisayarınla eşleştir</string>
+    <string name="android_pair_body">Bilgisayarındaki Impulse\'un başlık çubuğunda bulunan telefon düğmesine tıkla ve QR kodunu tara.</string>
+    <string name="android_scan">QR kodu tara</string>
+    <string name="android_scan_prompt">Kamerayı Impulse\'taki QR koda tut</string>
+    <string name="android_scan_wrong">Bu bir Impulse QR kodu değil</string>
+    <string name="android_connecting">Impulse\'a bağlanılıyor</string>
+    <string name="android_unreachable_title">Impulse\'a ulaşılamıyor</string>
+    <string name="android_unreachable_body">Aynı ağda Impulse\'un açık ve telefon erişiminin etkin olduğundan emin ol.</string>
+    <string name="android_retry">Tekrar dene</string>
+    <string name="android_camera_off_title">Kamera erişimi yok</string>
+    <string name="android_camera_off_body">QR kodu taramak için ayarlardan kameraya izin ver.</string>
+    <string name="android_network_off_title">Yerel ağ erişimi yok</string>
+    <string name="android_network_off_body">Bilgisayarına ulaşmak için ayarlardan yakındaki cihazlara izin ver.</string>
+    <string name="android_settings">Ayarları aç</string>
+    <string name="android_webview_old_title">Android System WebView\'ı güncelle</string>
+    <string name="android_webview_old_body">Bu sürüm paneli göstermek için çok eski.</string>
+    <string name="android_update">Güncelle</string>
+    <string name="android_app_update">Uygulamanın yeni sürümü çıktı</string>
+    <string name="android_app_update_failed">Güncelleme başarısız oldu</string>
+    <string name="android_close">Kapat</string>
+</resources>

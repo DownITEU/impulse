@@ -7,7 +7,7 @@ use gpui_kit::{
     px,
 };
 use model::{Installed, SettingKind, SourceId, Value};
-use tweak_ui::widgets::{segmented, switch};
+use tweak_ui::widgets::{Size, segmented, switch};
 
 use super::{Plugins, PluginsView};
 use crate::{
@@ -135,7 +135,7 @@ pub fn rows(view: &PluginsView, plugin: &Installed, next: &mut usize, cx: &Conte
                     let labels: Vec<SharedString> = options.iter().map(|(_, label)| text(cx, label)).collect();
                     let sets: Vec<_> = options.iter().map(|(option, _)| set(Value::Text(option.clone()))).collect();
                     let at = options.iter().position(|(option, _)| option == current).unwrap_or_default();
-                    row.child(segmented(id(), name, labels, at, move |at, _, cx| sets[at](cx))).into_any_element()
+                    row.child(segmented(id(), name, labels, at, move |at, _, cx| sets[at](cx)).size(Size::Md)).into_any_element()
                 }
                 _ => match view.fields.get(&plugin.id, &setting.id) {
                     Some(state) => row.child(boxed(state, name, cx).w(px(200.))).into_any_element(),

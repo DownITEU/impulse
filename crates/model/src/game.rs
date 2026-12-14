@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{MapOffer, Origin, Ref, StoreId};
+use crate::{AntiCheat, Art, EngineId, MapOffer, Origin, Ref, StoreId};
 
 /// A game a source knows; the store releases of one title are separate games.
 #[derive(Clone)]
@@ -47,25 +47,71 @@ pub enum Locator {
 }
 
 /// What the game list knows about a trainer before it is opened.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Offer {
+    /// Who supplied it.
     pub id: Ref,
+    /// What runs it.
+    pub engine: EngineId,
     pub cheats: u32,
-    pub builds: Vec<u32>,
+    /// The game builds it supports; `None`: it names none, so no build is checked.
+    pub builds: Option<Vec<u32>>,
     /// Changes whenever the trainer does.
     pub revision: Option<String>,
 }
 
-/// An installed game, as a launcher reports it or the user picked it.
-#[derive(Clone)]
-pub struct Installation {
-    pub game: Ref,
+/// An installed app as its launcher records it, or an executable the user picked: local, of no source.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Install {
     pub origin: Origin,
+    /// Other ids the launcher gives the same install.
+    pub aliases: Vec<StoreId>,
     pub location: PathBuf,
-    /// Other folders its process may run from: the location's final path, a package's other folders.
+    /// Other folders its process may run from.
     pub alternates: Vec<PathBuf>,
-    /// `None` when the exe could not be read.
+    /// The launcher's own name for it, as spelled there.
+    pub label: Option<String>,
+    pub kind: AppKind,
+    /// The start executable, relative to `location`, when the launcher names one.
+    pub exe: Option<String>,
+    /// The launcher's own pictures of it.
+    pub art: Art,
+    /// Sorted, without repeats.
+    pub anti_cheat: Vec<AntiCheat>,
+}
+
+impl Install {
+    /// A game at `location`, nothing else known yet.
+    pub fn new(origin: Origin, location: PathBuf) -> Self {
+        Self {
+            origin,
+            location,
+            aliases: Vec::new(),
+            alternates: Vec::new(),
+            label: None,
+            kind: AppKind::Game,
+            exe: None,
+            art: Art::default(),
+            anti_cheat: Vec::new(),
+        }
+    }
+}
+
+/// What a launcher says an app is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AppKind {
+    #[default]
+    Game,
+    /// A tool, redistributable, runtime, DLC or application.
+    Extra,
+}
+
+/// What a source's game reads of an install: a run's build and start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Match {
+    pub record: Ref,
+    /// Its version file's; `None` when it could not be read.
     pub build: Option<u32>,
-    /// The package application to start, its game's `package_apps` entry for this origin.
+    /// The package application to start, its game's `package_apps` entry for the install's origin.
     pub app: Option<String>,
 }

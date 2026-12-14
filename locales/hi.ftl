@@ -8,7 +8,23 @@ reveal = पासवर्ड दिखाएँ
 previous = पिछला
 next = अगला
 close = बंद करें
+clear-filter = फ़िल्टर साफ़ करें
 cancel = रद्द करें
+done = हो गया
+day = { $day } { $month ->
+    [1] जन
+    [2] फ़र
+    [3] मार्च
+    [4] अप्रैल
+    [5] मई
+    [6] जून
+    [7] जुल
+    [8] अग
+    [9] सित
+    [10] अक्टू
+    [11] नव
+   *[12] दिस
+} { $year }
 # A number's marks: between thousands, before decimals.
 number-group = ,
 number-decimal = .
@@ -28,12 +44,12 @@ failure-signed-out = साइन इन नहीं है
 failure-full = जगह नहीं बची
 failure-not-found = नहीं मिला
 failure-unsupported = अभी सपोर्ट नहीं है
-failure-setup-needed = कोई सेटिंग छूट गई है: सेटिंग, ऐप देखें
+failure-setup-needed = कोई सेटिंग छूट गई है: सेटिंग, सोर्स देखें
 failure-game-not-found = गेम नहीं मिला
 failure-launch-failed = लॉन्चर गेम शुरू नहीं कर सका: विवरण लॉग में है
 failure-not-started = गेम समय पर शुरू नहीं हुआ: इसका लॉन्चर जाँचें, फिर कोशिश करें
 failure-not-running = गेम समय पर शुरू नहीं हुआ: इसे खुद शुरू करें, फिर कोशिश करें
-failure-external-launch = यह ट्रेनर केवल आपके खुद शुरू किए गए गेम पर चलता है: पहले गेम शुरू करें, फिर लॉन्च + अटैच दबाएँ
+failure-external-launch = यह ट्रेनर केवल आपके खुद शुरू किए गए गेम पर चलता है: पहले गेम शुरू करें, फिर अटैच करें दबाएँ
 failure-game-exited = ट्रेनर जुड़ने से पहले गेम बंद हो गया
 failure-refused = अनुरोध ठुकराया गया
 failure-elevated = गेम एडमिनिस्ट्रेटर के रूप में चल रहा है: Impulse को एडमिनिस्ट्रेटर के रूप में फिर से शुरू करें
@@ -44,7 +60,7 @@ failure-load-failed = ट्रेनर गेम में लोड नही
 failure-trainer-failed = गेम में ट्रेनर शुरू नहीं हुआ: विवरण लॉग में है
 failure-restart = गेम पहले से चल रहा है: उसे बंद करें, फिर यहाँ से शुरू करें
 failure-internal = कुछ गड़बड़ हुई: विवरण लॉग में है
-failure-place = { $why }: सेटिंग, ऐप देखें
+failure-place = { $why }: सेटिंग, सोर्स देखें
 
 ## Page
 
@@ -55,9 +71,8 @@ trouble-network-blocked-title = Impulse इंटरनेट से ब्ल�
 trouble-network-blocked = कोई फ़ायरवॉल या एंटीवायरस इसे ब्लॉक कर रहा है (Windows त्रुटि 10013)। वहाँ Impulse.exe को अनुमति दें, फिर Impulse फिर से शुरू करें।
 library-filter = फ़िल्टर करें
 picker-filter = गेम का नाम
-# Optional selector: $count
-page-search = { $trainers } ट्रेनर खोजें
-page-search-none = ट्रेनर खोजें
+picker-find-filter = गेम, सेटिंग या कार्रवाई
+page-search-everything = सब कुछ खोजें
 page-search-key = Ctrl K
 page-add-game = गेम जोड़ें
 page-get-on = { $store } पर पाएँ
@@ -65,22 +80,37 @@ page-add-manually = गेम मैन्युअली जोड़ें...
 page-signed-out = साइन इन नहीं है
 page-admin = एडमिनिस्ट्रेटर के रूप में चल रहा है: एडमिनिस्ट्रेटर वाले गेम भी अटैच होंगे
 page-overlay = ओवरले
+page-overlay-mode = ओवरले मोड
+page-hotkeys = हॉटकी
+page-inherited = { $value } · डिफ़ॉल्ट
 page-star = पसंदीदा में जोड़ें
 page-unstar = पसंदीदा से हटाएँ
 page-folder = गेम का फ़ोल्डर खोलें
 page-launcher = { $launcher } में खोलें
 page-source = गेम विकल्प
-page-overlay-default = ओवरले: सेटिंग के अनुसार
-page-overlay-in-game = ओवरले: इन-गेम
-page-overlay-over = ओवरले: गेम के ऊपर
-page-overlay-off = ओवरले: बंद
+page-menu-game = गेम
+page-engines = इंजन
+page-tab-none = कोई नहीं
+page-tab-mods = { $count } मॉड
+page-tabs-locked = सेशन के दौरान इंजन नहीं बदला जा सकता
+page-tables = टेबल
+page-tables-yours = आपकी टेबल
+page-table-import = टेबल इम्पोर्ट करें…
+page-table-all = सभी टेबल
+page-table-settings = सेटिंग
+page-table-remove = इस गेम से हटाएँ
+page-table-none = अभी कोई टेबल नहीं
+page-table-yours = आपकी फ़ाइल
+page-table-removed = { $name } को इस गेम से हटाया गया
+page-undo = पहले जैसा करें
+page-table-mods = { $count } मॉड
+page-table-wait = { $count } प्रतीक्षा में
+page-as-settings = सेटिंग के अनुसार
 page-custom = कस्टम
 page-live = लाइव
 page-active = { $active }/{ $total } चालू
 page-idle = निष्क्रिय
 page-log = लॉग
-page-binding = कुंजियाँ दबाएँ · Esc रद्द · Bksp डिफ़ॉल्ट
-page-binding-unbind = कुंजियाँ दबाएँ · Esc रद्द · Bksp डिफ़ॉल्ट · Del हटाएँ
 page-hotkeys-on = हॉटकी चालू
 page-hotkeys-off = हॉटकी बंद
 disclaimer-title = शुरू करने से पहले
@@ -94,7 +124,27 @@ disclaimer-not = Impulse क्या नहीं करता
 disclaimer-not-password = आपका पासवर्ड सेव नहीं करता और न ही { $sources } के अलावा कहीं भेजता है।
 disclaimer-not-change = आपके अकाउंट या आपके { $sources } ऐप में कोई बदलाव नहीं करता।
 disclaimer-not-analytics = कोई एनालिटिक्स इकट्ठा नहीं करता और न ही आपके बारे में डेवलपर्स को कुछ भेजता है।
-disclaimer-risk = ऑनलाइन गेम में ट्रेनर इस्तेमाल करने पर बैन लग सकता है। इन्हें अपने जोखिम पर इस्तेमाल करें।
+disclaimer-ban-risk = ऑनलाइन गेम में ट्रेनर और टेबल से आपका अकाउंट बैन हो सकता है। टेबल केवल सिंगल-प्लेयर के लिए हैं। इनका इस्तेमाल अपने जोखिम पर करें।
+disclaimer-everyone = सभी के लिए
+disclaimer-account = आपका { $sources } अकाउंट
+disclaimer-turn-off = बंद करें
+disclaimer-understand = मुझे समझ आ गया
+first-step-engines = इंजन
+first-step-agree = सहमति
+first-step-setup = सेटअप
+engines-title = Impulse को क्या चलाना चाहिए?
+engines-body = कोई एक या दोनों चुनें। इसे बाद में सेटिंग, सोर्स से बदला जा सकता है; जो इंजन बंद रहेगा उसका कुछ भी डाउनलोड नहीं होगा और न ही दिखेगा।
+engines-needs = ज़रूरी चीज़ें
+engines-both = दोनों: हर गेम में दोनों के बीच स्विच हो सकता है
+first-setup-title = सेटअप
+first-continue = जारी रखें
+first-back = वापस
+first-finish = पूरा करें
+first-finish-without = इसके बिना पूरा करें
+first-folder-pick = इसका फ़ोल्डर चुनें...
+first-folder-change = दूसरा फ़ोल्डर चुनें...
+first-sign-in = { $sources } में साइन इन करें
+first-signed-in = { $name } के रूप में साइन इन
 disclaimer-accept = मैं सहमत हूँ
 disclaimer-exit = बाहर निकलें
 signed-out-title = साइन-इन विफल
@@ -130,7 +180,6 @@ setup-progress-open = { $done } MB
 setup-check = अपडेट जाँचें
 setup-checking = जाँच हो रही है…
 setup-current = सब कुछ अप-टू-डेट है
-setup-open = खोलें
 page-minimize = छोटा करें
 page-maximize = बड़ा करें
 page-restore = रीस्टोर करें
@@ -140,10 +189,27 @@ page-restore = रीस्टोर करें
 library-favorites = पसंदीदा
 library-games = गेम
 library-no-match = कोई गेम मेल नहीं खाता
-library-add = + जोड़ें
+library-filtered = { $total } में से { $shown }
+library-no-trainers = ट्रेनर फ़िल्टर से छिपे हुए हैं
+library-show-all = सभी गेम शामिल करें
+library-add = जोड़ें
 library-add-game = गेम जोड़ें
 library-resize = गेम सूची का आकार बदलें
 library-live = लाइव
+library-waiting = प्रतीक्षा में
+library-update = अपडेट
+library-no-trainer = कोई ट्रेनर नहीं
+library-engine-count = { $engine } { $count }
+library-menu = सूची विकल्प
+library-actions = गेम कार्रवाइयाँ
+library-start-alone = मॉड के बिना शुरू करें
+library-sort = क्रम
+library-sort-played = आखिरी बार खेला
+library-played-on = आखिरी बार खेला: { $date }
+library-sort-most = सबसे ज़्यादा खेला
+library-sort-name = नाम A-Z
+library-sort-name-back = नाम Z-A
+library-trainer-only = केवल ट्रेनर वाले गेम
 library-scanning-tag = [ स्कैन हो रहा है ]
 library-scanning = इंस्टॉल किए गए गेम खोजे जा रहे हैं
 library-scanning-body = गेम कैटलॉग और आपके लॉन्चर पढ़े जा रहे हैं।
@@ -151,14 +217,76 @@ library-empty-tag = [ कोई गेम नहीं ]
 library-empty = कोई इंस्टॉल किया गया गेम नहीं मिला
 library-empty-body = Impulse उन गेम को Steam, Epic, GOG, Ubisoft, Xbox, Rockstar और EA में ढूँढता है जिनके लिए ट्रेनर मौजूद हैं।
 library-source-exe = EXE  { $file }
-library-source-add = + .exe जोड़ें
+library-source-add = .exe जोड़ें
 library-source-change = .exe बदलें
 library-source-remove = .exe हटाएँ
 library-source-trainer = ट्रेनर बदलें...
 library-source-own-trainer = इसका अपना ट्रेनर
+library-source-import = { $name } इम्पोर्ट करें...
+library-import-pick = फ़ाइल चुनें
+library-imported = अब { $name } इस गेम का ट्रेनर है
+library-held = चल रहा गेम इसका इस्तेमाल कर रहा है
+import-title = { $name } इम्पोर्ट हो रहा है
+import-replace-title = { $name } को बदलें?
+import-done = { $name } इम्पोर्ट हो गया
+import-unlinked = { $name } इम्पोर्ट हो गया, इसे इस गेम का ट्रेनर सेट नहीं किया गया
+import-failed = इम्पोर्ट नहीं हुआ
+import-replace-failed = नई फ़ाइल का इस्तेमाल नहीं हुआ
+import-copied = { $total } में से { $done }
+import-holds = इसमें क्या है
+import-wait-hint = उनकी स्क्रिप्ट चालू होने पर सेट किए जा सकेंगे
+import-hotkeys = { $count ->
+    [one] फ़ाइल से { $count } हॉटकी
+   *[other] फ़ाइल से { $count } हॉटकी
+}
+import-hotkeys-hint = इन्हें किसी भी ट्रेनर की तरह दोबारा सेट करें
+import-single = केवल सिंगल-प्लेयर: यह गेम की मेमोरी में लिखती है।
+import-checked = { $file } की जाँच हो गई।
+import-mods = मॉड
+import-added = { $count } जोड़े गए
+import-removed = { $count } हटाए गए
+import-kept = { $count } रखे गए
+import-yours = आपका
+import-yours-kept = रखे गए मॉड की हॉटकी, पिन और कलेक्शन बने रहेंगे
+import-serves = { $count ->
+    [one] यह { $count } गेम के लिए है
+   *[other] यह { $count } गेम के लिए है
+}
+import-replace = बदलें
+import-replaced = { $name } बदली गई
+import-stays = { $name } पहले जैसी ही रहेगी।
+import-another = दूसरी फ़ाइल चुनें
+import-more = { $names } और { $count } अन्य
+sources-tables-empty = अभी कोई टेबल नहीं
+sources-tables-empty-hint = किसी गेम के Cheat Engine टैब से इम्पोर्ट करें, या विंडो पर .CT फ़ाइल ड्रॉप करें।
+sources-table-serves = { $games } के लिए
+sources-table-serves-none = अभी किसी गेम के लिए नहीं
+sources-table-replace = नई फ़ाइल से बदलें
+sources-table-show = फ़ाइल दिखाएँ
+sources-table-delete = हटाएँ
+sources-table-delete-title = { $name } हटाएँ?
+sources-table-delete-serves = { $count ->
+    [one] यह { $games } के लिए है।
+   *[other] यह { $count } गेम के लिए है: { $games }।
+}
+sources-table-delete-serves-none = यह अभी किसी गेम के लिए नहीं है।
+sources-table-delete-goes = इसके पिन, हॉटकी और कलेक्शन भी हट जाएँगे। आपके डिस्क की फ़ाइल बनी रहेगी।
+sources-table-not-deleted = हटाया नहीं जा सका: { $why }
+sources-table-code-trusted = कोड भरोसेमंद है
+sources-table-code-off = कोड बंद है
+sources-table-code-trust = इसके कोड पर भरोसा करें
+sources-table-code-keep-off = इसका कोड बंद रखें
+sources-table-code-failed = बदलाव नहीं हुआ: { $why }
+code-title = यह टेबल अपना खुद का कोड चलाती है
+code-cheats = इसे चलाने वाले रिकॉर्ड
+code-more = और { $count } अन्य
+code-hint = हर टेबल के लिए एक बार पूछा जाता है। बंद रखने पर ये 'सपोर्ट नहीं है' के रूप में दिखते हैं। इसे सेटिंग, सोर्स में बदलें।
+code-keep-off = इन्हें बंद रखें
+code-trust = इस टेबल पर भरोसा करें
 library-source-version = वर्शन
-library-version-row = { $date } · { $count } मॉड
-library-version-latest = { $date } · { $count } मॉड · नवीनतम
+library-version-current-latest = नवीनतम
+library-version-newest = { $date } (नवीनतम)
+library-version-undated = बिना तारीख
 library-version-loading = लोड हो रहा है...
 library-version-none = कोई वर्शन सूचीबद्ध नहीं
 
@@ -172,8 +300,36 @@ picker-prompt = गेम की .exe फ़ाइल चुनें
 picker-trainer-title = ट्रेनर चुनें
 picker-trainer = पहले इसके दूसरे स्टोर, फिर नाम से: किसी दूसरे बिल्ड का ट्रेनर शायद न चले
 picker-in-use = इस्तेमाल में
-picker-find-title = गेम खोजें
-picker-find = नाम के अनुसार सभी ट्रेनर · चुनने के लिए ↑ ↓, खोलने के लिए Enter
+picker-find-title = खोजें
+picker-find = गेम, सेटिंग और कार्रवाइयाँ · चुनने के लिए ↑ ↓, खोलने के लिए Enter
+picker-switch = { $engine } पर स्विच करें
+picker-recent = हालिया
+picker-none = कुछ नहीं मिला
+add-program = प्रोग्राम
+add-trainer = ट्रेनर
+add-change = बदलें
+add-yes = जोड़ें
+add-named-catalog = कैटलॉग से नाम: { $name }
+add-named-folder = फ़ोल्डर से नाम: { $name }
+add-match-name = { $engine }: { $name }
+add-match = कैटलॉग का मिलान
+add-no-trainer = अभी कोई ट्रेनर नहीं
+add-in-library = आपकी लाइब्रेरी में
+add-find = कैटलॉग में खोजें...
+add-find-hint = कुछ मेल नहीं खाया: नाम से चुनें
+add-import-hint = आपके द्वारा डाउनलोड की गई { $files } फ़ाइल
+add-none = अभी कोई नहीं
+add-none-hint = बाद में इसके पेज पर जोड़ें
+
+## Drop
+
+drop-import = इम्पोर्ट करने के लिए छोड़ें
+drop-import-for = { $game } के लिए { $kind }
+drop-open = पहले कोई गेम खोलें
+drop-busy = पहले ट्रेनर रोकें
+drop-open-for = फिर { $kind } यहाँ छोड़ें
+drop-add = गेम जोड़ने के लिए छोड़ें
+drop-refused = एक फ़ाइल छोड़ें: { $types }
 
 ## Cheats
 
@@ -196,11 +352,31 @@ cheats-loading-tag = [ लोड हो रहा है ]
 cheats-loading = चीट सूची लोड हो रही है
 # Optional selector: $count
 cheats-shown = { $shown } मॉड
+cheats-filtered = { $total } में से { $shown } मॉड
+cheats-hidden = सूची विकल्प · { $count } छिपे
+cheats-clashes = { $count ->
+    [one] सूची विकल्प · { $count } हॉटकी टकराती है
+   *[other] सूची विकल्प · { $count } हॉटकी टकराती हैं
+}
+cheats-all-hidden = सभी कैटेगरी छिपी हुई हैं
+cheats-no-visible-match = दिखने वाली कैटेगरी में कोई मिलान नहीं
 cheats-no-match = फ़िल्टर से कोई मॉड मेल नहीं खाता
 cheats-updated = गेम अपडेट हुआ
 cheats-updated-body = यह बिल्ड ट्रेनर के सपोर्ट वाले वर्शन से नया है। ट्रेनर अपडेट होने तक हो सकता है मॉड काम न करें।
+cheats-refused = { $count ->
+    [one] { $count } मॉड लागू नहीं हुआ: हो सकता है ट्रेनर इस गेम वर्शन के लिए न हो
+   *[other] { $count } मॉड लागू नहीं हुए: हो सकता है ट्रेनर इस गेम वर्शन के लिए न हो
+}
+cheats-refused-body = इस सेशन के लिए इन्हें नीचे चिह्नित किया गया है।
+cheats-refused-show = उन्हें दिखाएँ
+cheats-refused-all = सभी दिखाएँ
 cheats-set = सेट करें
 cheats-set-done = ठीक
+cheats-send = भेजें
+cheats-sent = भेजा गया
+cheats-game = गेम
+cheats-value = मान
+cheats-not-applied = लागू नहीं हुआ
 cheats-execute = लागू करें
 cheats-execute-done = लागू हुआ
 cheats-save = सेव करें
@@ -208,7 +384,22 @@ cheats-save = सेव करें
 cheats-saved = { $saved } सेव
 cheats-save-tip = खेलते समय जो मॉड चालू रहते हैं, वे अगली बार भी चालू मिलेंगे।
 cheats-reset = रीसेट करें
-cheats-no-collections = कोई कलेक्शन नहीं
+cheats-reset-all = सब रीसेट करें
+cheats-clear-saved = सेव किए साफ़ करें
+cheats-menu = सूची विकल्प
+cheats-menu-categories = कैटेगरी
+cheats-menu-keyboard = कीबोर्ड
+cheats-menu-numpad = नमपैड कुंजियाँ Alt + अंकों पर ले जाएँ
+cheats-numpad-moved = { $count ->
+    [one] { $count } कुंजी नमपैड से बदली गई
+   *[other] { $count } कुंजियाँ नमपैड से बदली गईं
+}
+cheats-menu-reset-hotkeys = हॉटकी रीसेट करें
+cheats-menu-reset-filters = सभी कैटेगरी दिखाएँ
+cheats-reset-hotkeys-ask = { $name } के लिए आपकी सेट की गई हर कुंजी ट्रेनर की अपनी कुंजी पर लौट जाएगी।
+cheats-menu-unset-hotkeys = सभी हॉटकी हटाएँ
+cheats-unset-hotkeys-ask = { $name } की कोई भी कुंजी सेट नहीं रहेगी, ट्रेनर की अपनी भी नहीं।
+cheats-collections-empty = कोई कलेक्शन नहीं: मॉड चालू करें, फिर + दबाएँ
 cheats-collect-tip = अभी चालू मॉड को एक कलेक्शन के रूप में सेव करता है।
 cheats-edit = एडिट करें
 cheats-delete = हटाएँ
@@ -222,6 +413,16 @@ cheats-edit-collection = कलेक्शन एडिट करें
 cheats-new-collection = नया कलेक्शन
 cheats-pin = पिन करें
 cheats-unpin = अनपिन करें
+cheats-waits = पहले { $name } चालू करें
+cheats-unsupported = सपोर्ट नहीं है
+cheats-on = { $count } चालू
+cheats-unsupported-fold = { $count } सपोर्ट नहीं हैं: { $kinds }
+cheats-unsupported-count = { $count } सपोर्ट नहीं हैं
+cheats-table-title = { $game } के लिए कोई टेबल नहीं
+cheats-table-drop = या विंडो पर फ़ाइल छोड़ें
+cheats-table-imported = { $day } को इम्पोर्ट किया गया
+cheats-table-work = { $count } काम करते हैं
+cheats-table-wait = { $count } स्क्रिप्ट के इंतज़ार में
 
 ## Hotkeys
 
@@ -234,16 +435,36 @@ hotkeys-enabled-hint = खेलते समय ट्रेनर की ह�
 hotkeys-works-in = कहाँ काम करें
 hotkeys-works-in-hint = गेम में: केवल तभी जब गेम स्क्रीन के सामने हो
 hotkeys-bind-hint = Esc रद्द · Bksp डिफ़ॉल्ट · Del हटाएँ
-hotkeys-clash = { $keys } पहले से { $name } के पास है
-hotkeys-clash-overlay = { $keys } ओवरले के लिए रिज़र्व है
-hotkeys-keep = दोनों रखें
-hotkeys-rebind = दोबारा सेट करें
-hotkeys-shared-tip = एक और चीट पर भी यही हॉटकी है: दोनों एक साथ चलेंगे
+hotkeys-bind-hint-required = Esc रद्द · Bksp डिफ़ॉल्ट
+hotkeys-clash-tip = इससे यह भी चलता है: { $names } · ठीक करने के लिए राइट-क्लिक करें
+hotkeys-menu = हॉटकी
+hotkeys-change = कुंजियाँ बदलें
+hotkeys-unset = हटाएँ
+hotkeys-default = डिफ़ॉल्ट: { $keys }
+hotkeys-none = कोई नहीं
+hotkeys-unset-other = { $name } हटाएँ
+hotkeys-block = गेम तक न जाने दें
+hotkeys-blocked-tip = यह कुंजी गेम को नहीं मिलती
+hotkeys-hold = केवल दबाए रखने पर
+hotkeys-held-tip = केवल दबाए रखने तक चालू
+hotkeys-blocked-held-tip = केवल दबाए रखने तक चालू · यह कुंजी गेम को नहीं मिलती
+hotkeys-app = ऐप की हॉटकी
+hotkeys-app-hint = ओवरले और मैप की कुंजियाँ
+hotkeys-group-pins = मैप पिन
+hotkeys-pin-here-hint = जहाँ आप खड़े हैं वहाँ एक पिन लगाती है
+hotkeys-pin-shot-hint = जहाँ आप खड़े हैं वहाँ स्क्रीनशॉट के साथ एक पिन लगाती है
+hotkeys-reset-app = ऐप हॉटकी रीसेट करें
+hotkeys-reset-app-ask = ऐप की हर हॉटकी अपने डिफ़ॉल्ट पर लौट जाएगी।
+hotkeys-unset-app = ऐप हॉटकी हटाएँ
+hotkeys-unset-app-ask = ओवरले की कुंजी के अलावा ऐप की कोई भी हॉटकी सेट नहीं रहेगी।
 
 ## Trainer
 
 trainer-none = कोई ट्रेनर नहीं
-trainer-mods = { $count } मॉड
+trainer-mods = { $count ->
+    [one] { $count } मॉड
+   *[other] { $count } मॉड
+}
 trainer-from = { $store } ट्रेनर
 trainer-version = v{ $version }
 trainer-version-unknown = वर्शन अज्ञात
@@ -260,6 +481,7 @@ trainer-played-hours = { $hours } घंटे खेला
 ## Run
 
 run-no-cheats = चीट सूची लोड नहीं है
+run-switching = कोई इंजन चालू या बंद हो रहा है, थोड़ी देर में फिर कोशिश करें
 run-preparing = ट्रेनर तैयार हो रहा है
 run-launching = गेम शुरू हो रहा है
 run-waiting = गेम की प्रतीक्षा हो रही है
@@ -267,6 +489,10 @@ run-attaching = ट्रेनर लोड हो रहा है
 run-stopping = ट्रेनर रुक रहा है
 run-stop = रोकें
 run-launch = लॉन्च + अटैच
+run-attach = अटैच करें
+run-start-game = गेम शुरू करें
+run-start-first = पहले गेम शुरू करें, फिर अटैच करें
+run-running = { $exe } चल रही है
 run-enter = Enter
 run-session = सेशन
 run-last-session = पिछला सेशन
@@ -280,15 +506,14 @@ run-ask-cancel = रद्द करें
 run-unconfirmed-play = फिर भी खेलें
 run-unconfirmed-ask = गेम अपडेट पर पूछें
 run-unconfirmed-ask-hint = जब गेम अपने ट्रेनर से नया हो तो लॉन्च करने से पहले पूछें
-run-outside-title = गेम खुद शुरू करें
-run-outside-body = यह ट्रेनर केवल Impulse के बाहर से शुरू किए गए गेम से जुड़ता है, और गेम अभी चल नहीं रहा है। इसे शुरू करें, लोड होने तक रुकें, फिर लॉन्च + अटैच दबाएँ।
-run-outside-start = गेम शुरू करें
 run-elevate-title = गेम एडमिनिस्ट्रेटर के रूप में चल रहा है
 run-elevate-body = इससे जुड़ने के लिए, इसकी हॉटकी और ओवरले सहित, Impulse को भी एडमिनिस्ट्रेटर के रूप में चलाना होगा।
 run-elevate-restart = एडमिनिस्ट्रेटर के रूप में फिर से शुरू करें
 run-rival-wait = { $app } के बंद होने का इंतज़ार है
 run-rival-close = { $app } बंद करें
 run-rival-elevated = { $app } एडमिनिस्ट्रेटर के रूप में चल रहा है: इसे खुद बंद करें, फिर दोबारा लॉन्च करें
+run-unstopped = गेम फिर से शुरू होने तक हो सकता है मॉड चालू रहें
+run-ended = सेशन रुक गया: { $why }
 
 ## Map
 
@@ -607,6 +832,8 @@ overlay-dock-session = सेशन
 overlay-dock-minimap = मिनीमैप
 overlay-dock-nearby = आस-पास
 overlay-dock-toasts = नोटिफ़िकेशन
+overlay-dock-full = फ़ुलस्क्रीन
+overlay-dock-restore = फ़ुलस्क्रीन बंद करें
 overlay-nearby-sample-name = सैंपल पिन
 overlay-nearby-sample-group = इसका समूह
 overlay-nearby-sample-note = पिन का विवरण यहाँ दिखेगा, ज़्यादा से ज़्यादा दो पंक्तियों में।
@@ -673,6 +900,7 @@ overlay-exclusive-ask-hint = एक्सक्लूसिव फ़ुलस�
 
 settings = सेटिंग
 settings-appearance = दिखावट
+settings-sources = सोर्स
 settings-overlay = ओवरले
 settings-hotkeys = हॉटकी
 settings-app = ऐप
@@ -680,12 +908,22 @@ settings-resources = संसाधन
 settings-sync = सिंक
 settings-plugins = प्लगइन
 settings-about = जानकारी
+sources-engines = इंजन
+sources-folders = फ़ोल्डर
+sources-off-kept = इंजन बंद करने से वह हर गेम से हट जाता है। उससे आपने जो बनाया वह उसके वापस चालू होने के लिए सुरक्षित रहता है।
+sources-last-on = एक इंजन चालू रहता है
+sources-held = पहले सेशन रोकें
 accent = एक्सेंट
-accent-hint = केवल लाइव स्थिति दिखाता है
+accent-hint = चुने हुए विकल्प और सक्रिय कंट्रोल को हाइलाइट करता है
 sidebar = साइडबार
 sidebar-hint = गेम की पंक्ति का शुरुआती आइटम
 sidebar-number = संख्या
 sidebar-thumbnail = थंबनेल
+badges = बैज
+badges-hint = दो इंजन चालू होने पर गेम के ट्रेनर
+badges-text = टेक्स्ट
+badges-dots = बिंदु
+badges-hidden = छिपे हुए
 panels = पैनल
 panels-hint = मैप और सेशन मॉड के ऊपर, या उनके बगल में
 panels-top = ऊपर
@@ -707,7 +945,11 @@ close-to-tray = ट्रे में बंद करें
 close-to-tray-hint = बंद करने का बटन Impulse को छिपा देता है; ट्रे आइकन से बाहर निकलें
 hide-from-capture = कैप्चर से छिपाएँ
 hide-from-capture-hint = स्क्रीनशॉट, रिकॉर्डिंग और स्ट्रीम में Impulse विंडो नहीं दिखेगी
-hide-from-capture-inside = इन-गेम ओवरले चालू है: वह अब भी कैप्चर होगा, केवल विंडो छिपी रहेगी
+hide-from-capture-inside = केवल विंडो को छिपाता है: इन-गेम ओवरले फिर भी कैप्चर होता है
+proxy = प्रॉक्सी
+proxy-hint = डाउनलोड, अपडेट और Drive के लिए; खाली छोड़ने पर सिस्टम की सेटिंग लागू होती है
+proxy-placeholder = host:port
+proxy-refused = यह प्रॉक्सी पता नहीं है: पिछला वाला ही इस्तेमाल में रहेगा
 folder-path = फ़ोल्डर का पथ
 folder-select = फ़ोल्डर चुनें
 folder-choices = मिले हुए फ़ोल्डर
@@ -849,11 +1091,21 @@ remote-switch = फ़ोन एक्सेस
 remote-hint = इसी नेटवर्क के फ़ोन से Impulse कंट्रोल करें
 remote-address = पता
 remote-address-hint = इसे फ़ोन से स्कैन करें; कोड एक बार पेयर होता है और हर 5 मिनट में बदलता है
+remote-copy-link = पेयरिंग लिंक कॉपी करें
 remote-failed = सुनने के लिए कोई नेटवर्क पता नहीं मिला
+remote-network = नेटवर्क
+remote-network-hint = जिस पर फ़ोन जुड़ा है
+remote-network-auto = ऑटोमैटिक
+remote-network-auto-on = ऑटोमैटिक ({ $network })
+remote-network-adapter = { $adapter } · { $address }
+remote-network-lost = अभी इस PC पर नहीं है
+remote-network-lost-on = अभी इस PC पर नहीं है: { $network } पर चल रहा है
 remote-devices = डिवाइस
 remote-devices-hint = पेयर किए गए फ़ोन और ब्राउज़र; हटाया गया डिवाइस तुरंत साइन आउट हो जाता है
 remote-no-devices = अभी कोई डिवाइस नहीं
 remote-device = डिवाइस { $number }
+# $client: the app or browser it paired through, by its own name (Chrome, Impulse).
+remote-device-via = { $client } · डिवाइस { $number }
 remote-unknown-device = ब्राउज़र
 remote-revoke = हटाएँ
 remote-trust = सादा HTTP: इस नेटवर्क पर कोई भी इसे देख सकता है। केवल भरोसेमंद नेटवर्क पर इस्तेमाल करें।
@@ -865,6 +1117,9 @@ remote-allow-failed = फ़ायरवॉल नियम नहीं जो�
 remote-public = यह नेटवर्क Public है
 remote-public-body = Windows Public नेटवर्क पर फ़ोन को ब्लॉक करता है: अगर आपको इस पर भरोसा है तो इसे Private बनाएँ।
 remote-network-settings = नेटवर्क सेटिंग
+remote-app = Android के लिए Impulse
+remote-app-body = कोड स्कैन करता है और स्क्रीन चालू रखता है
+remote-app-get = ऐप पाएँ
 remote-tips = अगर फ़ोन कनेक्ट न हो
 remote-tip-network = फ़ोन इसी PC के नेटवर्क पर होना चाहिए: मोबाइल डेटा, गेस्ट Wi-Fi या VPN पर नहीं।
 remote-tip-firewall = Windows फ़ायरवॉल बिना पूछे Impulse को ब्लॉक कर सकता है, खासकर Public नेटवर्क पर: इस नेटवर्क को Private बनाएँ, या Windows Security > Firewall & network protection > Allow an app through firewall में Impulse को अनुमति दें।
@@ -875,6 +1130,12 @@ remote-note-busy = कोई दूसरा गेम चल रहा है, 
 remote-note-nothing-on = पहले कुछ मॉड चालू करें।
 remote-note-name = पहले कलेक्शन को नाम दें।
 remote-note-full = इस ट्रेनर के लिए बहुत ज़्यादा कलेक्शन हो गए हैं।
+remote-start-busy = कोई दूसरा सेशन चल रहा है।
+remote-start-not-installed = इस PC पर इंस्टॉल नहीं है।
+remote-start-not-hosted = यहाँ केवल वही गेम चल सकता है जिसके लिए Impulse शुरू किया गया था।
+remote-start-no-trainer = ट्रेनर अभी लोड नहीं हुआ है।
+remote-start-not-running = पहले PC पर गेम शुरू करें।
+remote-run-ended = सेशन रुक गया: { $why }। गेम फिर से शुरू होने तक हो सकता है मॉड चालू रहें।
 
 ## Plugins
 
@@ -986,7 +1247,6 @@ about-contact-hint = कुछ और, या कोई निजी बात: 
 about-email = ईमेल
 alpha = अल्फ़ा
 plugins-alpha-hint = प्रयोगात्मक: किसी अपडेट के बाद प्लगइन काम करना बंद कर सकता है।
-remote-copy = पता कॉपी करें
 
 ## Updates
 
@@ -996,6 +1256,7 @@ update-state-current = आप नवीनतम वर्शन { $version } �
 update-state-skipped = वर्शन { $version } छोड़ा गया है: अभी जाँचें दबाने से यह फिर दिखेगा
 update-state-checking = अपडेट की जाँच हो रही है...
 update-state-available = वर्शन { $version } उपलब्ध है
+update-state-available-unreached = वर्शन { $version } उपलब्ध है, लेकिन रिलीज़ फ़ीड तक नहीं पहुँच सका
 update-state-downloading = { $version } डाउनलोड हो रहा है...
 update-state-ready = { $version } तैयार है: इंस्टॉल करने के लिए Impulse फिर से शुरू करें
 update-check-failed = रिलीज़ फ़ीड तक नहीं पहुँच सका
@@ -1039,6 +1300,7 @@ tour-missing = यह स्क्रीन पर नहीं है: यह �
 tour-onboarding-title = शुरुआत करना
 tour-onboarding-keywords = start first basics overview where tour welcome शुरुआत परिचय टूर
 tour-onboarding-search = यहाँ ट्रेनर वाला कोई भी गेम खोजें, या कहीं भी Ctrl K दबाएँ।
+tour-onboarding-search-own = यहाँ अपने गेम खोजें, या कहीं भी Ctrl K दबाएँ।
 tour-onboarding-add = सूची में कोई गेम नहीं दिख रहा? उसकी .exe फ़ाइल से यहाँ जोड़ें।
 tour-onboarding-links = खबरों से जुड़े रहने के लिए हमारे Discord से जुड़ें, GitHub पर बग रिपोर्ट करें, या स्पॉन्सर बनकर Impulse को सपोर्ट करें।
 tour-onboarding-log = कुछ गड़बड़ हो गई? यहाँ मौजूद लॉग बताता है क्यों। समस्या दर्ज करते समय कृपया इसे साथ जोड़ें।
@@ -1056,7 +1318,7 @@ tour-map-pin-here = गेम चलते समय, जहाँ आप खड
 tour-map-packs = क्या मैप पुराना हो गया है, या छोटी चीज़ें छूट गई हैं? किसी दूसरे खिलाड़ी का पैक उनके पिन जोड़ता है, गेम से हट चुके पिन छिपाता है और खिसक चुके पिन को सही जगह ले जाता है। यहाँ कोई पैक इम्पोर्ट करें, या साझा करने के लिए अपना पैक एक्सपोर्ट करें। आप किसी भी समय पैक को बंद कर सकते हैं, और आपके अपने पिन वैसे ही बने रहेंगे।
 tour-map-again = आप यहाँ से किसी भी समय यह टूर फिर से शुरू कर सकते हैं।
 answer-missing-game-title = मेरा गेम सूची में नहीं है
-answer-missing-game-body = Impulse वे गेम दिखाता है जिन्हें आपके लॉन्चर जानते हैं। खोज (Ctrl K) से ट्रेनर वाला कोई भी गेम मिलता है; गेम जोड़ें कहीं और इंस्टॉल किए गए गेम को उसकी .exe फ़ाइल से जोड़ता है।
+answer-missing-game-body = Impulse वे गेम दिखाता है जिन्हें आपके लॉन्चर जानते हैं। कहीं और इंस्टॉल किए गए गेम के लिए, + जोड़ें पर क्लिक करें और उसकी .exe फ़ाइल चुनें।
 answer-missing-game-keywords = not found missing list add exe executable detect installed नहीं मिला सूची जोड़ें
 answer-hotkeys-title = हॉटकी कुछ नहीं कर रहीं
 answer-hotkeys-body = ट्रेनर चलने के दौरान हॉटकी काम करती हैं। सेटिंग, हॉटकी में जाँचें कि वे चालू हैं; गेम में विकल्प केवल तब सुनता है जब गेम स्क्रीन के सामने हो।
@@ -1077,6 +1339,12 @@ wand-store-trainer-files = ट्रेनर फ़ाइलें
 wand-store-trainer-files-hint = CDN से ट्रेनर DLL
 wand-store-browser = ब्राउज़र
 wand-store-browser-hint = WebView2 कैश
+wand-engine = Wand ट्रेनर
+wand-engine-hint = Wand के कैटलॉग के ट्रेनर, जो Wand के रनटाइम से चलते हैं। इसके लिए आपका Wand अकाउंट और इसके कॉम्पोनेंट चाहिए।
+wand-engine-tag = Wand
+wand-engine-about = हज़ारों गेम के लिए Wand कैटलॉग के ट्रेनर, जिनमें रिलीज़ नोट, आपके गेम बिल्ड की जाँच, आपकी लोकेशन वाले मैप और इन-गेम ओवरले शामिल हैं।
+wand-engine-needs-account = आपका Wand अकाउंट
+wand-engine-needs-parts = Wand के कॉम्पोनेंट, जो डाउनलोड करें दबाने पर डाउनलोड होते हैं
 wand-folder = Wand फ़ोल्डर
 wand-folder-hint = जहाँ से ट्रेनर बाइनरी पढ़ी जाती हैं
 wand-folder-empty = इस फ़ोल्डर में कोई Wand ट्रेनर फ़ाइल नहीं है
@@ -1086,6 +1354,46 @@ wand-part-files-site = Wand को इसकी साइट से इंस्
 wand-part-files-about = Wand की वे फ़ाइलें जो ट्रेनर चलाती हैं, लगभग 70 MB
 wand-part-browser = WebView2 Runtime
 wand-part-browser-about = साइन इन करने के लिए Microsoft का ब्राउज़र, लगभग 300 MB
+tables-name = चीट टेबल
+tables-kind = Cheat Engine टेबल
+tables-kind-about = टेबल एक .CT फ़ाइल होती है जिसे खिलाड़ी शेयर करते हैं। आपका अपना Cheat Engine इसे पर्दे के पीछे चलाता है; हो सकता है यह हर गेम वर्शन पर न चले।
+tables-kind-off = बंद करने पर गेम का कोड वापस पहले जैसा होता है, मॉड द्वारा लिखे मान नहीं
+tables-engine = CE टेबल
+tables-engine-hint = आपके द्वारा इम्पोर्ट की गई या प्लगइन से आई टेबल, जिन्हें आपका अपना Cheat Engine पर्दे के पीछे चलाता है। इसके लिए Cheat Engine इंस्टॉल होना चाहिए।
+tables-engine-tag = CE
+tables-engine-about = खिलाड़ियों द्वारा शेयर की गई टेबल (.CT फ़ाइलें) उन गेम के लिए जो किसी कैटलॉग में नहीं हैं, या बेहतर ट्रेनर के लिए। आपका अपना Cheat Engine इन्हें पर्दे के पीछे चलाता है।
+tables-engine-needs-install = आपका इंस्टॉल किया हुआ Cheat Engine
+tables-engine-needs-tables = आपकी डाउनलोड की गई टेबल, या उन्हें लाने वाला कोई प्लगइन
+tables-folder = Cheat Engine फ़ोल्डर
+tables-folder-hint = जहाँ से चीट टेबल के लिए Cheat Engine कॉपी किया जाता है
+tables-folder-empty = इस फ़ोल्डर में कोई Cheat Engine नहीं है
+tables-folder-ours = यह Impulse की अपनी कॉपी है, मूल Cheat Engine इंस्टॉलेशन चुनें
+tables-part-about = चीट टेबल चलाता है, लगभग 90 MB
+tables-part-site = इसे इसके निर्माता की साइट से डाउनलोड करें
+tables-read-failed = Cheat Engine इस टेबल को पढ़ नहीं सका
+tables-not-a-table = Cheat Engine टेबल नहीं है
+tables-step-checked = फ़ाइल जाँची गई
+tables-step-checked-detail = Cheat Engine टेबल, { $count } रिकॉर्ड
+tables-step-copying = Impulse के लिए Cheat Engine कॉपी हो रहा है
+tables-step-copying-detail = केवल पहली बार, एक बार के लिए
+tables-step-reading = टेबल पढ़ी जा रही है
+tables-step-reading-detail = लगभग एक सेकंड
+tables-taken = यह फ़ाइल पहले से { $name } टेबल है
+tables-changed = फ़ाइल जाँचने के बाद से यह टेबल बदल गई है
+tables-ce-closed = Cheat Engine बंद हो गया
+tables-set-refused = हो सकता है यह टेबल इस गेम वर्शन के लिए न हो
+tables-unreached = अभी यहाँ तक नहीं पहुँचे: खेलते रहें और फिर कोशिश करें
+tables-ungrouped = सामान्य
+tables-freeze = फ़्रीज़
+tables-unsupported-lua = Lua
+tables-unsupported-text = टेक्स्ट
+tables-unsupported-bytes = बाइट ऐरे
+tables-unsupported-other = दूसरा प्रकार
+tables-lua-about = { $count ->
+    [one] { $name } का एक रिकॉर्ड Lua चलाता है
+   *[other] { $count } के { $name } रिकॉर्ड Lua चलाते हैं
+}। Lua इस PC पर वह सब कुछ कर सकता है जो आप कर सकते हैं। इस टेबल पर तभी भरोसा करें जब आपको इसके सोर्स पर भरोसा हो।
+tables-trust-changed = इस बीच यह टेबल बदल गई
 wand-files-unsigned = डाउनलोड की गई कोई फ़ाइल WeMod द्वारा हस्ताक्षरित नहीं है
 wand-browser-unfinished = WebView2 इंस्टॉलर पूरा नहीं हुआ
 wand-category-challenge = चैलेंज मॉड
@@ -1111,36 +1419,39 @@ wand-proxy-missing = Wand के फ़ोल्डर में GameLauncher.ex
 wand-proxy-failed = गेम को उसके एंटी-चीट के बिना शुरू करने के लिए तैयार नहीं किया जा सका
 wand-proxy-restart = गेम का एंटी-चीट चल रहा है: गेम बंद करें और इसे ट्रेनर के साथ शुरू करें
 wand-service-silent = Wand की सेवा ने जवाब नहीं दिया, Wand को अपडेट करें या इसका मौजूदा फ़ोल्डर सेट करें
+wand-service-taken = गेम में कोई दूसरा ट्रेनर अभी चल रहा है: गेम फिर से शुरू करें, फिर कोशिश करें
 wand-activate-unsupported = इस ट्रेनर को लोड करने के लिए Wand के अपने तरीके की ज़रूरत है, जो अभी सपोर्ट नहीं है
 wand-trainer-file-missing = ट्रेनर फ़ाइल नहीं मिली (404): गेम फिर से खोलें या Wand में ट्रेनर को एक बार चलाएँ
 
 ## Panel
 
-panel-brand = Impulse · रिमोट
-panel-no-game = कोई गेम खुला नहीं है
-panel-dock-no-run = नहीं खेल रहे
 panel-drawer-close = बंद करें
 panel-search-clear = खोज साफ़ करें
 panel-link-open = ऑनलाइन
 panel-link-connecting = जुड़ रहा है
 panel-link-lost = ऑफ़लाइन
 panel-connection-title = कनेक्शन
-panel-connection-close = कनेक्शन पैनल बंद करें
 panel-connection-pairing = किसी दूसरे डिवाइस को पेयर करने के लिए, Impulse के टाइटल बार में फ़ोन बटन पर क्लिक करें और उससे QR कोड स्कैन करें।
-panel-connection-follows = भाषा और एक्सेंट Impulse के अनुसार बदलते हैं।
+panel-connection-follows = भाषा और थीम Impulse के अनुसार बदलते हैं।
+panel-connection-address = PC
+panel-connection-link = लिंक
+panel-connection-since = कब से
+panel-link-lost-body = लिंक टूट गया। जब तक Impulse फिर जवाब नहीं देता, मॉड इंतज़ार कर रहे हैं।
 panel-placeholder-refused = पेयरिंग विफल
 panel-placeholder-refused-body = कोड का इस्तेमाल हो चुका है, उसकी समय-सीमा समाप्त हो गई है या बहुत बार कोशिश की गई है। Impulse में QR कोड फिर से स्कैन करें।
 panel-placeholder-outdated = रीलोड ज़रूरी है
 panel-placeholder-outdated-body = Impulse अपडेट हो गया है: यह पेज उससे पुराना है।
 panel-placeholder-reload = रीलोड करें
 panel-placeholder-offline = कनेक्ट नहीं है
-panel-placeholder-offline-body = अपने PC पर Impulse खोलें, इसके टाइटल बार में फ़ोन बटन पर क्लिक करें, फ़ोन एक्सेस चालू करें और QR कोड स्कैन करें। यह डिवाइस उसी नेटवर्क पर होना चाहिए।
+panel-offline-step-1 = अपने PC पर Impulse खोलें।
+panel-offline-step-2 = इसके टाइटल बार में फ़ोन बटन पर क्लिक करें।
+panel-offline-step-3 = फ़ोन एक्सेस चालू करें और QR कोड स्कैन करें।
+panel-offline-step-4 = इस डिवाइस को उसी नेटवर्क पर रखें।
 panel-placeholder-connecting = Impulse से जुड़ रहा है
 panel-placeholder-pick = कोई गेम चुनें
 panel-placeholder-pick-body = कोई गेम खुला नहीं है। लाइब्रेरी खोलें और कोई चुनें।
 panel-placeholder-browse = लाइब्रेरी खोलें
 panel-library-title = लाइब्रेरी
-panel-library-close = लाइब्रेरी बंद करें
 panel-library-count = { $count ->
     [one] { $count } गेम
    *[other] { $count } गेम
@@ -1149,7 +1460,7 @@ panel-library-search = गेम खोजें
 panel-library-playing = अभी खेल रहे हैं
 panel-library-favorites = पसंदीदा
 panel-library-all = सभी गेम
-panel-library-open = खोलें
+panel-library-live = लाइव
 panel-library-no-match = “{ $query }” से कोई गेम मेल नहीं खाता
 panel-library-empty = लाइब्रेरी खाली है।
 panel-game-start = गेम और ट्रेनर शुरू करें
@@ -1160,7 +1471,11 @@ panel-run-idle = नहीं चल रहा
 panel-run-starting = शुरू हो रहा है
 panel-run-live = ट्रेनर चालू
 panel-run-stopping = रुक रहा है
-panel-run-failed = शुरू नहीं हो सका
+panel-run-failed = विफल
+panel-run-start = शुरू करें
+panel-run-stop = रोकें
+panel-session = सेशन
+panel-session-on = { $on }/{ $toggles } चालू
 panel-sheet-none = अभी कोई ट्रेनर नहीं
 panel-sheet-none-body = इस गेम के लिए अभी कोई ट्रेनर नहीं है। जैसे ही कोई ट्रेनर आएगा, Impulse इसे लाइब्रेरी में दिखा देगा।
 panel-sheet-pending = चीट सूची लोड हो रही है
@@ -1168,39 +1483,80 @@ panel-sheet-failed = चीट सूची डाउनलोड नहीं �
 panel-sheet-search = मॉड खोजें
 panel-sheet-start-first = मॉड इस्तेमाल करने के लिए गेम शुरू करें।
 panel-sheet-no-match = “{ $query }” से कोई मॉड मेल नहीं खाता
+panel-sheet-refused = { $count ->
+    [one] { $count } मॉड लागू नहीं हुआ: हो सकता है ट्रेनर इस गेम वर्शन के लिए न हो
+   *[other] { $count } मॉड लागू नहीं हुए: हो सकता है ट्रेनर इस गेम वर्शन के लिए न हो
+}
+panel-sheet-refused-body = इस सेशन के लिए इन्हें नीचे चिह्नित किया गया है।
 panel-sheet-matches = { $count ->
     [one] { $count } मैच
    *[other] { $count } मैच
-}
-panel-sheet-end = अंत · { $count ->
-    [one] { $count } मॉड
-   *[other] { $count } मॉड
 }
 panel-section-mods = { $count ->
     [one] { $count } मॉड
    *[other] { $count } मॉड
 }
-panel-section-mods-on = { $count ->
-    [one] { $count } मॉड
-   *[other] { $count } मॉड
-} · { $on }/{ $toggles } चालू
+panel-section-unsupported = { $count } सपोर्ट नहीं हैं: { $kinds }
+panel-section-unsupported-found = { $count } सपोर्ट नहीं हैं
 panel-cheat-pin = { $name } पिन करें
 panel-cheat-unpin = { $name } अनपिन करें
+panel-cheat-keys = हॉटकी: { $keys }
+panel-off = बंद
+panel-on = चालू
+panel-cheat-waits = पहले { $name } चालू करें
+panel-cheat-unsupported = सपोर्ट नहीं है
+panel-cheat-refused = लागू नहीं हुआ
+panel-cheat-sent = { $value } भेजा गया
 panel-actions-reset = रीसेट करें
 panel-actions-collect = कलेक्शन
 panel-actions-forget = कलेक्शन { $name } हटाएँ
+panel-collections-title = कलेक्शन
+panel-collections-none = कोई कलेक्शन नहीं
+panel-forget-title = कलेक्शन { $name } हटाएँ?
+panel-forget-body = मॉड वैसे ही बने रहेंगे।
+panel-forget-confirm = हटाएँ
+panel-reset-title = सभी मॉड बंद करें?
+panel-reset-body = अब सभी मॉड बंद हो जाएँगे। पिन और कलेक्शन बने रहेंगे।
+panel-cancel = रद्द करें
 panel-collect-title = नया कलेक्शन
 panel-collect-tip = अभी चालू मॉड को एक कलेक्शन के रूप में सेव करता है।
 panel-collect-name = नाम
-panel-collect-cancel = रद्द करें
 panel-collect-save = सेव करें
-panel-collect-close = बंद करें
 panel-control-press = चलाएँ
 panel-control-apply = लागू करें
+panel-control-send = भेजें
+panel-control-value-placeholder = मान
+panel-control-staged = लागू नहीं हुआ
 panel-control-value = { $name }: मान
 panel-control-decrease = { $name } घटाएँ
 panel-control-increase = { $name } बढ़ाएँ
 panel-control-no-options = कोई विकल्प नहीं
+panel-notes = नोट्स
+panel-note-dismiss = बंद करें
+panel-scan = QR कोड स्कैन करें
+
+## Android app
+
+android-pair-title = अपने PC से पेयर करें
+android-pair-body = अपने PC पर Impulse में, टाइटल बार के फ़ोन बटन पर क्लिक करें और उसका QR कोड स्कैन करें।
+android-scan = QR कोड स्कैन करें
+android-scan-prompt = Impulse में दिख रहे QR कोड की ओर कैमरा करें
+android-scan-wrong = यह Impulse का QR कोड नहीं है
+android-connecting = Impulse से जुड़ रहा है
+android-unreachable-title = Impulse तक नहीं पहुँच सका
+android-unreachable-body = जाँचें कि Impulse खुला है, फ़ोन एक्सेस चालू है और दोनों एक ही नेटवर्क पर हैं।
+android-retry = फिर कोशिश करें
+android-camera-off-title = कैमरे की अनुमति नहीं है
+android-camera-off-body = QR कोड स्कैन करने के लिए सेटिंग में कैमरे की अनुमति दें।
+android-network-off-title = लोकल नेटवर्क की अनुमति नहीं है
+android-network-off-body = अपने PC तक पहुँचने के लिए सेटिंग में आस-पास के डिवाइस की अनुमति दें।
+android-settings = सेटिंग खोलें
+android-webview-old-title = Android System WebView अपडेट करें
+android-webview-old-body = पैनल दिखाने के लिए यह वर्शन बहुत पुराना है।
+android-update = अपडेट करें
+android-app-update = ऐप का नया वर्शन आ गया है
+android-app-update-failed = अपडेट नहीं हो सका
+android-close = बंद करें
 
 ## SYNC
 sync-title = अपने मैप हर PC पर रखें
@@ -1221,6 +1577,8 @@ sync-kind-maps = मैप प्रगति और पिन
 sync-kind-maps-hint = मिले हुए पिन, आपके पिन, समूह, आइकन
 sync-kind-files = तस्वीरें और क्लिप
 sync-kind-files-hint = आपके पिन का मीडिया
+sync-kind-keys = हॉटकी
+sync-kind-keys-hint = ऐप की और हर ट्रेनर की कुंजियाँ
 sync-connected = Google Drive, जुड़ा हुआ
 sync-disconnect = डिस्कनेक्ट करें
 sync-state-synced = सिंक हो गया

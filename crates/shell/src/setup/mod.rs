@@ -1,5 +1,5 @@
 //! What the sources need on this PC beyond the app (`model::Setup`): the parts, the downloads under way and the
-//! last check. `SetupNotice` (`page/setup_notice.rs`) draws it.
+//! last check, shared by the first run, Sources and the missing-components notice.
 
 use std::sync::Arc;
 
@@ -9,6 +9,10 @@ use gpui_kit::{Context, Entity, EventEmitter, Task};
 use model::{Failure, FailureKind, Part, Ref, Step};
 
 use crate::sources::{Sources, SourcesChanged};
+
+mod rows;
+
+pub use rows::{rows, updates};
 
 /// A progress shows in whole megabytes.
 const MB: u64 = 1_000_000;
@@ -20,11 +24,10 @@ pub enum SetupEvent {
 
 /// The check for newer parts.
 #[derive(Clone)]
-pub enum Check {
+enum Check {
     Idle,
     Running,
     Failed(Failure),
-    /// Its parts replaced the list.
     Done,
 }
 
@@ -72,6 +75,8 @@ pub struct Setup {
     /// Each part's last failed get.
     failures: Vec<(Ref, Failure)>,
     check: Check,
+    /// A read is under way: the rows shown may be the sources' before.
+    reading: bool,
     _read: Task<()>,
     _check: Task<()>,
 }
@@ -80,13 +85,21 @@ impl EventEmitter<SetupEvent> for Setup {}
 
 impl Setup {
     pub fn new(registry: Arc<Registry>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
-        cx.subscribe(sources, |setup, _, _: &SourcesChanged, cx| setup.read(cx)).detach();
+        cx.subscribe(sources, |setup, _, changed: &SourcesChanged, cx| {
+            // A check's verdict was the old sources'.
+            if changed.plays {
+                (setup.check, setup._check) = (Check::Idle, Task::ready(()));
+            }
+            setup.read(cx);
+        })
+        .detach();
         let mut setup = Self {
             registry,
             parts: None,
             gets: Vec::new(),
             failures: Vec::new(),
             check: Check::Idle,
+            reading: false,
             _read: Task::ready(()),
             _check: Task::ready(()),
         };
@@ -94,21 +107,21 @@ impl Setup {
         setup
     }
 
-    /// The parts are not read yet.
+    /// The parts are not read yet, or are read again.
     pub fn probing(&self) -> bool {
-        self.parts.is_none()
+        self.parts.is_none() || self.reading
     }
 
     pub fn parts(&self) -> &[Part] {
         self.parts.as_deref().unwrap_or_default()
     }
 
-    /// Some part is not on this PC.
+    /// Some part that is not optional is not on this PC.
     pub fn missing(&self) -> bool {
-        self.parts().iter().any(|part| part.found.is_none())
+        self.parts().iter().any(|part| part.found.is_none() && !part.optional)
     }
 
-    pub fn newer(&self) -> bool {
+    fn newer(&self) -> bool {
         self.parts().iter().any(|part| part.newer.is_some())
     }
 
@@ -118,10 +131,6 @@ impl Setup {
 
     pub fn failure(&self, part: &Ref) -> Option<&Failure> {
         self.failures.iter().find(|(id, _)| id == part).map(|(_, failure)| failure)
-    }
-
-    pub fn checked(&self) -> &Check {
-        &self.check
     }
 
     /// Downloads and installs `part`; one already under way goes on.
@@ -154,9 +163,15 @@ impl Setup {
         }
     }
 
-    /// Asks the sources for newer parts; one check at a time.
-    pub fn check(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.check, Check::Running) {
+    /// Both the notice and Sources can be visible on return from an external installer.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if !self.probing() {
+            self.read(cx);
+        }
+    }
+
+    fn check(&mut self, cx: &mut Context<Self>) {
+        if self.probing() || matches!(self.check, Check::Running) {
             return;
         }
         self.check = Check::Running;
@@ -167,9 +182,10 @@ impl Setup {
             setup
                 .update(cx, |setup, cx| {
                     setup.check = match answer {
-                        Ok(parts) => {
-                            setup.parts = Some(parts);
-                            Check::Done
+                        Ok(parts) if merge_updates(setup.parts.as_deref_mut().unwrap_or_default(), &parts) => Check::Done,
+                        Ok(_) => {
+                            setup.refresh(cx);
+                            Check::Idle
                         }
                         Err(failure) => {
                             log::warn!("setup check: {failure}");
@@ -182,26 +198,27 @@ impl Setup {
         });
     }
 
-    /// Reads what is on this PC; a read under way is dropped, and so is a check: it read the PC before.
+    /// Only local probes publish installed versions and report a manual installation.
     pub fn read(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.check, Check::Running) {
-            (self.check, self._check) = (Check::Idle, Task::ready(()));
-        }
         let parts = self.registry.parts();
+        self.reading = true;
         self._read = cx.spawn(async move |setup, cx| {
             let mut parts = parts.await;
             setup
                 .update(cx, |setup, cx| {
-                    for part in &mut parts {
-                        let old = setup.parts().iter().find(|old| old.id == part.id);
-                        // Without the network a read knows no newer part: what a check found stays.
-                        part.newer = old.and_then(|old| old.newer.clone());
-                        // Installed by hand meanwhile: as if got.
-                        if old.is_some_and(|old| old.found.is_none()) && part.found.is_some() {
+                    if !merge_updates(&mut parts, setup.parts()) && matches!(setup.check, Check::Done) {
+                        setup.check = Check::Idle;
+                    }
+                    for part in &parts {
+                        if part.found.is_some() && setup.parts().iter().any(|old| old.id == part.id && old.found.is_none()) {
                             cx.emit(SetupEvent::Got(part.id.clone()));
                         }
                     }
-                    setup.parts = Some(parts);
+                    // A source gone took its parts: their downloads stop, their failures go.
+                    let listed = |id: &Ref| parts.iter().any(|part| part.id == *id);
+                    setup.gets.retain(|get| listed(&get.part));
+                    setup.failures.retain(|(id, _)| listed(id));
+                    (setup.parts, setup.reading) = (Some(parts), false);
                     cx.notify();
                 })
                 .ok();
@@ -241,9 +258,45 @@ impl Setup {
     }
 }
 
+/// A folder edit and a network check can finish in either order. Only matching installations share an update.
+fn merge_updates(local: &mut [Part], checked: &[Part]) -> bool {
+    let mut current = local.len() == checked.len();
+    for part in local {
+        if let Some(same) = checked.iter().find(|other| other.id == part.id && other.found == part.found) {
+            part.newer.clone_from(&same.newer);
+        } else {
+            current = false;
+        }
+    }
+    current
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_check_keeps_the_chosen_folder_and_updates_only_matching_parts() {
+        let part = |id: &str, version: &str| Part {
+            id: Ref::new(&model::SourceId::app(), id),
+            name: model::Text::Plain(id.into()),
+            about: model::Text::Plain(String::new()),
+            found: Some(model::Text::Plain(version.into())),
+            newer: None,
+            elsewhere: None,
+            get: true,
+            optional: false,
+        };
+        let mut local = [part("a", "3"), part("b", "1")];
+        let mut checked = [part("b", "1"), part("a", "1")];
+        for part in &mut checked {
+            part.newer = Some(model::Text::Plain("2".into()));
+        }
+        assert!(!merge_updates(&mut local, &checked));
+        assert_eq!(local[0].found, Some(model::Text::Plain("3".into())));
+        assert!(local[0].newer.is_none());
+        assert_eq!(local[1].newer, checked[0].newer);
+    }
 
     #[test]
     fn a_progress_shows_whole_megabytes_and_its_share_once_the_total_is_known() {

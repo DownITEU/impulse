@@ -5,7 +5,7 @@ mod setup;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex},
 };
 
 use blocking::unblock;
@@ -20,9 +20,8 @@ use model::{Account, Clear, Failure, FailureKind, Folder, Form, Game, Locale, Ma
 use crate::{
     binary,
     catalog::{self, Mark},
-    files,
-    folder::Setting,
-    install, locale, map, overlay,
+    install::{self, files, folder::Setting},
+    locale, lock, map, overlay,
     run::Host,
     session::{self, Session, Source, account},
     store,
@@ -68,7 +67,7 @@ impl Wand {
         let folder = Arc::new(Setting::load(&data_dir));
         // On some networks WeMod's edge turns away a client that names itself otherwise; the bridge's name too.
         fetch::name_as(WEMOD, install::name_agent(folder.install().as_ref()));
-        let transport = Transport::spawn(data_dir.clone()).map_err(|e| {
+        let transport = Transport::shared(data_dir.clone()).map_err(|e| {
             log::error!("Transport: {e:#}");
             Failure::from(e)
         });
@@ -94,8 +93,22 @@ impl Wand {
         }
     }
 
+    /// What the user turns on or off as an engine.
+    pub fn engine() -> model::Engine {
+        let (name, tag, hint, about) = (app_text(ENGINE), app_text(ENGINE_TAG), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
+        let needs = ENGINE_NEEDS.map(app_text).into();
+        model::Engine { id: crate::engine(), source: crate::source(), name, tag, hint, about, needs }
+    }
+
+    /// Turned off: the bridge lets its browser go and fails what waits on it; what this asks after fails at once.
+    pub fn retire(&self) {
+        if let Ok(transport) = &self.transport {
+            transport.close();
+        }
+    }
+
     fn session(&self) -> Shared<BoxFuture<'static, Link>> {
-        let mut guard = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = lock(&self.session);
         let (link, refreshes) = &mut *guard;
         let refresh = match link.peek() {
             Some(Err(_)) => Some(*refreshes),
@@ -182,7 +195,7 @@ impl model::Accounts for Wand {
             };
             log::info!("Session: new from the sign-in form, expires in {} h", session.expires_in().as_secs() / 3600);
             let ready: Link = Ok((session.clone(), transport.clone(), Source::Wand));
-            *link.lock().unwrap_or_else(PoisonError::into_inner) = (future::ready(ready).boxed().shared(), false);
+            *lock(&link) = (future::ready(ready).boxed().shared(), false);
             send(&tx, SignIn::Cleared);
             announce(&session, &transport, &dir, &tx).await;
         })

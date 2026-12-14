@@ -1,14 +1,14 @@
 use std::{collections::HashSet, env, path::PathBuf};
 
-use model::{Game, Locator};
+use model::{Game, Install, Locator};
 
 use super::{
-    App,
+    found,
     registry::{CURRENT_USER, INSTALL_LOCATION, LOCAL_MACHINE, UNINSTALL, value_any},
 };
 
 /// Games outside any store; the game says where to look.
-pub fn apps(games: &[Game]) -> Vec<App> {
+pub fn apps(games: &[Game]) -> Vec<Install> {
     // Editions can share one.
     let mut seen = HashSet::new();
     games
@@ -22,7 +22,7 @@ pub fn apps(games: &[Game]) -> Vec<App> {
                 .iter()
                 .filter_map(locate)
                 .filter(move |dir| dir.join(launcher).is_file())
-                .map(move |location| App::new(store_id.clone(), location))
+                .filter_map(move |location| found(store_id, location))
         })
         .collect()
 }

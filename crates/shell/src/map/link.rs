@@ -76,7 +76,7 @@ impl TitlePicker {
             scroll: ScrollHandle::new(),
             _typed: typed,
         });
-        self.dialog = show(titled(key::MAP_LINK_TITLE, 520., cx.entity(), cx), window, cx);
+        self.dialog = show(titled(key::MAP_LINK_TITLE, None, cx.entity(), cx), window, cx);
         // After the dialog took the focus for its card.
         filter.update(cx, |filter, cx| filter.focus(window, cx));
         self.order(cx);
@@ -152,7 +152,6 @@ impl Render for TitlePicker {
                 .into_any_element(),
         };
         v_flex()
-            .p(tk.u(4.))
             .gap(tk.u(3.))
             .child(clipped("link-subject", Text::Name, open.name.clone()).text_color(tk.color.text_2))
             .child(draw_text(Text::Hint, t(cx, key::MAP_LINK_CAPTION), cx).text_color(tk.color.text_3))

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">PCとペアリング</string>
+    <string name="android_pair_body">PCでImpulseを開き、タイトルバーのスマートフォンボタンをクリックしてQRコードを読み取ってください。</string>
+    <string name="android_scan">QRコードを読み取る</string>
+    <string name="android_scan_prompt">ImpulseのQRコードに向けてください</string>
+    <string name="android_scan_wrong">ImpulseのQRコードではありません</string>
+    <string name="android_connecting">Impulseに接続中</string>
+    <string name="android_unreachable_title">Impulseに接続できません</string>
+    <string name="android_unreachable_body">Impulseが起動し、「スマートフォンからのアクセス」がONになっていて、同じネットワークに接続されているか確認してください。</string>
+    <string name="android_retry">再試行</string>
+    <string name="android_camera_off_title">カメラへのアクセス権限がありません</string>
+    <string name="android_camera_off_body">QRコードを読み取るには、設定でカメラへのアクセスを許可してください。</string>
+    <string name="android_network_off_title">ローカルネットワークへのアクセス権限がありません</string>
+    <string name="android_network_off_body">PCに接続するには、設定で「近くのデバイス」へのアクセスを許可してください。</string>
+    <string name="android_settings">設定を開く</string>
+    <string name="android_webview_old_title">AndroidシステムのWebViewを更新</string>
+    <string name="android_webview_old_body">このバージョンは古いため操作パネルを表示できません。</string>
+    <string name="android_update">更新</string>
+    <string name="android_app_update">アプリの新しいバージョンがあります</string>
+    <string name="android_app_update_failed">更新できませんでした</string>
+    <string name="android_close">閉じる</string>
+</resources>

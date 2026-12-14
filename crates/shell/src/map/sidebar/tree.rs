@@ -114,11 +114,10 @@ impl Sidebar {
             }));
         let folded = fold.clone();
         // A pack's own: its badge and NEW.
-        let badge = category
-            .id
-            .pack()
-            .and_then(|pack| board.saved.pack(pack))
-            .map(|pack| h_flex().gap(tk.u(1.)).child(pack_badge(pack, cx)).child(badge(t(cx, key::MAP_NEW), Role::Accent, cx)));
+        let badge =
+            category.id.pack().and_then(|pack| board.saved.pack(pack)).map(|pack| {
+                h_flex().gap(tk.u(1.)).child(pack_badge(pack)).child(badge(t(cx, key::MAP_NEW), Role::Accent)).into_any_element()
+            });
         let diff = category.groups.iter().map(|group| &group.diff).sum();
         let count = note(tally(category.groups.iter().map(|group| &group.tally).sum()), cx);
         let header = section(
@@ -173,7 +172,7 @@ impl Sidebar {
             .child(clipped(("map-group-name", at.0 * 1000 + at.1), Text::Name, group.name.clone()).flex_1().min_w_0())
             .when(!shown, |row| row.child(icon(Icon::EyeOff.path(), 12., dim)))
             .when(group.mine, |row| row.child(mine_dot(cx)))
-            .when_some(group.id.pack().and_then(|pack| board.saved.pack(pack)), |row, pack| row.child(pack_badge(pack, cx)))
+            .when_some(group.id.pack().and_then(|pack| board.saved.pack(pack)), |row, pack| row.child(pack_badge(pack)))
             .child(changed(group.diff, cx))
             .child(text(Text::Meta, tally(group.tally), cx).text_color(dim))
             .child(icon(Icon::ChevronRight.path(), 9., dim));

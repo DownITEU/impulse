@@ -1,4 +1,4 @@
-//! Keeping the user's maps the same on their PCs, through a store of named objects (`model::Cloud`).
+//! Keeping the user's maps and hotkeys the same on their PCs, through a store of named objects (`model::Cloud`).
 //!
 //! Each PC writes one object holding all it knows of every map (the others' merged in), and only it writes it (`bundle`);
 //! it reads the others' and merges them in. So two PCs never write the same object, and what one has that the store
@@ -8,6 +8,7 @@
 mod bundle;
 mod cursor;
 mod files;
+mod keys;
 #[cfg(test)]
 mod tests;
 
@@ -22,7 +23,6 @@ use blocking::unblock;
 use model::{Cloud, Failure, FailureKind, Object, Ref};
 
 pub use self::cursor::Cursor;
-use self::cursor::Skipped;
 use crate::{
     map::state::{Merged, Unread},
     storage::Stored,
@@ -84,21 +84,25 @@ struct Pulled {
 /// One round: the bundles new since the last are read and each map merged by `merge` (given the map and its documents
 /// new since the last round, it answers what this PC then holds of it), the files the maps name that one side lacks moved
 /// when `media` (their folder) is given and those none names swept, then this PC's bundle written when it changed. `local` names the maps this PC
-/// has something of; `step` hears where the round is. A store that cannot be reached ends the round; one with no room
-/// for a file sends no more files, and the maps still go. The cursor changes in memory only: the caller saves it.
+/// has something of; `step` hears where the round is. With `keys` given, the hotkeys go too (`keys::round`). A store
+/// that cannot be reached ends the round; one with no room for a file sends no more files, and the maps still go. The
+/// cursor changes in memory only: the caller saves it.
 pub async fn cycle(
     cloud: &dyn Cloud,
     cursor: &mut Stored<Cursor>,
     local: &[Ref],
     media: Option<PathBuf>,
+    keys: Option<impl AsyncFnMut(Vec<Vec<u8>>) -> anyhow::Result<Vec<u8>>>,
     mut step: impl FnMut(Step),
     mut merge: impl AsyncFnMut(Ref, Vec<Vec<u8>>) -> anyhow::Result<Merged>,
 ) -> Result<Report, Failure> {
     let mut laps = vec![Instant::now()];
     let (mut report, own) = (Report::default(), bundle::name(&cursor.device));
-    let (mut bundles, mut there) = (Vec::new(), HashMap::<String, Vec<Object>>::new());
+    let (mut bundles, mut keyed, mut there) = (Vec::new(), Vec::new(), HashMap::<String, Vec<Object>>::new());
     for object in cloud.list().await? {
-        if bundle::is_name(&object.name) {
+        if keys::is_name(&object.name) {
+            keyed.push(object);
+        } else if bundle::is_name(&object.name) {
             report.stored.maps += object.size;
             bundles.push(object);
         } else if let Some(name) = files::parse_name(&object.name) {
@@ -151,9 +155,13 @@ pub async fn cycle(
     }
     // After the push: this PC's last bundle may name a file until it is written over.
     files::sweep(cloud, cursor, unnamed, whole && report.failed == 0, &mut report).await?;
+    if let Some(mut merge) = keys {
+        let own = keys::name(&cursor.device);
+        keys::round(cloud, &keyed, &own, cursor, &mut merge, &mut report).await?;
+    }
     laps.push(Instant::now());
     let took: Vec<u128> = laps.windows(2).map(|lap| (lap[1] - lap[0]).as_millis()).collect();
-    log::debug!("sync round: list, read, merge, files, write took {took:?} ms");
+    log::debug!("sync round: list, read, merge, files, write and keys took {took:?} ms");
     Ok(report)
 }
 
@@ -168,11 +176,11 @@ async fn pull(
     report: &mut Report,
 ) -> Result<Pulled, Failure> {
     let mut pulled = Pulled::default();
-    let changed: Vec<&Object> = bundles.iter().filter(|object| cursor.seen.get(&object.handle) != Some(&object.checksum)).collect();
+    let changed: Vec<&Object> = bundles.iter().filter(|object| !cursor.merged(object)).collect();
     for object in changed {
-        let newer = match cursor.skipped.get(&object.handle) {
-            Some(before) if before.checksum == object.checksum && before.build == BUILD => before.newer,
-            _ => match read(cloud, object).await? {
+        let newer = match cursor.unread(object) {
+            Some(newer) => newer,
+            None => match read(cloud, object).await? {
                 Ok(opened) => {
                     report.damaged += opened.damaged;
                     let mut held = Vec::with_capacity(opened.maps.len());
@@ -187,22 +195,10 @@ async fn pull(
                     }
                     continue;
                 }
-                Err(unread) => {
-                    if let Unread::Damaged(why) = &unread {
-                        log::warn!("a bundle of the store not read: {why}");
-                    }
-                    let newer = unread == Unread::Newer;
-                    // Not fetched again until its bytes or this build change.
-                    let skipped = Skipped { checksum: object.checksum.clone(), build: BUILD.to_owned(), newer };
-                    cursor.get_mut().skipped.insert(object.handle.clone(), skipped);
-                    newer
-                }
+                Err(unread) => cursor.get_mut().skip(object, &unread, "a bundle of the store"),
             },
         };
-        match newer {
-            true => report.newer += 1,
-            false => report.damaged += 1,
-        }
+        *if newer { &mut report.newer } else { &mut report.damaged } += 1;
         pulled.own_newer |= newer && object.name == own;
     }
     Ok(pulled)

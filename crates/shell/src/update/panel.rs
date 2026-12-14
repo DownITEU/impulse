@@ -40,11 +40,12 @@ impl Render for UpdatePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let updates = self.updates.read(cx);
         let (status, current, can_restart) = (updates.status(), updates.version().clone(), updates.can_restart(cx));
+        let unreached = updates.unreached();
         let prefs = self.settings.read(cx).prefs();
         let (channel, auto) = (prefs.update_channel, !prefs.no_update_check);
         let tk = tokens(cx);
         let check = button("update-check", t(cx, key::UPDATE_CHECK), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press_unless(
-            status == Status::Checking,
+            matches!(status, Status::Checking | Status::Downloading(_)),
             cx.listener(|view, _, _, cx| view.updates.update(cx, |updates, cx| updates.check(cx))),
         );
         let changelog = button("update-changelog", t(cx, key::UPDATE_OPEN), Variant::Outline, Role::Neutral, Size::Sm, cx)
@@ -53,7 +54,8 @@ impl Render for UpdatePanel {
             .on_press(cx.listener(|view, _, _, cx| view.updates.update(cx, |updates, cx| updates.restart(cx))));
         let ready = matches!(status, Status::Ready(_));
         let buttons = h_flex().gap(tk.u(2.)).when(ready && can_restart, |buttons| buttons.child(restart)).child(check);
-        let version = stacked_row(cx, Icon::Download, ready, t(cx, key::UPDATE_TITLE), state_text(&status, &current, cx), buttons);
+        let state = state_text(&status, &current, unreached, cx);
+        let version = stacked_row(cx, Icon::Download, ready, t(cx, key::UPDATE_TITLE), state, buttons);
         let changelog = tab_row(cx, Icon::Info, false, t(cx, key::UPDATE_CHANGELOG), t(cx, key::UPDATE_CHANGELOG_HINT)).child(changelog);
         let settings = self.settings.clone();
         let channels = stacked_row(
@@ -72,6 +74,7 @@ impl Render for UpdatePanel {
                     settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.update_channel = next, cx));
                 },
             )
+            .size(Size::Md)
             .self_start(),
         );
         let automatic = tab_row(cx, Icon::Clock, false, t(cx, key::UPDATE_AUTO), t(cx, key::UPDATE_AUTO_HINT)).child(
@@ -83,9 +86,11 @@ impl Render for UpdatePanel {
     }
 }
 
-fn state_text(status: &Status, current: &Version, cx: &App) -> SharedString {
+/// `unreached`: an offer known from before is shown with the feed's failure, as it is not fetched meanwhile.
+fn state_text(status: &Status, current: &Version, unreached: bool, cx: &App) -> SharedString {
     let with = |key, version: &Version| tf(cx, key, &[("version", Arg::Str(&version.to_string()))]);
     match status {
+        Status::Available(version) if unreached => with(key::UPDATE_STATE_AVAILABLE_UNREACHED, version),
         Status::Idle => with(key::UPDATE_STATE_IDLE, current),
         Status::Current => with(key::UPDATE_STATE_CURRENT, current),
         Status::Skipped(version) => with(key::UPDATE_STATE_SKIPPED, version),

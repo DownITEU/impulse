@@ -13,7 +13,10 @@ use i18n::{Arg, Key};
 use model::Map;
 use tweak_ui::{
     Radius, Text, tokens,
-    widgets::{Anchor, Press, Side, WithTip, anchor_if, control as kit_control, icon, pop, radio_group, rule, switch, text, tip},
+    widgets::{
+        Anchor, Press, Side, Size, WithTip, anchor_if, control as kit_control, icon, menu_control, pop, radio_group, rule, switch, text,
+        tip,
+    },
 };
 
 use super::{Stage, input::KEY_ZOOM, player::player_menu};
@@ -31,7 +34,7 @@ use crate::{
         anchor,
         assets::Icon,
         key,
-        menu::{menu_row, menu_title},
+        menu::menu_title,
         text::{failed, t, text as source_text, tf},
     },
 };
@@ -276,8 +279,9 @@ fn layers_menu(map: &Map, board: &Board, cx: &Context<Stage>) -> Div {
     let layer = |slot: usize, label: Key, on: bool, flip: fn(&mut View)| {
         let label = t(cx, label);
         let switch = switch(("map-layer", slot), label.clone(), on, cx)
+            .size(Size::Sm)
             .on_press(cx.listener(move |stage, _, _, cx| stage.board.update(cx, |board, cx| board.filter(flip, cx))));
-        menu_row(("map-layer-name", slot), label, switch, cx)
+        menu_control(("map-layer-name", slot), label, switch, cx)
     };
     let style = (map.tile_sets.len() > 1).then(|| {
         let ids: Vec<String> = map.tile_sets.iter().map(|set| set.id.clone()).collect();

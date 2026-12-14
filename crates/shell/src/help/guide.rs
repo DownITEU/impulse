@@ -3,7 +3,7 @@
 use gpui_kit::{App, Entity, SharedString, Window};
 use tweak_ui::tour::{Fact, Guide, Route, Says};
 
-use super::tours::{self, MAIN, MAP, MODS, NO_MODS, NO_PIN_HERE, NO_REMOTE};
+use super::tours::{self, CATALOG, MAIN, MAP, MODS, NO_CATALOG, NO_MODS, NO_PIN_HERE, NO_REMOTE};
 use crate::{
     library::Library,
     map::MapView,
@@ -25,9 +25,11 @@ pub struct Bridge {
 }
 
 impl Bridge {
+    /// The open game has a mod with a hotkey: what cannot be set has none.
     fn mods(&self, cx: &App) -> bool {
         let game = self.library.read(cx).opened();
-        game.and_then(|game| self.trainers.read(cx).sheet(&game.id)).is_some_and(|sheet| !sheet.cheats.is_empty())
+        let sheet = game.and_then(|game| self.trainers.read(cx).sheet(&game.id));
+        sheet.is_some_and(|sheet| sheet.cheats().iter().any(|cheat| cheat.kind.slots() > 0))
     }
 }
 
@@ -38,6 +40,8 @@ impl Guide for Bridge {
             NO_MODS => !self.mods(cx),
             NO_REMOTE => !self.remote,
             NO_PIN_HERE => !self.map.read(cx).offers_pin_here(cx),
+            CATALOG => !self.library.read(cx).no_catalog(),
+            NO_CATALOG => self.library.read(cx).no_catalog(),
             _ => false,
         }
     }

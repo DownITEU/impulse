@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made from locales/ by `IMPULSE_BLESS=1 cargo test -p checks android`: edit the .ftl, not this. -->
+<resources>
+    <string name="android_pair_title">Vincular con tu PC</string>
+    <string name="android_pair_body">En Impulse en tu PC, pulsa el botón del teléfono en la barra de título y escanea su código QR.</string>
+    <string name="android_scan">Escanear código QR</string>
+    <string name="android_scan_prompt">Apunta al código QR en Impulse</string>
+    <string name="android_scan_wrong">No es un código QR de Impulse</string>
+    <string name="android_connecting">Conectando con Impulse</string>
+    <string name="android_unreachable_title">No se puede conectar con Impulse</string>
+    <string name="android_unreachable_body">Comprueba que Impulse esté abierto con el acceso móvil activado y en la misma red.</string>
+    <string name="android_retry">Reintentar</string>
+    <string name="android_camera_off_title">Sin acceso a la cámara</string>
+    <string name="android_camera_off_body">Permite el acceso a la cámara en los ajustes para escanear el código QR.</string>
+    <string name="android_network_off_title">Sin acceso a la red local</string>
+    <string name="android_network_off_body">Permite el acceso a dispositivos cercanos en los ajustes para conectar con tu PC.</string>
+    <string name="android_settings">Abrir ajustes</string>
+    <string name="android_webview_old_title">Actualiza Android System WebView</string>
+    <string name="android_webview_old_body">Esta versión es demasiado antigua para mostrar el panel.</string>
+    <string name="android_update">Actualizar</string>
+    <string name="android_app_update">Hay una nueva versión de la app</string>
+    <string name="android_app_update_failed">No se pudo actualizar</string>
+    <string name="android_close">Cerrar</string>
+</resources>

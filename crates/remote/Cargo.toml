@@ -16,6 +16,7 @@ async-tungstenite = { workspace = true, features = ["handshake"] }
 futures.workspace = true
 http.workspace = true
 httparse.workspace = true
+if-addrs.workspace = true
 log.workspace = true
 # Debug builds too: no file read inside the server future.
 rust-embed = { workspace = true, features = ["debug-embed"] }

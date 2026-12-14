@@ -13,7 +13,11 @@ base64.workspace = true
 log.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_WindowsFirewall",
+    "Win32_Networking_NetworkListManager",
+    "Win32_Networking_WinSock",
     "Win32_System_Com",
     "Win32_System_Environment",
     "Win32_System_Ole",

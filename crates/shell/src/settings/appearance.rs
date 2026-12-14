@@ -4,7 +4,7 @@
 
 use std::{path::Path, sync::Arc};
 
-use gpui_kit::{App, Context, Div, IntoElement, PathPromptOptions, SharedString, div, prelude::*, px};
+use gpui_kit::{App, Context, Div, IntoElement, SharedString, div, prelude::*, px};
 use i18n::Key;
 use tweak_theme::{ACCENTS, Accent, BLUR, Choices, Density, FPS, Knobs, Mode, Motion, Oklch, PRESETS, RADIUS, Stage, Style, Surface, TEXT};
 use tweak_ui::{
@@ -16,13 +16,13 @@ use tweak_ui::{
 };
 
 use super::{
-    Lead, Panels, Prefs,
+    Badges, Lead, Panels, Prefs,
     look::BASE,
     view::{Menu, SettingsView, row},
 };
 use crate::ui::{
     assets::Icon,
-    input::{field, tint},
+    input::{Pick, ask_paths, field, tint},
     key,
     select::select_face,
     text::t,
@@ -87,7 +87,7 @@ impl SettingsView {
     pub(super) fn appearance(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let knobs = look::knobs(cx).clone();
         let prefs = self.settings.read(cx).prefs();
-        let (lead, panels, banner) = (prefs.lead, prefs.panels, !prefs.no_banner);
+        let (lead, badges, panels, banner) = (prefs.lead, prefs.badges, prefs.panels, !prefs.no_banner);
         let theme = section(key::LOOK_THEME, cx)
             .child(item(t(cx, key::LOOK_PRESET), t(cx, key::LOOK_PRESET_HINT), cx).child(self.save_field(cx)))
             .child(self.cards(cx))
@@ -121,6 +121,7 @@ impl SettingsView {
                 |p, v| p.lead = v,
                 cx,
             ))
+            .child(self.pref([key::BADGES, key::BADGES_HINT], Badges::CHOICES, badges, |p, v| p.badges = v, cx))
             .child(self.pref(
                 [key::PANELS, key::PANELS_HINT],
                 [(key::PANELS_TOP, Panels::Top), (key::PANELS_SIDE, Panels::Side)],
@@ -145,8 +146,6 @@ impl SettingsView {
             .flex()
             .flex_col()
             .flex_1()
-            .px(tokens(cx).u(4.5))
-            .pb(tokens(cx).u(1.5))
             .child(theme)
             .child(color)
             .child(surface)
@@ -266,15 +265,16 @@ impl SettingsView {
         let labels = T::KEYS.iter().map(|&label| t(cx, label));
         let pick = segmented(name.0, t(cx, name), labels.collect::<Vec<_>>(), at, move |at, _, cx| {
             settings.update(cx, |settings, cx| settings.tweak(|knobs| set(knobs, T::ALL[at]), cx));
-        });
+        })
+        .size(Size::Md);
         item(t(cx, name), t(cx, about), cx).child(pick)
     }
 
     /// A pref of two choices, each a name and its value.
-    fn pref<T: Copy + PartialEq + 'static>(
+    fn pref<T: Copy + PartialEq + 'static, const N: usize>(
         &self,
         [name, about]: [Key; 2],
-        choices: [(Key, T); 2],
+        choices: [(Key, T); N],
         current: T,
         set: fn(&mut Prefs, T),
         cx: &mut Context<Self>,
@@ -284,7 +284,8 @@ impl SettingsView {
         let settings = self.settings.clone();
         let pick = segmented(name.0, t(cx, name), labels.map(|label| t(cx, label)), at, move |at, _, cx| {
             settings.update(cx, |settings, cx| settings.edit(|prefs| set(prefs, options[at]), cx));
-        });
+        })
+        .size(Size::Md);
         item(t(cx, name), t(cx, about), cx).child(pick)
     }
 
@@ -369,16 +370,9 @@ impl SettingsView {
 
 /// A stage's file, from the system's picker.
 fn choose_media(settings: gpui_kit::Entity<super::Settings>, cx: &mut App) {
-    let chosen = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(t(cx, key::LOOK_MEDIA_CHOOSE)),
-        filter: None,
-    });
+    let chosen = ask_paths(Pick::File, key::LOOK_MEDIA_CHOOSE, None, cx);
     cx.spawn(async move |cx| {
-        let Ok(Ok(Some(paths))) = chosen.await else { return };
-        if let Some(path) = paths.first().and_then(|path| path.to_str()) {
+        if let Some(path) = chosen.await.first().and_then(|path| path.to_str()) {
             let path: Arc<str> = path.into();
             cx.update(|cx| settings.update(cx, |settings, cx| settings.tweak(|knobs| knobs.media = Some(path), cx)));
         }

@@ -26,14 +26,19 @@ const SIDE: f32 = 320.;
 
 /// A dock hidden until toggled, moved by its header only, keeping its first size, not on an edge.
 const fn dock(id: &'static str, title: Key, icon: Icon, first: fn(Size<Pixels>) -> Bounds<Pixels>) -> Spec {
-    Spec { id, title, icon, first, smallest: None, shown: false, body_moves: false, fits: false, edge: false }
+    Spec { id, title, icon, first, smallest: None, full: None, shown: false, body_moves: false, fits: false, edge: false }
 }
 
 pub(super) static MODS_DOCK: Spec =
     Spec { smallest: Some(size(px(420.), px(240.))), shown: true, ..dock(MODS, key::OVERLAY_DOCK_MODS, Icon::Mods, list_first) };
 
-pub(super) static MAP_DOCK: Spec =
-    Spec { smallest: Some(size(px(360.), px(280.))), shown: true, ..dock(MAP, key::OVERLAY_DOCK_MAP, Icon::Map, map_first) };
+// Wide enough for the map's `⋯` beside its buttons.
+pub(super) static MAP_DOCK: Spec = Spec {
+    smallest: Some(size(px(420.), px(280.))),
+    full: Some(full),
+    shown: true,
+    ..dock(MAP, key::OVERLAY_DOCK_MAP, Icon::Map, map_first)
+};
 
 pub(super) static SESSION_DOCK: Spec = Spec { shown: true, ..dock(SESSION, key::OVERLAY_DOCK_SESSION, Icon::Clock, side_first) };
 
@@ -66,6 +71,11 @@ fn list_first(screen: Size<Pixels>) -> Bounds<Pixels> {
 fn map_first(screen: Size<Pixels>) -> Bounds<Pixels> {
     let left = px(EDGE + LIST + GAP);
     Bounds::new(point(left, px(TOP)), size(screen.width - left - px(SIDE + GAP + EDGE), screen.height - px(TOP + EDGE)))
+}
+
+/// Under the top bar, within the screen's margin.
+fn full(screen: Size<Pixels>) -> Bounds<Pixels> {
+    Bounds::new(point(px(EDGE), px(TOP)), size(screen.width - px(2. * EDGE), screen.height - px(TOP + EDGE)))
 }
 
 fn side_first(screen: Size<Pixels>) -> Bounds<Pixels> {

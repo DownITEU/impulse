@@ -28,7 +28,7 @@ impl Help {
             .items_center()
             .gap(tk.u(3.))
             .py(tk.u(2.5))
-            .child(badge(t(cx, key::HELP_TOUR), Role::Accent, cx))
+            .child(badge(t(cx, key::HELP_TOUR), Role::Accent))
             .child(text(Text::Name, t(cx, guided.title), cx).flex_1().min_w_0())
             .child(
                 button(("help-start", at), t(cx, key::HELP_START), Variant::Solid, Role::Accent, Size::Sm, cx)

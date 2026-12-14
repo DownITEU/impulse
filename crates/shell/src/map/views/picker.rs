@@ -4,7 +4,6 @@
 use client::map::state::{Builtin, CurrentView, SavedView};
 use gpui_kit::{
     App, Context, Div, ElementId, Entity, FocusHandle, IntoElement, Render, SharedString, Stateful, Window,
-    base::Align,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -12,14 +11,19 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{ListBox, Popover, PopoverHandle, Press, Size, Variant, button, clipped, eyebrow, list_option, popover, rule},
+    widgets::{ListBox, Popover, PopoverHandle, Press, Size, Variant, button, clipped, eyebrow, list_option, rule},
 };
 
 use super::{builtin, editor::ViewEditor, found, groups};
 use crate::{
     Load,
     map::board::Board,
-    ui::{key, menu::menu_add, select::select_face, text::t},
+    ui::{
+        key,
+        menu::menu_add,
+        select::{self, Picker, select_face},
+        text::t,
+    },
 };
 
 pub struct ViewPicker {
@@ -47,28 +51,7 @@ impl ViewPicker {
 
     /// VIEW's select, `shown` on its face.
     pub fn popover(picker: &Entity<Self>, shown: SharedString, cx: &App) -> Popover {
-        let (held, opened) = (picker.clone(), picker.downgrade());
-        popover(t(cx, key::MAP_VIEW), select_face("map-view", shown, cx), move |handle, _, cx| {
-            held.update(cx, |picker, _| picker.handle = Some(handle.clone()));
-            held
-        })
-        .align(Align::Start)
-        .tight()
-        .on_open_change(move |open, window, cx| {
-            let opened = opened.clone();
-            // A close comes from inside the picker's own update too (`close`); the handle kept would keep the pop.
-            match open {
-                true => _ = opened.update(cx, |picker, _| picker.entering = true),
-                false => window.defer(cx, move |_, cx| _ = opened.update(cx, |picker, _| picker.handle = None)),
-            }
-        })
-    }
-
-    /// Closes the list; the sidebar's hiding does too.
-    pub fn close(&mut self, window: &mut Window, cx: &mut App) {
-        if let Some(handle) = self.handle.take() {
-            handle.close(window, cx);
-        }
+        select::picker(picker, t(cx, key::MAP_VIEW), select_face("map-view", shown, cx))
     }
 
     fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
@@ -82,7 +65,7 @@ impl ViewPicker {
                 cx,
             )
         });
-        self.close(window, cx);
+        self.close_popover(window, cx);
     }
 
     /// SAVE VIEW, the popover giving way to the dialog.
@@ -92,7 +75,7 @@ impl ViewPicker {
 
     /// SAVE VIEW, or RENAME VIEW for the view `rename`.
     fn edit(&mut self, rename: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.close(window, cx);
+        self.close_popover(window, cx);
         window.focus(&self.back, cx);
         let board = self.board.clone();
         let editor = cx.new(|cx| ViewEditor::new(board, rename, window, cx));
@@ -126,6 +109,17 @@ impl ViewPicker {
 
     fn action(&self, id: &'static str, name: SharedString, cx: &Context<Self>) -> Stateful<Div> {
         button(id, name, Variant::Ghost, Role::Neutral, Size::Sm, cx)
+    }
+}
+
+impl Picker for ViewPicker {
+    fn handle(&mut self) -> &mut Option<PopoverHandle> {
+        &mut self.handle
+    }
+
+    /// Opened, its current row takes the focus.
+    fn opened(&mut self, open: bool, _: &mut Window, _: &mut Context<Self>) {
+        self.entering |= open;
     }
 }
 
@@ -171,7 +165,7 @@ impl Render for ViewPicker {
                 let delete =
                     self.action("map-view-delete", t(cx, key::MAP_VIEW_DELETE), cx).on_press(cx.listener(|picker, _, window, cx| {
                         picker.board.update(cx, |board, cx| board.views(|saved, _| saved.delete_view(), cx));
-                        picker.close(window, cx);
+                        picker.close_popover(window, cx);
                     }));
                 list = list.child(h_flex().px(tk.u(1.5)).gap(tk.u(1.)).child(rename).child(delete));
             }

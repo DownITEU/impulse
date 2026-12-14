@@ -1,7 +1,10 @@
-//! Text inputs whose placeholder follows the language, and the filter box built on one.
+//! Text inputs whose placeholder follows the language, the filter box built on one, and the system's file pickers.
 
+use std::path::PathBuf;
+
+use futures::channel::oneshot;
 use gpui_kit::{
-    App, Context, Div, Entity, FontWeight, Hsla, SharedString, Subscription, Window,
+    App, Context, Div, Entity, FileFilter, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
     base::input::{InputBaseState, InputModeKind},
     component::{
         h_flex,
@@ -13,10 +16,14 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
-    widgets::{TextField, input as bare, text, text_field},
+    widgets::{Press, TextField, WithTip, icon, icon_button, input as bare, text, text_field, tip},
 };
 
-use super::text::{Texts, t};
+use super::{
+    assets::Icon,
+    key,
+    text::{Texts, t},
+};
 
 /// How much of the kit's well a field is darkened by: the well itself is too dark for a field.
 const TINT: f32 = 0.4;
@@ -65,6 +72,63 @@ pub fn relabel<V: 'static, M: InputModeKind>(
     cx.observe_global_in::<Texts>(window, move |_, window, cx| {
         state.update(cx, |state, cx| state.set_placeholder(t(cx, placeholder), window, cx)).ok();
     })
+}
+
+/// What the system's picker is asked for.
+pub enum Pick {
+    File,
+    Files,
+    Folder,
+}
+
+/// The system's picker on `pick`; the paths taken, none when cancelled or failed.
+pub fn ask_paths(pick: Pick, prompt: Key, filter: Option<FileFilter>, cx: &mut App) -> impl Future<Output = Vec<PathBuf>> + use<> {
+    let folder = matches!(pick, Pick::Folder);
+    let multiple = matches!(pick, Pick::Files);
+    let asked =
+        cx.prompt_for_paths(PathPromptOptions { files: !folder, directories: folder, multiple, prompt: Some(t(cx, prompt)), filter });
+    async move { answered(asked).await.unwrap_or_default() }
+}
+
+/// A system prompt's answer; `None` when cancelled or failed.
+pub async fn answered<T>(asked: oneshot::Receiver<anyhow::Result<Option<T>>>) -> Option<T> {
+    match asked.await {
+        Ok(Ok(answer)) => answer,
+        Ok(Err(e)) => {
+            log::warn!("file picker: {e:#}");
+            None
+        }
+        Err(_) => None,
+    }
+}
+
+/// Asks the system for one folder; `then` gets it, unless the user cancels.
+pub fn choose_folder<V: 'static>(
+    window: &mut Window,
+    cx: &mut Context<V>,
+    then: impl FnOnce(&mut V, PathBuf, &mut Window, &mut Context<V>) + 'static,
+) {
+    let picked = ask_paths(Pick::Folder, key::FOLDER_SELECT, None, cx);
+    cx.spawn_in(window, async move |view, cx| {
+        let Some(path) = picked.await.pop() else { return };
+        view.update_in(cx, |view, window, cx| then(view, path, window, cx)).ok();
+    })
+    .detach();
+}
+
+/// Clearing programmatically sends no change event to the list.
+pub fn clear_filter<V: 'static>(id: &'static str, state: &Entity<InputState>, cx: &Context<V>) -> impl IntoElement + use<V> {
+    let label = t(cx, key::CLEAR_FILTER);
+    let state = state.clone();
+    icon_button(id, label.clone(), icon(Icon::Close.path(), 10., tokens(cx).color.text_3), 24., cx)
+        .on_press(cx.listener(move |_, _, window, cx| {
+            state.update(cx, |field, cx| {
+                field.set_value("", window, cx);
+                field.focus(window, cx);
+            });
+            cx.notify();
+        }))
+        .tip(tip(label))
 }
 
 /// The "/" before a filter.

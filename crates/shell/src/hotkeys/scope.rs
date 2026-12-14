@@ -6,13 +6,15 @@ use tweak_ui::{
     widgets::{Press, Size, Variant, pressable, text},
 };
 
+use client::library::GameId;
+
 use super::Hotkeys;
 use crate::ui::{key, text::t};
 
-/// While hotkeys are off, Settings turns them on.
-pub fn hotkeys_scope(hotkeys: &Entity<Hotkeys>, cx: &App) -> AnyElement {
+/// While `game`'s hotkeys are off, Settings or its `⋯` turns them on.
+pub fn hotkeys_scope(hotkeys: &Entity<Hotkeys>, game: &GameId, cx: &App) -> AnyElement {
     let tk = tokens(cx);
-    let (enabled, game_only) = (hotkeys.read(cx).enabled(), hotkeys.read(cx).game_only());
+    let (enabled, game_only) = (hotkeys.read(cx).enabled_for(game, cx), hotkeys.read(cx).game_only());
     let scope = match (enabled, game_only) {
         (false, _) => t(cx, key::HOTKEYS_OFF),
         (true, true) => t(cx, key::HOTKEYS_IN_GAME),

@@ -3,8 +3,12 @@
 
 mod about;
 mod account;
+mod agreements;
 mod cheats;
 mod crash;
+mod drop;
+mod engines;
+mod first_run;
 mod help;
 mod hotkeys;
 mod input;
@@ -40,6 +44,7 @@ pub use placement::restore as window_placement;
 pub use remote::Serve;
 pub use root::Root;
 pub use run::{Elevation, Hosted, Pending};
+pub use settings::PrefsFile;
 pub use sync::CloudSync;
 pub use ui::assets::Assets;
 
@@ -54,7 +59,6 @@ pub fn init(data_dir: &Path, registry: Arc<Registry>, fonts: Vec<(String, Vec<u8
     log_view::bind_keys(cx);
     map::bind_keys(cx);
     overlay::bind_keys(cx);
-    hotkeys::bind_keys(cx);
 }
 
 fn hwnd(window: &Window) -> Option<isize> {

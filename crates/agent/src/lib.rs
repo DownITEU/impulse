@@ -11,6 +11,7 @@ mod pause;
 mod process;
 mod trust;
 mod unhook;
+mod watch;
 
 use anyhow::Result;
 use model::Process;
@@ -22,6 +23,7 @@ pub use image::{Image, Program};
 pub use pause::{idle, resume, suspend};
 pub use process::{all, end, of, settled, wait, x64};
 pub use trust::check as signed;
+pub use watch::{Watch, watch};
 
 /// Compatibility opt-ins `load_with` applies to the target after its checks and before the image maps.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -51,6 +53,7 @@ pub fn load(target: &Process, image: &Image, export: &str, arg: &[u8]) -> Result
     load_with(target, image, export, arg, LoadOptions::default())
 }
 
+/// `load` with compatibility opt-ins, applied after the checks and before the image maps.
 pub fn load_with(target: &Process, image: &Image, export: &str, arg: &[u8], options: LoadOptions) -> Result<()> {
     let start = inject::export(image.path(), export)?;
     let process = inject::open(target.pid).map_err(|denied| elevated::denied(target, denied))?;

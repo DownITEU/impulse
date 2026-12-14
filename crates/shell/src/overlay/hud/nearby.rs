@@ -4,30 +4,21 @@ use client::map::nearby::{HIDE_AFTER, RADII};
 use gpui_kit::{App, Entity};
 use i18n::Arg;
 
+use client::bindings::Global;
+
 use crate::{
-    hotkeys::Hotkeys,
-    overlay::{
-        Layer, Slot,
-        caps::KeyCap,
-        docks::{Tweaks, key_row, pref, stops_row, switch_row},
-    },
+    hotkeys::{GlobalCap, Hotkeys},
+    overlay::docks::{Tweaks, key_row, pref, stops_row, switch_row},
     settings::Settings,
-    trainer::Trainers,
     ui::{
         key,
         text::{t, tf},
     },
 };
 
-pub(super) fn tweaks(
-    layer: &Entity<Layer>,
-    hotkeys: &Entity<Hotkeys>,
-    trainers: &Entity<Trainers>,
-    settings: &Entity<Settings>,
-    cx: &mut App,
-) -> Tweaks {
-    let caps = [Slot::MarkNearby, Slot::ShowNearby, Slot::TeleportNearby, Slot::TeleportBack]
-        .map(|slot| KeyCap::make(Some(slot), true, layer, hotkeys, trainers, cx));
+pub(super) fn tweaks(hotkeys: &Entity<Hotkeys>, settings: &Entity<Settings>, cx: &mut App) -> Tweaks {
+    let caps = [Global::MarkNearby, Global::ShowNearby, Global::TeleportNearby, Global::TeleportBack]
+        .map(|global| GlobalCap::make(global, true, hotkeys, cx));
     let settings = settings.clone();
     Tweaks::new(move |cx| {
         let now = settings.read(cx).prefs().nearby;

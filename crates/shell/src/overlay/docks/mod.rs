@@ -24,6 +24,8 @@ pub(super) struct Spec {
     pub first: fn(Size<Pixels>) -> Bounds<Pixels>,
     /// `None`: it is only moved, and keeps its first size.
     pub smallest: Option<Size<Pixels>>,
+    /// Where it goes at full screen; `None`: it cannot.
+    pub full: Option<fn(Size<Pixels>) -> Bounds<Pixels>>,
     /// Until the user toggles it.
     pub shown: bool,
     /// Its content moves it too, so its header may leave the screen's top and the content reach the corner.
@@ -63,11 +65,27 @@ pub(super) struct Docks {
     grab: Option<Grab>,
     /// The dock whose settings are open; not kept.
     tweaking: Option<&'static str>,
+    /// The dock at full screen, over its kept place; not kept.
+    full: Option<&'static str>,
 }
 
 impl Docks {
     pub fn load(paths: &Paths, specs: &'static [&'static Spec]) -> Self {
-        Self { placed: Stored::load(paths.docks()), specs, grab: None, tweaking: None }
+        Self { placed: Stored::load(paths.docks()), specs, grab: None, tweaking: None, full: None }
+    }
+
+    pub fn is_full(&self, spec: &Spec) -> bool {
+        self.full == Some(spec.id)
+    }
+
+    /// Full screen and in front, or back to its place.
+    pub fn toggle_full(&mut self, spec: &'static Spec, cx: &mut Context<Self>) {
+        self.full = match self.is_full(spec) {
+            true => None,
+            false => Some(spec.id),
+        };
+        self.raise(spec, cx);
+        cx.notify();
     }
 
     pub fn is_shown(&self, spec: &Spec) -> bool {
@@ -117,6 +135,9 @@ impl Docks {
         if !shown && self.tweaking(spec) {
             self.tweaking = None;
         }
+        if !shown && self.is_full(spec) {
+            self.full = None;
+        }
         cx.notify();
     }
 
@@ -136,6 +157,9 @@ impl Docks {
 
     /// Its place; a dock that `fits` may draw shorter.
     pub fn bounds(&self, spec: &Spec, screen: Size<Pixels>) -> Bounds<Pixels> {
+        if let Some(full) = spec.full.filter(|_| self.is_full(spec)) {
+            return full(screen);
+        }
         let kept = self.dragged(spec).map(|(bounds, _)| bounds).or_else(|| {
             let [x, y, w, h] = self.find(spec.id)?.bounds?;
             Some(Bounds::new(point(px(x), px(y)), size(px(w), px(h))))
@@ -157,6 +181,10 @@ impl Docks {
     }
 
     fn grab(&mut self, spec: &'static Spec, resize: bool, at: Point<Pixels>, screen: Size<Pixels>, cx: &mut Context<Self>) {
+        // At full screen it stays put: its kept place is the way back.
+        if self.is_full(spec) {
+            return;
+        }
         self.grab = Some(Grab { spec, resize, from: at, start: self.bounds(spec, screen), now: None });
         cx.notify();
     }

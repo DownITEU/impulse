@@ -1,10 +1,15 @@
-//! PE image headers: a game's version, an image's architecture, a DLL's exports and their code.
+//! PE image headers: a game's version, an image's architecture and file version, an executable's icon, a DLL's exports
+//! and their code.
+
+mod icon;
 
 use std::{
     fs::{self, File},
-    io::{Cursor, Read, Seek, SeekFrom},
+    io::{self, Cursor, Read, Seek, SeekFrom},
     path::Path,
 };
+
+pub use icon::icon;
 
 pub const X64: u16 = 0x8664;
 pub const X86: u16 = 0x14c;
@@ -93,19 +98,92 @@ pub fn code(path: &Path, name: &str, len: usize) -> Option<Vec<u8>> {
     section_slice(&image, &coff, rva)?.get(..len).map(<[u8]>::to_vec)
 }
 
-fn export_entry(image: &[u8], coff: &Coff, name: &str) -> Option<(u32, u32)> {
-    let opt_start = coff.pe.checked_add(24)?;
-    let optional = image.get(opt_start..opt_start.checked_add(coff.optional_size)?)?;
+/// The file version its version resource gives (`VS_FIXEDFILEINFO`); reads the headers and the resources only.
+pub fn version(path: &Path) -> Option<[u16; 4]> {
+    let (resources, root) = resources(&mut File::open(path).ok()?, usize::MAX).ok()??;
+    let (info, _) = named(&resources, root, below(resource(&resources, 0, Some(RT_VERSION))?)?, None, None)?;
+    let at = (0..info.len()).step_by(4).find(|&at| u32_at(info, at) == Some(0xFEEF_04BD) && u32_at(info, at + 4) == Some(0x1_0000))?;
+    let (high, low) = (u32_at(info, at + 8)?, u32_at(info, at + 12)?);
+    Some([(high >> 16) as u16, high as u16, (low >> 16) as u16, low as u16])
+}
+
+const EXPORTS: usize = 0;
+const RESOURCES: usize = 2;
+const RT_VERSION: u32 = 16;
+const SUBDIRECTORY: u32 = 0x8000_0000;
+
+/// The bytes of the section holding the resource directory, from the directory's start, and the directory's RVA; the
+/// file's first 4096 bytes and that span are all that is read. `Ok(None)`: no resources, a span out of bounds or over
+/// `largest`.
+fn resources(file: &mut File, largest: usize) -> io::Result<Option<(Vec<u8>, u32)>> {
+    let mut headers = Vec::with_capacity(4096);
+    file.by_ref().take(4096).read_to_end(&mut headers)?;
+    let span = || {
+        let coff = read_coff(&mut Cursor::new(&headers))?;
+        let (root, _) = directory(&headers, &coff, RESOURCES)?;
+        let (start, end) = section_span(&headers, &coff, root)?;
+        Some((root, start, end))
+    };
+    let Some((root, start, end)) = span() else { return Ok(None) };
+    if end - start > largest || end as u64 > file.metadata()?.len() {
+        return Ok(None);
+    }
+    let mut resources = vec![0; end - start];
+    file.seek(SeekFrom::Start(start as u64))?;
+    file.read_exact(&mut resources)?;
+    Ok(Some((resources, root)))
+}
+
+/// The directory a resource entry leads to, as an offset in the resources.
+fn below(entry: u32) -> Option<usize> {
+    (entry & SUBDIRECTORY != 0).then_some((entry & !SUBDIRECTORY) as usize)
+}
+
+/// In a type's names directory at `names`: the data of the name `name` (else the first) and its language, `language`
+/// when the name has it, else its first.
+fn named(resources: &[u8], root: u32, names: usize, name: Option<u32>, language: Option<u32>) -> Option<(&[u8], u32)> {
+    let languages = below(resource(resources, names, name)?)?;
+    let language = language.filter(|&id| resource(resources, languages, Some(id)).is_some()).or(u32_at(resources, languages + 16))?;
+    Some((data(resources, root, resource(resources, languages, Some(language))?)?, language))
+}
+
+/// The bytes of a resource entry that is data, not a directory; `root` is the directory's RVA.
+fn data(resources: &[u8], root: u32, entry: u32) -> Option<&[u8]> {
+    if entry & SUBDIRECTORY != 0 {
+        return None;
+    }
+    let at = entry as usize;
+    let from = u32_at(resources, at)?.checked_sub(root)? as usize;
+    resources.get(from..from.checked_add(u32_at(resources, at + 4)? as usize)?)
+}
+
+/// In the resource directory at `at`: the target of the entry `id`, else of the first.
+fn resource(resources: &[u8], at: usize, id: Option<u32>) -> Option<u32> {
+    let count = u16_at(resources, at + 12)? as usize + u16_at(resources, at + 14)? as usize;
+    let entry = (0..count).map(|n| at + 16 + 8 * n).find(|&entry| id.is_none_or(|id| u32_at(resources, entry) == Some(id)))?;
+    u32_at(resources, entry + 4)
+}
+
+/// Data directory `index`: its RVA and size; `None` when the image has none.
+fn directory(image: &[u8], coff: &Coff, index: usize) -> Option<(u32, u32)> {
+    let start = coff.pe.checked_add(24)?;
+    let optional = image.get(start..start.checked_add(coff.optional_size)?)?;
     let count_at = match u16_at(optional, 0)? {
         0x20b => 108,
         0x10b => 92,
         _ => return None,
     };
-    if u32_at(optional, count_at)? == 0 {
+    if u32_at(optional, count_at)? as usize <= index {
         return None;
     }
-    let (directory, directory_size) = (u32_at(optional, count_at + 4)?, u32_at(optional, count_at + 8)?);
-    if directory == 0 || directory_size < 40 {
+    let at = count_at + 4 + 8 * index;
+    let (rva, size) = (u32_at(optional, at)?, u32_at(optional, at + 4)?);
+    (rva != 0).then_some((rva, size))
+}
+
+fn export_entry(image: &[u8], coff: &Coff, name: &str) -> Option<(u32, u32)> {
+    let (directory, directory_size) = directory(image, coff, EXPORTS)?;
+    if directory_size < 40 {
         return None;
     }
     let exports = section_slice(image, coff, directory)?;
@@ -140,11 +218,17 @@ fn export_entry(image: &[u8], coff: &Coff, name: &str) -> Option<(u32, u32)> {
 
 /// The file-backed tail of the section holding `rva`, starting at `rva`.
 fn section_slice<'a>(image: &'a [u8], coff: &Coff, rva: u32) -> Option<&'a [u8]> {
+    let (start, end) = section_span(image, coff, rva)?;
+    image.get(start..end)
+}
+
+/// Where `section_slice` lies in the file; `headers` need hold only up to the section table.
+fn section_span(headers: &[u8], coff: &Coff, rva: u32) -> Option<(usize, usize)> {
     let table = coff.pe.checked_add(24)?.checked_add(coff.optional_size)?;
     (0..coff.sections).find_map(|n| {
         let at = table + 40 * n;
         let (virtual_size, va, raw_size, raw) =
-            (u32_at(image, at + 8)?, u32_at(image, at + 12)?, u32_at(image, at + 16)?, u32_at(image, at + 20)?);
+            (u32_at(headers, at + 8)?, u32_at(headers, at + 12)?, u32_at(headers, at + 16)?, u32_at(headers, at + 20)?);
         let size = virtual_size.max(raw_size);
         if !(va..va.checked_add(size)?).contains(&rva) {
             return None;
@@ -154,8 +238,7 @@ fn section_slice<'a>(image: &'a [u8], coff: &Coff, rva: u32) -> Option<&'a [u8]>
             return None;
         }
         let offset = (raw as usize).checked_add(in_section)?;
-        let raw_end = (raw as usize).checked_add(raw_size as usize)?;
-        image.get(offset..raw_end)
+        Some((offset, (raw as usize).checked_add(raw_size as usize)?))
     })
 }
 
@@ -304,6 +387,13 @@ mod tests {
         let ntdll = Path::new(r"C:\Windows\System32\ntdll.dll");
         assert_eq!(code(ntdll, "NtCreateThreadEx", 8).map(|b| b.len()), Some(8));
         assert_eq!(code(ntdll, "NtWriteVirtualMemory", 8).map(|b| b.len()), Some(8));
+    }
+
+    #[test]
+    fn reads_the_file_version_of_a_system_dll() {
+        let [major, ..] = version(Path::new(r"C:\Windows\System32\kernel32.dll")).unwrap();
+        assert_eq!(major, 10);
+        assert_eq!(version(Path::new(r"C:\Windows\System32\missing.dll")), None);
     }
 
     #[test]

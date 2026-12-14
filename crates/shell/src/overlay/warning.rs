@@ -38,7 +38,7 @@ impl Warning {
             return;
         }
         let closed = cx.weak_entity();
-        let question = titled(key::OVERLAY_EXCLUSIVE_TITLE, 480., cx.entity(), cx).on_close(move |_, cx| {
+        let question = titled(key::OVERLAY_EXCLUSIVE_TITLE, None, cx.entity(), cx).on_close(move |_, cx| {
             closed.update(cx, |_, cx| cx.emit(Closed)).ok();
         });
         self.dialog = show(question, window, cx);

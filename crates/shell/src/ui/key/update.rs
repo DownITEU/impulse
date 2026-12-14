@@ -8,6 +8,7 @@ pub const UPDATE_STATE_CURRENT: Key = Key("update-state-current");
 pub const UPDATE_STATE_SKIPPED: Key = Key("update-state-skipped");
 pub const UPDATE_STATE_CHECKING: Key = Key("update-state-checking");
 pub const UPDATE_STATE_AVAILABLE: Key = Key("update-state-available");
+pub const UPDATE_STATE_AVAILABLE_UNREACHED: Key = Key("update-state-available-unreached");
 pub const UPDATE_STATE_DOWNLOADING: Key = Key("update-state-downloading");
 pub const UPDATE_STATE_READY: Key = Key("update-state-ready");
 pub const UPDATE_CHECK_FAILED: Key = Key("update-check-failed");

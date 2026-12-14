@@ -14,7 +14,7 @@ use tweak_ui::{
 use crate::{
     settings::Settings,
     ui::{
-        dialog::{Kept, show, titled},
+        dialog::{Kept, listed, show},
         input::filter_input,
         key,
     },
@@ -43,8 +43,7 @@ impl Help {
         let tours = cx.new(|cx| Tours::new(bridge, window, cx));
         // Whoever reads `touring` observes HELP.
         cx.observe(&tours, |_, _, cx| cx.notify()).detach();
-        // Made with the page: no notice was accepted yet in this start.
-        let onboard = !settings.read(cx).prefs().disclaimer_seen;
+        let onboard = settings.read(cx).first_start();
         Self { tours, settings, onboard, open: None, dialog: None }
     }
 
@@ -59,13 +58,14 @@ impl Help {
         }
         let (filter, typed) = filter_input(key::HELP_FILTER, window, cx);
         self.open = Some(Open { filter, unfolded: None, _typed: typed });
-        self.dialog = show(titled(key::HELP, 560., cx.entity(), cx), window, cx);
+        self.dialog = show(listed(key::HELP, 560., cx.entity(), cx), window, cx);
     }
 
-    /// The startup notices are gone: a fresh install's onboarding runs, once.
+    /// The startup notices are gone: a fresh install's onboarding runs, once, with no way out but its end.
     pub fn onboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.onboard) {
-            self.start(&tours::ONBOARDING, window, cx);
+            self.close(window, cx);
+            self.tours.update(cx, |runner, cx| runner.start_required(&tours::ONBOARDING, cx));
         }
     }
 

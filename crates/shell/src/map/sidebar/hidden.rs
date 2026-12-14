@@ -52,7 +52,7 @@ impl Sidebar {
                     .child(div().size(px(10.)).flex_none().bg(rgb(map.categories[pin.group.0].color)))
                     .child(clipped(("map-hidden-name", index), Text::Name, pin.name.clone()).flex_1().min_w_0().text_color(tk.color.text_4))
                     .child(text(Text::Tag, group(map, pin).name.clone(), cx).text_color(tk.color.text_4))
-                    .children(hiding_pack(board, map, index).map(|pack| pack_badge(pack, cx)))
+                    .children(hiding_pack(board, map, index).map(pack_badge))
                     .on_activate(cx.listener(move |sidebar, _, _, cx| sidebar.board.update(cx, |board, cx| board.select(index, true, cx))))
             })
             .collect();

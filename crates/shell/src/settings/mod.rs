@@ -1,19 +1,24 @@
 //! The user's preferences in `settings.json` and the look in `theme.json`, kept here alone, and the Settings dialog.
 
 mod advanced;
+mod agreed;
 mod appearance;
+mod engine_rows;
 mod folder_rows;
 mod folders;
 mod fonts;
 mod language;
+mod layout;
 mod look;
 mod look_fields;
 mod mods;
+mod proxy;
 mod toasts;
 mod view;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    net::Ipv4Addr,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -33,9 +38,9 @@ use client::{
     map::nearby,
     storage::{Paths, Stored},
 };
-pub(super) use folders::Folders;
 use folders::Shown;
-pub(super) use view::{Looked, SettingsView, Tabs, entry, entry_with, label, row};
+pub(super) use folders::{FolderSet, Folders};
+pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs, entry, entry_with, label, row};
 
 use super::{
     sources::{Sources, SourcesChanged},
@@ -44,29 +49,11 @@ use super::{
         text::{Texts, t},
     },
 };
+pub use agreed::Owed;
+pub use layout::{Badges, Lead, Panels, Sort};
 use look::Look;
 pub use mods::ModsChoices;
 pub use toasts::{SHOW_FOR, ToastChoices};
-
-/// The leading item of a sidebar row.
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Lead {
-    Number,
-    #[default]
-    Thumbnail,
-}
-
-/// Where the map and session panels sit.
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Panels {
-    /// In a row over the cheat list.
-    #[default]
-    Top,
-    /// In a column beside it.
-    Side,
-}
 
 /// The cues that play, and the WAV the user chose for a cue in place of its tone. A slider and a number fire
 /// on every step of a drag, so they start off.
@@ -115,6 +102,10 @@ pub struct Prefs {
     #[serde(skip_serializing_if = "String::is_empty")]
     accent: String,
     pub lead: Lead,
+    pub badges: Badges,
+    pub sort: Sort,
+    /// The game list leaves out games no engine on has a trainer for, but the starred ones.
+    pub with_trainer_only: bool,
     /// The game list's width as the user dragged it: 0 hides it, the rail's shows thumbnails only; `None` the default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar: Option<f32>,
@@ -130,8 +121,16 @@ pub struct Prefs {
     pub language: Option<String>,
     /// The remote panel's server listens; off by default.
     pub remote: bool,
-    /// The first-launch notice about the account data was accepted.
-    pub disclaimer_seen: bool,
+    /// The address it listens on, of the user's choice; `None` the one the route picks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_address: Option<Ipv4Addr>,
+    /// The risk of trainers, everyone's to agree to. Its old name on disk: an older build reads it as accepted.
+    #[serde(rename = "disclaimer_seen")]
+    pub risk_agreed: bool,
+    /// The account sources whose terms the user agreed to, by name. `None` with `risk_agreed`: an older build's
+    /// acceptance, of every account source there then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accounts_agreed: Option<BTreeSet<String>>,
     /// The map's tour ran once by itself.
     pub map_tour_seen: bool,
     /// The overlay no longer asks about an exclusive fullscreen game.
@@ -155,6 +154,10 @@ pub struct Prefs {
     /// A release feed in place of the project's own: whoever runs it publishes what Impulse installs.
     pub update_feed: Option<String>,
     pub cues: Sounds,
+    /// The proxy downloads and Drive take (`fetch::set_proxy`); empty follows the system's. `Settings::set_proxy` alone
+    /// changes it: it puts it in force.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    proxy: String,
 }
 
 impl Prefs {
@@ -176,8 +179,27 @@ impl Prefs {
     }
 }
 
+/// The settings file as loaded before the window: `app` composes the engines on its answer, `Settings` takes it.
+pub struct PrefsFile(Stored<Prefs>);
+
+impl PrefsFile {
+    /// Loads the file and puts its proxy in force before anything is downloaded.
+    pub fn open(paths: &Paths) -> Self {
+        let prefs = Stored::<Prefs>::load(paths.settings());
+        proxy::use_proxy(&prefs.proxy);
+        Self(prefs)
+    }
+
+    /// Nothing was ever agreed to: the first run shows, and no engine is built before its choice.
+    pub fn first_start(&self) -> bool {
+        !self.0.risk_agreed
+    }
+}
+
 pub struct Settings {
     prefs: Stored<Prefs>,
+    /// Read once, as loaded.
+    first_start: bool,
     look: Look,
     /// The sources' catalogs, for each language's `Texts`.
     registry: Arc<Registry>,
@@ -189,16 +211,26 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub fn new(paths: &Paths, registry: Arc<Registry>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
+    pub fn new(file: PrefsFile, paths: &Paths, registry: Arc<Registry>, sources: &Entity<Sources>, cx: &mut Context<Self>) -> Self {
         // A source's catalogs come and go with it; the language and its overrides stay.
         cx.subscribe(sources, |settings, _, _: &SourcesChanged, cx| settings.commit(cx)).detach();
-        let mut prefs = Stored::<Prefs>::load(paths.settings());
+        let first_start = file.first_start();
+        let PrefsFile(mut prefs) = file;
         let (look, moved) = Look::open(paths, &prefs.accent, cx);
         if moved && !prefs.accent.is_empty() {
             prefs.edit(|prefs| prefs.accent.clear());
         }
-        let mut settings =
-            Self { prefs, look, registry, locales_dir: paths.locales(), overrides: None, request_id: 0, _load: Task::ready(()) };
+        let mut settings = Self {
+            prefs,
+            first_start,
+            look,
+            registry,
+            locales_dir: paths.locales(),
+            overrides: None,
+            request_id: 0,
+            _load: Task::ready(()),
+        };
+        settings.take_older_acceptance();
         settings.commit(cx);
         settings.reload(cx);
         settings
@@ -206,6 +238,11 @@ impl Settings {
 
     pub fn prefs(&self) -> &Prefs {
         &self.prefs
+    }
+
+    /// This run is the first start (`PrefsFile::first_start`), whatever was agreed since.
+    pub fn first_start(&self) -> bool {
+        self.first_start
     }
 
     pub fn has_override(&self) -> bool {
@@ -410,7 +447,7 @@ mod tests {
         let plays = Cue::ALL.map(|cue| prefs.cues.plays(cue));
         assert_eq!(plays, [true, true, false, false, true, true]);
         assert!(Cue::ALL.iter().all(|&cue| prefs.cues.file(cue).is_none()));
-        assert!(!prefs.disclaimer_seen && !prefs.skip_exclusive_warning);
+        assert!(!prefs.risk_agreed && prefs.accounts_agreed.is_none() && !prefs.skip_exclusive_warning);
     }
 
     #[test]

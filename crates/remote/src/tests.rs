@@ -1,6 +1,6 @@
 use std::{
     cell::RefCell,
-    net::{SocketAddr, TcpListener as StdListener},
+    net::{Ipv4Addr, SocketAddr, TcpListener as StdListener},
 };
 
 use async_io::block_on;
@@ -89,12 +89,31 @@ fn a_paired_socket_gets_the_views_sends_commands_and_ends_on_revoke() {
         };
         assert!(socket(&"f".repeat(64)).await.is_err());
         let mut socket = socket(TOKEN).await.unwrap();
-        let first = socket.next().await.unwrap().unwrap();
-        assert!(first.to_text().unwrap().contains(r#""type":"run""#));
+        for kind in [r#""type":"hello""#, r#""type":"run""#] {
+            assert!(socket.next().await.unwrap().unwrap().to_text().unwrap().contains(kind));
+        }
         socket.send(Message::text(r#"{ "type": "stop", "game": 3 }"#)).await.unwrap();
         assert!(socket.next().await.unwrap().unwrap().to_text().unwrap().contains("library"));
         assert_eq!(commands.borrow().as_slice(), [Command::Stop { game: 3 }]);
         views.close(1);
         assert!(matches!(socket.next().await, Some(Ok(Message::Close(_))) | None));
     });
+}
+
+#[test]
+fn a_paired_device_gets_the_page_in_the_theme() {
+    with_server(async |address, views, _| {
+        views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into())] });
+        let get = |cookie: &str| format!("GET / HTTP/1.1\r\nHost: {address}\r\nCookie: impulse={cookie}\r\n\r\n");
+        let (paired, stranger) = (http(address, &get(TOKEN)).await, http(address, &get("f")).await);
+        assert!(!stranger.contains("--unit"));
+        // A build without the panel answers 503 to both.
+        assert!(paired.starts_with("HTTP/1.1 503") || paired.contains(r#"<html style="--unit:4px;""#), "{paired}");
+    });
+}
+
+#[test]
+fn a_chosen_address_is_the_one_served() {
+    let server = Server::bind(Some(Ipv4Addr::LOCALHOST)).unwrap();
+    assert_eq!(server.address().ip(), Ipv4Addr::LOCALHOST);
 }

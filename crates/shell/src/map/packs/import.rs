@@ -5,21 +5,21 @@ use client::map::{
     state::{PackFile, PackFit},
 };
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FileFilter, IntoElement, PathPromptOptions, Render, SharedString, Window, component::v_flex,
-    prelude::*,
+    App, AppContext as _, Context, Entity, FileFilter, IntoElement, Render, SharedString, Window, component::v_flex, prelude::*,
 };
 use i18n::Arg;
 use model::Ref;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Press, note, text, toast},
+    widgets::{DialogHandle, checkbox, note, text, toast},
 };
 
-use super::{counts, say, tick};
+use super::{counts, say};
 use crate::{
     map::board::Board,
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
+        input::{Pick, ask_paths},
         key,
         text::{failed, t, tf},
     },
@@ -45,13 +45,11 @@ pub struct PackImport {
 impl PackImport {
     /// Asks for a pack file, reads it, then shows what it would do on the map `board` shows.
     pub fn pick(board: Entity<Board>, window: &mut Window, cx: &mut App) {
-        let prompt = Some(t(cx, key::MAP_PACK_PICK));
         let filter = Some(FileFilter { name: t(cx, key::MAP_PACK_FILE), extensions: vec![SUFFIX.into()] });
-        let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt, filter });
+        let picked = ask_paths(Pick::File, key::MAP_PACK_PICK, filter, cx);
         window
             .spawn(cx, async move |cx| {
-                let Ok(Ok(Some(mut files))) = picked.await else { return };
-                let Some(file) = files.pop() else { return };
+                let Some(file) = picked.await.pop() else { return };
                 let read = Board::read_pack(file).await;
                 cx.update(|window, cx| match read {
                     Ok(offer) => Self::open(board, offer, window, cx),
@@ -77,7 +75,7 @@ impl PackImport {
         let (name, description) = (about.name.clone().into(), about.description.clone().into());
         let progress = offer.has_progress();
         let import = cx.new(|_| Self { board, map, offer: Some(offer), name, description, by, fit, progress, dialog: None });
-        import.update(cx, |import, cx| import.dialog = show(titled(key::MAP_PACK_IMPORT_TITLE, WIDTH, cx.entity(), cx), window, cx));
+        import.update(cx, |import, cx| import.dialog = show(titled(key::MAP_PACK_IMPORT_TITLE, Some(WIDTH), cx.entity(), cx), window, cx));
     }
 
     fn takes(&self) -> bool {
@@ -153,12 +151,12 @@ impl Render for PackImport {
                 holds.child(text(Text::Body, views, cx).text_color(tk.color.text_2))
             })
             .when(offer.has_progress() && self.takes(), |holds| {
-                holds.child(tick("map-pack-take-progress", t(cx, key::MAP_PACK_TAKE_PROGRESS), self.progress, cx).on_press(cx.listener(
-                    |import, _, _, cx| {
+                holds.child(checkbox("map-pack-take-progress", t(cx, key::MAP_PACK_TAKE_PROGRESS), self.progress, cx).labelled().on_press(
+                    cx.listener(|import, _, _, cx| {
                         import.progress ^= true;
                         cx.notify();
-                    },
-                )))
+                    }),
+                ))
             });
         let take = if self.fit == PackFit::Own { key::MAP_PACK_RESTORE } else { key::MAP_PACK_TAKE };
         body.child(head).child(holds).children(fit).child(form_buttons(

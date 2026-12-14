@@ -5,11 +5,10 @@ use gpui_kit::{AssetSource, Result, SharedString, assets::Assets as KitAssets};
 macro_rules! icons {
     ($($name:ident = $file:literal),* $(,)?) => {
         #[derive(Clone, Copy)]
-        #[expect(dead_code, reason = "Sort returns with the sidebar's reordering")]
         pub enum Icon { $($name),* }
 
         impl Icon {
-            pub fn path(self) -> &'static str {
+            pub const fn path(self) -> &'static str {
                 match self { $(Self::$name => concat!("icons/", $file, ".svg")),* }
             }
         }
@@ -25,8 +24,9 @@ macro_rules! icons {
 
 icons! {
     Settings = "settings",
+    Keyboard = "keyboard",
+    Volume = "volume",
     Phone = "phone",
-    Sort = "sort",
     Warn = "warn",
     Pin = "pin",
     Star = "star",
@@ -35,10 +35,17 @@ icons! {
     ChevronRight = "chevron-right",
     ChevronLeft = "chevron-left",
     EyeOff = "eye-off",
+    HandGrab = "hand-grab",
+    Unlink = "unlink",
     Info = "info",
+    Lock = "lock",
+    Code = "code",
     Help = "help",
     Expand = "expand",
+    Shrink = "shrink",
     Play = "play",
+    PlayOutline = "play-outline",
+    Filter = "filter",
     Check = "check",
     WinMin = "win-min",
     WinMax = "win-max",
@@ -48,6 +55,7 @@ icons! {
     Folder = "folder",
     External = "external",
     More = "more",
+    MoreVertical = "more-vertical",
     Player = "player",
     PlayerArrow = "player-arrow",
     PlayerDot = "player-dot",
@@ -79,6 +87,9 @@ icons! {
     Github = "github",
     Discord = "discord",
     Download = "download",
+    File = "file",
+    FileImport = "file-import",
+    FilePlus = "file-plus",
     Place = "place",
     Camera = "camera",
     Eye = "eye",

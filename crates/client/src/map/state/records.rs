@@ -1,8 +1,6 @@
 //! What merges record by record (a later sync, an import): records stamped, a delete kept as a tombstone, and flags
 //! whose later stamp wins.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 // Looked up per drawn pin each frame.
 use rustc_hash::FxHashMap as HashMap;
 use serde::{Deserialize, Serialize};
@@ -52,11 +50,7 @@ pub(super) fn ids_on(flags: &Flags) -> impl Iterator<Item = &String> {
     flags.iter().filter(|(_, flag)| flag.on).map(|(id, _)| id)
 }
 
-/// Now in milliseconds, and past `previous`: an edit wins over what it changed even when the clock went back.
-pub(super) fn stamp(previous: u64) -> u64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64);
-    now.max(previous.saturating_add(1))
-}
+pub(super) use crate::storage::stamp;
 
 /// A record of a layer: kept by id, stamped, deleted as a tombstone.
 pub(super) trait Record {

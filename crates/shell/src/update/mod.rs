@@ -22,6 +22,8 @@ use crate::{about::FEED, run::Runs, settings::Settings};
 /// The first look is a moment after start, so it never competes with the window opening.
 const START_DELAY: Duration = Duration::from_secs(10);
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// After failed checks in a row, then `EVERY`: a feed that drops now and then is not waited on for hours.
+const RETRIES: [Duration; 3] = [Duration::from_secs(60), Duration::from_secs(5 * 60), Duration::from_secs(15 * 60)];
 /// The exe carries its own notes: offline, and always those of this build.
 const CHANGELOG: &str = include_str!("../../../../CHANGELOG.md");
 
@@ -112,7 +114,10 @@ pub struct Updates {
     /// The release in `<exe>.new`, waiting for the swap.
     staged: Option<Release>,
     task: Task<()>,
-    _timer: Task<()>,
+    /// The next look by itself; each answer sets it again.
+    schedule: Task<()>,
+    /// Checks failed in a row.
+    retries: usize,
 }
 
 impl EventEmitter<Present> for Updates {}
@@ -132,7 +137,7 @@ impl Updates {
         let current = updater::current();
         let mut saved: Stored<Saved> = Stored::load(paths.update());
         // A first launch has nothing new to show; an older build's user has not seen these notes.
-        let fresh = !settings.read(cx).prefs().disclaimer_seen;
+        let fresh = settings.read(cx).first_start();
         saved.edit(|saved| match &saved.shown {
             None if fresh => saved.shown = Some(current.clone()),
             Some(shown) if *shown > current => saved.shown = Some(current.clone()),
@@ -155,20 +160,26 @@ impl Updates {
             watching,
             staged: None,
             task: Task::ready(()),
-            _timer: Task::ready(()),
+            schedule: Task::ready(()),
+            retries: 0,
         };
         updates.selected = updates.selection(cx);
         updates.recount();
-        updates._timer = cx.spawn(async move |updates, cx| {
-            cx.background_executor().timer(START_DELAY).await;
-            loop {
-                if updates.update(cx, |updates, cx| updates.auto(cx)).is_err() {
-                    return;
-                }
-                cx.background_executor().timer(EVERY).await;
-            }
-        });
+        updates.arm(START_DELAY, cx);
         updates
+    }
+
+    /// The next look by itself in `after`; a look that is not answered (busy, auto-check off) leaves `EVERY` armed.
+    fn arm(&mut self, after: Duration, cx: &mut Context<Self>) {
+        self.schedule = cx.spawn(async move |updates, cx| {
+            cx.background_executor().timer(after).await;
+            updates
+                .update(cx, |updates, cx| {
+                    updates.arm(EVERY, cx);
+                    updates.auto(cx);
+                })
+                .ok();
+        });
     }
 
     pub fn version(&self) -> &Version {
@@ -193,6 +204,11 @@ impl Updates {
             (_, None, None) if self.checked => Status::Current,
             (_, None, None) => Status::Idle,
         }
+    }
+
+    /// The last check did not reach the feed, whatever is still on offer from before.
+    pub fn unreached(&self) -> bool {
+        self.failed == Some(Failed::Check)
     }
 
     /// Whether an offer shows unasked (a dialog, the status bar's chip): with the auto-check off Impulse stays quiet
@@ -298,6 +314,15 @@ impl Updates {
     fn checked_in(&mut self, feed: String, answer: Result<Check>, cx: &mut Context<Self>) {
         self.busy = None;
         let reached = answer.is_ok();
+        let next = match &answer {
+            Ok(_) => EVERY,
+            Err(e) => match e.downcast_ref::<updater::Limited>() {
+                Some(limited) => limited.0.clamp(RETRIES[0], EVERY),
+                None => RETRIES.get(self.retries).copied().unwrap_or(EVERY),
+            },
+        };
+        self.retries = if reached { 0 } else { self.retries + 1 };
+        self.arm(next, cx);
         match answer {
             Ok(Check::Same) => self.checked = true,
             Ok(Check::New(fetched)) => {
@@ -321,10 +346,11 @@ impl Updates {
         cx.notify();
     }
 
-    /// Fetches the newest offer beside the executable unless it is there, on its way or refused (a check asks again).
+    /// Fetches the newest offer beside the executable unless it is there, on its way, refused, or the feed did not answer
+    /// (a check asks again).
     fn fetch(&mut self, cx: &mut Context<Self>) {
         let Some(release) = self.latest().cloned() else { return };
-        if self.busy.is_some() || self.ready().is_some() || self.failed == Some(Failed::Install) {
+        if self.busy.is_some() || self.ready().is_some() || self.failed.is_some() {
             return;
         }
         let Some(exe) = self.plan.borrow().exe.clone() else {
@@ -374,11 +400,11 @@ impl Updates {
         }
         let feed_changed = selected.0 != self.selected.0;
         self.selected = selected;
-        // A failure was of the offer before.
-        self.failed = None;
+        // An install failure was of the offer before; a failed check stands for its feed.
+        self.failed = self.failed.filter(|failed| !feed_changed && *failed == Failed::Check);
         if feed_changed {
             self.task = Task::ready(());
-            self.busy = None;
+            (self.busy, self.retries) = (None, 0);
             self.checked = false;
             self.recount();
             self.auto(cx);

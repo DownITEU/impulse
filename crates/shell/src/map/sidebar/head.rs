@@ -123,9 +123,10 @@ impl Sidebar {
             .child(clipped("map-crumb", Text::Tag, kind(&board.layers, at)).min_w_0().text_color(tk.color.text_2))
             .on_press(cx.listener(|sidebar, _, window, cx| sidebar.open_group(None, window, cx)));
         let (id, only) = (group.id.clone(), group.id.clone());
-        let on_map = switch("map-on-map", t(cx, key::MAP_ON_MAP), shown, cx).on_press(cx.listener(move |sidebar, _, _, cx| {
-            sidebar.board.update(cx, |board, cx| board.filter(|view| view.hide(&id, !view.hides(&id)), cx))
-        }));
+        let on_map =
+            switch("map-on-map", t(cx, key::MAP_ON_MAP), shown, cx).size(Size::Sm).on_press(cx.listener(move |sidebar, _, _, cx| {
+                sidebar.board.update(cx, |board, cx| board.filter(|view| view.hide(&id, !view.hides(&id)), cx))
+            }));
         let only = button("map-view-show-only", t(cx, key::MAP_VIEW_SHOW_ONLY), Variant::Ghost, Role::Neutral, Size::Sm, cx).on_press(
             cx.listener(move |sidebar, _, _, cx| {
                 sidebar.board.update(cx, |board, cx| {

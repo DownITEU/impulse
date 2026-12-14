@@ -3,9 +3,14 @@
 
 use std::collections::HashMap;
 
+use model::Object;
 use serde::{Deserialize, Serialize};
 
-use crate::storage::{self, Paths, Stored};
+use super::BUILD;
+use crate::{
+    map::state::Unread,
+    storage::{self, Paths, Stored},
+};
 
 /// A PC's id, in random bytes: its bundle's name holds it as hex.
 pub(super) const DEVICE_BYTES: usize = 4;
@@ -21,6 +26,8 @@ pub struct Cursor {
     pub(super) seen: HashMap<String, String>,
     /// The digest of the maps this PC last wrote.
     pub(super) written: String,
+    /// The digest of the hotkeys this PC last wrote.
+    pub(super) keys_written: String,
     /// Objects not taken, by handle: they are not fetched again until their bytes or this build change.
     pub(super) skipped: HashMap<String, Skipped>,
     /// The store's files no map names, by handle: since when (ms), as rounds found them.
@@ -30,9 +37,9 @@ pub struct Cursor {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Skipped {
     pub checksum: String,
-    pub build: String,
+    build: String,
     /// Of a newer format, not damaged.
-    pub newer: bool,
+    newer: bool,
 }
 
 impl Cursor {
@@ -53,5 +60,26 @@ impl Cursor {
 
     pub fn device(&self) -> &str {
         &self.device
+    }
+
+    /// Whether `object` was merged here with these bytes.
+    pub(super) fn merged(&self, object: &Object) -> bool {
+        self.seen.get(&object.handle) == Some(&object.checksum)
+    }
+
+    /// `object` as this build left it unread with these bytes: `Some(true)` of a newer format, `Some(false)` damaged.
+    pub(super) fn unread(&self, object: &Object) -> Option<bool> {
+        let before = self.skipped.get(&object.handle)?;
+        (before.checksum == object.checksum && before.build == BUILD).then_some(before.newer)
+    }
+
+    /// Leaves `object` (`what` in the log) unread until its bytes or this build change; whether it is of a newer format.
+    pub(super) fn skip(&mut self, object: &Object, unread: &Unread, what: &str) -> bool {
+        if let Unread::Damaged(why) = unread {
+            log::warn!("{what} not read: {why}");
+        }
+        let newer = *unread == Unread::Newer;
+        self.skipped.insert(object.handle.clone(), Skipped { checksum: object.checksum.clone(), build: BUILD.to_owned(), newer });
+        newer
     }
 }

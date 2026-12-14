@@ -9,7 +9,7 @@ use tweak_ui::{
 
 use crate::{
     about::Link,
-    hotkeys::{Hotkeys, Target},
+    hotkeys::Hotkeys,
     library::Library,
     log_view::LogView,
     run::Runs,
@@ -64,7 +64,7 @@ pub fn status_bar(
         .child(anchor(anchor::LINKS, links(cx)))
         .map(|bar| match running {
             Some(game) => {
-                let (active, total) = trainers.sheet(&game.id).map_or((0, 0), |sheet| (sheet.active(), sheet.cheats.len()));
+                let (active, total) = trainers.sheet(&game.id).map_or((0, 0), |sheet| (sheet.active(), sheet.cheats().len()));
                 bar.child(
                     h_flex()
                         .gap(tk.u(2.))
@@ -113,14 +113,9 @@ fn links(cx: &App) -> impl IntoElement {
         .child(separator(cx).h(tk.u(3.)).mr_0().ml(tk.u(2.)))
 }
 
-/// The hotkeys' state; while binding, the keys that end it.
+/// The hotkeys' state.
 fn hotkeys_status(hotkeys: &Hotkeys, cx: &App) -> Div {
     let tk = tokens(cx);
-    // A cheat's slot has its keys in a popover over its cap.
-    if let Some(Target::Key { required, .. }) = hotkeys.capturing() {
-        let keys = t(cx, if *required { key::PAGE_BINDING } else { key::PAGE_BINDING_UNBIND });
-        return text(Text::Meta, keys, cx).text_color(tk.color.accent.ink);
-    }
     match hotkeys.is_armed() {
         true => text(Text::Meta, t(cx, key::PAGE_HOTKEYS_ON), cx),
         false => text(Text::Meta, t(cx, key::PAGE_HOTKEYS_OFF), cx).text_color(tk.color.text_4),
