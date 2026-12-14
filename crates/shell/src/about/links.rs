@@ -32,6 +32,7 @@ pub enum Link {
     Support,
     Email,
     Privacy,
+    Android,
 }
 
 impl Link {
@@ -49,6 +50,8 @@ impl Link {
             Link::Email => format!("mailto:{EMAIL}?subject=Impulse%20{VERSION}"),
             // Google's consent screen names the same page.
             Link::Privacy => "https://impulse.kitbyte.dev/privacy.html".into(),
+            // Android releases are never latest: the search lists them alone.
+            Link::Android => format!("{REPO}/releases?q=android-v&expanded=true"),
         }
     }
 }
@@ -64,7 +67,7 @@ mod tests {
 
     #[test]
     fn a_link_is_a_web_page_or_a_mail_address() {
-        for link in [Link::Repo, Link::Discord, Link::Bug, Link::Support, Link::Email, Link::Privacy] {
+        for link in [Link::Repo, Link::Discord, Link::Bug, Link::Support, Link::Email, Link::Privacy, Link::Android] {
             let url = link.url();
             assert!(url.starts_with("https://") || url.starts_with(&format!("mailto:{EMAIL}")), "{url}");
             assert!(!url.contains(' '), "{url}");

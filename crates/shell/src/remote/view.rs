@@ -1,5 +1,5 @@
-//! The REMOTE PANEL dialog: the server on or off, its network, address and pairing QR code, the paired devices, what to
-//! check.
+//! The REMOTE PANEL dialog: the server on or off, its network, address and pairing QR code, the Android app, the paired
+//! devices, what to check.
 
 use std::{iter, net::Ipv4Addr, sync::Arc};
 
@@ -19,12 +19,14 @@ use qrcodegen::QrCode;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        DialogHandle, Dropdown, MenuEvent, Press, Size, Variant, WithTip, button, callout, hint, icon, icon_button, name, switch, text, tip,
+        DialogHandle, Dropdown, MenuEvent, Press, Size, Variant, WithTip, button, callout, hint, icon, icon_button, name, pressable,
+        switch, text, tip,
     },
 };
 
 use super::{Remote, access};
 use crate::{
+    about::Link,
     settings::{Settings, label, row},
     ui::{
         assets::Icon,
@@ -219,6 +221,7 @@ impl Render for RemoteView {
             .children(pairing)
             .children(self.firewall(cx))
             .when(remote.failed(), |body| body.child(note(key::REMOTE_FAILED, tk.color.warning.ink, 2.5)))
+            .when(!remote.devices().iter().any(|device| device.in_app()), |body| body.child(app(cx)))
             .when(on, |body| {
                 body.child(
                     v_flex()
@@ -236,6 +239,19 @@ impl Render for RemoteView {
             .child(note(key::REMOTE_TRUST, tk.color.warning.ink, 3.5));
         div().id("remote-page").overflow_y_scrollbar().child(body)
     }
+}
+
+/// Where to get the Android app, offered until one is paired.
+fn app(cx: &App) -> impl IntoElement + use<> {
+    let tk = tokens(cx);
+    let caption = t(cx, key::REMOTE_APP_GET);
+    let get = pressable("remote-app", caption.clone(), Variant::Solid, Role::Accent, Size::Sm, cx)
+        .on_press(|_, _, cx| Link::Android.open(cx))
+        .child(caption)
+        .child(icon(Icon::External.path(), 12., tk.color.accent.fg));
+    let callout =
+        callout(Role::Accent, t(cx, key::REMOTE_APP)).description(t(cx, key::REMOTE_APP_BODY)).glyph(Icon::Phone.path()).action(get);
+    div().py(tk.u(3.5)).border_b_1().border_color(tk.color.stroke_1).child(callout)
 }
 
 /// Dark modules on a light square (some phone cameras read no inverted code), painted: one quad each.

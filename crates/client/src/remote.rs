@@ -12,8 +12,9 @@ use sha2::{Digest, Sha256};
 use crate::storage::{hex, random_hex};
 
 pub const CODE_LIFE: Duration = Duration::from_secs(5 * 60);
-/// What Impulse's Android app adds to its WebView's User-Agent.
+/// What Impulse's Android app adds to its WebView's User-Agent, and the client it is named by.
 const APP: &str = "ImpulseApp";
+const APP_CLIENT: &str = "Impulse";
 /// Wrong codes in a row that lock pairing for `LOCK`.
 const TRIES: u32 = 5;
 const LOCK: Duration = Duration::from_secs(60);
@@ -74,6 +75,13 @@ pub struct Device {
     hash: String,
 }
 
+impl Device {
+    /// Paired through Impulse's Android app.
+    pub fn in_app(&self) -> bool {
+        self.client == APP_CLIENT
+    }
+}
+
 /// The paired devices, a `Stored` file.
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -128,7 +136,7 @@ fn model(user_agent: &str) -> Option<&str> {
 /// Edge, Opera and Samsung's say Chrome too, and Chrome's says Safari: the first match wins.
 fn client(user_agent: &str) -> &'static str {
     const KNOWN: [(&str, &str); 10] = [
-        (APP, "Impulse"),
+        (APP, APP_CLIENT),
         ("Edg", "Edge"),
         ("OPR/", "Opera"),
         ("OPT/", "Opera"),
@@ -216,5 +224,13 @@ mod tests {
         assert_eq!(named(firefox), ("Android".into(), "Firefox".into()));
         let localized = "Mozilla/5.0 (Linux; U; Android 16; en-US; motorola edge Build/U1ENR37H.52-81-4; wv) AppleWebKit/537.36";
         assert_eq!(named(localized).0, "motorola edge");
+    }
+
+    #[test]
+    fn only_a_device_paired_through_the_app_is_in_app() {
+        let mut devices = Devices::default();
+        devices.add("Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) Chrome/131.0.0.0 Mobile Safari/537.36 ImpulseApp");
+        devices.add("Mozilla/5.0 (Linux; Android 10; K) Chrome/131.0.0.0 Mobile Safari/537.36");
+        assert_eq!(devices.list.iter().map(Device::in_app).collect::<Vec<_>>(), [true, false]);
     }
 }
