@@ -3,6 +3,72 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [Unreleased]
+
+### Wand trainers and Cheat Engine tables
+
+- Impulse now runs Cheat Engine tables as well as Wand trainers. Each is an engine you turn on or off in Settings › Sources. Nothing of an engine you leave off is downloaded or shown, and what you made with it is kept for when it comes back. One engine always stays on.
+- The first start is one full-screen setup: pick the engines, agree to the ban risk and to each account's terms, each with its own box, then set up each engine. Declining an account's terms turns its engine off. What you agreed to in an earlier version still counts.
+- With both engines on, a game's page has a tab for each, and the game list marks which engines have a trainer or a table for each game.
+
+### Cheat tables
+
+- You can now use a Cheat Engine table (`.CT`) as a game's trainer. Import one from the game's CE tables tab, drop the file on the window, or pick it while adding a game. It runs through your own Cheat Engine, hidden in the background. Impulse finds Cheat Engine in Program Files, or you can point it at a folder in Settings › Sources. Click Start game, then Attach, which waits until the game is running. Tables are for single-player games only, and on Linux they aren't offered yet.
+- The import shows each step and what the table holds. When you replace a table with a newer file, it lists the mods added, removed and kept, and the kept ones keep their hotkeys, pins and collections.
+- A table's scripts show up as switches and its values as fields and lists. Its hotkeys work like your other Impulse hotkeys, in the overlay and from your phone too. If a mod needs another one turned on first, it tells you which. Anything Impulse can't run is marked Not supported and folded at the end.
+- A table that runs its own Lua code asks once whether you trust it. Until you do, those records stay off.
+- On a running table, a field you send once also shows the game's current value, updated every second.
+- Settings › Sources lists your tables with Replace, Show the file and Delete, and a table's code can be trusted or kept off there.
+
+### Library
+
+- Every installed game shows up now, with a trainer or without, named by its launcher or its folder. Tools and runtimes are left out.
+- Covers and icons come from the launchers themselves: Steam's own cache, Xbox, GOG, Ubisoft and Rockstar, and the game's icon when none has one.
+- When you move a game to another folder, Impulse notices and its favorite, hotkeys and the rest move with it.
+- The game list has its own menu: sort by last played, most played or name, show only games with a trainer, and mark trainers with badges, dots or nothing. Rows are a bit taller.
+- Right-click a game to launch it, start it without mods, add it to favorites or open its folder.
+- + Add takes any executable, and so does dropping an `.exe` or its shortcut on the window. It ends with the trainer choice: the catalog's match, the catalog searched by name, a table to import, or none for now.
+
+### Mods
+
+- The mod list follows the trainer's layout: sections, sub-headers, mods nested under the one they need, and a value's buttons on its row with their keys. A big trainer opens folded.
+- A value the game takes once gets an empty field with Send, and the last value sent shows beside it.
+- When the game refuses a value, the mod goes back to the last value it took and says Not applied, with the reason. All of a run's refusals show in one note with Show them, and a run that stops by itself says why.
+- The gear by the mods' search hides categories, moves numpad keys to Alt + digits for keyboards without a numpad (with Undo), and resets or unsets this game's hotkeys. Clicking anywhere on a category's header folds it.
+- A game's `⋯` menu turns its hotkeys on or off, or leaves them as Settings has them.
+- A Wand trainer's version list shows how many mods each release has.
+
+### Hotkeys
+
+- The app's keys and every trainer's now live in one file. Your current keys move over on the first start.
+- Two keys that fire on the same press are no longer refused. Both turn yellow, and hovering one tells you what else it fires. The gear by the mods' search counts the clashes.
+- Right-click any key, in the list or in the overlay, to change it, unset it, bring back its default or unset the key it clashes with.
+- Settings › Hotkeys lists the app's own keys by group, with Reset and Unset for all of them.
+- From a key's menu, a mod's key can be kept from the game, and a switch's key can keep it on only while you hold it.
+- Hotkeys sync through Google Drive too, with their own switch in the Sync tab. Whether hotkeys are on, and where they work, stays per PC.
+
+### Remote panel
+
+- The phone panel is rebuilt to look like the app. It opens in your theme, uses the extra width of a tablet, and shows the mods as the desktop does: groups, nesting, values sent once and refusals. Phones no longer show hotkeys.
+- There's an Android app for the panel: it scans the QR code, keeps the screen on, and tells you when a new version is out, which you install with one tap. The phone dialog offers it until you pair a phone.
+- Paired devices are named by their model and the app or browser they paired through, and the pairing link can be copied.
+- You can pick the network the panel listens on, and the firewall check looks at that network.
+
+### App
+
+- Impulse has a new logo, and the tray and window icons take your accent color.
+- Settings has a rail of pages with icons. Ctrl+K also finds the open game's actions (import a table, switch the engine), recent games and Settings pages.
+- Settings › App has a proxy field for downloads, updates and Google Drive. Left empty, Impulse uses the proxy set in the environment or in Windows.
+- Update checks try again after a failure and wait out GitHub's rate limit.
+- On a fresh install the welcome tour runs to its end.
+- On the map, a group whose pins are all found fades like a found pin. Over the game, the map dock goes full screen from its header.
+- Corners are rounded by default now. Radius in Settings › Appearance makes them square again.
+
+### Fixes
+
+- When another trainer is still running inside the game, Attach now says to restart the game.
+- Buttons over a game's banner keep their background on hover.
+
 ## [0.10.2] - 2026-12-10
 
 ### Fixes
