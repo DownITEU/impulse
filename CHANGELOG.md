@@ -3,6 +3,13 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [0.10.2] - 2026-12-10
+
+### Fixes
+
+- Trainers load again instead of failing with 404. Impulse now uses your Wand sign-in as it is. If you signed in with the form in Impulse and have no Wand, sign in once more.
+- A game no longer crashes while a trainer loads when MFG Unlocker's logging is on: the trainer's file now has a short name (#74; thanks @Leprikon4uk).
+
 ## [0.10.1] - 2026-12-08
 
 ### Fixes
