@@ -20,6 +20,7 @@ Small Windows and I/O crates; what each may name is `GRAPH`'s. Each is data in, 
 - `logo`: `ico()`, `svg()` and `BEAT` make `crates/app/assets`' icon files, the panel's favicon and `beat.ts`: edit the drawing, then `IMPULSE_BLESS=1 cargo test -p checks brand_files`.
 
 ## Traps
+- `keyhook`: a key the hook hides is gone from raw input too, a button or a notch is not (measured on Windows 11): a game reading raw input still gets a click we hide.
 - `tray::claim` is the single-instance mutex, skipped by `app` in a debug build; an update's restart is waited for, not woken.
 - A `WindowIcon` lives while its window shows it: the next is set before the old drops. The tray keeps its own copy of the picture.
 - `topmost::exclusive` is the session's state and lags; `cloak` falls back to a layered window where DWM cannot be read (Wine).
