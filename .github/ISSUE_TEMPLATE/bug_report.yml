@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Impulse runs trainers, it doesn't make them.** Wand trainers are made by Wand, Cheat Engine tables by their authors. If a cheat does the wrong thing, crashes the game or broke after a game update, try it without Impulse: in Wand, or the table in your own Cheat Engine. Same there? Then it's the trainer's bug: report it to its maker, Impulse can't fix it.
+
         Check the [latest release](https://github.com/tweak-for-me/impulse/releases/latest) first: the bug may be fixed already.
 
         **Attach the whole `impulse.log` file, not a few lines.** The cause is usually long before the error. An issue without the full log may be closed without further questions.
