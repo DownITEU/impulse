@@ -3,6 +3,15 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [0.11.1] - 2026-12-15
+
+### Fixes
+
+- Games in a collection, like Kingdom Hearts HD 1.5 + 2.5 ReMIX, are separate games in the list again. Each has its own trainer, executable, favorite and play time, and search finds every one of them. What 0.11.0 kept on the collection's single row goes to the game whose trainer you used.
+- A game two launchers keep in the same folder, like a Ubisoft game bought on Epic, starts through the launcher its trainer is for again, with the trainer's launch options.
+- Xbox DLC, like Call of Duty's packs, no longer shows up in the list as separate games.
+- On Linux, when Steam starts a game from a collection through Impulse, it gets the trainer for that game. If Impulse can't tell which game of the collection it is, it waits for you to pick one.
+
 ## [0.11.0] - 2026-12-14
 
 ### Wand trainers and Cheat Engine tables

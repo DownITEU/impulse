@@ -2,7 +2,8 @@
 
 use std::{collections::HashSet, path::Path};
 
-use model::{Install, Origin, Ref, SourceId, Text};
+use launchers::Found;
+use model::{Origin, Ref, SourceId, Text};
 
 use super::{Game, Support};
 
@@ -57,19 +58,19 @@ pub const GAME_SETTINGS: [(Entry, Label); 2] = [(Entry::Overlay, Label::Overlay)
 /// removal of the one in use, else the trainer's choice and its release. The entry in use, and where the engine's
 /// group starts.
 pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, Label)>, usize, usize) {
-    let mut sources: Vec<(bool, &Install)> = [(false, game.install.as_ref()), (true, game.other.as_ref())]
+    let mut sources: Vec<(bool, &Found)> = [(false, game.install.as_ref()), (true, game.other.as_ref())]
         .into_iter()
-        .filter_map(|(other, found)| Some((other, &found?.install)))
+        .filter_map(|(other, found)| Some((other, found?)))
         .collect();
-    sources.sort_by_key(|(_, install)| install.origin.is_picked());
+    sources.sort_by_key(|(_, found)| found.install.origin.is_picked());
     let current = sources.iter().position(|(other, _)| !other).unwrap_or_default();
-    let picked = sources.iter().any(|(_, install)| install.origin.is_picked());
+    let picked = sources.iter().any(|(_, found)| found.install.origin.is_picked());
     let mut entries: Vec<(Entry, Label)> = sources
         .into_iter()
-        .map(|(other, install)| {
-            let label = match &install.origin {
-                Origin::Picked(exe) => Label::Exe(exe.file_name().unwrap_or_default().to_string_lossy().into_owned()),
-                Origin::Launcher(id) => Label::Store(launchers::store_name(id.store())),
+        .map(|(other, found)| {
+            let label = match (&found.install.origin, game.launcher(found)) {
+                (Origin::Picked(exe), _) => Label::Exe(exe.file_name().unwrap_or_default().to_string_lossy().into_owned()),
+                (Origin::Launcher(own), launcher) => Label::Store(launchers::store_name(launcher.unwrap_or(own).store())),
             };
             (Entry::Use(other), label)
         })

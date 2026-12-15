@@ -115,8 +115,9 @@ pub fn scan(games: &[Game]) -> Vec<Found> {
 /// One launcher install per record: of its store ids found, the one it lists first. An install whose record's version
 /// file gives no build is none: the game is gone or no longer the one the record describes; a package's file that is
 /// there but refuses reading is one, its build unknown. A record gives way to one with its version file that the
-/// launcher names. Installs at one location are one: the first launcher's, so its id stays. A `probed` one, there only
-/// for a catalog, is one only with a record.
+/// launcher names. Installs at one location are one: the first launcher's, so its id stays, with the others' folders; a
+/// record another launcher there recorded starts through that one (`Match::via`). A `probed` one, there only for a
+/// catalog, is one only with a record.
 fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovered: &[Install], probed: &[Install]) -> Vec<Found> {
     let installs: Vec<&Install> = discovered.iter().chain(probed).collect();
     let mut best = HashMap::<&Ref, (usize, usize, Match)>::new();
@@ -157,7 +158,9 @@ fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovere
     }
     let mut matches: Vec<Vec<(&Game, Match)>> = installs.iter().map(|_| Vec::new()).collect();
     for game in games {
-        if let Some((_, at, matched)) = best.remove(&game.id) {
+        if let Some((_, at, mut matched)) = best.remove(&game.id) {
+            let own = installs[lead[at]].origin.store_id();
+            matched.via = installs[at].origin.store_id().filter(|&id| Some(id) != own && start::starts(id.store())).cloned();
             matches[lead[at]].push((game, matched));
         }
     }
@@ -173,6 +176,11 @@ fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovere
             let mut install = (*install).clone();
             for other in &donors[at] {
                 install.art.fill(&other.art);
+                for folder in &other.alternates {
+                    if !install.alternates.iter().any(|had| same_path(had, folder)) {
+                        install.alternates.push(folder.clone());
+                    }
+                }
             }
             Found { install: settled(install, &exes), matches: ranked(matches) }
         })
@@ -207,7 +215,7 @@ fn matched(game: &Game, install: &Install) -> Match {
     let package = install.origin.store_id().filter(|id| id.store() == "uwp");
     let build = game.exe.as_deref().and_then(|exe| version::build(&install.location, exe, package.is_some()));
     let app = package.and_then(|id| game.package_apps.iter().find(|(of, _)| of.as_str().eq_ignore_ascii_case(id.as_str())));
-    Match { record: game.id.clone(), build, app: app.map(|(_, app)| app.clone()) }
+    Match { record: game.id.clone(), build, app: app.map(|(_, app)| app.clone()), via: None }
 }
 
 /// An install's last step: its final path (`with_final_path`) and the anti-cheat its folders show, merged into what the

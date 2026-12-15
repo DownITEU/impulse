@@ -114,4 +114,6 @@ pub struct Match {
     pub build: Option<u32>,
     /// The package application to start, its game's `package_apps` entry for the install's origin.
     pub app: Option<String>,
+    /// The launcher that recorded the record at the install's folder, when not the install's own: it starts the game.
+    pub via: Option<StoreId>,
 }

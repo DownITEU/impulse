@@ -1,7 +1,7 @@
 //! The rows the launchers' installs and the user's picks make with a catalog.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::Path,
     sync::Arc,
     time::Instant,
@@ -11,7 +11,8 @@ use launchers::Found;
 use model::{AppKind, Ref, StoreId};
 
 use super::{
-    Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, facts, installs, picked::Pick, store, title, trainer_id,
+    Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, collection, facts, installs, picked::Pick, store,
+    title, trainer_id,
 };
 use crate::{
     media::{self, Media, Squares},
@@ -21,18 +22,18 @@ use crate::{
 /// The list the last scan's installs make, shown while the launchers are read again; `None` before a first scan
 /// (blocking).
 pub fn kept(all: &Arc<Vec<model::Game>>, picked: &PickedSnapshot, paths: &Paths) -> Option<Library> {
-    let found = installs::kept(paths)?;
+    let (found, mut members) = installs::kept(paths)?;
     let picks = picked.installs(all);
-    (!found.is_empty() || picks.iter().any(|pick| pick.found.is_some())).then(|| list(all, found, picks, Vec::new(), paths))
+    (!found.is_empty() || picks.iter().any(|pick| pick.found.is_some())).then(|| list(all, found, picks, Vec::new(), &mut members, paths))
 }
 
 /// A scan's installs, kept for the next start only once its list is shown.
-pub struct Installs(Vec<Found>);
+pub struct Installs(Vec<Found>, BTreeSet<GameId>);
 
 impl Installs {
     /// Writes `installs.json` (blocking).
     pub fn keep(&self, paths: &Paths) {
-        installs::keep(paths, &self.0);
+        installs::keep(paths, &self.0, &self.1);
     }
 }
 
@@ -45,21 +46,34 @@ pub fn scan(all: &Arc<Vec<model::Game>>, picked: &PickedSnapshot, paths: &Paths)
     let mut per_store = BTreeMap::<Arc<str>, usize>::new();
     for found in &found {
         *per_store.entry(store(&found.install.origin).unwrap_or_default()).or_default() += 1;
-        let read: Vec<String> =
-            found.matches.iter().map(|m| format!("{} v{}", m.record, m.build.map_or("?".into(), |b| b.to_string()))).collect();
+        let read: Vec<String> = found
+            .matches
+            .iter()
+            .map(|m| {
+                let via = m.via.as_ref().map_or(String::new(), |id| format!(" via {id}"));
+                format!("{} v{}{via}", m.record, m.build.map_or("?".into(), |b| b.to_string()))
+            })
+            .collect();
         log::debug!("[{:?}] {} @ {}", found.install.origin, read.join(", "), found.install.location.display());
     }
     let stores: Vec<String> = per_store.iter().map(|(store, n)| format!("{store} {n}")).collect();
     let picked = picks.iter().filter(|pick| pick.found.is_some()).count();
     log::info!("Library: {} installed, {picked} picked in {:?}: {}", found.len(), started.elapsed(), stores.join(", "));
     // Moves only from a scan with a catalog, the one whose installs are kept.
-    let moves = if all.is_empty() { Vec::new() } else { installs::moved(paths, &found) };
+    let (moves, mut members) = if !all.is_empty()
+        && let Some((before, members)) = installs::kept(paths)
+    {
+        (installs::moved(&before, &found), members)
+    } else {
+        Default::default()
+    };
     for (from, to) in &moves {
         log::debug!("moved: {from} -> {to}");
     }
-    let keep = (!all.is_empty()).then(|| Installs(found.clone()));
+    let keep = (!all.is_empty()).then(|| found.clone());
     squares(&found, &picks, &Media::Pictures.dir(paths));
-    (list(all, found, picks, moves, paths), keep)
+    let library = list(all, found, picks, moves, &mut members, paths);
+    (library, keep.map(|found| Installs(found, members)))
 }
 
 /// Makes the square of each game's local cover or icon not made yet, picks included: `list` only finds them, so the
@@ -83,10 +97,12 @@ fn listed(found: &Found) -> bool {
 pub(super) fn list(
     all: &Arc<Vec<model::Game>>,
     found: Vec<Found>,
-    picks: Vec<Pick>,
+    mut picks: Vec<Pick>,
     mut moves: Vec<(GameId, GameId)>,
+    members: &mut BTreeSet<GameId>,
     paths: &Paths,
 ) -> Library {
+    collection::relocate(members, &mut moves);
     let art_cache = &Media::Pictures.dir(paths);
     // Steam art also serves an Epic or GOG install when the title has a Steam release.
     let mut steam_apps = HashMap::<Title, u32>::new();
@@ -103,30 +119,23 @@ pub(super) fn list(
         }
     }
     let by_id: HashMap<&Ref, &model::Game> = all.iter().map(|game| (&game.id, game)).collect();
-    // A kept install may hold records the catalog no longer has.
-    let row = |id: GameId, mut found: Found| {
-        found.matches.retain(|matched| by_id.contains_key(&matched.record));
-        let Some(entry) = found.matches.first().map(|matched| by_id[&matched.record]) else {
+    let row = |id: GameId, found: Found| {
+        let Some(entry) = found.matches.first().and_then(|m| by_id.get(&m.record).copied()) else {
             return listed(&found).then(|| game(id, None, Some(found), None, art_cache));
         };
         let title_app = steam_apps.get(&title(entry)).copied();
-        // The title's other releases, then the install's other games (a collection's), one per trainer.
-        let mut trainers: HashSet<&Ref> = trainer_id(entry).into_iter().collect();
-        let mut others: Vec<Release> = with_trainer
+        let others = with_trainer
             .get(&title(entry))
             .into_iter()
             .flatten()
-            .filter(|release| trainer_id(&release.record).is_some_and(|id| trainers.insert(id)))
+            .filter(|release| trainer_id(&release.record) != trainer_id(entry))
             .cloned()
             .collect();
-        let held = found.matches.iter().filter_map(|matched| by_id.get(&matched.record).copied());
-        others.extend(held.filter(|record| trainer_id(record).is_some_and(|id| trainers.insert(id))).map(Release::of));
         Some(Game { others, ..game(id, Some(entry.clone()), Some(found), title_app, art_cache) })
     };
     let mut games = Vec::<Game>::new();
     let mut at = HashMap::<GameId, usize>::new();
-    for found in found {
-        let id = GameId::of(&found.install);
+    for (id, found) in found.into_iter().flat_map(|found| collection::split(found, &by_id, &mut picks, &mut moves, members)) {
         if !at.contains_key(&id)
             && let Some(game) = row(id.clone(), found)
         {
@@ -134,34 +143,42 @@ pub(super) fn list(
             games.push(game);
         }
     }
-    let mut picks_moved = Vec::new();
+    let mut picks_moved = HashMap::new();
     // A row's own pick holds it even when its file is gone: an older key never takes it.
-    let held: HashSet<GameId> = picks.iter().filter(|pick| pick.older.is_none()).map(|pick| pick.key.clone()).collect();
-    let (keyed, older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.older.is_none());
-    let free = |game: &Game| {
-        let launcher = game.install.as_ref().is_some_and(|found| !found.install.origin.is_picked());
-        launcher && game.other.is_none() && !held.contains(&game.id)
-    };
+    let (keyed, older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.key.as_record().is_none());
+    let mut held: HashSet<GameId> = keyed.iter().map(|pick| pick.key.clone()).collect();
     for pick in keyed.into_iter().chain(older) {
-        let Some(found) = pick.found else { continue };
-        let moved = || at.get(&moves.iter().find(|(from, _)| *from == pick.key)?.1).copied().filter(|&row| free(&games[row]));
-        let target = match &pick.older {
-            None => at.get(&pick.key).copied().or_else(moved),
+        let free = |game: &Game| {
+            let launcher = game.install.as_ref().is_some_and(|found| !found.install.origin.is_picked());
+            launcher && game.other.is_none() && !held.contains(&game.id)
+        };
+        let moved = moves.iter().find(|(from, _)| *from == pick.key).map(|(_, to)| to).filter(|id| !held.contains(*id));
+        let older = pick.key.as_record();
+        let target = match &older {
+            None => at.get(&pick.key).or_else(|| at.get(moved?)).copied(),
             Some(record) => bindings(games.iter()).find(|(of, row)| *of == record && free(&games[*row])).map(|(_, row)| row),
         };
         let id = match target {
             Some(row) => {
                 let game = &mut games[row];
-                game.other = Some(found);
-                if pick.used {
+                held.insert(game.id.clone());
+                game.other = pick.found;
+                if pick.used && game.other.is_some() {
                     game.switch();
                 }
                 game.id.clone()
             }
             None => {
+                let member = moved.filter(|to| to.collection().is_some());
+                let Some(found) = pick.found else {
+                    if older.is_some() || member.is_some() {
+                        picks_moved.insert(pick.key, super::picked::Relocation { row: member.cloned(), record: pick.record });
+                    }
+                    continue;
+                };
                 // Without a catalog an older key stays: its record's row is not known.
-                let id = if pick.older.is_some() && !all.is_empty() { GameId::of(&found.install) } else { pick.key.clone() };
-                if at.contains_key(&id) || (pick.older.is_some() && held.contains(&id)) {
+                let id = if older.is_some() && !all.is_empty() { GameId::of(&found.install) } else { member.unwrap_or(&pick.key).clone() };
+                if at.contains_key(&id) || (older.is_some() && held.contains(&id)) {
                     continue;
                 }
                 let Some(game) = row(id.clone(), found) else { continue };
@@ -171,11 +188,11 @@ pub(super) fn list(
             }
         };
         if pick.key != id {
-            picks_moved.push((pick.key, id));
+            picks_moved.insert(pick.key, super::picked::Relocation { row: Some(id), record: pick.record });
         }
     }
-    // Onto a row only, never off one: a hidden extra, or an old pick that kept its key.
-    moves.retain(|(from, to)| at.contains_key(to) && !at.contains_key(from));
+    // A proven member move holds even when the member's file is missing this scan.
+    moves.retain(|(from, to)| (at.contains_key(to) || from.collection().is_some()) && !at.contains_key(from));
     games.sort_by(|a, b| by_name(&a.search, &b.search));
     let games = games.into_iter().map(Arc::new).collect();
     Library { picks_moved, installs_moved: moves, ..Library::new(games, all.clone()) }

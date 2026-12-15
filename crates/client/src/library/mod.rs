@@ -1,6 +1,8 @@
 //! The game list: every installed game with what the app shows about it.
 
 mod choice;
+mod collection;
+mod executable;
 mod facts;
 mod find;
 mod holds;
@@ -14,10 +16,10 @@ mod selection;
 pub mod sources;
 pub mod titles;
 
-use std::{cmp::Ordering, collections::HashMap, iter, mem, path::Path, sync::Arc};
+use std::{cmp::Ordering, collections::HashMap, mem, path::Path, sync::Arc};
 
 use launchers::Found;
-use model::{EngineId, Image, Imported, Install, MapOffer, Match, Offer, Origin, Ref, SourceId};
+use model::{EngineId, Image, Imported, Install, MapOffer, Match, Offer, Origin, Ref, SourceId, StoreId};
 
 pub use choice::{Choice, Tab};
 pub use find::{Find, rank};
@@ -96,12 +98,6 @@ impl Game {
         self.install.is_some()
     }
 
-    /// Whether `exe` sits in one of the game's install folders.
-    pub fn runs_from(&self, exe: &Path) -> bool {
-        let installs = [&self.install, &self.other].into_iter().flatten().map(|found| &found.install);
-        installs.flat_map(|install| iter::once(&install.location).chain(&install.alternates)).any(|dir| exe.starts_with(dir))
-    }
-
     pub fn record_id(&self) -> Option<&Ref> {
         self.record.as_ref().map(|record| &record.id)
     }
@@ -126,17 +122,30 @@ impl Game {
         self.install.as_ref().map(|found| found.install.location.as_path())
     }
 
-    /// What the trainer's record reads of the install in use: the chosen record's when the install is one of its, else
-    /// the shown one's.
+    /// What the trainer's record reads of the install in use.
     pub fn matched(&self) -> Option<&Match> {
-        let matches = &self.install.as_ref()?.matches;
-        let chosen = self.trainer_from().and_then(|from| from.record.as_ref());
-        chosen.and_then(|record| matches.iter().find(|matched| matched.record == *record)).or(matches.first())
+        self.matched_in(self.install.as_ref()?)
     }
 
-    /// What a run starts: the install in use and what the trainer's record reads of it.
+    /// The chosen record's match when `found` is one of its, else the shown one's.
+    fn matched_in<'a>(&self, found: &'a Found) -> Option<&'a Match> {
+        let chosen = self.trainer_from().and_then(|from| from.record.as_ref());
+        chosen.and_then(|record| found.matches.iter().find(|matched| matched.record == *record)).or(found.matches.first())
+    }
+
+    /// The launcher that starts `found` for the trainer's record; `None` for a picked executable.
+    fn launcher<'a>(&self, found: &'a Found) -> Option<&'a StoreId> {
+        self.matched_in(found).and_then(|matched| matched.via.as_ref()).or(found.install.origin.store_id())
+    }
+
+    /// What a run starts: the install in use, through the trainer's record's launcher, and what that record reads of it.
     pub fn target(&self) -> Option<(Install, Option<Match>)> {
-        Some((self.install_in_use()?.clone(), self.matched().cloned()))
+        let found = self.install.as_ref()?;
+        let mut install = found.install.clone();
+        if let Some(id) = self.launcher(found) {
+            install.origin = Origin::Launcher(id.clone());
+        }
+        Some((install, self.matched_in(found).cloned()))
     }
 
     pub fn install_in_use(&self) -> Option<&Install> {
@@ -214,9 +223,9 @@ impl Game {
             version: None,
         };
         (self.support, self.mods) = (support, mods);
-        let origin = self.install.as_ref().map(|found| &found.install.origin);
-        self.store = origin.map_or_else(|| self.record.as_deref().map(|record| store_of(record).into()), store);
-        self.page = origin.and_then(Origin::store_id).and_then(launchers::page);
+        let launcher = self.install.as_ref().map(|found| self.launcher(found));
+        self.store = launcher.map_or_else(|| self.record.as_deref().map(|record| store_of(record).into()), |id| id.map(store_name));
+        self.page = launcher.flatten().and_then(launchers::page);
     }
 }
 
@@ -228,8 +237,8 @@ pub struct Library {
     /// Each record its rows hold, to the row it shows in (`row_of`).
     by_record: HashMap<Ref, GameId>,
     /// Picks kept by an older key, with the row each went to: `Picked::moved` follows.
-    pub picks_moved: Vec<(GameId, GameId)>,
-    /// Installs that moved since the last kept scan, by id (`installs::moved`).
+    picks_moved: HashMap<GameId, picked::Relocation>,
+    /// Moved installs and old keys of installs split into playable titles.
     installs_moved: Vec<(GameId, GameId)>,
 }
 
@@ -255,7 +264,7 @@ pub enum Forgotten {
 
 impl Library {
     fn new(games: Vec<Arc<Game>>, catalog: Arc<Vec<model::Game>>) -> Self {
-        let mut list = Self { games, catalog, by_record: HashMap::new(), picks_moved: Vec::new(), installs_moved: Vec::new() };
+        let mut list = Self { games, catalog, by_record: HashMap::new(), picks_moved: HashMap::new(), installs_moved: Vec::new() };
         list.index();
         list
     }
@@ -268,19 +277,22 @@ impl Library {
         }
     }
 
-    /// The row the record `record` shows in, else one that holds it, else the one a pick kept by its id went to: where
-    /// state kept under its id moves.
+    /// The row showing the record, else one holding it, else the row that took its pick.
     pub fn row_of(&self, record: &Ref) -> Option<&GameId> {
-        let picked = || self.picks_moved.iter().find(|(from, _)| from.as_record().as_ref() == Some(record)).map(|(_, to)| to);
-        self.by_record.get(record).or_else(picked)
+        self.by_record.get(record).or_else(|| {
+            if self.picks_moved.is_empty() {
+                return None;
+            };
+            self.picks_moved.get(&GameId::record(record))?.row.as_ref()
+        })
     }
 
-    /// The row state kept under `id` belongs to now: a record's row (`row_of`), or a moved install's.
+    /// State follows a relocated pick even when another row also shows its record.
     pub fn moved_to(&self, id: &GameId) -> Option<&GameId> {
-        match id.as_record() {
-            Some(record) => self.row_of(&record),
-            None => self.installs_moved.iter().find(|(from, _)| from == id).map(|(_, to)| to),
+        if let Some(pick) = self.picks_moved.get(id) {
+            return pick.row.as_ref();
         }
+        self.installs_moved.iter().find(|(from, _)| from == id).map(|(_, to)| to).or_else(|| self.by_record.get(&id.as_record()?))
     }
 
     fn game_mut(&mut self, id: &GameId) -> Option<&mut Game> {
@@ -292,13 +304,13 @@ impl Library {
         let Some(game) = self.game_mut(id) else { return false };
         game.switch();
         let used = game.install.as_ref().is_some_and(|found| found.install.origin.is_picked());
-        picked.set_used(id, used);
+        picked.set_used(picked.key(id, &self.picks_moved), used);
         true
     }
 
     /// Uses `install`, an executable the user picked, as the game's active source and keeps it in `picked`.
     pub fn pick(&mut self, id: &GameId, install: Found, picked: &mut Picked) {
-        picked.keep(id, &install);
+        picked.keep(picked.key(id, &self.picks_moved), &install);
         if let Some(game) = self.game_mut(id) {
             game.pick(install);
             self.index();
@@ -307,7 +319,7 @@ impl Library {
 
     /// Forgets the game's picked executable in `picked` and updates the list.
     pub fn forget(&mut self, id: &GameId, picked: &mut Picked) -> Forgotten {
-        picked.forget(id);
+        picked.forget(picked.key(id, &self.picks_moved));
         let Some(game) = self.game_mut(id) else { return Forgotten::Missing };
         if game.unpick() {
             self.index();
@@ -371,8 +383,18 @@ impl Library {
 
 /// Whether a record is one install with `game`'s launcher install: the scan listed `game` for it.
 fn one_install(game: &Game) -> impl Fn(&model::Game) -> bool + '_ {
-    let store_id = [&game.install, &game.other].into_iter().flatten().find_map(|found| found.install.origin.store_id());
-    move |record| game.record.as_deref().zip(store_id).is_some_and(|(own, id)| launchers::same_install(record, own, id))
+    let launcher = [&game.install, &game.other].into_iter().flatten().find(|found| !found.install.origin.is_picked());
+    move |record| {
+        let own = game.record.as_deref().zip(launcher);
+        own.is_some_and(|(own, found)| store_ids(found).any(|id| launchers::same_install(record, own, id)))
+    }
+}
+
+/// The launcher ids `found`'s folder is recorded under: its own, its aliases, the other launchers' there.
+fn store_ids(found: &Found) -> impl Iterator<Item = &StoreId> + Clone {
+    let install = &found.install;
+    let others = found.matches.iter().filter_map(|matched| matched.via.as_ref());
+    install.origin.store_id().into_iter().chain(&install.aliases).chain(others)
 }
 
 /// A catalog's title: two sources' titles never mix.
@@ -399,5 +421,9 @@ pub fn store_of(record: &model::Game) -> String {
 
 /// The launcher's name; `None` for a picked executable.
 fn store(origin: &Origin) -> Option<Arc<str>> {
-    origin.store_id().map(|id| launchers::store_name(id.store()).into())
+    origin.store_id().map(store_name)
+}
+
+fn store_name(id: &StoreId) -> Arc<str> {
+    launchers::store_name(id.store()).into()
 }

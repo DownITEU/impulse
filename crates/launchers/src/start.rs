@@ -55,6 +55,11 @@ fn start_with(
     opened.context(Failure::new(kind))
 }
 
+/// Whether `command` starts a game of `store`: EA and standalone games are not.
+pub(crate) fn starts(store: &str) -> bool {
+    matches!(store, "steam" | "epic" | "gog" | "uplay" | "rockstar" | "uwp")
+}
+
 fn launcher(store: &str) -> Option<PathBuf> {
     let dir = match store {
         "steam" => steam::launcher(),

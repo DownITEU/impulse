@@ -26,6 +26,21 @@ impl GameId {
         Self(format!("{STORE}{}@{}", id.as_str().to_lowercase(), normalize_folder(location)).into())
     }
 
+    /// A collection member. `|` cannot occur in a Windows folder; the title id is opaque catalog data.
+    pub(super) fn member(&self, (source, title): super::Title<'_>) -> Self {
+        Self(format!("{self}|{}:{}", source.as_str(), crate::storage::name(title)).into())
+    }
+
+    pub(super) fn at_install(&self, base: &Self) -> Self {
+        let Some((_, member)) = self.0.rsplit_once('|') else { return base.clone() };
+        Self(format!("{base}|{member}").into())
+    }
+
+    pub(super) fn collection(&self) -> Option<&str> {
+        let (base, _) = self.0.rsplit_once('|')?;
+        base.starts_with(STORE).then_some(base)
+    }
+
     pub fn exe(path: &Path) -> Self {
         Self(format!("{EXE}{}", normalize_folder(path)).into())
     }

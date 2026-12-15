@@ -143,8 +143,8 @@ pub struct Runs {
     restart: fn(&GameId) -> anyhow::Result<bool>,
     /// A restart as administrator waits on UAC's prompt: nothing starts or restarts meanwhile.
     handing_over: bool,
-    /// The game Steam handed to Impulse (`Pending::Exe`), once listed: under Wine only it starts in this prefix.
-    hosted: Option<GameId>,
+    /// Only the games sharing the hosted executable may start in this Proton prefix.
+    hosted: Vec<GameId>,
     seen: Option<seen::Seen>,
 }
 
@@ -197,7 +197,7 @@ impl Runs {
             resume: None,
             restart,
             handing_over: false,
-            hosted: None,
+            hosted: Vec::new(),
             seen: None,
         };
         if let Some(game) = resume {

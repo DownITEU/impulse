@@ -30,6 +30,6 @@ The installed games, from each launcher's own records, and the start of a game.
 - Steam starts with the launch option `appinfo.vdf` describes as without anti-cheat, when there is one.
 - A new launcher is one module with `apps()`, added to `discover` (to `probe` when it needs a catalog) through `timed`: a slow scan shows in the debug log.
 - An `Install`'s label is only what the launcher records (Rockstar records none); a folder's name is a fallback of whoever shows it.
-- Installs at one location are one `Found`, the first launcher's in `discover`'s order: its id keys the row's state, so a trainer's rank never changes it. Its missing art comes from the others there (Epic's Ubisoft games).
-- An Xbox family is a game when one of its packages is a Gaming Services one; a Steam app of an unknown type is a game: a wrong `Extra` hides a game.
+- Installs at one location are one `Found`, the first launcher's in `discover`'s order: its id anchors every title there. Its missing art and its folders come from the others there (Epic's Ubisoft games); a record found through another one there that starts games starts through it (`Match::via`), as Wand's install of it would: the trainer's start arguments are for it.
+- An Xbox family is a game when one of its packages is a Gaming Services one, but for a DLC, each a package of its own (its `MicrosoftGame.config` names a `MainPackageDependency`); a Steam app of an unknown type is a game: a wrong `Extra` hides a game.
 - An install's art is its launcher's own, read as Playnite reads it (the file in Steam's `librarycache` first); the start exe's icon is the last icon, never a catalog's version file (remote data names it). Anti-cheat comes from Steam's app record and marker names in a few named folders, never a walk.
