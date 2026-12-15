@@ -14,7 +14,7 @@ use crate::{
 
 pub(super) struct Resume {
     game: Pending,
-    opened: bool,
+    opened: Option<GameId>,
     _watch: [Subscription; 2],
 }
 
@@ -30,13 +30,23 @@ impl Resume {
                 runs.resume_start(cx);
             }
         });
-        Self { game, opened: false, _watch: [listed, installed] }
+        Self { game, opened: None, _watch: [listed, installed] }
     }
 }
 
 impl Runs {
     /// Continues a launch: `game` opens once listed and starts once it can.
     pub fn resume(&mut self, game: Pending, cx: &mut Context<Self>) {
+        if let Pending::Exe(exe) = &game {
+            self.refresh_hosted(exe, cx);
+            // The hosted game outlives the one-shot auto-start, even across a catalog refresh.
+            let exe = exe.clone();
+            cx.subscribe(&self.library, move |runs, _, _: &crate::library::OwnersChanged, cx| {
+                runs.refresh_hosted(&exe, cx);
+                runs.resume_open(cx);
+            })
+            .detach();
+        }
         self.resume = Some(Resume::new(game, &self.library, &self.trainers, cx));
         self.resume_open(cx);
     }
@@ -78,21 +88,32 @@ impl Runs {
         .detach();
     }
 
+    fn refresh_hosted(&mut self, exe: &std::path::Path, cx: &mut Context<Self>) {
+        let Some(games) = self.library.read(cx).hosted(exe) else { return };
+        if games != self.hosted {
+            self.hosted = games;
+            cx.notify();
+        }
+    }
+
     /// The game is listed: open it, since startup may have restored another and only the open game's trainer loads.
     pub(super) fn resume_open(&mut self, cx: &mut Context<Self>) {
-        let Some(resume) = self.resume.as_mut().filter(|resume| !resume.opened) else { return };
+        let Some(resume) = self.resume.as_mut().filter(|resume| resume.opened.is_none()) else { return };
         let library = self.library.read(cx);
         let game = match &resume.game {
-            Pending::Game(game) => library.game(game),
-            Pending::Exe(exe) => library.game_of(exe),
+            Pending::Game(game) => library.game(game).map(|listed| listed.id.clone()),
+            Pending::Exe(_) => match self.hosted.as_slice() {
+                [] => return,
+                [game] => Some(game.clone()),
+                _ => {
+                    self.resume = None;
+                    return;
+                }
+            },
         };
-        let Some(game) = game.map(|game| game.id.clone()) else { return };
+        let Some(game) = game else { return };
         let open = library.open_id() == Some(&game);
-        if matches!(resume.game, Pending::Exe(_)) {
-            self.hosted = Some(game.clone());
-        }
-        resume.game = Pending::Game(game.clone());
-        resume.opened = true;
+        resume.opened = Some(game.clone());
         match open {
             // Opened again, the page would drop what it shows of the game: the cheats' filter, a map.
             true => self.resume_start(cx),
@@ -103,10 +124,11 @@ impl Runs {
 
     /// Starts the game once, when it can. The user opening another game drops the request.
     pub(super) fn resume_start(&mut self, cx: &mut Context<Self>) {
-        let Some(Resume { game: Pending::Game(game), opened: true, .. }) = &self.resume else { return };
+        let Some(Resume { game: request, opened: Some(game), .. }) = &self.resume else { return };
         let game = game.clone();
         let library = self.library.read(cx);
-        if library.open_id() != Some(&game) {
+        let changed = matches!(request, Pending::Exe(_)) && self.hosted.as_slice() != std::slice::from_ref(&game);
+        if changed || library.open_id() != Some(&game) {
             self.resume = None;
         } else if library.game(&game).is_some_and(|listed| self.can_start(listed, cx)) {
             self.start(game, cx);

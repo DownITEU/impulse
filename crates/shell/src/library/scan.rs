@@ -26,6 +26,9 @@ pub(super) fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Tas
             have_copy |= all.is_some();
             library
                 .update(cx, |library, cx| {
+                    if all.is_some() {
+                        library.scanned = false;
+                    }
                     library.catalog_failure = failure;
                     cx.notify();
                 })
@@ -46,6 +49,12 @@ pub(super) fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Tas
         if let Some(without) = without {
             without.await;
         }
+        library
+            .update(cx, |library, cx| {
+                library.catalog_ready = true;
+                cx.emit(super::OwnersChanged);
+            })
+            .ok();
     })
 }
 
@@ -82,6 +91,7 @@ pub(super) async fn rescan(library: &WeakEntity<Library>, mut games: Arc<Vec<mod
             }
             let current = library.picked.version() == version;
             if current {
+                library.scanned = true;
                 library.set(list, cx);
                 library.landed(cx);
             }

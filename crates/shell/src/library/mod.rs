@@ -11,11 +11,7 @@ mod source_menu;
 mod tables;
 mod tables_list;
 
-use std::{
-    mem,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{mem, path::PathBuf, sync::Arc};
 
 use blocking::unblock;
 use client::{
@@ -108,11 +104,17 @@ pub struct Library {
     _imports: Task<()>,
     // A newer scan's list or `installs.json` is never overwritten by an older one.
     scan_seq: u64,
+    scanned: bool,
+    catalog_ready: bool,
     /// Games added since the last scan landed: told by the next one whether it lists them.
     adding: Vec<(GameId, oneshot::Sender<Option<GameId>>)>,
 }
 
 impl EventEmitter<LibraryEvent> for Library {}
+
+/// The catalog settled or the executable owners changed.
+pub struct OwnersChanged;
+impl EventEmitter<OwnersChanged> for Library {}
 
 impl Library {
     pub fn new(
@@ -155,6 +157,8 @@ impl Library {
             shown_as: None,
             _browsing: None,
             scan_seq: 0,
+            scanned: false,
+            catalog_ready: false,
             adding: Vec::new(),
         }
     }
@@ -167,6 +171,8 @@ impl Library {
 
     /// Lists again over the list shown: a source came or went.
     fn relist(&mut self, cx: &mut Context<Self>) {
+        self.scanned = false;
+        self.catalog_ready = false;
         self.catalog_failure = None;
         self._listing = listen(&self.registry, cx);
         if self.stop_browsing() {
@@ -208,9 +214,14 @@ impl Library {
         self.games().iter().find(|game| game.id == *id)
     }
 
-    /// The listed game that `exe` belongs to.
-    pub fn game_of(&self, exe: &Path) -> Option<&Arc<Game>> {
-        self.games().iter().find(|game| game.runs_from(exe))
+    /// Only a live launcher scan can commit migrations.
+    pub fn scanned(&self) -> Option<&listing::Library> {
+        self.list.as_ref().filter(|_| self.scanned)
+    }
+
+    /// A catalog refresh can still split a folder-only match into several games.
+    pub fn hosted(&self, exe: &std::path::Path) -> Option<Vec<GameId>> {
+        self.scanned().filter(|_| self.catalog_ready).map(|list| list.games_of(exe))
     }
 
     /// The listed game the catalog record `record` shows in, else one that holds it.
@@ -414,14 +425,17 @@ impl Library {
     /// record's id or a moved install's goes to its row (`moved_to`).
     fn set(&mut self, mut list: listing::Library, cx: &mut Context<Self>) {
         let was = self.open_id().cloned();
-        self.picked.moved(&list.picks_moved);
-        let moved_to = |id: &GameId| list.moved_to(id).cloned();
-        self.links.moved(moved_to);
-        self.selections.moved(moved_to);
+        let scanned = self.scanned;
+        if scanned {
+            list.migrate(&mut self.picked, &mut self.links, &mut self.selections);
+        }
+        let moved_to = |id: &GameId| list.moved_to(id).filter(|_| scanned).cloned();
         // The one kept, not the one open: a list without its row (no catalog yet) may have opened the first meanwhile.
         let saved = self.settings.read(cx).prefs().game.clone();
         if let Some(row) = saved.as_ref().and_then(moved_to) {
             self.keep_open(row, cx);
+        } else if let Some(id) = saved.filter(|id| list.games.iter().any(|game| game.id == *id)) {
+            self.open = Some(id);
         }
         // An away favorite shows under its install's id: the install now elsewhere lists it.
         if let Some(row) = self.shown_as.as_ref().and_then(moved_to) {
@@ -451,11 +465,15 @@ impl Library {
             cx.emit(LibraryEvent::Opened);
         }
         cx.emit(LibraryEvent::Listed);
+        if self.catalog_ready {
+            cx.emit(OwnersChanged);
+        }
         cx.notify();
     }
 }
 
 fn switched(cx: &mut Context<Library>) {
+    cx.emit(OwnersChanged);
     cx.emit(LibraryEvent::Switched);
     cx.notify();
 }

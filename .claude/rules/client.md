@@ -29,7 +29,8 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - The sync carries each PC's `keys-<device>.json` (`bindings::wire`): the layers, never `enabled` nor `game_only`. Its bytes are sorted (an unchanged document is not sent); a newer `v` of this PC's own is never written over.
 
 ## Decisions
-- A game's state keyed by a record's id (an older build's, a browsed game's) moves to its row's id when a list holds the record (`Library::row_of`, `picks_moved`), through the loaded owners, each file copied once to `<name>.v2.json` first: a versioned step would hide every other file from an older build, `disk::VERSION` being one. `installs.json`, a cache, took a new field instead.
+- A physical install can hold multiple titles, even with one version file. Only collection members scope the install key by source and title, never by trainer rank. A missing catalog must not merge their state.
+- State under an older key follows its relocated pick before its catalog row, through the loaded owners: a versioned step would hide every other file from an older build, `disk::VERSION` being one.
 - An install's state moves to its new folder only on a scan's evidence (`installs::moved`: the kept install's folder gone from a parent still there, one new install of its app), never because the list lacks a row: an unplugged drive, an unreadable library or a second copy look the same in the list.
 - A game's trainer is chosen per engine (`selection.json`). `trainer-links.json` is taken once as pending links, each given its engine when a listed trainer names it (a `Ref` does not say its engine), and is never written. A chosen release stays the session's, as Wand's: a kept old one would hide the trainer's updates.
 - `games`, `sign_in`, `form`, `log_in` are the first source's: one game source is assumed; a second one needs them merged.

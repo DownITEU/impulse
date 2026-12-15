@@ -31,21 +31,26 @@ impl Library {
     /// its first with a trainer. A title with a record of a listed install is that install's: the game stands for it.
     pub fn finds(&self) -> Vec<Find> {
         let listed: HashSet<&Ref> = self.games.iter().filter_map(|game| game.record_id()).collect();
-        let installs: Vec<_> = self.games.iter().filter_map(|game| Some((game.record.as_deref()?, one_install(game)))).collect();
-        // The records each listed game's install stands for, by that game's record: its other games and editions.
-        let mut held = HashMap::<&Ref, Vec<&model::Game>>::new();
-        let shown: HashMap<&GameId, &Ref> = self.games.iter().filter_map(|game| Some((&game.id, game.record_id()?))).collect();
-        for record in self.catalog.iter() {
-            let holder = self.row_of(&record.id).and_then(|row| shown.get(row).copied());
-            for (source, same) in &installs {
-                if holder == Some(&source.id) || same(record) {
-                    held.entry(&source.id).or_default().push(record);
+        let installs: Vec<_> =
+            self.games.iter().filter_map(|game| Some((&game.id, title(game.record.as_deref()?), one_install(game)))).collect();
+        let mut listed_titles: HashSet<Title> = installs.iter().map(|(_, title, _)| *title).collect();
+        let mut held = HashMap::<&GameId, Vec<&model::Game>>::new();
+        for record in self.catalog.iter().filter(|record| !listed_titles.contains(&title(record))) {
+            if let Some(id) = self.row_of(&record.id) {
+                held.entry(id).or_default().push(record);
+                continue;
+            }
+            // Two copies of one title may share an edition's name. Two different titles must not.
+            let owners = installs.iter().filter(|(_, _, same)| same(record));
+            if let Some((_, first, _)) = owners.clone().next()
+                && owners.clone().all(|(_, other, _)| first == other)
+            {
+                for (id, _, _) in owners {
+                    held.entry(id).or_default().push(record);
                 }
             }
         }
-        let held_titles = held.values().flatten().map(|record| title(record));
-        let listed_titles: HashSet<Title> =
-            self.games.iter().filter_map(|game| game.record.as_deref()).map(title).chain(held_titles).collect();
+        listed_titles.extend(held.values().flatten().map(|record| title(record)));
         let steam = |at: usize| self.catalog[at].store_ids.iter().any(|id| id.steam_app().is_some());
         let (mut titles, mut at_of) = (HashMap::<Title, usize>::new(), HashMap::<&Ref, usize>::new());
         for (at, record) in self.catalog.iter().enumerate() {
@@ -65,12 +70,9 @@ impl Library {
             let local = installs().find(|install| !install.origin.is_picked()).or_else(|| installs().next());
             let name = facts::name(record, local);
             let mut text = record.map_or_else(|| name.to_lowercase(), search);
-            // The other titles its install stands for have no row: their names find this one.
-            for other in record.and_then(|record| held.get(&record.id)).into_iter().flatten() {
-                if record.is_some_and(|record| title(other) != title(record)) {
-                    text.push('\n');
-                    text.push_str(&search(other));
-                }
+            for other in held.get(&game.id).into_iter().flatten() {
+                text.push('\n');
+                text.push_str(&search(other));
             }
             let store = game.store.as_deref().map(str::to_owned).or_else(|| record.map(store_of)).unwrap_or_default();
             Find { row: Some(game.id.clone()), at: record.and_then(|record| at_of.get(&record.id).copied()), name, store, search: text }

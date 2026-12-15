@@ -42,11 +42,29 @@ pub struct PickedSnapshot {
 /// A pick's install, under the id it is kept by.
 pub(super) struct Pick {
     pub key: GameId,
-    /// The record a key an older build wrote is.
-    pub older: Option<Ref>,
+    /// Also known when the file is missing.
+    pub record: Option<Ref>,
     /// `None` once its file is gone: it still holds its key.
     pub found: Option<Found>,
     pub used: bool,
+}
+
+impl Pick {
+    /// A shared row may have read the file as a different release.
+    pub(super) fn rebind(&mut self, record: &model::Game) {
+        if self.record.as_ref() != Some(&record.id) {
+            if let Some(Origin::Picked(exe)) = self.found.as_ref().map(|found| &found.install.origin) {
+                self.found = launchers::install(Some(record), exe);
+            }
+            self.record = Some(record.id.clone());
+        }
+    }
+}
+
+/// A missing pick with no available row defers migration of the rest of its state too.
+pub(super) struct Relocation {
+    pub row: Option<GameId>,
+    pub record: Option<Ref>,
 }
 
 impl Picked {
@@ -56,6 +74,17 @@ impl Picked {
 
     pub fn snapshot(&self) -> PickedSnapshot {
         PickedSnapshot { games: self.by_game.games.clone() }
+    }
+
+    /// Until a live scan commits a cached row's move, source edits still address the old key.
+    pub(super) fn key<'a>(&self, id: &'a GameId, moves: &'a HashMap<GameId, Relocation>) -> &'a GameId {
+        if !self.by_game.games.contains_key(id)
+            && let Some((from, _)) =
+                moves.iter().find(|(from, pick)| pick.row.as_ref() == Some(id) && self.by_game.games.contains_key(*from))
+        {
+            return from;
+        }
+        id
     }
 
     pub fn version(&self) -> u64 {
@@ -99,19 +128,20 @@ impl Picked {
 
     /// Takes each pick of a list's `Library::picks_moved` from its old key to its row's; a key changed since stays. A
     /// new version: a scan of the old keys may place them elsewhere (the last scan's list, then a new one).
-    pub fn moved(&mut self, moves: &[(GameId, GameId)]) {
+    pub(super) fn moved(&mut self, moves: &HashMap<GameId, Relocation>) {
         let games = &self.by_game.games;
-        if !moves.iter().any(|(from, to)| games.contains_key(from) && !games.contains_key(to)) {
+        let placed = moves.iter().filter_map(|(from, pick)| Some((from, pick.row.as_ref()?, &pick.record)));
+        if !placed.clone().any(|(from, to, _)| games.contains_key(from) && !games.contains_key(to)) {
             return;
         }
         self.version += 1;
         self.by_game.keep_copy(BEFORE_MOVES);
         self.by_game.edit(|by_game| {
-            for (from, to) in moves {
+            for (from, to, record) in placed {
                 if !by_game.games.contains_key(to)
                     && let Some(mut exe) = by_game.games.remove(from)
                 {
-                    exe.record = exe.record.take().or_else(|| from.as_record().map(|record| record.to_string()));
+                    exe.record = record.as_ref().map(Ref::to_string).or(exe.record);
                     by_game.games.insert(to.clone(), exe);
                 }
             }
@@ -130,10 +160,9 @@ impl PickedSnapshot {
     pub(super) fn installs(&self, all: &[model::Game]) -> Vec<Pick> {
         let by_id: HashMap<&Ref, &model::Game> = all.iter().map(|game| (&game.id, game)).collect();
         let pick = |(key, exe): (&GameId, &Exe)| {
-            let older = key.as_record();
-            let record = exe.record.as_deref().map_or_else(|| older.clone(), Ref::parse);
-            let found = launchers::install(record.and_then(|record| by_id.get(&record).copied()), &exe.path);
-            Pick { key: key.clone(), older, found, used: exe.used }
+            let record = exe.record.as_deref().map_or_else(|| key.as_record(), Ref::parse);
+            let found = launchers::install(record.as_ref().and_then(|record| by_id.get(record).copied()), &exe.path);
+            Pick { key: key.clone(), record, found, used: exe.used }
         };
         self.games.iter().map(pick).collect()
     }

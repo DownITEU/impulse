@@ -166,11 +166,17 @@ fn an_install_matches_by_its_aliases_too() {
 }
 
 #[test]
-fn installs_at_one_location_are_the_first_launchers() {
-    let games = [game("1", None, &["uplay:5"]), game("2", None, &["epic:x"])];
+fn installs_at_one_location_are_the_first_launchers_and_a_record_starts_through_its_own() {
+    let games = [game("1", None, &["uplay:5"]), game("2", None, &["epic:x"]), game("3", None, &["standalone:g"])];
     let by_store_id = index_by_store_id(&games);
-    let (epic, ubisoft) = (found("epic:x", "C:\\Games\\G".into()).unwrap(), found("uplay:5", "c:/games/g/".into()).unwrap());
-    assert_eq!(records(&launched(&games, &by_store_id, &[epic, ubisoft], &[])), ["epic:x 1 2"]);
+    let epic = found("epic:x", "C:\\Games\\G".into()).unwrap();
+    let ubisoft = Install { alternates: vec![r"E:\Mount\G".into()], ..found("uplay:5", "c:/games/g/".into()).unwrap() };
+    let standalone = found("standalone:g", "C:\\Games\\G".into()).unwrap();
+    let found = launched(&games, &by_store_id, &[epic, ubisoft], &[standalone]);
+    assert_eq!(records(&found), ["epic:x 1 2 3"]);
+    let via: Vec<_> = found[0].matches.iter().map(|matched| matched.via.as_ref().map(StoreId::as_str)).collect();
+    assert_eq!(via, [Some("uplay:5"), None, None], "a launcher that starts no game is no route");
+    assert!(found[0].install.alternates.contains(&r"E:\Mount\G".into()), "the other launcher's folders count");
 }
 
 #[test]

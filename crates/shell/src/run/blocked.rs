@@ -37,7 +37,7 @@ impl Runs {
             Some(Blocked::Busy)
         } else if !game.installed() {
             Some(Blocked::NotInstalled)
-        } else if client::wine() && self.hosted.as_ref() != Some(&game.id) {
+        } else if client::wine() && !self.hosted.contains(&game.id) {
             Some(Blocked::NotHosted)
         } else {
             None

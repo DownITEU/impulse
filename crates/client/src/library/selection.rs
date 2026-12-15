@@ -266,8 +266,7 @@ impl Selections {
     }
 
     /// The choice in use, else the pending link.
-    #[cfg(test)]
-    fn in_use(&self, game: &GameId) -> Option<Ref> {
+    pub(super) fn in_use(&self, game: &GameId) -> Option<Ref> {
         let selection = self.0.games.get(game)?;
         let active = selection.active.as_ref().and_then(|engine| selection.choices.get(engine));
         active.or(selection.legacy.as_ref()).and_then(|names| Ref::parse(names))

@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use model::{Art, Image, Install};
+use model::{AppKind, Art, Image, Install};
 use sha2::{Digest, Sha256};
 use windows::{Win32::UI::Shell::SHLoadIndirectString, core::HSTRING};
 
@@ -94,7 +94,12 @@ impl Packages {
                 }
             }
             install.label = name.and_then(display_name);
-            install.exe = gdk.then(|| config_exe(&location)).flatten();
+            let (exe, dlc) = if gdk { config(&location) } else { (None, false) };
+            install.exe = exe;
+            // Each DLC is a package of its own: shown only when a record names it.
+            if dlc {
+                install.kind = AppKind::Extra;
+            }
             install.art = Art { icon: logo_icon(&location, &install.alternates), ..Art::default() };
             Some(install)
         });
@@ -114,11 +119,13 @@ fn display_name(raw: String) -> Option<String> {
     Some(String::from_utf16_lossy(&name[..len])).filter(|name| !name.is_empty() && !name.starts_with('@'))
 }
 
-/// The first executable a GDK game's config names, inside its install (blocking).
-fn config_exe(location: &Path) -> Option<String> {
-    let xml = fs::read_to_string(location.join(GAME_CONFIG)).ok()?;
-    let doc = roxmltree::Document::parse(&xml).ok()?;
-    inside(doc.descendants().find(|node| node.has_tag_name("Executable"))?.attribute("Name")?)
+/// A GDK package's config: the first executable it names, inside its install, and whether it is a DLC, which names
+/// the game it belongs to (blocking).
+fn config(location: &Path) -> (Option<String>, bool) {
+    let xml = fs::read_to_string(location.join(GAME_CONFIG)).unwrap_or_default();
+    let Ok(doc) = roxmltree::Document::parse(&xml) else { return (None, false) };
+    let named = |tag: &str| doc.descendants().find(|node| node.has_tag_name(tag));
+    (named("Executable").and_then(|node| inside(node.attribute("Name")?)), named("MainPackageDependency").is_some())
 }
 
 /// The GDK games' packages by lower-cased full name: the Gaming Services' value names.
@@ -321,20 +328,22 @@ mod tests {
     }
 
     #[test]
-    fn a_game_config_names_its_start_and_a_plain_name_stays() {
+    fn a_game_config_names_its_start_a_dlc_its_game_and_a_plain_name_stays() {
         let dir = std::env::temp_dir().join(format!("impulse-gdk-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        let config = |exe: &str| {
-            let xml = format!(
-                "\u{feff}<?xml version=\"1.0\"?><Game configVersion=\"1\"><ExecutableList><Executable Name=\"{exe}\" Id=\"Game\"/><Executable Name=\"Tool.exe\"/></ExecutableList></Game>"
-            );
-            fs::write(dir.join(GAME_CONFIG), xml).unwrap();
-            config_exe(&dir)
+        let read = |xml: &str| {
+            fs::write(dir.join(GAME_CONFIG), format!("\u{feff}<?xml version=\"1.0\"?><Game configVersion=\"1\">{xml}</Game>")).unwrap();
+            config(&dir)
         };
-        assert_eq!(config("bin/Game.exe").as_deref(), Some(r"bin\Game.exe"));
-        assert_eq!(config(r"..\Game.exe"), None, "not inside");
+        let game = |exe: &str| {
+            read(&format!(r#"<ExecutableList><Executable Name="{exe}" Id="Game"/><Executable Name="Tool.exe"/></ExecutableList>"#))
+        };
+        assert_eq!(game("bin/Game.exe"), (Some(r"bin\Game.exe".into()), false));
+        assert_eq!(game(r"..\Game.exe"), (None, false), "not inside");
+        let dlc = r#"<DesktopRegistration><MainPackageDependency Name="Game.Main"/><ProcessorArchitecture>x64</ProcessorArchitecture></DesktopRegistration>"#;
+        assert_eq!(read(dlc), (None, true));
         fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(config_exe(&dir), None);
+        assert_eq!(config(&dir), (None, false));
         assert_eq!(display_name("Halo Infinite".into()).as_deref(), Some("Halo Infinite"));
     }
 
