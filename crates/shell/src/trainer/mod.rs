@@ -74,6 +74,10 @@ pub struct Trainers {
 
 impl EventEmitter<TrainerEvent> for Trainers {}
 
+/// Stars or play history changed outside a run, including a moved install.
+pub struct GameMarksChanged;
+impl EventEmitter<GameMarksChanged> for Trainers {}
+
 impl Trainers {
     pub fn new(
         registry: Arc<Registry>,
@@ -107,8 +111,11 @@ impl Trainers {
                 // What a record's id or a moved install's kept is its row's now.
                 let library = trainers.library.read(cx);
                 let moved = library.scanned().is_some_and(|list| trainers.profiles.moved(|id| list.moved_to(id).cloned()));
-                if let Some(open) = moved.then(|| library.open_id().cloned()).flatten() {
-                    cx.emit(TrainerEvent::Changed(open));
+                if moved {
+                    if let Some(open) = library.open_id() {
+                        cx.emit(TrainerEvent::Changed(open.clone()));
+                    }
+                    cx.emit(GameMarksChanged);
                 }
                 trainers.open(cx);
             }

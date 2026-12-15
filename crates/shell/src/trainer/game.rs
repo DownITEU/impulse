@@ -10,6 +10,7 @@ impl Trainers {
     pub fn toggle_favorite(&mut self, game: &GameId, cx: &mut Context<Self>) {
         let record = self.library.read(cx).game(game).and_then(|listed| listed.record_id().cloned());
         self.profiles.edit_game(game, |profile| profile.toggle_favorite(record.as_ref()));
+        cx.emit(super::GameMarksChanged);
         cx.emit(TrainerEvent::Changed(game.clone()));
         cx.notify();
     }

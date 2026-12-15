@@ -72,6 +72,6 @@ impl Library {
         for game in list.select(&mut self.selections, &self.imports, &on) {
             cx.emit(LibraryEvent::Retrained(game));
         }
-        cx.notify();
+        super::rows_changed(cx);
     }
 }

@@ -230,10 +230,11 @@ impl Game {
 }
 
 pub struct Library {
-    /// Shared, so a view holds one while it draws.
-    pub games: Vec<Arc<Game>>,
+    games: Vec<Arc<Game>>,
     /// The source's games the list was made of: where a game may take another record's trainer from.
     pub catalog: Arc<Vec<model::Game>>,
+    /// Row order is fixed for the life of a list; removing an install makes a new list.
+    by_id: HashMap<GameId, usize>,
     /// Each record its rows hold, to the row it shows in (`row_of`).
     by_record: HashMap<Ref, GameId>,
     /// Picks kept by an older key, with the row each went to: `Picked::moved` follows.
@@ -264,7 +265,11 @@ pub enum Forgotten {
 
 impl Library {
     fn new(games: Vec<Arc<Game>>, catalog: Arc<Vec<model::Game>>) -> Self {
-        let mut list = Self { games, catalog, by_record: HashMap::new(), picks_moved: HashMap::new(), installs_moved: Vec::new() };
+        let mut by_id = HashMap::with_capacity(games.len());
+        for (at, game) in games.iter().enumerate() {
+            by_id.entry(game.id.clone()).or_insert(at);
+        }
+        let mut list = Self { games, catalog, by_id, by_record: HashMap::new(), picks_moved: HashMap::new(), installs_moved: Vec::new() };
         list.index();
         list
     }
@@ -295,8 +300,16 @@ impl Library {
         self.installs_moved.iter().find(|(from, _)| from == id).map(|(_, to)| to).or_else(|| self.by_record.get(&id.as_record()?))
     }
 
+    pub fn games(&self) -> &[Arc<Game>] {
+        &self.games
+    }
+
+    pub fn game(&self, id: &GameId) -> Option<&Arc<Game>> {
+        self.games.get(*self.by_id.get(id)?)
+    }
+
     fn game_mut(&mut self, id: &GameId) -> Option<&mut Game> {
-        self.games.iter_mut().find(|game| game.id == *id).map(Arc::make_mut)
+        self.games.get_mut(*self.by_id.get(id)?).map(Arc::make_mut)
     }
 
     /// Uses the game's other install and keeps the choice in `picked`.

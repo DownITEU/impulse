@@ -7,6 +7,7 @@ mod badges;
 mod head;
 mod order;
 mod row;
+mod shown;
 
 use std::{
     collections::HashMap,
@@ -20,13 +21,8 @@ use away::Away;
 use badges::{Engine, Look, Mark, Run, Words, hue, marks};
 use client::library::{Game, GameId};
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, IntoElement, MouseButton, Pixels, Point, Render, SharedString, Task, Window,
-    component::{
-        h_flex,
-        input::{InputEvent, InputState},
-        scroll::ScrollableElement,
-        v_flex,
-    },
+    AnyElement, App, Context, Div, Entity, IntoElement, Pixels, Point, Render, SharedString, Task, Window,
+    component::{VirtualListScrollHandle, h_flex, input::InputState},
     div,
     prelude::*,
     px,
@@ -34,7 +30,7 @@ use gpui_kit::{
 use i18n::Arg;
 pub use order::Played;
 pub(in crate::library) use order::order;
-use row::section_title;
+use shown::Shown;
 use tweak_ui::{
     Role, tokens,
     widgets::{Edge, Press, Side, Size, Span, Variant, WithTip, anchor, bar, grip, icon, pressable, tip},
@@ -42,13 +38,13 @@ use tweak_ui::{
 
 use model::{Failure, Ref};
 
-use super::{GamePicker, Library};
+use super::{GamePicker, Library, RowsChanged};
 use crate::{
     settings::{Badges, Lead, Settings, Sort},
     ui::{
         anchor,
         assets::Icon,
-        input::filter_input,
+        input::filter_with,
         key, notice_card,
         text::{Texts, day, failed, played, t, text as said, tf},
     },
@@ -88,8 +84,7 @@ enum Entry {
 
 /// A listed game with what its row says of it, made on input.
 struct Listed {
-    /// Its place in the library's list: its row's identity, which a sort does not move.
-    place: usize,
+    key: u64,
     game: Arc<Game>,
     marks: Vec<Mark>,
     /// No engine on has a trainer for it.
@@ -139,8 +134,9 @@ pub struct Sidebar {
     /// Where a right press off the rows opened it, in place of under `⋮`.
     menu_at: Option<Point<Pixels>>,
     row_menu: RowMenu,
-    /// The row under the pointer: its name makes room for the star.
-    hot: Option<ElementId>,
+    query: String,
+    shown: Shown,
+    scroll: VirtualListScrollHandle,
     /// A starred game's that is not installed, made with the others.
     not_installed: [Mark; 1],
     /// As the user dragged it; the prefs keep it once it rests.
@@ -163,11 +159,8 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&library, |sidebar, _, cx| {
-            sidebar.relist(cx);
-            cx.notify();
-        })
-        .detach();
+        cx.observe(&library, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&library, |sidebar, _, _: &RowsChanged, cx| sidebar.relist(cx)).detach();
         cx.observe(&settings, |sidebar, _, cx| {
             // A slider's drag or a game's pick changes no row: the list's prefs or the language do.
             let was = std::mem::replace(&mut sidebar.listing, listing(&sidebar.settings, cx));
@@ -176,18 +169,15 @@ impl Sidebar {
             } else if was != sidebar.listing {
                 sidebar.rebadge(cx);
             }
-            cx.notify();
+            sidebar.reshape(cx);
         })
         .detach();
-        let (filter, typed) = filter_input(key::LIBRARY_FILTER, window, cx);
+        let (filter, typed) = filter_with(key::LIBRARY_FILTER, window, cx, |sidebar, filter, cx| {
+            sidebar.query = filter.value().to_lowercase();
+            sidebar.refilter(cx);
+            sidebar.scroll.set_offset(Point::default());
+        });
         typed.detach();
-        // A row the filter hides never says the pointer left it.
-        cx.subscribe(&filter, |sidebar, _, event: &InputEvent, _| {
-            if matches!(event, InputEvent::Change) {
-                sidebar.hot = None;
-            }
-        })
-        .detach();
         let width = settings.read(cx).prefs().sidebar.unwrap_or(WIDTH);
         let listing = listing(&settings, cx);
         cx.on_app_quit(|sidebar, cx| {
@@ -211,7 +201,9 @@ impl Sidebar {
             menu: false,
             menu_at: None,
             row_menu: RowMenu::new(actions),
-            hot: None,
+            query: String::new(),
+            shown: Shown::default(),
+            scroll: VirtualListScrollHandle::new(),
             not_installed: [Mark { word: SharedString::default(), role: Role::Neutral, framed: true }],
             width,
             unsaved: false,
@@ -237,12 +229,17 @@ impl Sidebar {
     }
 
     fn relist(&mut self, cx: &App) {
-        // Row ids are places in the list, which may now be other games'.
-        self.hot = None;
+        self.row_menu.close();
         self.refresh_away(cx);
         let favorites = &self.marks.favorites;
-        let games = self.library.read(cx).games().iter().enumerate().map(|(place, game)| {
-            Entry::Game(Listed { place, game: game.clone(), marks: Vec::new(), faint: false, label: SharedString::default() })
+        let games = self.library.read(cx).games().iter().map(|game| {
+            Entry::Game(Listed {
+                key: gpui_kit::hash(&game.id),
+                game: game.clone(),
+                marks: Vec::new(),
+                faint: false,
+                label: SharedString::default(),
+            })
         });
         let (mut starred, rest): (Vec<_>, Vec<_>) =
             games.partition(|entry| matches!(entry, Entry::Game(listed) if favorites.contains_key(&listed.game.id)));
@@ -253,6 +250,7 @@ impl Sidebar {
             self.sections[1].retain(|entry| !matches!(entry, Entry::Game(listed) if listed.faint));
         }
         self.sort();
+        self.refilter(cx);
     }
 
     /// Makes every row's marks again, from the engines on, the run and the badges' choice. Hidden, they are not drawn but
@@ -348,7 +346,7 @@ impl Sidebar {
 
     fn resize(&mut self, width: f32, cx: &mut Context<Self>) {
         (self.width, self.unsaved) = (width, true);
-        cx.notify();
+        self.reshape(cx);
         self._save = cx.spawn(async move |sidebar, cx| {
             cx.background_executor().timer(SETTLE).await;
             sidebar.update(cx, Self::save).ok();
@@ -394,39 +392,9 @@ impl Render for Sidebar {
             return div().into_any_element();
         }
         let rail = shape == Shape::Rail;
-        // The rail has no filter: what was typed waits for the list's return.
-        let query = if rail { String::new() } else { self.filter.read(cx).value().to_lowercase() };
         let total = self.library.read(cx).games().len() + self.away.len();
-        let mut matches = 0;
-        let sectioned = !self.sections[0].is_empty();
-        let mut first = 1;
-        let mut rows = Vec::new();
-        for (title, at) in [(t(cx, key::LIBRARY_FAVORITES), 0), (t(cx, key::LIBRARY_GAMES), 1)] {
-            let section = &self.sections[at];
-            let shown: Vec<_> = (first..).zip(section).filter(|(_, entry)| self.search(entry).contains(&query)).collect();
-            first += section.len();
-            matches += shown.len();
-            if rail && !rows.is_empty() && !shown.is_empty() {
-                let tk = tokens(cx);
-                rows.push(div().flex_none().w(px(CELL)).my(tk.u(1.5)).border_t_1().border_color(tk.color.stroke_1).into_any_element());
-            } else if !rail && sectioned && !shown.is_empty() {
-                rows.push(section_title(title, shown.len(), cx).into_any_element());
-            }
-            rows.extend(shown.into_iter().map(|(number, entry)| match entry {
-                Entry::Game(listed) => self.game_row(number, listed, rail, cx),
-                Entry::Away(at) => self.away_row(number, *at, rail, cx),
-            }));
-        }
-        let tk = tokens(cx);
-        if matches == 0 && total > 0 {
-            rows.push(self.no_matches(rail, &query, cx).into_any_element());
-        }
-        let top = tk.u(if rail { 2.5 } else { 1. });
-        // The rail centers its cells whatever the density's margins.
-        // Edge to edge open: the rows' wash fills the width.
-        let list = v_flex().id("games").flex_1().min_h_0().when(rail, |list| list.items_center());
-        let list = list.when(!rail, |list| list.on_mouse_down(MouseButton::Right, Self::on_right_off(cx)));
-        let list = list.pt(top).pb(tk.u(3.)).children(rows).overflow_y_scrollbar();
+        let list = self.list(rail, total, cx);
+        let matches = self.shown.matches;
         let width = self.width(cx);
         let panel = bar(Edge::Right, cx)
             .id("game-list")

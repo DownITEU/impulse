@@ -7,7 +7,7 @@ use client::library::GameId;
 use gpui_kit::{App, Context, Div, MouseDownEvent, Stateful, Window};
 use tweak_ui::widgets::{ContextMenu, Item, context_menu};
 
-use super::{Entry, Sidebar};
+use super::Sidebar;
 use crate::{
     ui::Run,
     ui::{key, text::t},
@@ -23,8 +23,8 @@ pub struct Actions {
 
 pub(super) struct RowMenu {
     actions: Actions,
-    /// The game a right press was on.
-    pressed: Option<GameId>,
+    /// The game a right press was on and whether to offer the trainer filter.
+    pressed: Option<(GameId, bool)>,
     open: bool,
 }
 
@@ -34,7 +34,7 @@ impl RowMenu {
     }
 
     pub(super) fn targets(&self, game: &GameId) -> bool {
-        self.open && self.pressed.as_ref() == Some(game)
+        self.open && self.pressed.as_ref().is_some_and(|(id, _)| id == game)
     }
 
     pub(super) fn favorite(&self) -> Favorite {
@@ -48,9 +48,13 @@ impl RowMenu {
 
 impl Sidebar {
     /// A row's right press, before the menu's own: the game it opens for.
-    pub(super) fn on_right(game: &GameId, cx: &Context<Self>) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    pub(super) fn on_right(
+        game: &GameId,
+        untrained: bool,
+        cx: &Context<Self>,
+    ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         let game = game.clone();
-        cx.listener(move |sidebar, _, _, _| sidebar.row_menu.pressed = Some(game.clone()))
+        cx.listener(move |sidebar, _, _, _| sidebar.row_menu.pressed = Some((game.clone(), untrained)))
     }
 
     /// A right press after a row's had its turn: off the rows, the `⋮` menu at it.
@@ -67,9 +71,9 @@ impl Sidebar {
     pub(super) fn with_actions(&self, area: Stateful<Div>, cx: &Context<Self>) -> ContextMenu {
         let menu = &self.row_menu;
         let offer = match &menu.pressed {
-            Some(game) if menu.open => {
+            Some((game, untrained)) if menu.open => {
                 let mut offer = (menu.actions.menu)(game, cx);
-                offer.extend(self.untrained(game).then(|| self.trainer_filter(cx)));
+                offer.extend(untrained.then(|| self.trainer_filter(cx)));
                 offer
             }
             _ => Vec::new(),
@@ -87,10 +91,5 @@ impl Sidebar {
                 cx.notify();
             });
         })
-    }
-
-    /// A listed game no engine on has a trainer for.
-    fn untrained(&self, game: &GameId) -> bool {
-        self.sections.iter().flatten().any(|entry| matches!(entry, Entry::Game(listed) if listed.faint && listed.game.id == *game))
     }
 }

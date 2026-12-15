@@ -56,7 +56,7 @@ use crate::{
     sources::Sources,
     sync::{CloudSync, FilesCame, OpenSync, SyncChip, SyncView, Syncer},
     systray::TrayIcon,
-    trainer::{TrainerEvent, Trainers},
+    trainer::{GameMarksChanged, Trainers},
     update::{UpdatePanel, Updates},
 };
 use code_notice::CodeNotice;
@@ -146,7 +146,8 @@ impl Page {
         let read = setup.downgrade();
         cx.subscribe(&folders, move |_, _, _: &FolderSet, cx| _ = read.update(cx, |setup, cx| setup.read(cx))).detach();
         let holds = Holds::default();
-        let library = cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, switches.clone(), holds.clone(), cx));
+        let library =
+            cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, switches.clone(), holds.clone(), window, cx));
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
         let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, &sources, cx));
         cx.observe(&account, |_, _, cx| cx.notify()).detach();
@@ -271,19 +272,14 @@ impl Page {
         };
         let sidebar = cx.new(|cx| {
             // What `marks` and `touring` read: a cheat's value or key leaves the list alone.
-            cx.subscribe(&trainers, |sidebar: &mut Sidebar, _, event: &TrainerEvent, cx| {
-                if matches!(event, TrainerEvent::Changed(_)) {
-                    sidebar.remark(cx);
-                }
-            })
-            .detach();
+            cx.subscribe(&trainers, |sidebar: &mut Sidebar, _, _: &GameMarksChanged, cx| sidebar.remark(cx)).detach();
             cx.subscribe(&runs, |sidebar: &mut Sidebar, _, event: &RunEvent, cx| {
                 if event.changes_state() {
                     sidebar.remark(cx);
                 }
             })
             .detach();
-            cx.observe(&help, |_, _, cx| cx.notify()).detach();
+            cx.observe(&help, |sidebar: &mut Sidebar, _, cx| sidebar.reshape(cx)).detach();
             Sidebar::new(library.clone(), settings.clone(), picker.clone(), marks, touring, actions, window, cx)
         });
         let pane = cx.new(|cx| {

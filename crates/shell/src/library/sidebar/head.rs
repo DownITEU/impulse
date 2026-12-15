@@ -49,15 +49,12 @@ impl Sidebar {
         let bar = h_flex().h(px(44.)).pl(tk.u(4.)).pr(tk.u(2.5)).justify_between().border_b_1().border_color(tk.color.stroke_1);
         let bar = bar.on_mouse_down(MouseButton::Right, Self::on_right_off(cx));
         let filter = text_field(&self.filter, t(cx, key::LIBRARY_FILTER)).mx(tk.u(3.)).mt(tk.u(2.5)).mb(tk.u(1.5)).leading(slash(cx));
-        let filter =
-            filter.when(!self.filter.read(cx).value().is_empty(), |field| field.trailing(clear_filter("clear-games", &self.filter, cx)));
+        let filter = filter.when(!self.query.is_empty(), |field| field.trailing(clear_filter("clear-games", &self.filter, cx)));
         v_flex().flex_none().child(bar.child(title).child(self.menu(cx))).child(filter)
     }
 
-    pub(super) fn no_matches(&self, rail: bool, query: &str, cx: &Context<Self>) -> Div {
+    pub(super) fn no_matches(&self, rail: bool, filtered: bool, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
-        let filtered =
-            self.listing.trainer_only && (query.is_empty() || self.library.read(cx).games().iter().any(|game| game.search.contains(query)));
         let message = if filtered { key::LIBRARY_NO_TRAINERS } else { key::LIBRARY_NO_MATCH };
         let panel = v_flex().items_start().gap(tk.u(2.)).py(tk.u(2.5));
         let name = t(cx, key::LIBRARY_SHOW_ALL);

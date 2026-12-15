@@ -12,18 +12,23 @@ mod source_menu;
 mod tables;
 mod tables_list;
 
-use std::{mem, path::PathBuf, sync::Arc};
+use std::{
+    mem,
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use blocking::unblock;
 use client::{
     Registry,
-    library::{self as listing, Choice, Forgotten, Game, GameId, Holds, Landing, Links, Picked, Selections, sources},
+    library::{self as listing, Choice, Forgotten, Game, GameId, Holds, Links, Picked, Selections, sources},
     storage::Paths,
 };
 use futures::channel::oneshot;
-use gpui_kit::{App, Context, Entity, EventEmitter, Task};
+use gpui_kit::{App, Context, Entity, EventEmitter, Task, Window};
 use model::{Failure, FailureKind, ImportKind, Imported, Ref, SourceId};
-use scan::{catalog, listen, rescan};
+use scan::{catalog, listen, refresh, rescan};
 
 use crate::{
     engines::Engines,
@@ -108,17 +113,31 @@ pub struct Library {
     scan_seq: u64,
     scanned: bool,
     catalog_ready: bool,
+    catalog_asked: Instant,
     /// Games added since the last scan landed: told by the next one whether it lists them.
     adding: Vec<(GameId, oneshot::Sender<Option<GameId>>)>,
 }
 
 impl EventEmitter<LibraryEvent> for Library {}
 
+/// A listed row or its badges may have changed. Opening a game only changes selection.
+struct RowsChanged;
+impl EventEmitter<RowsChanged> for Library {}
+
+fn rows_changed(cx: &mut Context<Library>) {
+    cx.emit(RowsChanged);
+    cx.notify();
+}
+
 /// The catalog settled or the executable owners changed.
 pub struct OwnersChanged;
 impl EventEmitter<OwnersChanged> for Library {}
 
+// A session kept open for days asks again at most this often; a trainer's update comes with the catalog.
+const ASK_AGAIN: Duration = Duration::from_secs(3600);
+
 impl Library {
+    #[expect(clippy::too_many_arguments, reason = "the slices it lists against, and the window it hears coming back")]
     pub fn new(
         registry: Arc<Registry>,
         paths: &Paths,
@@ -126,9 +145,17 @@ impl Library {
         sources: &Entity<Sources>,
         engines: Entity<Engines>,
         holds: Holds,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&engines, |library, _, cx| library.relink(cx)).detach();
+        // Back from the tray or another app: no timer runs while nobody looks.
+        cx.observe_window_activation(window, |library, window, cx| {
+            if window.is_window_active() {
+                library.ask_again(cx);
+            }
+        })
+        .detach();
         cx.subscribe(sources, |library, _, changed: &SourcesChanged, cx| {
             if changed.plays {
                 library.relist(cx);
@@ -161,8 +188,17 @@ impl Library {
             scan_seq: 0,
             scanned: false,
             catalog_ready: false,
+            catalog_asked: Instant::now(),
             adding: Vec::new(),
         }
+    }
+
+    fn ask_again(&mut self, cx: &mut Context<Self>) {
+        if !self.catalog_ready || self.catalog_failure.is_some() || self.catalog_asked.elapsed() < ASK_AGAIN {
+            return;
+        }
+        self.catalog_asked = Instant::now();
+        self._listing = refresh(&self.registry, cx);
     }
 
     /// Lists anew after the source's caches were cleared; a browsed game goes with its catalog.
@@ -176,11 +212,12 @@ impl Library {
         self.scanned = false;
         self.catalog_ready = false;
         self.catalog_failure = None;
+        self.catalog_asked = Instant::now();
         self._listing = listen(&self.registry, cx);
         if self.stop_browsing() {
             cx.emit(LibraryEvent::Opened);
         }
-        cx.notify();
+        rows_changed(cx);
     }
 
     /// Drops the browsed game and the browse under way; `true` when one was shown.
@@ -209,11 +246,11 @@ impl Library {
     }
 
     pub fn games(&self) -> &[Arc<Game>] {
-        self.list.as_ref().map_or(&[], |list| &list.games)
+        self.list.as_ref().map_or(&[], listing::Library::games)
     }
 
     pub fn game(&self, id: &GameId) -> Option<&Arc<Game>> {
-        self.games().iter().find(|game| game.id == *id)
+        self.list.as_ref()?.game(id)
     }
 
     /// Only a live launcher scan can commit migrations.
@@ -422,60 +459,10 @@ impl Library {
         let games = list.catalog.clone();
         self.add(exe, games, Some(at), cx).detach();
     }
-
-    /// Shows `list` with the trainers chosen now: a scan that ran meanwhile has the old choice. What is kept by a
-    /// record's id or a moved install's goes to its row (`moved_to`).
-    fn set(&mut self, mut list: listing::Library, cx: &mut Context<Self>) {
-        let was = self.open_id().cloned();
-        let scanned = self.scanned;
-        if scanned {
-            list.migrate(&mut self.picked, &mut self.links, &mut self.selections);
-        }
-        let moved_to = |id: &GameId| list.moved_to(id).filter(|_| scanned).cloned();
-        // The one kept, not the one open: a list without its row (no catalog yet) may have opened the first meanwhile.
-        let saved = self.settings.read(cx).prefs().game.clone();
-        if let Some(row) = saved.as_ref().and_then(moved_to) {
-            self.keep_open(row, cx);
-        } else if let Some(id) = saved.filter(|id| list.games.iter().any(|game| game.id == *id)) {
-            self.open = Some(id);
-        }
-        // An away favorite shows under its install's id: the install now elsewhere lists it.
-        if let Some(row) = self.shown_as.as_ref().and_then(moved_to) {
-            self.shown_as = Some(row);
-        }
-        let on = self.on(cx);
-        list.select(&mut self.selections, &self.imports, &on);
-        // The browse under way, else the game shown.
-        let browsed = self.wanted.clone().or_else(|| Some((self.browsed.as_ref()?.record_id()?.clone(), false)));
-        let landing = list.land(self.list.as_ref(), self.open.as_ref(), browsed, self.shown_as.as_ref());
-        self.list = Some(list);
-        let listed = match landing {
-            Landing::Listed(id) => {
-                self.stop_browsing();
-                self.keep_open(id, cx);
-                true
-            }
-            Landing::Kept { open, browse } => {
-                self.open = open;
-                if let Some((record, opens)) = browse {
-                    self.load_browsed(record, opens, cx);
-                }
-                false
-            }
-        };
-        if listed || self.open_id() != was.as_ref() {
-            cx.emit(LibraryEvent::Opened);
-        }
-        cx.emit(LibraryEvent::Listed);
-        if self.catalog_ready {
-            cx.emit(OwnersChanged);
-        }
-        cx.notify();
-    }
 }
 
 fn switched(cx: &mut Context<Library>) {
     cx.emit(OwnersChanged);
     cx.emit(LibraryEvent::Switched);
-    cx.notify();
+    rows_changed(cx);
 }
