@@ -971,6 +971,8 @@ overlay-exclusive-ask-hint = pytaj, gdy nakładka otwiera się nad grą w trybie
 ## Settings
 
 settings = Ustawienia
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Wygląd
 settings-sources = Źródła
 settings-overlay = Nakładka

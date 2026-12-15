@@ -5,8 +5,8 @@ use gpui_kit::{Context, Entity, IntoElement, Render, Window, div, prelude::*};
 use tweak_ui::widgets::{Size, segmented, switch};
 
 use crate::{
-    hotkeys::{GlobalCap, Hotkeys, caption, hint},
-    settings::{Settings, row},
+    hotkeys::{GlobalCap, Hotkeys, setting as global_setting},
+    settings::{Setting, Settings, row, setting},
     ui::{key, text::t},
 };
 
@@ -35,6 +35,11 @@ impl OverlaySettings {
         let caps = ROWS.map(|global| GlobalCap::make(global, false, &hotkeys, cx));
         Self { settings, caps }
     }
+
+    /// Its settings for the search, in the order drawn; the mode and the exclusive question are not on Wine.
+    pub fn listed() -> Vec<Setting> {
+        ROWS.map(global_setting).into()
+    }
 }
 
 impl Render for OverlaySettings {
@@ -42,8 +47,7 @@ impl Render for OverlaySettings {
         let prefs = self.settings.read(cx).prefs();
         // On until DON'T SHOW AGAIN was pressed in the question itself.
         let (asked, in_game) = (!prefs.skip_exclusive_warning, prefs.overlay_in_game());
-        let keys =
-            ROWS.into_iter().zip(&self.caps).map(|(global, cap)| row(t(cx, caption(global)), t(cx, hint(global)), cx).child(cap.clone()));
+        let keys = ROWS.into_iter().zip(&self.caps).map(|(global, cap)| setting(&global_setting(global), cx).child(cap.clone()));
         // Under Wine the overlay is in-game only: no window over the game, so no mode to pick and no fullscreen to warn of.
         let wine = client::wine();
         div()

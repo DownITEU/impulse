@@ -845,6 +845,8 @@ overlay-exclusive-ask-hint = 悬浮窗覆盖在独占全屏的游戏上时询问
 ## Settings
 
 settings = 设置
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = 外观
 settings-sources = 来源
 settings-overlay = 悬浮窗

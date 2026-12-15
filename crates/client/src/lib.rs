@@ -15,6 +15,7 @@ pub mod profile;
 mod registry;
 pub mod remote;
 pub mod run;
+pub mod search;
 pub mod storage;
 pub mod sync;
 pub mod trainer;

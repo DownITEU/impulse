@@ -1,5 +1,5 @@
-//! A game row's right-click menu: what the page offers for the game a right press was on. A press off the rows opens
-//! none.
+//! A game row's right-click menu: what the page offers for the game a right press was on, and the trainer filter for one
+//! without a trainer. A press off the rows opens the `⋮` menu there.
 
 use std::rc::Rc;
 
@@ -7,9 +7,9 @@ use client::library::GameId;
 use gpui_kit::{App, Context, Div, MouseDownEvent, Stateful, Window};
 use tweak_ui::widgets::{ContextMenu, Item, context_menu};
 
-use super::Sidebar;
+use super::{Entry, Sidebar};
 use crate::{
-    library::Run,
+    ui::Run,
     ui::{key, text::t},
 };
 
@@ -53,11 +53,25 @@ impl Sidebar {
         cx.listener(move |sidebar, _, _, _| sidebar.row_menu.pressed = Some(game.clone()))
     }
 
+    /// A right press after a row's had its turn: off the rows, the `⋮` menu at it.
+    pub(super) fn on_right_off(cx: &Context<Self>) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+        cx.listener(|sidebar, event: &MouseDownEvent, _, cx| {
+            if sidebar.row_menu.pressed.is_none() {
+                (sidebar.menu, sidebar.menu_at) = (true, Some(event.position));
+                cx.notify();
+            }
+        })
+    }
+
     /// `area` with the menu of the row a right press was on.
     pub(super) fn with_actions(&self, area: Stateful<Div>, cx: &Context<Self>) -> ContextMenu {
         let menu = &self.row_menu;
         let offer = match &menu.pressed {
-            Some(game) if menu.open => (menu.actions.menu)(game, cx),
+            Some(game) if menu.open => {
+                let mut offer = (menu.actions.menu)(game, cx);
+                offer.extend(self.untrained(game).then(|| self.trainer_filter(cx)));
+                offer
+            }
             _ => Vec::new(),
         };
         let (items, runs): (Vec<Item>, Vec<Run>) = offer.into_iter().unzip();
@@ -73,5 +87,10 @@ impl Sidebar {
                 cx.notify();
             });
         })
+    }
+
+    /// A listed game no engine on has a trainer for.
+    fn untrained(&self, game: &GameId) -> bool {
+        self.sections.iter().flatten().any(|entry| matches!(entry, Entry::Game(listed) if listed.faint && listed.game.id == *game))
     }
 }

@@ -946,6 +946,8 @@ overlay-exclusive-ask-hint = preguntar cuando el overlay se abre sobre un juego 
 ## Settings
 
 settings = Ajustes
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Apariencia
 settings-sources = Fuentes
 settings-overlay = Overlay

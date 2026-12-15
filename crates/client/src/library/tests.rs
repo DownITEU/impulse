@@ -452,7 +452,7 @@ fn the_scan_makes_the_square_of_each_install_it_lists_a_tool_a_record_names_incl
 }
 
 fn searched(finds: &[Find], query: &str) -> Vec<usize> {
-    rank(finds, query, |find| (&find.search, find.row.is_some()))
+    crate::search::rank(finds, query, |find| (&find.search, "", u8::from(find.row.is_none())))
 }
 
 fn with_exe(mut record: model::Game, exe: &str) -> model::Game {

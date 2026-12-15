@@ -11,16 +11,23 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Text, tokens,
-    widgets::{Dropdown, MenuEvent, Press, clipped, icon, icon_button},
+    widgets::{Anchor, Anchored, Dropdown, MenuEvent, Press, anchor, clipped, icon, icon_button},
 };
 
-use super::{Folders, SettingsView, label, view::Menu};
+use super::{
+    Folders, SettingsView, label,
+    search::{Named, row_of},
+    view::Menu,
+};
 use crate::ui::{
     assets::Icon,
     input::{choose_folder, field, input},
     key,
     text::{said, t, text},
 };
+
+/// A folder's row, by its id.
+const FOLDER: Anchor = Anchor::new("sources-folder");
 
 impl SettingsView {
     /// A row's field shows the source's path; a new row gets its field.
@@ -49,10 +56,29 @@ impl SettingsView {
         self.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
     }
 
-    pub(super) fn folder_rows(&self, cx: &mut Context<Self>) -> Vec<Div> {
+    pub(super) fn folder_rows(&self, cx: &mut Context<Self>) -> Vec<Anchored<Div>> {
+        let shown = self.folders_shown(cx).into_iter();
+        shown
+            .map(|at| {
+                let row = row_of(FOLDER, &self.folders.read(cx).get(at).id);
+                anchor(row, self.folder_row(at, cx))
+            })
+            .collect()
+    }
+
+    /// The folders as the search finds them, by what their rows say.
+    pub(super) fn folders_named(&self, cx: &App) -> Vec<Named> {
         let folders = self.folders.read(cx);
-        let listed: Vec<usize> = (0..self.fields.len()).filter(|&at| folders.listed(at)).collect();
-        listed.into_iter().map(|at| self.folder_row(at, cx)).collect()
+        let named = |at| {
+            let folder = folders.get(at);
+            Named::new(row_of(FOLDER, &folder.id), &folder.label, &folder.hint, cx)
+        };
+        self.folders_shown(cx).into_iter().map(named).collect()
+    }
+
+    fn folders_shown(&self, cx: &App) -> Vec<usize> {
+        let folders = self.folders.read(cx);
+        (0..self.fields.len()).filter(|&at| folders.listed(at)).collect()
     }
 
     /// The field is the list's trigger: typing is the field's, the chevron and Down open the picks.

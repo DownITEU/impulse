@@ -899,6 +899,8 @@ overlay-exclusive-ask-hint = एक्सक्लूसिव फ़ुलस�
 ## Settings
 
 settings = सेटिंग
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = दिखावट
 settings-sources = सोर्स
 settings-overlay = ओवरले

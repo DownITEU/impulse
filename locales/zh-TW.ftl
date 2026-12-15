@@ -845,6 +845,8 @@ overlay-exclusive-ask-hint = 在獨佔全螢幕的遊戲上開啟重疊介面時
 ## Settings
 
 settings = 設定
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = 外觀
 settings-sources = 來源
 settings-overlay = 重疊介面

@@ -13,15 +13,15 @@ use model::{Clear, Ref};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        Press, Shade, Size, Variant, badge, button, button_with_icon, collapsible, eyebrow, hint, icon, pressable, progress, segmented,
-        text as drawn, title,
+        Press, Shade, Size, Variant, anchor, badge, button, button_with_icon, collapsible, eyebrow, hint, icon, pressable, progress,
+        segmented, text as drawn, title,
     },
 };
 
 use super::{Light, Resources, Scan};
 use crate::{
     hotkeys::Hotkeys,
-    settings::{entry, entry_with, label, row},
+    settings::{Setting, entry, entry_with, label, setting, setting_about},
     sync::{OpenSync, Syncer},
     ui::{
         assets::Icon,
@@ -39,6 +39,14 @@ const LIMITS: [(Key, Option<u64>); 5] = [
     (key::RESOURCES_LIMIT_NONE, None),
 ];
 
+const IN_USE: Setting = Setting::new(key::RESOURCES_IN_USE, key::RESOURCES_IN_USE_HINT);
+const CLEAR_CACHES: Setting = Setting::new(key::RESOURCES_CLEAR_CACHES, key::RESOURCES_CLEAR_CACHES_HINT);
+const LIMIT: Setting = Setting::new(key::RESOURCES_LIMIT, key::RESOURCES_LIMIT_HINT);
+const PROGRESS: Setting = Setting::new(key::RESOURCES_PROGRESS, key::RESOURCES_PROGRESS_HINT).under(key::RESOURCES_KEPT);
+const HOTKEYS: Setting = Setting::new(key::RESOURCES_HOTKEYS, key::RESOURCES_HOTKEYS_HINT).under(key::RESOURCES_KEPT);
+const LOGS: Setting = Setting::new(key::RESOURCES_LOGS, key::RESOURCES_LOGS_HINT).under(key::RESOURCES_KEPT);
+const DATA: Setting = Setting::bare(key::RESOURCES_DATA_FOLDER).under(key::RESOURCES_KEPT);
+
 pub struct ResourcesView {
     resources: Entity<Resources>,
     hotkeys: Entity<Hotkeys>,
@@ -48,6 +56,13 @@ pub struct ResourcesView {
 }
 
 impl EventEmitter<OpenSync> for ResourcesView {}
+
+impl ResourcesView {
+    /// Its settings for the search, in the order drawn.
+    pub fn listed() -> Vec<Setting> {
+        vec![IN_USE, CLEAR_CACHES, LIMIT, PROGRESS, HOTKEYS, LOGS, DATA]
+    }
+}
 
 impl ResourcesView {
     pub fn new(resources: Entity<Resources>, hotkeys: Entity<Hotkeys>, sync: Entity<Syncer>, cx: &mut Context<Self>) -> Self {
@@ -75,7 +90,7 @@ impl Render for ResourcesView {
             .child(clear_all(light, cx))
             .child(limits(resources.limit(), cx))
             .child(eyebrow(t(cx, key::RESOURCES_KEPT), cx).pt(tk.u(4.5)).pb(tk.u(1.)))
-            .child(self.progress_row(resources, scan, stored.is_some(), cx))
+            .child(anchor(PROGRESS.anchor(), self.progress_row(resources, scan, stored.is_some(), cx)))
             .child(self.hotkeys_row(light, cx))
             .child(logs_row(light, cx))
             .child(data_row(resources.data_dir().to_path_buf(), cx))
@@ -90,14 +105,13 @@ fn summary(light: &Light, scan: &Scan, cx: &App) -> Div {
     let total: u64 = light.caches.iter().map(|store| store.bytes).sum::<u64>() + kept;
     let share = |bytes: u64| if total == 0 { 0. } else { bytes as f32 / total as f32 };
     let parts = light.caches.iter().enumerate().map(|(index, store)| (share(store.bytes), Shade::Solid(series(index, cx))));
-    let bar =
-        progress("resources-bar", t(cx, key::RESOURCES_IN_USE), 0.).parts(parts.chain([(share(kept), Shade::Hatched(tk.color.text_4))]));
+    let bar = progress("resources-bar", t(cx, IN_USE.title), 0.).parts(parts.chain([(share(kept), Shade::Hatched(tk.color.text_4))]));
     v_flex()
         .gap(tk.u(2.5))
         .pb(tk.u(3.5))
         .border_b_1()
         .border_color(tk.color.stroke_1)
-        .child(row(t(cx, key::RESOURCES_IN_USE), t(cx, key::RESOURCES_IN_USE_HINT), cx).border_b_0().child(title(sized(cx, total), cx)))
+        .child(setting(&IN_USE, cx).border_b_0().child(title(sized(cx, total), cx)))
         .child(bar)
 }
 
@@ -138,45 +152,37 @@ fn caches<'a>(light: &'a Light, cx: &'a Context<ResourcesView>) -> impl Iterator
 }
 
 /// CLEAR ALL: every cache that holds something and is not cleared at the next start already.
-fn clear_all(light: &Light, cx: &Context<ResourcesView>) -> Div {
+fn clear_all(light: &Light, cx: &Context<ResourcesView>) -> impl IntoElement {
     let clearable: Vec<Ref> = light
         .caches
         .iter()
         .filter(|store| store.bytes > 0 && store.clear != Clear::NextStart { asked: true })
         .map(|store| store.id.clone())
         .collect();
-    row(t(cx, key::RESOURCES_CLEAR_CACHES), t(cx, key::RESOURCES_CLEAR_CACHES_HINT), cx).child(clear_button(
-        "clear-all",
-        0,
-        key::RESOURCES_CLEAR_ALL,
-        clearable,
-        cx,
-    ))
+    setting(&CLEAR_CACHES, cx).child(clear_button("clear-all", 0, key::RESOURCES_CLEAR_ALL, clearable, cx))
 }
 
 /// The media limit's choices, `limit` the one on.
-fn limits(limit: Option<u64>, cx: &Context<ResourcesView>) -> Div {
+fn limits(limit: Option<u64>, cx: &Context<ResourcesView>) -> impl IntoElement {
     let tk = tokens(cx);
     let current = LIMITS.iter().position(|&(_, choice)| choice == limit).unwrap_or(LIMITS.len() - 1);
     let view = cx.weak_entity();
-    let choices = segmented("limit", t(cx, key::RESOURCES_LIMIT), LIMITS.map(|(name, _)| t(cx, name)), current, move |at, _, cx| {
+    let (name, about) = LIMIT.texts(cx);
+    let choices = segmented("limit", name.clone(), LIMITS.map(|(name, _)| t(cx, name)), current, move |at, _, cx| {
         view.update(cx, |view, cx| view.set_limit(LIMITS[at].1, cx)).ok();
     })
     .size(Size::Md)
     .divided()
     .w_full();
-    v_flex()
-        .gap(tk.u(2.5))
-        .py(tk.u(3.5))
-        .border_b_1()
-        .border_color(tk.color.stroke_1)
-        .child(label(t(cx, key::RESOURCES_LIMIT), t(cx, key::RESOURCES_LIMIT_HINT), cx))
-        .child(choices)
+    let column =
+        v_flex().gap(tk.u(2.5)).py(tk.u(3.5)).border_b_1().border_color(tk.color.stroke_1).child(label(name, about, cx)).child(choices);
+    anchor(LIMIT.anchor(), column)
 }
 
 /// The logs' size, their folder and CLEAR while there are some.
-fn logs_row(light: &Light, cx: &Context<ResourcesView>) -> Div {
-    entry(None, t(cx, key::RESOURCES_LOGS), t(cx, key::RESOURCES_LOGS_HINT), sized(cx, light.logs), cx)
+fn logs_row(light: &Light, cx: &Context<ResourcesView>) -> impl IntoElement {
+    let (name, about) = LOGS.texts(cx);
+    let row = entry(None, name, about, sized(cx, light.logs), cx)
         .child(folder_button("logs-folder", key::LOG_FOLDER, cx).on_press(|_, _, cx| {
             if let Some(dir) = journal::dir() {
                 cx.open_with_system(dir);
@@ -184,12 +190,13 @@ fn logs_row(light: &Light, cx: &Context<ResourcesView>) -> Div {
         }))
         .when(light.logs > 0, |row| {
             row.child(action("logs-clear", key::LOG_CLEAR, cx).on_press(cx.listener(|view, _, _, cx| view.clear_logs(cx))))
-        })
+        });
+    anchor(LOGS.anchor(), row)
 }
 
 /// Where the app keeps its files, and OPEN.
-fn data_row(data: PathBuf, cx: &App) -> Div {
-    row(t(cx, key::RESOURCES_DATA_FOLDER), data.display().to_string(), cx)
+fn data_row(data: PathBuf, cx: &App) -> impl IntoElement {
+    setting_about(&DATA, data.display().to_string(), cx)
         .border_b_0()
         .child(folder_button("data-open", key::RESOURCES_OPEN, cx).on_press(move |_, _, cx| cx.open_with_system(&data)))
 }
@@ -223,8 +230,8 @@ impl ResourcesView {
         let synced =
             synced.then(|| badge(t(cx, key::RESOURCES_SYNCED), Role::Success).outline(Some(Icon::CloudOk.path())).into_any_element());
         let hatched = Some(Shade::Hatched(tk.color.text_4));
-        let row =
-            entry_with(hatched, t(cx, key::RESOURCES_PROGRESS), t(cx, key::RESOURCES_PROGRESS_HINT), sized(cx, scan.progress), synced, cx);
+        let (name, about) = PROGRESS.texts(cx);
+        let row = entry_with(hatched, name, about, sized(cx, scan.progress), synced, cx);
         if scan.maps.is_empty() && scan.unused == 0 {
             return row.into_any_element();
         }
@@ -246,7 +253,7 @@ impl ResourcesView {
         let view = cx.weak_entity();
         let list = v_flex().ml(tk.u(5.5)).pb(tk.u(0.5)).children(maps).children(unused);
         collapsible(row.border_b_0())
-            .fold("progress-maps", t(cx, key::RESOURCES_PROGRESS), self.maps_open, move |open, _, cx| {
+            .fold("progress-maps", t(cx, PROGRESS.title), self.maps_open, move |open, _, cx| {
                 view.update(cx, |view, cx| {
                     view.maps_open = open;
                     cx.notify();
@@ -260,16 +267,14 @@ impl ResourcesView {
     }
 
     /// The hotkeys' size, and RESET while the user changed some.
-    fn hotkeys_row(&self, light: &Light, cx: &Context<Self>) -> Div {
-        entry(None, t(cx, key::RESOURCES_HOTKEYS), t(cx, key::RESOURCES_HOTKEYS_HINT), sized(cx, light.hotkeys), cx).when(
-            self.hotkeys.read(cx).customized(),
-            |row| {
-                row.child(
-                    action("hotkeys-reset", key::RESOURCES_RESET, cx)
-                        .on_press(cx.listener(|view, _, window, cx| view.ask_reset(window, cx))),
-                )
-            },
-        )
+    fn hotkeys_row(&self, light: &Light, cx: &Context<Self>) -> impl IntoElement {
+        let (name, about) = HOTKEYS.texts(cx);
+        let row = entry(None, name, about, sized(cx, light.hotkeys), cx).when(self.hotkeys.read(cx).customized(), |row| {
+            row.child(
+                action("hotkeys-reset", key::RESOURCES_RESET, cx).on_press(cx.listener(|view, _, window, cx| view.ask_reset(window, cx))),
+            )
+        });
+        anchor(HOTKEYS.anchor(), row)
     }
 
     fn clear(&mut self, ids: Vec<Ref>, cx: &mut Context<Self>) {

@@ -10,15 +10,19 @@ use tweak_theme::{ACCENTS, Accent, BLUR, Choices, Density, FPS, Knobs, Mode, Mot
 use tweak_ui::{
     Role, Text, hsla, look, tokens,
     widgets::{
-        Dropdown, MenuEvent, Press, Size, Slider, SliderLook, Variant, button, clipped, eyebrow, frame, icon, icon_button, pressable,
-        segmented, swatch, switch, text,
+        Anchored, Dropdown, MenuEvent, Press, Size, Slider, SliderLook, Variant, button, clipped, eyebrow, frame, icon, icon_button,
+        pressable, segmented, swatch, switch, text,
     },
 };
 
 use super::{
-    Badges, Lead, Panels, Prefs,
+    Badges, Lead, Panels, Prefs, Setting,
+    advanced::{LOOK_COLORS, LOOK_CONTRAST, LOOK_FILE, LOOK_GROUND, LOOK_LIFT, LOOK_NOSE, LOOK_POP_LIFT, LOOK_TINT},
+    fonts::{LOOK_FONT, LOOK_MONO},
+    index::Fold,
     look::BASE,
-    view::{Menu, SettingsView, row},
+    setting,
+    view::{Menu, SettingsView},
 };
 use crate::ui::{
     assets::Icon,
@@ -65,6 +69,25 @@ impl Named for Stage {
     ];
 }
 
+const LOOK_PRESET: Setting = Setting::new(key::LOOK_PRESET, key::LOOK_PRESET_HINT).under(key::LOOK_THEME);
+const LOOK_STYLE: Setting = Setting::new(key::LOOK_STYLE, key::LOOK_STYLE_HINT).under(key::LOOK_THEME);
+const LOOK_MODE: Setting = Setting::new(key::LOOK_MODE, key::LOOK_MODE_HINT).under(key::LOOK_THEME);
+const ACCENT: Setting = Setting::new(key::ACCENT, key::ACCENT_HINT).under(key::LOOK_COLOR);
+const LOOK_SURFACE: Setting = Setting::new(key::LOOK_SURFACE, key::LOOK_SURFACE_HINT).under(key::LOOK_SURFACE);
+const LOOK_STAGE: Setting = Setting::new(key::LOOK_STAGE, key::LOOK_STAGE_HINT).under(key::LOOK_SURFACE);
+const LOOK_MEDIA: Setting = Setting::bare(key::LOOK_MEDIA);
+const LOOK_FPS: Setting = Setting::new(key::LOOK_FPS, key::LOOK_FPS_HINT);
+const LOOK_BLUR: Setting = Setting::new(key::LOOK_BLUR, key::LOOK_BLUR_HINT);
+const LOOK_DIM: Setting = Setting::new(key::LOOK_DIM, key::LOOK_DIM_HINT);
+const LOOK_DENSITY: Setting = Setting::new(key::LOOK_DENSITY, key::LOOK_DENSITY_HINT).under(key::LOOK_LAYOUT);
+const LOOK_TEXT: Setting = Setting::new(key::LOOK_TEXT, key::LOOK_TEXT_HINT).under(key::LOOK_LAYOUT);
+const LOOK_RADIUS: Setting = Setting::new(key::LOOK_RADIUS, key::LOOK_RADIUS_HINT).under(key::LOOK_LAYOUT);
+const SIDEBAR: Setting = Setting::new(key::SIDEBAR, key::SIDEBAR_HINT).under(key::LOOK_LAYOUT);
+const BADGES: Setting = Setting::new(key::BADGES, key::BADGES_HINT).under(key::LOOK_LAYOUT);
+const PANELS: Setting = Setting::new(key::PANELS, key::PANELS_HINT).under(key::LOOK_LAYOUT);
+const BANNER: Setting = Setting::new(key::BANNER, key::BANNER_HINT).under(key::LOOK_LAYOUT);
+const LOOK_MOTION: Setting = Setting::new(key::LOOK_MOTION, key::LOOK_MOTION_HINT).under(key::LOOK_MOTION);
+
 /// What a look card loads: a built-in preset, or the saved look with this id.
 #[derive(Clone, Copy)]
 enum Card {
@@ -79,69 +102,84 @@ pub(super) fn section(name: Key, cx: &App) -> Div {
 }
 
 /// A setting's row, with no line under it: only the groups are parted by lines.
-pub(super) fn item(title: impl Into<SharedString>, about: impl Into<SharedString>, cx: &App) -> Div {
-    row(title, about, cx).border_b_0()
+pub(super) fn item(of: &Setting, cx: &App) -> Anchored<Div> {
+    setting(of, cx).border_b_0()
 }
 
 impl SettingsView {
+    /// Its settings for the search, in the order drawn.
+    pub(super) fn appearance_listed() -> Vec<Setting> {
+        vec![
+            LOOK_PRESET,
+            LOOK_STYLE,
+            LOOK_MODE,
+            ACCENT,
+            LOOK_CONTRAST,
+            LOOK_GROUND,
+            LOOK_LIFT,
+            LOOK_POP_LIFT,
+            LOOK_TINT,
+            LOOK_COLORS,
+            LOOK_SURFACE,
+            LOOK_STAGE,
+            LOOK_DENSITY,
+            LOOK_TEXT,
+            LOOK_RADIUS,
+            SIDEBAR,
+            BADGES,
+            PANELS,
+            BANNER,
+            LOOK_MOTION,
+            LOOK_NOSE,
+            LOOK_FONT,
+            LOOK_MONO,
+            LOOK_FILE,
+        ]
+    }
+
     pub(super) fn appearance(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let knobs = look::knobs(cx).clone();
         let prefs = self.settings.read(cx).prefs();
         let (lead, badges, panels, banner) = (prefs.lead, prefs.badges, prefs.panels, !prefs.no_banner);
         let theme = section(key::LOOK_THEME, cx)
-            .child(item(t(cx, key::LOOK_PRESET), t(cx, key::LOOK_PRESET_HINT), cx).child(self.save_field(cx)))
+            .child(item(&LOOK_PRESET, cx).child(self.save_field(cx)))
             .child(self.cards(cx))
-            .child(self.choice(key::LOOK_STYLE, key::LOOK_STYLE_HINT, knobs.style, |k, v| k.style = v, cx))
-            .child(self.choice(key::LOOK_MODE, key::LOOK_MODE_HINT, knobs.mode, |k, v| k.mode = v, cx));
-        let color = section(key::LOOK_COLOR, cx)
-            .child(item(t(cx, key::ACCENT), t(cx, key::ACCENT_HINT), cx).child(self.accents(&knobs, cx)))
-            .child(self.fold(
-                "look-color",
-                key::LOOK_ADVANCED,
-                self.folds.color,
-                |folds, open| folds.color = open,
-                |view, cx| view.tuning(&knobs, cx),
-                cx,
-            ));
+            .child(self.choice(&LOOK_STYLE, knobs.style, |k, v| k.style = v, cx))
+            .child(self.choice(&LOOK_MODE, knobs.mode, |k, v| k.mode = v, cx));
+        let color = section(key::LOOK_COLOR, cx).child(item(&ACCENT, cx).child(self.accents(&knobs, cx))).child(self.fold(
+            "look-color",
+            key::LOOK_ADVANCED,
+            Fold::Color,
+            |view, cx| view.tuning(&knobs, cx),
+            cx,
+        ));
         let surface = section(key::LOOK_SURFACE, cx)
-            .child(self.choice(key::LOOK_SURFACE, key::LOOK_SURFACE_HINT, knobs.surface, |k, v| k.surface = v, cx))
+            .child(self.choice(&LOOK_SURFACE, knobs.surface, |k, v| k.surface = v, cx))
             .children(self.details(&knobs, cx))
-            .child(item(t(cx, key::LOOK_STAGE), t(cx, key::LOOK_STAGE_HINT), cx).child(self.stage_menu(knobs.stage, cx)))
+            .child(item(&LOOK_STAGE, cx).child(self.stage_menu(knobs.stage, cx)))
             .when(matches!(knobs.stage, Stage::Image | Stage::Video), |group| {
                 group.child(self.file(&knobs, cx)).children(self.backdrop(&knobs, cx))
             });
         let layout = section(key::LOOK_LAYOUT, cx)
-            .child(self.choice(key::LOOK_DENSITY, key::LOOK_DENSITY_HINT, knobs.density, |k, v| k.density = v, cx))
-            .child(self.slider([key::LOOK_TEXT, key::LOOK_TEXT_HINT], knobs.text, TEXT, 1, |k, v| k.text = v, cx))
-            .child(self.slider([key::LOOK_RADIUS, key::LOOK_RADIUS_HINT], knobs.radius, RADIUS, 0, |k, v| k.radius = v, cx))
+            .child(self.choice(&LOOK_DENSITY, knobs.density, |k, v| k.density = v, cx))
+            .child(self.slider(&LOOK_TEXT, knobs.text, TEXT, 1, |k, v| k.text = v, cx))
+            .child(self.slider(&LOOK_RADIUS, knobs.radius, RADIUS, 0, |k, v| k.radius = v, cx))
             .child(self.pref(
-                [key::SIDEBAR, key::SIDEBAR_HINT],
+                &SIDEBAR,
                 [(key::SIDEBAR_NUMBER, Lead::Number), (key::SIDEBAR_THUMBNAIL, Lead::Thumbnail)],
                 lead,
                 |p, v| p.lead = v,
                 cx,
             ))
-            .child(self.pref([key::BADGES, key::BADGES_HINT], Badges::CHOICES, badges, |p, v| p.badges = v, cx))
-            .child(self.pref(
-                [key::PANELS, key::PANELS_HINT],
-                [(key::PANELS_TOP, Panels::Top), (key::PANELS_SIDE, Panels::Side)],
-                panels,
-                |p, v| p.panels = v,
-                cx,
-            ))
+            .child(self.pref(&BADGES, Badges::CHOICES, badges, |p, v| p.badges = v, cx))
+            .child(self.pref(&PANELS, [(key::PANELS_TOP, Panels::Top), (key::PANELS_SIDE, Panels::Side)], panels, |p, v| p.panels = v, cx))
             .child(
-                item(t(cx, key::BANNER), t(cx, key::BANNER_HINT), cx).child(
+                item(&BANNER, cx).child(
                     switch("banner", t(cx, key::BANNER), banner, cx)
                         .on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| prefs.no_banner = banner, cx))),
                 ),
             );
-        let motion = section(key::LOOK_MOTION, cx).child(self.choice(
-            key::LOOK_MOTION,
-            key::LOOK_MOTION_HINT,
-            knobs.motion,
-            |k, v| k.motion = v,
-            cx,
-        ));
+        let motion = section(key::LOOK_MOTION, cx).child(self.choice(&LOOK_MOTION, knobs.motion, |k, v| k.motion = v, cx));
         div()
             .flex()
             .flex_col()
@@ -259,34 +297,34 @@ impl SettingsView {
         )
     }
 
-    fn choice<T: Named>(&self, name: Key, about: Key, current: T, set: fn(&mut Knobs, T), cx: &mut Context<Self>) -> Div {
+    fn choice<T: Named>(&self, of: &Setting, current: T, set: fn(&mut Knobs, T), cx: &mut Context<Self>) -> Anchored<Div> {
         let at = T::ALL.iter().position(|&option| option == current).unwrap_or(0);
         let settings = self.settings.clone();
         let labels = T::KEYS.iter().map(|&label| t(cx, label));
-        let pick = segmented(name.0, t(cx, name), labels.collect::<Vec<_>>(), at, move |at, _, cx| {
+        let pick = segmented(of.title.0, t(cx, of.title), labels.collect::<Vec<_>>(), at, move |at, _, cx| {
             settings.update(cx, |settings, cx| settings.tweak(|knobs| set(knobs, T::ALL[at]), cx));
         })
         .size(Size::Md);
-        item(t(cx, name), t(cx, about), cx).child(pick)
+        item(of, cx).child(pick)
     }
 
     /// A pref of two choices, each a name and its value.
     fn pref<T: Copy + PartialEq + 'static, const N: usize>(
         &self,
-        [name, about]: [Key; 2],
+        of: &Setting,
         choices: [(Key, T); N],
         current: T,
         set: fn(&mut Prefs, T),
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Anchored<Div> {
         let (labels, options) = (choices.map(|(label, _)| label), choices.map(|(_, option)| option));
         let at = options.iter().position(|&option| option == current).unwrap_or(0);
         let settings = self.settings.clone();
-        let pick = segmented(name.0, t(cx, name), labels.map(|label| t(cx, label)), at, move |at, _, cx| {
+        let pick = segmented(of.title.0, t(cx, of.title), labels.map(|label| t(cx, label)), at, move |at, _, cx| {
             settings.update(cx, |settings, cx| settings.edit(|prefs| set(prefs, options[at]), cx));
         })
         .size(Size::Md);
-        item(t(cx, name), t(cx, about), cx).child(pick)
+        item(of, cx).child(pick)
     }
 
     /// Six options: a menu, not a row of them.
@@ -309,13 +347,13 @@ impl SettingsView {
     }
 
     /// An image or video stage's file.
-    fn file(&self, knobs: &Knobs, cx: &mut Context<Self>) -> Div {
+    fn file(&self, knobs: &Knobs, cx: &mut Context<Self>) -> Anchored<Div> {
         let file = knobs.media.as_deref().and_then(|path| Path::new(path).file_name()).map(|name| name.to_string_lossy().into_owned());
         let file = file.map_or_else(|| t(cx, key::LOOK_MEDIA_NONE), SharedString::from);
         let settings = self.settings.clone();
         let choose = button("look-media", t(cx, key::LOOK_MEDIA_CHOOSE), Variant::Outline, Role::Neutral, Size::Sm, cx)
             .on_press(move |_, _, cx| choose_media(settings.clone(), cx));
-        item(t(cx, key::LOOK_MEDIA), SharedString::default(), cx).child(
+        item(&LOOK_MEDIA, cx).child(
             div()
                 .w(px(260.))
                 .flex()
@@ -327,27 +365,27 @@ impl SettingsView {
     }
 
     /// The media stage's knobs: the video's frame cap or the picture's blur, and the dim.
-    fn backdrop(&self, knobs: &Knobs, cx: &mut Context<Self>) -> Vec<Div> {
+    fn backdrop(&self, knobs: &Knobs, cx: &mut Context<Self>) -> Vec<Anchored<Div>> {
         let pace = match knobs.stage {
             // Whole frames: the knob takes the rounded value, so the stick snaps to it.
-            Stage::Video => self.slider([key::LOOK_FPS, key::LOOK_FPS_HINT], knobs.fps, FPS, 0, |k, v| k.fps = v.round(), cx),
-            _ => self.slider([key::LOOK_BLUR, key::LOOK_BLUR_HINT], knobs.blur, BLUR, 0, |k, v| k.blur = v, cx),
+            Stage::Video => self.slider(&LOOK_FPS, knobs.fps, FPS, 0, |k, v| k.fps = v.round(), cx),
+            _ => self.slider(&LOOK_BLUR, knobs.blur, BLUR, 0, |k, v| k.blur = v, cx),
         };
-        vec![pace, self.slider([key::LOOK_DIM, key::LOOK_DIM_HINT], knobs.dim, (0., 1.), 2, |k, v| k.dim = v, cx)]
+        vec![pace, self.slider(&LOOK_DIM, knobs.dim, (0., 1.), 2, |k, v| k.dim = v, cx)]
     }
 
     /// A knob as a bar on the row's line, its value in the bubble; its message id is its element id.
     pub(super) fn slider(
         &self,
-        [name, about]: [Key; 2],
+        of: &Setting,
         value: f32,
         bounds: (f32, f32),
         decimals: usize,
         set: impl Fn(&mut Knobs, f32) + 'static,
         cx: &mut Context<Self>,
-    ) -> Div {
-        let (settings, id, mark) = (self.settings.clone(), name.0, t(cx, key::NUMBER_DECIMAL));
-        let label = t(cx, name);
+    ) -> Anchored<Div> {
+        let (settings, id, mark) = (self.settings.clone(), of.title.0, t(cx, key::NUMBER_DECIMAL));
+        let label = t(cx, of.title);
         let bar = Slider::new(id, label.clone(), value, bounds, move |value, _, cx| {
             settings.update(cx, |settings, cx| settings.tweak(|knobs| set(knobs, value), cx));
         })
@@ -355,7 +393,7 @@ impl SettingsView {
         .label(move |value| format!("{value:.decimals$}").replace('.', &mark))
         .h(px(HEIGHT))
         .w(px(WIDTH));
-        item(label, t(cx, about), cx).child(bar)
+        item(of, cx).child(bar)
     }
 
     /// A press that sets knobs.

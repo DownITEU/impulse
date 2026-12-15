@@ -96,70 +96,9 @@ fn search(record: &model::Game) -> String {
     search
 }
 
-/// The rows `query` finds, by index, best first: a name it starts, a word of a name it starts, a name holding it,
-/// another name holding it; listed games first among equals, then by name. None for a blank query. `key`: a row's
-/// search text, as `Find::search`, and whether it is listed.
-pub fn rank<T>(rows: &[T], query: &str, key: impl Fn(&T) -> (&str, bool)) -> Vec<usize> {
-    let query = query.trim().to_lowercase();
-    if query.is_empty() {
-        return Vec::new();
-    }
-    let class = |search: &str| {
-        let (name, terms) = search.split_once('\n').unwrap_or((search, ""));
-        if name.starts_with(&query) {
-            Some(0)
-        } else if name.split(|c: char| !c.is_alphanumeric()).any(|word| word.starts_with(&query)) {
-            Some(1)
-        } else if name.contains(&query) {
-            Some(2)
-        } else {
-            terms.contains(&query).then_some(3)
-        }
-    };
-    let mut ranked: Vec<(u8, bool, usize)> = rows
-        .iter()
-        .enumerate()
-        .filter_map(|(at, row)| {
-            let (search, listed) = key(row);
-            Some((class(search)?, !listed, at))
-        })
-        .collect();
-    ranked.sort_unstable();
-    ranked.into_iter().map(|(.., at)| at).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn find(search: &str, listed: bool) -> (&str, bool) {
-        (search, listed)
-    }
-
-    fn rank(finds: &[(&str, bool)], query: &str) -> Vec<usize> {
-        super::rank(finds, query, |&(search, listed)| (search, listed))
-    }
-
-    #[test]
-    fn a_name_it_starts_ranks_over_a_word_a_word_over_a_part_and_another_name_last() {
-        let finds = [
-            find("gears 5", false),
-            find("gears of war 4\ngow4\ngears 4", false),
-            find("hogwarts legacy", false),
-            find("war gears", false),
-            find("alpha\nwar", false),
-        ];
-        assert_eq!(rank(&finds, "gears"), [0, 1, 3]);
-        assert_eq!(rank(&finds, "war"), [3, 1, 2, 4]);
-        assert_eq!(rank(&finds, "gow"), [1]);
-        assert_eq!(rank(&finds, "  "), Vec::<usize>::new());
-    }
-
-    #[test]
-    fn a_listed_game_comes_first_among_equals() {
-        let finds = [find("doom", false), find("doom eternal", true)];
-        assert_eq!(rank(&finds, "DOOM"), [1, 0]);
-    }
 
     #[test]
     fn a_leading_the_does_not_count_in_the_order() {

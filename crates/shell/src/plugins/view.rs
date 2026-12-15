@@ -16,7 +16,7 @@ use tweak_ui::{
 
 use super::{Plugins, fields};
 use crate::{
-    settings::{label, row},
+    settings::{Setting, label, setting},
     ui::{
         assets::Icon,
         key,
@@ -24,12 +24,19 @@ use crate::{
     },
 };
 
+const INSTALL: Setting = Setting::new(key::PLUGINS_INSTALL, key::PLUGINS_INSTALL_HINT);
+
 pub struct PluginsView {
     pub(super) plugins: Entity<Plugins>,
     pub(super) fields: fields::Fields,
 }
 
 impl PluginsView {
+    /// Its settings for the search, in the order drawn.
+    pub fn listed() -> Vec<Setting> {
+        vec![INSTALL]
+    }
+
     pub fn new(plugins: Entity<Plugins>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&plugins, window, |view, plugins, window, cx| {
             let list = plugins.read(cx).list().to_vec();
@@ -133,7 +140,7 @@ impl Render for PluginsView {
             key::PLUGINS_ZIP,
             true,
         ));
-        let install = row(t(cx, key::PLUGINS_INSTALL), t(cx, key::PLUGINS_INSTALL_HINT), cx).child(picks);
+        let install = setting(&INSTALL, cx).child(picks);
         let mut next = 0;
         let cards: Vec<Div> = list.iter().enumerate().map(|(at, plugin)| self.plugin(at, plugin, &mut next, cx)).collect();
         // The format and the host may still change, so it stays in view for as long as plugins are alpha.

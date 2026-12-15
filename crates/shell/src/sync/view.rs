@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use client::sync::{Held, Step};
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, Render, SharedString, Task, Window,
+    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Task, Window,
     component::{h_flex, v_flex},
     prelude::*,
     px,
@@ -15,21 +15,24 @@ use model::FailureKind;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        Callout, Press, Progress, Shade, Size, Variant, button, button_with_icon, callout, clipped, hint, icon, progress, spinner, switch,
-        text as drawn, tile, title,
+        Callout, Press, Progress, Shade, Size, Variant, anchor, button, button_with_icon, callout, clipped, hint, icon, progress, spinner,
+        switch, text as drawn, tile, title,
     },
 };
 
 use super::{Status, Syncer};
 use crate::{
     about::Link,
-    settings::{entry, label, row},
+    settings::{Setting, entry, label, row},
     ui::{
         assets::Icon,
         key,
         text::{sized, t, tf},
     },
 };
+
+const MAPS: Setting = Setting::new(key::SYNC_KIND_MAPS, key::SYNC_KIND_MAPS_HINT);
+const FILES: Setting = Setting::new(key::SYNC_KIND_FILES, key::SYNC_KIND_FILES_HINT);
 
 pub struct SyncView {
     sync: Entity<Syncer>,
@@ -38,6 +41,11 @@ pub struct SyncView {
 }
 
 impl SyncView {
+    /// Its settings for the search, in the order drawn.
+    pub fn listed() -> Vec<Setting> {
+        vec![MAPS, FILES]
+    }
+
     pub fn new(sync: Entity<Syncer>, cx: &mut Context<Self>) -> Self {
         cx.observe(&sync, |_, _, cx| cx.notify()).detach();
         Self { sync, _tick: Task::ready(()) }
@@ -216,25 +224,25 @@ impl SyncView {
     }
 
     /// The bar's legend: each kind with its size; the maps always go, the pictures and clips and the hotkeys by their switch.
-    fn kinds(&self, cx: &App) -> [Div; 3] {
+    fn kinds(&self, cx: &App) -> [AnyElement; 3] {
         let sync = self.sync.read(cx);
         let (stored, media, settings) = (sync.stored(), sync.media(cx), sync.settings().clone());
         let size = |bytes: fn(Held) -> u64| stored.map(|held| sized(cx, bytes(held))).unwrap_or_default();
-        let maps = entry(Some(maps_shade(cx)), t(cx, key::SYNC_KIND_MAPS), t(cx, key::SYNC_KIND_MAPS_HINT), size(|held| held.maps), cx)
-            .child(switch("sync-kind-maps", t(cx, key::SYNC_KIND_MAPS), true, cx).disabled(true));
+        let (maps_name, maps_about) = MAPS.texts(cx);
+        let maps = entry(Some(maps_shade(cx)), maps_name.clone(), maps_about, size(|held| held.maps), cx)
+            .child(switch("sync-kind-maps", maps_name, true, cx).disabled(true));
         // Turned on, `Syncer` sends what waits now.
-        let files_switch = switch("sync-kind-files", t(cx, key::SYNC_KIND_FILES), media, cx).on_press(move |_, _, cx| {
+        let (files_name, files_about) = FILES.texts(cx);
+        let files_switch = switch("sync-kind-files", files_name.clone(), media, cx).on_press(move |_, _, cx| {
             settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.sync.media = !media, cx));
         });
-        let files =
-            entry(Some(files_shade(cx)), t(cx, key::SYNC_KIND_FILES), t(cx, key::SYNC_KIND_FILES_HINT), size(|held| held.files), cx)
-                .child(files_switch);
+        let files = entry(Some(files_shade(cx)), files_name, files_about, size(|held| held.files), cx).child(files_switch);
         let (on, settings) = (sync.keys(cx), sync.settings().clone());
         let keys_switch = switch("sync-kind-keys", t(cx, key::SYNC_KIND_KEYS), on, cx).on_press(move |_, _, cx| {
             settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.sync.keys = !on, cx));
         });
         let keys = entry(None, t(cx, key::SYNC_KIND_KEYS), t(cx, key::SYNC_KIND_KEYS_HINT), "".into(), cx).child(keys_switch);
-        [maps, files, keys]
+        [anchor(MAPS.anchor(), maps).into_any_element(), anchor(FILES.anchor(), files).into_any_element(), keys.into_any_element()]
     }
 
     /// Rounds by themselves, or SYNC NOW only.
@@ -295,12 +303,15 @@ impl SyncView {
                     .child(drawn(Text::Hint, t(cx, text), cx).text_color(tk.color.text_3))
             }),
         );
-        let kind = |shade, name, about| entry(Some(shade), t(cx, name), t(cx, about), SharedString::default(), cx);
+        let kind = |shade, setting: Setting| {
+            let (name, about) = setting.texts(cx);
+            anchor(setting.anchor(), entry(Some(shade), name, about, SharedString::default(), cx))
+        };
         page.child(head)
             .child(facts)
             .child(drawn(Text::Eyebrow, t(cx, key::SYNC_KEPT), cx).text_color(tk.color.text_4).pt(tk.u(2.)))
-            .child(kind(maps_shade(cx), key::SYNC_KIND_MAPS, key::SYNC_KIND_MAPS_HINT))
-            .child(kind(files_shade(cx), key::SYNC_KIND_FILES, key::SYNC_KIND_FILES_HINT).border_b_0())
+            .child(kind(maps_shade(cx), MAPS))
+            .child(kind(files_shade(cx), FILES).border_b_0())
             .child(
                 h_flex().flex_wrap().gap(tk.u(2.)).pt(tk.u(2.)).child(hint(t(cx, key::SYNC_STAYS), cx)).child(
                     button("sync-privacy", t(cx, key::SYNC_PRIVACY), Variant::Link, Role::Accent, Size::Sm, cx)

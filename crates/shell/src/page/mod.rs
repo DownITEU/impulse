@@ -41,7 +41,7 @@ use crate::{
     help::{Bridge, Help},
     hotkeys::{HotkeySettings, Hotkeys},
     input::Input,
-    library::{Above, GamePicker, Library, Sidebar, TablesList, sidebar_edge},
+    library::{GamePicker, Games, Library, Sidebar, TablesList, sidebar_edge},
     log_view::{LogEvent, LogView},
     map::{MapEvent, MapView, Maps},
     overlay::{Entered, Hud, InGame, Layer, OverlaySettings, pin_caps},
@@ -49,7 +49,8 @@ use crate::{
     remote::{Remote, RemoteView, Serve},
     resources::{Resources, ResourcesEvent, ResourcesView},
     run::{Ask, Elevation, RunEvent, Runs},
-    settings::{FolderSet, Folders, Looked, PrefsFile, Settings, SettingsLink, SettingsTab, SettingsView, Tabs},
+    search::Search,
+    settings::{FolderSet, Folders, Looked, PrefsFile, Settings, SettingsLink, SettingsTab, SettingsView, TabView, Tabs},
     setup::Setup,
     sounds::{Cues, SoundsView},
     sources::Sources,
@@ -77,6 +78,7 @@ pub struct Page {
     hotkeys: Entity<Hotkeys>,
     sidebar: Entity<Sidebar>,
     picker: Entity<GamePicker>,
+    search: Entity<Search>,
     settings_view: Entity<SettingsView>,
     pane: Entity<Pane>,
     /// None in a build without the remote panel's server.
@@ -185,8 +187,7 @@ impl Page {
         .detach();
         let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
         let (actions, game) = list::actions(library.clone(), trainers.clone(), runs.clone(), ask.clone());
-        let above = Above { game, played: Box::new(list::history(trainers.clone())), pages: keys::settings_pages(cx.weak_entity()) };
-        let picker = cx.new(|_| GamePicker::new(library.clone(), above));
+        let picker = cx.new(|_| GamePicker::new(library.clone()));
         let drops = {
             let page = cx.weak_entity();
             let covered: Covered = Box::new(move |window, cx| page.upgrade().is_none_or(|page| page.read(cx).covered(window, cx)));
@@ -220,16 +221,18 @@ impl Page {
         let update_panel = cx.new(|cx| UpdatePanel::new(updates.clone(), settings.clone(), cx));
         let resources_view = cx.new(|cx| ResourcesView::new(resources.clone(), hotkeys.clone(), sync.clone(), cx));
         let tabs = Tabs {
-            overlay: cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), cx)).into(),
-            hotkeys: cx.new(|cx| HotkeySettings::new(hotkeys.clone(), cx)).into(),
-            sounds: cx.new(|cx| SoundsView::new(settings.clone(), cues.clone(), cx)).into(),
-            resources: resources_view.clone().into(),
-            sync: cx.new(|cx| SyncView::new(sync, cx)).into(),
-            plugins: cx.new(|cx| PluginsView::new(plugins.clone(), window, cx)).into(),
-            about: cx.new(|_| AboutView::new(update_panel.into())).into(),
+            overlay: TabView::new(cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), cx)), OverlaySettings::listed),
+            hotkeys: TabView::new(cx.new(|cx| HotkeySettings::new(hotkeys.clone(), cx)), HotkeySettings::listed),
+            sounds: TabView::new(cx.new(|cx| SoundsView::new(settings.clone(), cues.clone(), cx)), SoundsView::listed),
+            resources: TabView::new(resources_view.clone(), ResourcesView::listed),
+            sync: TabView::new(cx.new(|cx| SyncView::new(sync, cx)), SyncView::listed),
+            plugins: TabView::new(cx.new(|cx| PluginsView::new(plugins.clone(), window, cx)), PluginsView::listed),
+            about: TabView::new(cx.new(|_| AboutView::new(update_panel.into())), || [UpdatePanel::listed(), AboutView::listed()].concat()),
             tables: cx.new(|cx| TablesList::new(library.clone(), cx)).into(),
         };
         let settings_view = cx.new(|cx| SettingsView::new(settings.clone(), folders, switches, tabs, setup, window, cx));
+        let games = Games::new(library.clone(), game, Box::new(list::history(trainers.clone())));
+        let search = cx.new(|_| Search::new(vec![Box::new(games), SettingsView::finds(settings_view.downgrade())]));
         // The sync's chip beside the map, and the Resources row that names it, lead to its tab.
         cx.subscribe_in(&chip, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::SYNC, window, cx)).detach();
         cx.subscribe_in(&resources_view, window, |page, _, _: &OpenSync, window, cx| page.open_at(SettingsLink::SYNC, window, cx)).detach();
@@ -349,6 +352,7 @@ impl Page {
             hotkeys,
             sidebar,
             picker,
+            search,
             account,
             library,
             trainers,
@@ -412,20 +416,6 @@ impl Page {
         !self.layer.read(cx).is_over() && self.maps.read(cx).is_open(cx)
     }
 
-    /// Closes what lies over the page: its menus, dialogs and the log.
-    fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.hero.update(cx, |hero, cx| hero.close(cx));
-        self.sidebar.update(cx, |sidebar, cx| sidebar.close(cx));
-        self.help.update(cx, |help, cx| help.close(window, cx));
-        self.picker.update(cx, |picker, cx| picker.dismiss(window, cx));
-        self.settings_view.update(cx, |view, cx| view.close(window, cx));
-        if let Some(remote) = &self.remote_view {
-            remote.update(cx, |view, cx| view.close(window, cx));
-        }
-        self.log.update(cx, |log, cx| log.close(cx));
-        cx.notify();
-    }
-
     /// Fills the page anew after a source's caches were cleared. The session stays: it is not a cache, but it
     /// is asked for again.
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -458,7 +448,7 @@ impl Render for Page {
             .relative()
             .size_full()
             .child(header(
-                search_box(&self.picker, cx),
+                search_box(&self.search, cx),
                 self.account.read(cx),
                 &self.signed_out,
                 &self.settings_view,

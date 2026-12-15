@@ -22,7 +22,7 @@ use launchers::Found;
 use model::{EngineId, Image, Imported, Install, MapOffer, Match, Offer, Origin, Ref, SourceId, StoreId};
 
 pub use choice::{Choice, Tab};
-pub use find::{Find, rank};
+pub use find::Find;
 pub use holds::{Hold, Holds};
 pub use id::GameId;
 pub use land::Landing;

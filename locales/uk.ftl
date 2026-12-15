@@ -953,6 +953,8 @@ overlay-exclusive-ask-hint = питати, коли оверлей відкри�
 ## Settings
 
 settings = Налаштування
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Вигляд
 settings-sources = Джерела
 settings-overlay = Оверлей

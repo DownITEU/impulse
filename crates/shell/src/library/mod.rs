@@ -6,6 +6,7 @@ mod importing;
 mod imports;
 mod picker;
 mod scan;
+mod search;
 mod sidebar;
 mod source_menu;
 mod tables;
@@ -31,7 +32,8 @@ use crate::{
 };
 pub use code::{ask_trust, save_trust};
 pub use importing::{Changes, Doing, Done, Importing, import};
-pub use picker::{Above, Command, Commands, GamePicker, Run};
+pub use picker::GamePicker;
+pub use search::{Commands, Games};
 pub use sidebar::{Actions, Favorite, Marks, Played, Sidebar, catalog_failed, edge as sidebar_edge, vacant};
 pub use source_menu::{pick_source, source_options, version_rows};
 pub use tables::{remove_from_game, replace_file};

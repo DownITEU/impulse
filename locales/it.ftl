@@ -931,6 +931,8 @@ overlay-exclusive-ask-hint = chiedi quando l'overlay si apre su un gioco a scher
 ## Settings
 
 settings = Impostazioni
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Aspetto
 settings-sources = Fonti
 settings-overlay = Overlay

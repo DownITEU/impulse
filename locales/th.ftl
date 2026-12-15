@@ -859,6 +859,8 @@ overlay-exclusive-ask-hint = ถามเมื่อโอเวอร์เล
 ## Settings
 
 settings = ตั้งค่า
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = หน้าตา
 settings-sources = แหล่งที่มา
 settings-overlay = โอเวอร์เลย์

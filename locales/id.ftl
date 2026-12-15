@@ -856,6 +856,8 @@ overlay-exclusive-ask-hint = tanya sebelum membuka di atas layar penuh eksklusif
 ## Settings
 
 settings = Pengaturan
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Tampilan
 settings-sources = Sumber
 settings-overlay = Overlay

@@ -8,14 +8,14 @@ use gpui_kit::{
 use i18n::Arg;
 use tweak_ui::{
     Role, tokens,
-    widgets::{Press, Size, Variant, button, segmented, switch},
+    widgets::{Press, Size, Variant, anchor, button, segmented, switch},
 };
 use updater::{Channel, Version};
 
 use super::{Mode, Status, Updates};
 use crate::{
     about::{stacked_row, tab_row},
-    settings::Settings,
+    settings::{Setting, Settings},
     ui::{
         assets::Icon,
         key,
@@ -23,12 +23,21 @@ use crate::{
     },
 };
 
+const CHANGELOG: Setting = Setting::new(key::UPDATE_CHANGELOG, key::UPDATE_CHANGELOG_HINT);
+const CHANNEL: Setting = Setting::new(key::UPDATE_CHANNEL, key::UPDATE_CHANNEL_HINT);
+const AUTO: Setting = Setting::new(key::UPDATE_AUTO, key::UPDATE_AUTO_HINT);
+
 pub struct UpdatePanel {
     updates: Entity<Updates>,
     settings: Entity<Settings>,
 }
 
 impl UpdatePanel {
+    /// Its settings for the search, in the order drawn.
+    pub fn listed() -> Vec<Setting> {
+        vec![CHANGELOG, CHANNEL, AUTO]
+    }
+
     pub fn new(updates: Entity<Updates>, settings: Entity<Settings>, cx: &mut Context<Self>) -> Self {
         cx.observe(&updates, |_, _, cx| cx.notify()).detach();
         cx.observe(&settings, |_, _, cx| cx.notify()).detach();
@@ -56,17 +65,19 @@ impl Render for UpdatePanel {
         let buttons = h_flex().gap(tk.u(2.)).when(ready && can_restart, |buttons| buttons.child(restart)).child(check);
         let state = state_text(&status, &current, unreached, cx);
         let version = stacked_row(cx, Icon::Download, ready, t(cx, key::UPDATE_TITLE), state, buttons);
-        let changelog = tab_row(cx, Icon::Info, false, t(cx, key::UPDATE_CHANGELOG), t(cx, key::UPDATE_CHANGELOG_HINT)).child(changelog);
+        let (name, about) = CHANGELOG.texts(cx);
+        let changelog = anchor(CHANGELOG.anchor(), tab_row(cx, Icon::Info, false, name, about).child(changelog));
+        let (channel_name, channel_about) = CHANNEL.texts(cx);
         let settings = self.settings.clone();
         let channels = stacked_row(
             cx,
             Icon::Layers,
             false,
-            t(cx, key::UPDATE_CHANNEL),
-            t(cx, key::UPDATE_CHANNEL_HINT),
+            channel_name.clone(),
+            channel_about,
             segmented(
                 "update-channel",
-                t(cx, key::UPDATE_CHANNEL),
+                channel_name,
                 [t(cx, key::UPDATE_CHANNEL_STABLE), t(cx, key::UPDATE_CHANNEL_PRE)],
                 usize::from(channel == Channel::Pre),
                 move |at, _, cx| {
@@ -77,12 +88,13 @@ impl Render for UpdatePanel {
             .size(Size::Md)
             .self_start(),
         );
-        let automatic = tab_row(cx, Icon::Clock, false, t(cx, key::UPDATE_AUTO), t(cx, key::UPDATE_AUTO_HINT)).child(
-            switch("update-auto", t(cx, key::UPDATE_AUTO), auto, cx).on_press(cx.listener(move |view, _, _, cx| {
+        let (auto_name, auto_about) = AUTO.texts(cx);
+        let automatic = tab_row(cx, Icon::Clock, false, auto_name.clone(), auto_about).child(
+            switch("update-auto", auto_name, auto, cx).on_press(cx.listener(move |view, _, _, cx| {
                 view.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.no_update_check = auto, cx));
             })),
         );
-        v_flex().child(version).child(changelog).child(channels).child(automatic)
+        v_flex().child(version).child(changelog).child(anchor(CHANNEL.anchor(), channels)).child(anchor(AUTO.anchor(), automatic))
     }
 }
 

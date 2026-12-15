@@ -946,6 +946,8 @@ overlay-exclusive-ask-hint = demander quand l'overlay s'ouvre sur un jeu en plei
 ## Settings
 
 settings = Paramètres
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Apparence
 settings-sources = Sources
 settings-overlay = Overlay

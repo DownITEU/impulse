@@ -52,6 +52,19 @@ fn an_override_wins_and_one_that_cannot_format_falls_through() {
 const PLUGINS_NONE: [(&str, &[(&str, &str)]); 0] = [];
 
 #[test]
+fn english_is_the_shipped_message_past_overrides_and_none_in_english() {
+    let overrides = ["settings = Mes réglages\n"];
+    let catalog = Catalog::new(find("fr"), false, ["app"], &overrides, PLUGINS_NONE);
+    assert_eq!(catalog.english("app", "settings").as_deref(), Some("Settings"));
+    assert_eq!(catalog.english("app", "gone"), None);
+    assert_eq!(Catalog::new(Language::english(), false, ["app"], &[], PLUGINS_NONE).english("app", "settings"), None);
+    let domain = Catalog::new(xx(), false, [], &[], [("plugin", PLUGIN)]);
+    assert_eq!(domain.english("plugin", "title").as_deref(), Some("Settings"), "a source's domain too");
+    let no_english = Catalog::new(xx(), false, [], &[], [("plugin", &PLUGIN[1..])]);
+    assert_eq!(no_english.english("plugin", "title"), None, "its own language is no English");
+}
+
+#[test]
 fn plurals_follow_the_number() {
     let catalog = Catalog::new(Language::english(), false, [], &[], [("plugin", PLUGIN)]);
     assert_eq!(catalog.text("plugin", "played", &[("hours", 1u32.into())]), "1 hour");

@@ -7,12 +7,14 @@ mod engine_rows;
 mod folder_rows;
 mod folders;
 mod fonts;
+mod index;
 mod language;
 mod layout;
 mod look;
 mod look_fields;
 mod mods;
 mod proxy;
+mod search;
 mod toasts;
 mod view;
 
@@ -40,6 +42,7 @@ use client::{
 };
 use folders::Shown;
 pub(super) use folders::{FolderSet, Folders};
+pub(super) use index::{Listed, Setting, TabView, setting, setting_about};
 pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs, entry, entry_with, label, row};
 
 use super::{

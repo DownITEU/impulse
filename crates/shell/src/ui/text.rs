@@ -201,6 +201,18 @@ fn size(bytes: u64) -> (String, usize) {
     (number, unit)
 }
 
+/// `key`'s message as shipped in English, lower case, for a search to find it by in any language; empty in English.
+pub fn english(cx: &App, key: Key) -> String {
+    english_of(cx, &app_text(key))
+}
+
+/// `text` as shipped in English, as `english` gives it; empty for content as given or with arguments.
+pub fn english_of(cx: &App, text: &Text) -> String {
+    let Text::Key { domain, key, args } = text else { return String::new() };
+    let english = args.is_empty().then(|| cx.global::<Texts>().catalog.english(domain.as_str(), key)).flatten();
+    english.map(|english| english.to_lowercase()).unwrap_or_default()
+}
+
 /// The app's own message as a `Text`, for what a source would say.
 pub fn app_text(key: Key) -> Text {
     Text::app(key.0)

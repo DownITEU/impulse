@@ -22,6 +22,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - Speed: what repaints often is its own entity; nothing `notify`s the page per frame or per record; rows are made on input, never in `render`; nothing loops while a run lasts; only lifecycle events (`changes_state`) rearm or republish. `Remote` publishes on the owners' events, never their notifies, once per burst.
 - Nothing reaches an account before its source's consent: `agreements.rs` alone opens it, from `Prefs` (`Settings::agreed`); what is owed and its record are `Settings`' (`owed`, `agree`), asked by the first run on a first start and by the agreements' dialog after; the risk agreement (everyone's) gates the remote panel. The sign-in password lives only in its field. Only `http(s)` links open.
 - A tour's target is a `ui::anchor` const; the view names no tour. Its texts are `tour-{id}-{step}`, in the steps' order.
+- A row Settings' search finds is drawn from what lists it (its `Setting`, or the data a `Named` row is made of) and anchored by it whenever its page is drawn; a row drawn only in some states is left out, else a find opens the page with nothing to show.
 - A map's data is deleted only when asked, through `Maps::erase`, never while it is on screen. An update's restart is refused while a run is active.
 - Startup notices wait for those before them (`ahead`): the first run and the agreements, setup, signed out, update; a `--game` exe and the tour wait for all of them. A first start is classified once, from the prefs `app` loads before the window (`PrefsFile`); its components' and sign-in's notices open only when asked.
 - A new known failure: a `model::Trouble`, reported where it is seen, worded there; its dialog opens over anything.
@@ -34,7 +35,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - `reload` (caches cleared) stops the run first.
 - `keycap` and `clipped` cut text only inside a parent with `min_w_0`.
 - A key no element binds reaches only the window root, when nothing has the focus.
-- Ctrl+K, Ctrl+F and F1 come through `Page`'s keystroke observer, not bindings; over the game the HUD binds Ctrl+F itself.
+- Ctrl+K, Ctrl+F and F1 come through `Page`'s keystroke observer, not bindings; Ctrl+F is Settings' search while its dialog is on top; over the game the HUD binds Ctrl+F itself.
 - Art of the open game sits under `image_cache(retain_all(id))`: `img`'s own cache keeps every picture decoded until quit.
 - `on_file_drop_exit` reaches only a hovered hitbox, never one under a dialog's scrim: `Drops` lets its target go in `render`, once `has_active_drag` is false.
 

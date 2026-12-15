@@ -919,6 +919,8 @@ overlay-exclusive-ask-hint = nachfragen, wenn das Overlay über einem Spiel im e
 ## Settings
 
 settings = Einstellungen
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Design
 settings-sources = Quellen
 settings-overlay = Overlay

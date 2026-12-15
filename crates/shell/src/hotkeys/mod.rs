@@ -37,7 +37,7 @@ use crate::{
 
 pub use caps::{caps, slot};
 use clash::Clash;
-pub use global_cap::{GlobalCap, caption, hint, key_text};
+pub use global_cap::{GlobalCap, caption, key_text, setting};
 pub use scope::hotkeys_scope;
 pub use settings::HotkeySettings;
 

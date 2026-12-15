@@ -845,6 +845,8 @@ overlay-exclusive-ask-hint = 排他フルスクリーンのゲームでオーバ
 ## Settings
 
 settings = 設定
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = 外観
 settings-sources = ソース
 settings-overlay = オーバーレイ

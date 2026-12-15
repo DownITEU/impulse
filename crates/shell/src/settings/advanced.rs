@@ -6,16 +6,33 @@ use i18n::Key;
 use tweak_theme::{Accent, CONTRAST, FROST, GROUND, Knobs, LENS, LIFT, Oklch, Surface, VEIL};
 use tweak_ui::{
     Role, Text, look, tokens,
-    widgets::{Press, Size, Variant, button, collapsible, hint, switch, text},
+    widgets::{Anchored, Press, Size, Variant, button, collapsible, hint, switch, text},
 };
 
-use super::{
-    appearance::item,
-    look::BASE,
-    look_fields::COLORS,
-    view::{Folds, SettingsView},
-};
+use super::{Setting, appearance::item, index::Fold, look::BASE, look_fields::COLORS, view::SettingsView};
 use crate::ui::{input::field, key, text::t};
+
+const LOOK_VEIL: Setting = Setting::new(key::LOOK_VEIL, key::LOOK_VEIL_HINT);
+const LOOK_FROST: Setting = Setting::new(key::LOOK_FROST, key::LOOK_FROST_HINT);
+const LOOK_POP_VEIL: Setting = Setting::new(key::LOOK_POP_VEIL, key::LOOK_POP_VEIL_HINT);
+const LOOK_POP_FROST: Setting = Setting::new(key::LOOK_POP_FROST, key::LOOK_POP_FROST_HINT);
+const LOOK_LENS: Setting = Setting::new(key::LOOK_LENS, key::LOOK_LENS_HINT);
+const LOOK_LIGHTNESS: Setting = Setting::new(key::LOOK_LIGHTNESS, key::LOOK_LIGHTNESS_HINT);
+const LOOK_CHROMA: Setting = Setting::new(key::LOOK_CHROMA, key::LOOK_CHROMA_HINT);
+const LOOK_HUE: Setting = Setting::new(key::LOOK_HUE, key::LOOK_HUE_HINT);
+pub(super) const LOOK_CONTRAST: Setting = tuned(key::LOOK_CONTRAST, key::LOOK_CONTRAST_HINT);
+pub(super) const LOOK_GROUND: Setting = tuned(key::LOOK_GROUND, key::LOOK_GROUND_HINT);
+pub(super) const LOOK_LIFT: Setting = tuned(key::LOOK_LIFT, key::LOOK_LIFT_HINT);
+pub(super) const LOOK_POP_LIFT: Setting = tuned(key::LOOK_POP_LIFT, key::LOOK_POP_LIFT_HINT);
+pub(super) const LOOK_TINT: Setting = tuned(key::LOOK_TINT, key::LOOK_TINT_HINT);
+pub(super) const LOOK_COLORS: Setting = tuned(key::LOOK_COLORS, key::LOOK_COLORS_HINT);
+pub(super) const LOOK_NOSE: Setting = Setting::new(key::LOOK_NOSE, key::LOOK_NOSE_HINT).folded(Fold::Advanced);
+pub(super) const LOOK_FILE: Setting = Setting::new(key::LOOK_FILE, key::LOOK_FILE_HINT).folded(Fold::Advanced);
+
+/// A row of the Color section's fold.
+const fn tuned(title: Key, hint: Key) -> Setting {
+    Setting::new(title, hint).under(key::LOOK_COLOR).folded(Fold::Color)
+}
 
 impl SettingsView {
     /// A fold: its name with a chevron, and under it the rows `rows` makes while it is open.
@@ -23,22 +40,22 @@ impl SettingsView {
         &self,
         id: &'static str,
         name: Key,
-        open: bool,
-        set: fn(&mut Folds, bool),
-        rows: impl FnOnce(&Self, &mut Context<Self>) -> Vec<Div>,
+        fold: Fold,
+        rows: impl FnOnce(&Self, &mut Context<Self>) -> Vec<Anchored<Div>>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let header = text(Text::Eyebrow, t(cx, name), cx);
         let view = cx.weak_entity();
-        let fold = collapsible(header).fold(id, t(cx, name), open, move |open, _, cx| {
+        let open = self.folds.is_open(fold);
+        let row = collapsible(header).fold(id, t(cx, name), open, move |open, _, cx| {
             view.update(cx, |view, cx| {
-                set(&mut view.folds, open);
+                view.folds.set(fold, open);
                 cx.notify();
             })
             .ok();
         });
         let body = if open { rows(self, cx) } else { Vec::new() };
-        fold.py(tokens(cx).u(3.)).children(body).into_any_element()
+        row.py(tokens(cx).u(3.)).children(body).into_any_element()
     }
 
     /// What a surface that is not flat has: its veil and blur, the menus' own, and the glass's bend.
@@ -50,17 +67,16 @@ impl SettingsView {
         Some(self.fold(
             "look-details",
             key::LOOK_DETAILS,
-            self.folds.details,
-            |folds, open| folds.details = open,
+            Fold::Details,
             move |view, cx| {
                 let mut rows = vec![
-                    view.slider([key::LOOK_VEIL, key::LOOK_VEIL_HINT], knobs.veil, VEIL, 2, |k, v| k.veil = v, cx),
-                    view.slider([key::LOOK_FROST, key::LOOK_FROST_HINT], knobs.frost, FROST, 0, |k, v| k.frost = v, cx),
-                    view.slider([key::LOOK_POP_VEIL, key::LOOK_POP_VEIL_HINT], knobs.pop_veil, VEIL, 2, |k, v| k.pop_veil = v, cx),
-                    view.slider([key::LOOK_POP_FROST, key::LOOK_POP_FROST_HINT], knobs.pop_frost, FROST, 0, |k, v| k.pop_frost = v, cx),
+                    view.slider(&LOOK_VEIL, knobs.veil, VEIL, 2, |k, v| k.veil = v, cx),
+                    view.slider(&LOOK_FROST, knobs.frost, FROST, 0, |k, v| k.frost = v, cx),
+                    view.slider(&LOOK_POP_VEIL, knobs.pop_veil, VEIL, 2, |k, v| k.pop_veil = v, cx),
+                    view.slider(&LOOK_POP_FROST, knobs.pop_frost, FROST, 0, |k, v| k.pop_frost = v, cx),
                 ];
                 if glass {
-                    rows.push(view.slider([key::LOOK_LENS, key::LOOK_LENS_HINT], knobs.lens, LENS, 0, |k, v| k.lens = v, cx));
+                    rows.push(view.slider(&LOOK_LENS, knobs.lens, LENS, 0, |k, v| k.lens = v, cx));
                 }
                 rows
             },
@@ -69,43 +85,22 @@ impl SettingsView {
     }
 
     /// The color's fine knobs: the accent's own (`Auto` follows the theme and has none), the greys and the colors by hand.
-    pub(super) fn tuning(&self, knobs: &Knobs, cx: &mut Context<Self>) -> Vec<Div> {
+    pub(super) fn tuning(&self, knobs: &Knobs, cx: &mut Context<Self>) -> Vec<Anchored<Div>> {
         let accent = look::accent(cx);
         let mut rows = Vec::new();
         if knobs.accent != Accent::AUTO {
             rows.extend([
-                self.slider(
-                    [key::LOOK_LIGHTNESS, key::LOOK_LIGHTNESS_HINT],
-                    accent.l,
-                    (0.3, 0.95),
-                    2,
-                    move |k, v| k.accent = Accent::Set(accent.with_l(v)),
-                    cx,
-                ),
-                self.slider(
-                    [key::LOOK_CHROMA, key::LOOK_CHROMA_HINT],
-                    accent.c,
-                    (0., 0.37),
-                    3,
-                    move |k, v| k.accent = Accent::Set(accent.with_c(v)),
-                    cx,
-                ),
-                self.slider(
-                    [key::LOOK_HUE, key::LOOK_HUE_HINT],
-                    accent.h,
-                    (0., 360.),
-                    0,
-                    move |k, v| k.accent = Accent::Set(Oklch { h: v, ..accent }),
-                    cx,
-                ),
+                self.slider(&LOOK_LIGHTNESS, accent.l, (0.3, 0.95), 2, move |k, v| k.accent = Accent::Set(accent.with_l(v)), cx),
+                self.slider(&LOOK_CHROMA, accent.c, (0., 0.37), 3, move |k, v| k.accent = Accent::Set(accent.with_c(v)), cx),
+                self.slider(&LOOK_HUE, accent.h, (0., 360.), 0, move |k, v| k.accent = Accent::Set(Oklch { h: v, ..accent }), cx),
             ]);
         }
         rows.extend([
-            self.slider([key::LOOK_CONTRAST, key::LOOK_CONTRAST_HINT], knobs.contrast, CONTRAST, 2, |k, v| k.contrast = v, cx),
-            self.slider([key::LOOK_GROUND, key::LOOK_GROUND_HINT], knobs.ground, GROUND, 3, |k, v| k.ground = v, cx),
-            self.slider([key::LOOK_LIFT, key::LOOK_LIFT_HINT], knobs.lift, LIFT, 2, |k, v| k.lift = v, cx),
-            self.slider([key::LOOK_POP_LIFT, key::LOOK_POP_LIFT_HINT], knobs.pop_lift, LIFT, 2, |k, v| k.pop_lift = v, cx),
-            self.slider([key::LOOK_TINT, key::LOOK_TINT_HINT], knobs.tint, (0., 1.), 2, |k, v| k.tint = v, cx),
+            self.slider(&LOOK_CONTRAST, knobs.contrast, CONTRAST, 2, |k, v| k.contrast = v, cx),
+            self.slider(&LOOK_GROUND, knobs.ground, GROUND, 3, |k, v| k.ground = v, cx),
+            self.slider(&LOOK_LIFT, knobs.lift, LIFT, 2, |k, v| k.lift = v, cx),
+            self.slider(&LOOK_POP_LIFT, knobs.pop_lift, LIFT, 2, |k, v| k.pop_lift = v, cx),
+            self.slider(&LOOK_TINT, knobs.tint, (0., 1.), 2, |k, v| k.tint = v, cx),
             self.colors(cx),
         ]);
         rows
@@ -117,17 +112,16 @@ impl SettingsView {
         self.fold(
             "look-advanced",
             key::LOOK_ADVANCED,
-            self.folds.advanced,
-            |folds, open| folds.advanced = open,
+            Fold::Advanced,
             move |view, cx| {
                 let [ui, mono] = view.fonts(cx);
                 vec![
-                    item(t(cx, key::LOOK_NOSE), t(cx, key::LOOK_NOSE_HINT), cx).child(
+                    item(&LOOK_NOSE, cx).child(
                         switch("look-nose", t(cx, key::LOOK_NOSE), nose, cx).on_press(view.tweaker(move |knobs| knobs.nose = !nose)),
                     ),
                     ui,
                     mono,
-                    item(t(cx, key::LOOK_FILE), t(cx, key::LOOK_FILE_HINT), cx).child(view.theme_file(cx)),
+                    item(&LOOK_FILE, cx).child(view.theme_file(cx)),
                 ]
             },
             cx,
@@ -135,16 +129,13 @@ impl SettingsView {
     }
 
     /// The colors set by hand, as `#RRGGBB`.
-    fn colors(&self, cx: &mut Context<Self>) -> Div {
+    fn colors(&self, cx: &mut Context<Self>) -> Anchored<Div> {
         let tk = tokens(cx);
         let fields = COLORS.iter().zip(&self.look_fields.colors).map(|(&(_, name, _), state)| {
             div().flex().items_center().gap(tk.u(2.)).child(hint(t(cx, name), cx).w(px(90.))).child(field(state, t(cx, name), cx).flex_1())
         });
         let fields: Vec<_> = fields.collect();
-        item(t(cx, key::LOOK_COLORS), t(cx, key::LOOK_COLORS_HINT), cx)
-            .items_start()
-            .py(tk.u(3.))
-            .child(div().w(px(260.)).flex().flex_col().gap(tk.u(1.5)).children(fields))
+        item(&LOOK_COLORS, cx).items_start().py(tk.u(3.)).child(div().w(px(260.)).flex().flex_col().gap(tk.u(1.5)).children(fields))
     }
 
     /// The theme file to the clipboard, from it, or back to the base preset.

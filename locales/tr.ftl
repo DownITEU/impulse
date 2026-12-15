@@ -895,6 +895,8 @@ overlay-exclusive-ask-hint = Overlay özel tam ekrandaki bir oyunun üzerinde a�
 ## Settings
 
 settings = Ayarlar
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Görünüm
 settings-sources = Kaynaklar
 settings-overlay = Overlay

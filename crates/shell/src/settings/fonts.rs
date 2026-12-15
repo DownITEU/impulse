@@ -6,15 +6,18 @@ use gpui_kit::{App, Context, Div, Focusable, SharedString, Window, base::Align, 
 use tweak_theme::Knobs;
 use tweak_ui::{
     look, tokens,
-    widgets::{Dropdown, MenuEvent, Press, icon, icon_button},
+    widgets::{Anchored, Dropdown, MenuEvent, Press, icon, icon_button},
 };
 
-use super::{SettingsView, appearance::item, view::Menu};
+use super::{Setting, SettingsView, appearance::item, index::Fold, view::Menu};
 use crate::ui::{assets::Icon, input::field, key, text::t};
 
 /// A picker's width; its list is wider, for the longer names.
 const WIDTH: f32 = 176.;
 const LIST_WIDTH: f32 = 260.;
+
+pub(super) const LOOK_FONT: Setting = Setting::bare(key::LOOK_FONT).folded(Fold::Advanced);
+pub(super) const LOOK_MONO: Setting = Setting::bare(key::LOOK_MONO).folded(Fold::Advanced);
 
 /// The two faces the theme names.
 #[derive(Clone, Copy, PartialEq)]
@@ -48,9 +51,8 @@ impl Face {
 }
 
 impl SettingsView {
-    pub(super) fn fonts(&self, cx: &Context<Self>) -> [Div; 2] {
-        [(Face::Ui, key::LOOK_FONT), (Face::Mono, key::LOOK_MONO)]
-            .map(|(face, name)| item(t(cx, name), "", cx).child(self.font_picker(face, cx)))
+    pub(super) fn fonts(&self, cx: &Context<Self>) -> [Anchored<Div>; 2] {
+        [(Face::Ui, &LOOK_FONT), (Face::Mono, &LOOK_MONO)].map(|(face, of)| item(of, cx).child(self.font_picker(face, cx)))
     }
 
     /// The rows of the open list: DEFAULT (the preset's and the language's face), then the installed families. What is

@@ -1,7 +1,10 @@
-//! The list's head: how many games it lists, the `⋮` menu of how it lists them, the filter.
+//! The list's head: how many games it lists, the `⋮` menu of how it lists them (a right press off the rows opens it
+//! too), the filter.
+
+use std::rc::Rc;
 
 use gpui_kit::{
-    App, Context, Div, IntoElement, Window,
+    App, Context, Div, IntoElement, MouseButton, Window,
     base::Align,
     component::{h_flex, v_flex},
     prelude::*,
@@ -10,13 +13,14 @@ use gpui_kit::{
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Dropdown, MenuEvent, Press, Size, Variant, WithTip, button, clipped, icon, icon_button, text, text_field, tip},
+    widgets::{Dropdown, Item, MenuEvent, Press, Size, Variant, WithTip, button, clipped, icon, icon_button, text, text_field, tip},
 };
 
 use super::Sidebar;
 use crate::{
     settings::{Badges, Sort},
     ui::{
+        Run,
         assets::Icon,
         input::{clear_filter, slash},
         key,
@@ -43,6 +47,7 @@ impl Sidebar {
             .child(text(Text::Meta, "/", cx).text_color(tk.color.text_4))
             .child(clipped("library-count", Text::Meta, count).min_w_0().text_color(tk.color.text_2));
         let bar = h_flex().h(px(44.)).pl(tk.u(4.)).pr(tk.u(2.5)).justify_between().border_b_1().border_color(tk.color.stroke_1);
+        let bar = bar.on_mouse_down(MouseButton::Right, Self::on_right_off(cx));
         let filter = text_field(&self.filter, t(cx, key::LIBRARY_FILTER)).mx(tk.u(3.)).mt(tk.u(2.5)).mb(tk.u(1.5)).leading(slash(cx));
         let filter =
             filter.when(!self.filter.read(cx).value().is_empty(), |field| field.trailing(clear_filter("clear-games", &self.filter, cx)));
@@ -82,7 +87,7 @@ impl Sidebar {
         let (settings, view) = (self.settings.clone(), cx.weak_entity());
         let on_event = move |event, _: &mut Window, cx: &mut App| {
             view.update(cx, |view, cx| {
-                view.menu = matches!(event, MenuEvent::Open(true));
+                (view.menu, view.menu_at) = (matches!(event, MenuEvent::Open(true)), None);
                 cx.notify();
             })
             .ok();
@@ -107,6 +112,7 @@ impl Sidebar {
             .align(Align::End)
             .width(px(MENU))
             .open(self.menu)
+            .at(self.menu_at)
             .icon(sort, "icons/sort-ascending.svg")
             .icon(sort + 1, Icon::Filter.path())
             .checked(sort + 1, listing.trainer_only);
@@ -116,6 +122,16 @@ impl Sidebar {
             None => menu,
         };
         menu.tip(tip(if listing.trainer_only { t(cx, key::LIBRARY_TRAINER_ONLY) } else { label }))
+    }
+
+    /// The trainer filter as a row's command, for a game without a trainer.
+    pub(super) fn trainer_filter(&self, cx: &App) -> (Item, Run) {
+        let item = Item::new(t(cx, key::LIBRARY_TRAINER_ONLY)).icon(Icon::Filter.path()).checked(self.listing.trainer_only);
+        let settings = self.settings.clone();
+        let flip: Run = Rc::new(move |_, cx| {
+            settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.with_trainer_only = !prefs.with_trainer_only, cx))
+        });
+        (item.rule(), flip)
     }
 }
 

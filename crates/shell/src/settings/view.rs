@@ -1,7 +1,7 @@
-//! Settings: a rail beside the active page. Other slices supply their own pages.
+//! Settings: a rail beside the active page, a search over the rail. Other slices supply their own pages.
 
 use gpui_kit::{
-    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, SharedString, Window,
+    AnyElement, App, Context, Div, Entity, EventEmitter, IntoElement, Render, ScrollHandle, SharedString, Window,
     component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
     div,
     prelude::*,
@@ -10,10 +10,21 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogHandle, Shade, badge, clipped, dialog, hint, rows, switch, tabs, text},
+    widgets::{Anchor, DialogHandle, Shade, Spotted, anchor, badge, clipped, dialog, hint, rows, spot, switch, tabs, text},
 };
 
-use super::{Folders, Prefs, Settings, Shown, appearance::section, fonts::Face, look_fields::LookFields, proxy::proxy_field};
+use super::{
+    Folders, Prefs, Setting, Settings, Shown, TabView,
+    appearance::section,
+    engine_rows::ENGINES,
+    fonts::Face,
+    index::Fold,
+    language::LANGUAGE,
+    look_fields::LookFields,
+    proxy::{PROXY, proxy_field},
+    search::{Finder, Named, row_of},
+    setting,
+};
 use crate::{
     engines::Engines,
     setup::{self, Setup},
@@ -26,10 +37,13 @@ use crate::{
 };
 use client::looks::Refused;
 
-/// Links from outside Settings.
+/// Links from outside Settings and from its search.
+#[derive(Clone, Copy)]
 pub enum Destination {
     Tab(Tab),
     Tables,
+    /// A row on its page, scrolled to and flashed once the fold it sits in is open.
+    Row(Tab, Anchor, Option<Fold>),
 }
 
 impl Destination {
@@ -81,23 +95,45 @@ pub(super) enum Menu {
 
 /// Which folds of the APPEARANCE tab are open.
 #[derive(Default)]
-pub(super) struct Folds {
-    pub details: bool,
-    pub color: bool,
-    pub advanced: bool,
+pub(super) struct Folds([bool; 3]);
+
+impl Folds {
+    pub(super) fn is_open(&self, fold: Fold) -> bool {
+        self.0[fold as usize]
+    }
+
+    pub(super) fn set(&mut self, fold: Fold, open: bool) {
+        self.0[fold as usize] = open;
+    }
 }
 
 /// The tabs other slices draw.
 pub struct Tabs {
-    pub overlay: AnyView,
-    pub hotkeys: AnyView,
-    pub sounds: AnyView,
-    pub resources: AnyView,
-    pub sync: AnyView,
-    pub plugins: AnyView,
-    pub about: AnyView,
-    /// Under Sources: the tables imported.
-    pub tables: AnyView,
+    pub overlay: TabView,
+    pub hotkeys: TabView,
+    pub sounds: TabView,
+    pub resources: TabView,
+    pub sync: TabView,
+    pub plugins: TabView,
+    pub about: TabView,
+    /// Under Sources: the tables imported, which the search does not list.
+    pub tables: gpui_kit::AnyView,
+}
+
+impl Tabs {
+    /// The page another slice draws as `tab`; `None` for Settings' own.
+    pub(super) fn of(&self, tab: Tab) -> Option<&TabView> {
+        Some(match tab {
+            Tab::Overlay => &self.overlay,
+            Tab::Hotkeys => &self.hotkeys,
+            Tab::Sounds => &self.sounds,
+            Tab::Resources => &self.resources,
+            Tab::Sync => &self.sync,
+            Tab::Plugins => &self.plugins,
+            Tab::About => &self.about,
+            Tab::Appearance | Tab::Sources | Tab::App => return None,
+        })
+    }
 }
 
 /// The dialog at most, a narrower or shorter window shrinks it.
@@ -124,9 +160,12 @@ pub struct SettingsView {
     /// The id of the saved look whose name is being edited.
     pub(super) renaming: Option<u32>,
     pub(super) folds: Folds,
-    tabs: Tabs,
+    pub(super) tabs: Tabs,
     tab: Tab,
-    dialog: Option<DialogHandle>,
+    pub(super) dialog: Option<DialogHandle>,
+    pub(super) finder: Finder,
+    /// The setting the search last opened, flashing.
+    spotted: Option<Spotted>,
     setup: Entity<Setup>,
     scroll: ScrollHandle,
 }
@@ -159,8 +198,7 @@ impl SettingsView {
         cx.observe(&folders, |_, _, cx| cx.notify()).detach();
         cx.observe(&engines, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&folders, window, |view, folders, &Shown(at), window, cx| view.folder_shown(folders, at, window, cx)).detach();
-        let look_fields = LookFields::new(window, cx);
-        let proxy = proxy_field(window, cx);
+        let (look_fields, proxy, finder) = (LookFields::new(window, cx), proxy_field(window, cx), Finder::new(window, cx));
         let mut view = Self {
             settings,
             folders,
@@ -176,6 +214,8 @@ impl SettingsView {
             tabs,
             tab: Tab::Appearance,
             dialog: None,
+            finder,
+            spotted: None,
             setup,
             scroll: ScrollHandle::new(),
         };
@@ -194,6 +234,7 @@ impl SettingsView {
         }
         // What the last look left open or refused is cleared as the next opens: the card drew it through its exit.
         (self.refused, self.renaming) = (None, None);
+        self.find_anew(window, cx);
         let view = cx.entity();
         let card = move |handle: &DialogHandle, _: &mut Window, cx: &mut App| {
             headed(t(cx, key::SETTINGS), SIZE.0, Some(handle), view.clone(), cx).h(px(SIZE.1)).max_h_full()
@@ -203,6 +244,7 @@ impl SettingsView {
             closed
                 .update(cx, |view, cx| {
                     if !view.is_open(cx) {
+                        view.spotted = None;
                         cx.emit(Looked(None));
                     }
                 })
@@ -218,7 +260,7 @@ impl SettingsView {
 
     pub fn open_at(&mut self, link: Destination, window: &mut Window, cx: &mut Context<Self>) {
         self.tab = match link {
-            Destination::Tab(tab) => tab,
+            Destination::Tab(tab) | Destination::Row(tab, ..) => tab,
             Destination::Tables => Tab::Sources,
         };
         if self.is_open(cx) {
@@ -226,14 +268,23 @@ impl SettingsView {
         } else {
             self.open(window, cx);
         }
-        if matches!(link, Destination::Tables) {
-            self.scroll.scroll_to_top_of_item(1);
+        match link {
+            Destination::Tables => self.scroll.scroll_to_top_of_item(1),
+            // Once its page and its fold are drawn.
+            Destination::Row(_, row, fold) => {
+                if let Some(fold) = fold {
+                    self.folds.set(fold, true);
+                }
+                self.spotted = Some(spot(row, window, cx));
+            }
+            Destination::Tab(_) => {}
         }
     }
 
     fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
         self.menu = None;
+        self.spotted = None;
         self.scroll.set_offset(Default::default());
         if tab == Tab::Sources {
             self.setup.update(cx, |setup, cx| setup.refresh(cx));
@@ -261,32 +312,54 @@ impl SettingsView {
         .vertical()
         .icons(TABS.map(|(_, _, glyph)| glyph))
         .badge(index(Tab::Plugins), alpha.clone(), badge(alpha, Role::Warning).small());
+        let pages = match self.searching(cx) {
+            true => self.finds_list(cx),
+            false => rail.flex_1().min_h_0().into_any_element(),
+        };
         v_flex()
             .flex_none()
             .w(px(226.))
+            .gap(tk.u(3.))
             .px(tk.u(3.))
             .py(tk.u(4.))
             .bg(tk.color.sunken)
             .border_r_1()
             .border_color(tk.color.stroke_1)
-            .child(rail.flex_1().min_h_0())
+            .child(self.search_field(cx))
+            .child(pages)
+    }
+
+    pub(super) fn sources_listed() -> Vec<Setting> {
+        vec![ENGINES]
+    }
+
+    pub(super) fn app_listed() -> Vec<Setting> {
+        vec![LANGUAGE, CLOSE_TO_TRAY, ASK_UNCONFIRMED, HIDE_FROM_CAPTURE, PROXY]
     }
 
     fn sources(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let engines = self.engine_rows(cx);
         let folders = self.folder_rows(cx);
-        let count = self.setup.read(cx).parts().len();
+        let parts = self.setup.read(cx).parts();
         let tk = tokens(cx);
         let folders = (!folders.is_empty()).then(|| section(key::SOURCES_FOLDERS, cx).children(folders));
-        let components = (count > 0).then(|| {
+        let components = (!parts.is_empty()).then(|| {
+            let anchored =
+                setup::rows(&self.setup, |_| true, cx).into_iter().zip(parts).map(|(row, part)| anchor(row_of(PART, &part.id), row));
             v_flex()
                 .pb(tk.u(2.))
                 .border_b_1()
                 .border_color(tk.color.stroke_1)
-                .child(section_head(key::SETUP_TITLE, count, cx).children(setup::updates(&self.setup, cx)))
-                .child(rows().flush().rows(setup::rows(&self.setup, |_| true, cx)))
+                .child(section_head(key::SETUP_TITLE, parts.len(), cx).children(setup::updates(&self.setup, cx)))
+                .child(rows().flush().rows(anchored))
         });
         v_flex().child(engines).children(folders).children(components)
+    }
+
+    /// The components as the search finds them, by what their rows say.
+    pub(super) fn components_named(&self, cx: &App) -> Vec<Named> {
+        let parts = self.setup.read(cx).parts().iter();
+        parts.map(|part| Named::new(row_of(PART, &part.id), &part.name, &part.about, cx)).collect()
     }
 
     fn app(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -294,42 +367,43 @@ impl SettingsView {
         let prefs = self.settings.read(cx).prefs();
         let (close_to_tray, hidden, ask_unconfirmed) = (!prefs.quit_on_close, prefs.hide_from_capture, !prefs.skip_unconfirmed_warning);
         let in_game = prefs.overlay_in_game() || client::wine();
-        let toggle = |id: &'static str, name: Key, about: Key, on: bool, set: fn(&mut Prefs, bool)| {
-            row(t(cx, name), t(cx, about), cx).child(
-                switch(id, t(cx, name), on, cx).on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| set(prefs, !on), cx))),
+        let toggle = |id: &'static str, entry: Setting, on: bool, set: fn(&mut Prefs, bool)| {
+            setting(&entry, cx).child(
+                switch(id, t(cx, entry.title), on, cx)
+                    .on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| set(prefs, !on), cx))),
             )
         };
         // The in-game overlay is drawn in the game's own picture, which a capture takes whole.
-        let capture = if in_game { key::HIDE_FROM_CAPTURE_INSIDE } else { key::HIDE_FROM_CAPTURE_HINT };
+        let capture =
+            Setting { hint: Some(if in_game { key::HIDE_FROM_CAPTURE_INSIDE } else { key::HIDE_FROM_CAPTURE_HINT }), ..HIDE_FROM_CAPTURE };
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .child(language)
-            .child(toggle("close-to-tray", key::CLOSE_TO_TRAY, key::CLOSE_TO_TRAY_HINT, close_to_tray, |p, on| p.quit_on_close = !on))
+            .child(toggle("close-to-tray", CLOSE_TO_TRAY, close_to_tray, |p, on| p.quit_on_close = !on))
             // On until ALWAYS PLAY was pressed in the question itself.
-            .child(toggle("unconfirmed-ask", key::RUN_UNCONFIRMED_ASK, key::RUN_UNCONFIRMED_ASK_HINT, ask_unconfirmed, |p, on| {
-                p.skip_unconfirmed_warning = !on
-            }))
-            .child(toggle("hide-from-capture", key::HIDE_FROM_CAPTURE, capture, hidden, |p, on| p.hide_from_capture = on))
+            .child(toggle("unconfirmed-ask", ASK_UNCONFIRMED, ask_unconfirmed, |p, on| p.skip_unconfirmed_warning = !on))
+            .child(toggle("hide-from-capture", capture, hidden, |p, on| p.hide_from_capture = on))
             .child(self.proxy_row(cx).border_b_0())
     }
 }
 
+/// A component's row, by its id.
+const PART: Anchor = Anchor::new("sources-part");
+const CLOSE_TO_TRAY: Setting = Setting::new(key::CLOSE_TO_TRAY, key::CLOSE_TO_TRAY_HINT);
+const ASK_UNCONFIRMED: Setting = Setting::new(key::RUN_UNCONFIRMED_ASK, key::RUN_UNCONFIRMED_ASK_HINT);
+/// Found by its name alone: its hint depends on where the overlay is drawn.
+const HIDE_FROM_CAPTURE: Setting = Setting::bare(key::HIDE_FROM_CAPTURE);
+
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = match self.tab {
-            Tab::Appearance => self.appearance(cx).into_any_element(),
-            Tab::Sources => self.sources(cx).into_any_element(),
-            Tab::Overlay => self.tabs.overlay.clone().into_any_element(),
-            Tab::Hotkeys => self.tabs.hotkeys.clone().into_any_element(),
-            Tab::Sounds => self.tabs.sounds.clone().into_any_element(),
-            Tab::App => self.app(cx).into_any_element(),
-            Tab::Resources => self.tabs.resources.clone().into_any_element(),
-            Tab::Sync => self.tabs.sync.clone().into_any_element(),
-            Tab::Plugins => self.tabs.plugins.clone().into_any_element(),
-            Tab::About => self.tabs.about.clone().into_any_element(),
+        let body = match (self.tab, self.tabs.of(self.tab)) {
+            (_, Some(page)) => page.view.clone().into_any_element(),
+            (Tab::Appearance, _) => self.appearance(cx).into_any_element(),
+            (Tab::Sources, _) => self.sources(cx).into_any_element(),
+            _ => self.app(cx).into_any_element(),
         };
         let tk = tokens(cx);
         let block = || v_flex().flex_none().w_full().max_w(px(PAGE));

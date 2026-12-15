@@ -13,9 +13,9 @@ use tweak_ui::{
     widgets::{Press, Size, Variant, button, segmented, switch, text},
 };
 
-use super::{GlobalCap, Hotkeys, caption, hint};
+use super::{GlobalCap, Hotkeys, setting as global_setting};
 use crate::{
-    settings::row,
+    settings::{Setting, setting},
     ui::{dialog::ask, key, text::t},
 };
 
@@ -26,6 +26,15 @@ const GROUPS: [(Message, &[Global]); 5] = [
     (key::OVERLAY_DOCK_TRACKING, &[Global::TrackNext]),
     (key::HOTKEYS_GROUP_PINS, &[Global::PinHere, Global::PinShot]),
 ];
+
+const ENABLED: Setting = Setting::new(key::HOTKEYS_ENABLED, key::HOTKEYS_ENABLED_HINT);
+const WORKS_IN: Setting = Setting::new(key::HOTKEYS_WORKS_IN, key::HOTKEYS_WORKS_IN_HINT);
+const APP: Setting = Setting::new(key::HOTKEYS_APP, key::HOTKEYS_APP_HINT);
+
+/// A global's row under its group's head.
+fn grouped(head: Message, global: Global) -> Setting {
+    global_setting(global).under(head)
+}
 
 pub struct HotkeySettings {
     hotkeys: Entity<Hotkeys>,
@@ -39,6 +48,12 @@ impl HotkeySettings {
         let globals = GROUPS.iter().flat_map(|(_, globals)| globals.iter());
         let caps = globals.map(|&global| GlobalCap::make(global, false, &hotkeys, cx)).collect();
         Self { hotkeys, caps }
+    }
+
+    /// Its settings for the search, in the order drawn.
+    pub fn listed() -> Vec<Setting> {
+        let globals = GROUPS.iter().flat_map(|&(head, globals)| globals.iter().map(move |&global| grouped(head, global)));
+        [ENABLED, WORKS_IN, APP].into_iter().chain(globals).collect()
     }
 
     /// Asks, then turns every app key back to its default, or off (`unset`).
@@ -63,10 +78,7 @@ impl Render for HotkeySettings {
         let mut caps = self.caps.iter();
         let groups = GROUPS.iter().map(|(name, globals)| {
             let head = text(Text::Eyebrow, t(cx, *name), cx).text_color(tk.color.text_3).pt(tk.u(5.)).pb(tk.u(1.));
-            let rows = globals
-                .iter()
-                .zip(caps.by_ref())
-                .map(|(&global, cap)| row(t(cx, caption(global)), t(cx, hint(global)), cx).child(cap.clone()));
+            let rows = globals.iter().zip(caps.by_ref()).map(|(&global, cap)| setting(&grouped(*name, global), cx).child(cap.clone()));
             v_flex().child(head).children(rows)
         });
         let renew = |id: &'static str, label: Message, unset: bool| {
@@ -81,14 +93,14 @@ impl Render for HotkeySettings {
         v_flex()
             .flex_1()
             .child(
-                row(t(cx, key::HOTKEYS_ENABLED), t(cx, key::HOTKEYS_ENABLED_HINT), cx).child(
+                setting(&ENABLED, cx).child(
                     switch("hotkeys-enabled", t(cx, key::HOTKEYS_ENABLED), enabled, cx).on_press(
                         cx.listener(move |view, _, _, cx| view.hotkeys.update(cx, |hotkeys, cx| hotkeys.set_enabled(!enabled, cx))),
                     ),
                 ),
             )
             .child(
-                row(t(cx, key::HOTKEYS_WORKS_IN), t(cx, key::HOTKEYS_WORKS_IN_HINT), cx).child(
+                setting(&WORKS_IN, cx).child(
                     segmented(
                         "hotkeys-scope-setting",
                         t(cx, key::HOTKEYS_WORKS_IN),
@@ -99,7 +111,7 @@ impl Render for HotkeySettings {
                     .size(Size::Md),
                 ),
             )
-            .child(row(t(cx, key::HOTKEYS_APP), t(cx, key::HOTKEYS_APP_HINT), cx).child(renews))
+            .child(setting(&APP, cx).child(renews))
             .children(groups)
     }
 }

@@ -895,6 +895,8 @@ overlay-exclusive-ask-hint = ask before opening over exclusive fullscreen
 ## Settings
 
 settings = Settings
+settings-find = Search settings
+settings-find-none = No setting matches
 settings-appearance = Appearance
 settings-sources = Sources
 settings-overlay = Overlay

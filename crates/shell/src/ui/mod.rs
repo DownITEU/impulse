@@ -1,7 +1,9 @@
 //! What every slice draws with: the texts, the inputs, the dialog, the icons and the art cache. Colors, type and the
 //! widgets are the kit's.
 
-use gpui_kit::{App, Div, ElementId, Global, ParentElement, SharedString, Stateful, Styled, px};
+use std::rc::Rc;
+
+use gpui_kit::{App, Div, ElementId, Global, ParentElement, SharedString, Stateful, Styled, Window, px};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Size, Variant, badge, eyebrow, panel, pressable, text},
@@ -10,6 +12,7 @@ use tweak_ui::{
 pub mod anchor;
 pub mod art;
 pub mod assets;
+pub mod choices;
 pub mod dialog;
 pub mod flash;
 pub mod fonts;
@@ -23,6 +26,9 @@ pub mod text;
 pub struct Look;
 
 impl Global for Look {}
+
+/// What a menu's or a search's row does when chosen.
+pub type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A status bar button: a ghost one, as low as the bar's text.
 pub fn status_button(id: impl Into<ElementId>, name: impl Into<SharedString>, cx: &App) -> Stateful<Div> {

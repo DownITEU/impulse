@@ -3,6 +3,8 @@
 use i18n::Key;
 
 pub const SETTINGS: Key = Key("settings");
+pub const SETTINGS_FIND: Key = Key("settings-find");
+pub const SETTINGS_FIND_NONE: Key = Key("settings-find-none");
 pub const SETTINGS_APPEARANCE: Key = Key("settings-appearance");
 pub const SETTINGS_SOURCES: Key = Key("settings-sources");
 pub const SOURCES_ENGINES: Key = Key("sources-engines");

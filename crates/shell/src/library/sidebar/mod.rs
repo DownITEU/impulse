@@ -20,7 +20,7 @@ use away::Away;
 use badges::{Engine, Look, Mark, Run, Words, hue, marks};
 use client::library::{Game, GameId};
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, IntoElement, Render, SharedString, Task, Window,
+    AnyElement, App, Context, Div, ElementId, Entity, IntoElement, MouseButton, Pixels, Point, Render, SharedString, Task, Window,
     component::{
         h_flex,
         input::{InputEvent, InputState},
@@ -136,6 +136,8 @@ pub struct Sidebar {
     listing: Listing,
     /// The `⋮` menu is open.
     menu: bool,
+    /// Where a right press off the rows opened it, in place of under `⋮`.
+    menu_at: Option<Point<Pixels>>,
     row_menu: RowMenu,
     /// The row under the pointer: its name makes room for the star.
     hot: Option<ElementId>,
@@ -207,6 +209,7 @@ impl Sidebar {
             look: Badges::Text,
             listing,
             menu: false,
+            menu_at: None,
             row_menu: RowMenu::new(actions),
             hot: None,
             not_installed: [Mark { word: SharedString::default(), role: Role::Neutral, framed: true }],
@@ -422,6 +425,7 @@ impl Render for Sidebar {
         // The rail centers its cells whatever the density's margins.
         // Edge to edge open: the rows' wash fills the width.
         let list = v_flex().id("games").flex_1().min_h_0().when(rail, |list| list.items_center());
+        let list = list.when(!rail, |list| list.on_mouse_down(MouseButton::Right, Self::on_right_off(cx)));
         let list = list.pt(top).pb(tk.u(3.)).children(rows).overflow_y_scrollbar();
         let width = self.width(cx);
         let panel = bar(Edge::Right, cx)

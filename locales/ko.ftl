@@ -856,6 +856,8 @@ overlay-exclusive-ask-hint = 단독 전체 화면 위에 열기 전에 확인
 ## Settings
 
 settings = 설정
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = 모양
 settings-sources = 소스
 settings-overlay = 오버레이

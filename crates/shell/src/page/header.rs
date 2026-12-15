@@ -4,8 +4,8 @@ use super::signed_out::SignedOut;
 use crate::{
     account::Account,
     help::Help,
-    library::GamePicker,
     remote::RemoteView,
+    search::Search,
     settings::SettingsView,
     ui::{anchor, assets::Icon, key, text::t},
 };
@@ -164,12 +164,11 @@ fn window_buttons(window: &Window, cx: &App) -> Div {
         .child(caption("close", t(cx, key::CLOSE), Icon::Close, WindowControlArea::Close, cx))
 }
 
-/// `> SEARCH EVERYTHING  CTRL K`: opens the picker's search.
-pub fn search_box(picker: &Entity<GamePicker>, cx: &App) -> impl IntoElement {
+/// `> SEARCH EVERYTHING  CTRL K`: opens the search.
+pub fn search_box(search: &Entity<Search>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
-    let search = t(cx, key::PAGE_SEARCH);
-    let picker = picker.clone();
-    let button = pressable("search", search.clone(), Variant::Outline, Role::Neutral, Size::Md, cx)
+    let (caption, search) = (t(cx, key::PAGE_SEARCH), search.clone());
+    let button = pressable("search", caption.clone(), Variant::Outline, Role::Neutral, Size::Md, cx)
         .occlude()
         .flex_initial()
         .justify_start()
@@ -178,9 +177,9 @@ pub fn search_box(picker: &Entity<GamePicker>, cx: &App) -> impl IntoElement {
         .pl(tk.u(3.))
         .gap(tk.u(2.5))
         .text_color(tk.color.text_3)
-        .on_press(move |_, window, cx| picker.update(cx, |picker, cx| picker.find(window, cx)))
+        .on_press(move |_, window, cx| search.update(cx, |search, cx| search.open(window, cx)))
         .child(text(Text::Field, ">", cx).text_color(tk.color.accent.ink))
-        .child(text(Text::Field, search, cx).flex_1().min_w_0().truncate());
+        .child(text(Text::Field, caption, cx).flex_1().min_w_0().truncate());
     anchor(anchor::SEARCH, capped(button, "search-key", t(cx, key::PAGE_SEARCH_KEY), Variant::Outline, Role::Neutral, Size::Md, cx))
 }
 
