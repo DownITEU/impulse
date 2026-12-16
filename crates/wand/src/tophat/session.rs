@@ -70,7 +70,8 @@ pub enum Phase {
 pub enum Outcome {
     Set,
     Changed,
-    Failed,
+    /// Its code.
+    Failed(u64),
     /// Changed, but the trainer turned the activation back off before its verdict (`variables::put_back`).
     PutBack,
 }
@@ -214,7 +215,7 @@ impl Session {
             0 => Outcome::Set,
             _ if variables::put_back(code, before, value, at_verdict) => Outcome::PutBack,
             1 => Outcome::Changed,
-            _ => Outcome::Failed,
+            _ => Outcome::Failed(code),
         })
     }
 

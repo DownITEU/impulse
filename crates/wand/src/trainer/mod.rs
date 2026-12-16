@@ -122,8 +122,14 @@ fn object_or_default<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(d
 fn cheats<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Cheat>, D::Error> {
     let items = Option::<Vec<Value>>::deserialize(deserializer)?.unwrap_or_default();
     Ok(items
-        .into_iter()
-        .filter_map(|item| Cheat::deserialize(item).inspect_err(|e| log::debug!("skipping malformed cheat: {e}")).ok())
+        .iter()
+        .filter_map(|item| {
+            let cheat = Cheat::deserialize(item).inspect_err(|e| log::debug!("skipping malformed cheat: {e}")).ok()?;
+            if matches!(cheat.kind, Kind::Unknown) {
+                log::debug!("cheat {} has a type we do not support: {}", cheat.uuid, item["type"]);
+            }
+            Some(cheat)
+        })
         .collect())
 }
 

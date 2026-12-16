@@ -57,8 +57,10 @@ impl model::Session for Attached {
     fn set<'a>(&'a self, key: &'a str, value: f64) -> BoxFuture<'a, Result<(), Failure>> {
         async move {
             let refused = |detail: &str| Err(Failure { detail: detail.into(), ..Failure::new(FailureKind::Refused) });
-            match self.session.set_value(key, value).await? {
-                Outcome::Failed => refused("the trainer refused it"),
+            let outcome = self.session.set_value(key, value).await?;
+            log::debug!("{key:?} = {value}: {outcome:?}");
+            match outcome {
+                Outcome::Failed(code) => refused(&format!("the trainer refused it (code {code})")),
                 Outcome::PutBack => refused("the trainer turned it back off"),
                 Outcome::Set | Outcome::Changed => Ok(()),
             }
