@@ -6,7 +6,9 @@ use blocking::unblock;
 use futures::{FutureExt, channel::mpsc::UnboundedSender, future::BoxFuture, stream::BoxStream};
 use model::{Elsewhere, Failure, FailureKind, Part, Ref, Step};
 
-use super::{Wand, channel, send};
+use model::channel;
+
+use super::{Wand, send};
 use crate::{
     browser,
     install::{self, files},

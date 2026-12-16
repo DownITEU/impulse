@@ -1243,9 +1243,13 @@ tables-folder d94aebbbb7d000b1
 tables-folder-hint 2c017e8f57906ed3
 tables-folder-empty 53b3849537c8a009
 tables-folder-ours 6192dd7dd3030e04
+tables-folder-old ba8bfd34d40d9a44
 tables-part-about 660a81ce4a921776
 tables-part-site 136701fe03c0a55f
 tables-read-failed b66bac40cd5b1483
+tables-start-failed a7756a70f68b00c9
+tables-get-changed a1954d0721cb2b07
+tables-get-unfinished 80a29dfc52adff07
 tables-not-a-table 30d71c531e2555cd
 tables-step-checked 0a73b041acce910d
 tables-step-checked-detail 32291c2446565371

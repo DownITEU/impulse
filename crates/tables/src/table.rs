@@ -23,7 +23,8 @@ impl ForCe {
 }
 
 /// The table without its own Lua script, which CE runs as it loads it, nor a version CE would answer with a message
-/// box no one sees on its desktop (newer than CE, or no number); the rest byte for byte but a leading BOM.
+/// box no one sees on its desktop (newer than CE, or no number), nor its signature, which CE refuses (always under
+/// Wine) and our cuts void; the rest byte for byte but a leading BOM.
 pub fn for_ce(xml: &str) -> Result<ForCe> {
     let xml = xml.strip_prefix('\u{feff}').unwrap_or(xml);
     let document = roxmltree::Document::parse(xml).context("read the table")?;
@@ -35,9 +36,9 @@ pub fn for_ce(xml: &str) -> Result<ForCe> {
     let version = root.attributes().filter(|attribute| {
         attribute.name() == "CheatEngineTableVersion" && !attribute.value().parse::<u32>().is_ok_and(|version| version <= OLD)
     });
-    let scripts = root.children().filter(|node| node.has_tag_name("LuaScript")).map(|node| node.range());
-    // In document order: the start tag's attribute, then the scripts.
-    let cuts: Vec<_> = version.map(|attribute| attribute.range()).chain(scripts).collect();
+    let parts = root.children().filter(|node| node.has_tag_name("LuaScript") || node.has_tag_name("Signature"));
+    // In document order: the start tag's attribute, then the parts.
+    let cuts: Vec<_> = version.map(|attribute| attribute.range()).chain(parts.map(|node| node.range())).collect();
     let mut staged = xml.to_owned();
     for range in cuts.into_iter().rev() {
         staged.replace_range(range, "");
@@ -71,6 +72,13 @@ mod tests {
         let table = |version| format!("<CheatTable Other=\"1\" CheatEngineTableVersion=\"{version}\"><CheatEntries/></CheatTable>");
         let expected = "<CheatTable Other=\"1\" ><CheatEntries/></CheatTable>";
         assert_eq!([for_ce(&table("46")).unwrap().text, for_ce(&table("x")).unwrap().text], [expected; 2]);
+    }
+
+    #[test]
+    fn the_signature_goes_with_the_script() {
+        let table = "<CheatTable><CheatEntries/><LuaScript>x</LuaScript><Signature><SignedHash>h</SignedHash>\
+                     <PublicKey>k</PublicKey></Signature></CheatTable>";
+        assert_eq!(for_ce(table).unwrap().text, "<CheatTable><CheatEntries/></CheatTable>");
     }
 
     #[test]

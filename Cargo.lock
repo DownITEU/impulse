@@ -7925,6 +7925,7 @@ dependencies = [
  "async-net",
  "blocking",
  "disk",
+ "fetch",
  "futures",
  "getrandom 0.4.3",
  "hidden",

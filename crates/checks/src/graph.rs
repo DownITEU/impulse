@@ -41,7 +41,7 @@ const GRAPH: &[(&str, &[&str])] = &[
         ],
     ),
     ("sound", &[]),
-    ("tables", &["agent", "disk", "hidden", "model", "pe"]),
+    ("tables", &["agent", "disk", "fetch", "hidden", "model", "pe"]),
     ("topmost", &[]),
     ("tray", &[]),
     ("updater", &["disk", "fetch"]),

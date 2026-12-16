@@ -10,12 +10,14 @@ use std::{
 
 use blocking::unblock;
 use futures::{
-    FutureExt, StreamExt,
-    channel::mpsc::{self, UnboundedSender},
+    FutureExt,
+    channel::mpsc::UnboundedSender,
     future::{self, BoxFuture, Shared},
-    stream::{self, BoxStream},
+    stream::BoxStream,
 };
-use model::{Account, Clear, Failure, FailureKind, Folder, Form, Game, Locale, MapOffer, Offer, Ref, SignIn, Snapshot, SourceId, Store};
+use model::{
+    Account, Clear, Failure, FailureKind, Folder, Form, Game, Locale, MapOffer, Offer, Ref, SignIn, Snapshot, SourceId, Store, channel,
+};
 
 use crate::{
     binary,
@@ -450,16 +452,6 @@ fn connect(transport: &Result<Transport, Failure>, data_dir: &Path, refresh: boo
     }
     .boxed()
     .shared()
-}
-
-/// A stream of what `body` sends; polling the stream runs the body.
-fn channel<T, F>(body: impl FnOnce(UnboundedSender<T>) -> F) -> BoxStream<'static, T>
-where
-    T: Send + 'static,
-    F: Future<Output = ()> + Send + 'static,
-{
-    let (tx, rx) = mpsc::unbounded();
-    stream::select(rx.map(Some), stream::once(body(tx)).map(|()| None)).filter_map(future::ready).boxed()
 }
 
 // The receiver is gone only when nobody listens any more.

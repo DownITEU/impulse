@@ -2,7 +2,6 @@
 
 use std::{
     fs,
-    io::{Read, Write},
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
@@ -21,7 +20,6 @@ const INSTALLER: &str = "MicrosoftEdgeWebView2RuntimeInstallerX64.exe";
 const PUBLISHERS: &[&str] = &["Microsoft Corporation"];
 // The installer is about 294 MB.
 const MAX_INSTALLER: u64 = 512 << 20;
-const BLOCK: usize = 1 << 20;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The runtime's version on this PC.
@@ -74,28 +72,9 @@ fn install(program: &Program, installing: impl FnOnce() -> bool) -> Result<Strin
 }
 
 /// `url` streamed to `path` through a staged file, at most `limit` bytes. `progress` as in [`get`].
-fn download(url: &str, path: &Path, limit: u64, mut progress: impl FnMut(u64, Option<u64>) -> bool) -> Result<()> {
-    let offline = || Failure::new(FailureKind::Offline);
-    let mut stream = fetch::open(url).context(offline())?;
-    if stream.status != 200 {
-        return Err(anyhow!("the installer's host answered {}", stream.status).context(offline()));
-    }
-    ensure!(stream.len.is_none_or(|len| len <= limit), "the installer is larger than {limit} bytes");
+fn download(url: &str, path: &Path, limit: u64, progress: impl FnMut(u64, Option<u64>) -> bool) -> Result<()> {
     let mut staged = disk::stage(path.parent().unwrap_or(Path::new(""))).context("stage the installer")?;
-    let mut block = vec![0; BLOCK];
-    let mut done = 0u64;
-    // Progress on every read: a cancel is heard on a slow line too.
-    loop {
-        let read = stream.body.read(&mut block).context("read the installer").context(offline())?;
-        if read == 0 {
-            break;
-        }
-        done += read as u64;
-        ensure!(done <= limit, "the installer is larger than {limit} bytes");
-        staged.write_all(&block[..read]).context("write the installer")?;
-        ensure!(progress(done, stream.len), "nobody is waiting for the browser");
-    }
-    ensure!(stream.len.is_none_or(|len| len == done), "the installer's download ended early");
+    fetch::save(url, limit, &mut staged, progress).context("download the WebView2 installer")?;
     staged.publish(path)
 }
 
@@ -103,7 +82,7 @@ fn download(url: &str, path: &Path, limit: u64, mut progress: impl FnMut(u64, Op
 mod tests {
     use std::{
         env,
-        io::Read,
+        io::{Read, Write},
         net::TcpListener,
         process,
         thread::{self, JoinHandle},
@@ -132,7 +111,7 @@ mod tests {
 
     #[test]
     fn the_installer_is_streamed_into_place_with_its_progress_and_stops_when_unwanted_or_too_big() {
-        let body: Vec<u8> = (0..BLOCK * 2 + 10).map(|i| i as u8).collect();
+        let body: Vec<u8> = (0..(2 << 20) + 10).map(|i| i as u8).collect();
         let dir = fixture("stream");
         let path = dir.join(INSTALLER);
         let (url, server) = serve(body.clone());

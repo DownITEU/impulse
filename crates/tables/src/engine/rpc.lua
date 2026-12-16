@@ -1,6 +1,5 @@
 -- Impulse drives this hidden CE: it dials Impulse's 127.0.0.1 port, says the token, then answers one JSON line per
 -- request line. Impulse owns the listener; CE opens no port.
-local json = require("json")
 local port, token = tonumber(os.getenv("IMPULSE_CE_PORT")), os.getenv("IMPULSE_CE_TOKEN")
 if not (port and token) then return end
 
@@ -10,7 +9,92 @@ messageDialog = function() return mrCancel end
 inputQuery = function() return nil end
 showSelectionList = function() return -1, "" end
 
--- json writes an empty table as an object: an empty list is left out.
+-- Our own JSON: CE before 7.7 has no json module, and 7.7's writes a number past 2^32 as hex text.
+local escapes = { ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+local unescapes = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
+
+-- A table with a first item is a list, any other an object.
+local function encode(value)
+  local kind = type(value)
+  if kind == "table" then
+    local out = {}
+    if value[1] ~= nil then
+      for _, item in ipairs(value) do out[#out + 1] = encode(item) end
+      return "[" .. table.concat(out, ",") .. "]"
+    end
+    for key, item in pairs(value) do out[#out + 1] = encode(tostring(key)) .. ":" .. encode(item) end
+    return "{" .. table.concat(out, ",") .. "}"
+  elseif kind == "string" then
+    -- Not %c, which takes a UTF-8 byte for a control in some locales.
+    return '"' .. value:gsub('[\0-\31"\\]', function(c) return escapes[c] or ("\\u%04x"):format(c:byte()) end) .. '"'
+  elseif kind == "number" then
+    -- A dot whatever the locale a trusted table may set.
+    return math.type(value) == "integer" and tostring(value) or (("%.17g"):format(value):gsub(",", "."))
+  end
+  return tostring(value == true)
+end
+
+local function decode(text)
+  local at = 1
+  local function fail() error("bad JSON", 0) end
+  local function peek()
+    at = text:find("%S", at) or fail()
+    return text:sub(at, at)
+  end
+  -- From its opening quote to past its closing one.
+  local function str()
+    local out = {}
+    at = at + 1
+    while true do
+      local stop = text:find('["\\]', at) or fail()
+      out[#out + 1] = text:sub(at, stop - 1)
+      local escape = text:sub(stop + 1, stop + 1)
+      if text:sub(stop, stop) == '"' then
+        at = stop + 1
+        return table.concat(out)
+      elseif escape == "u" then
+        out[#out + 1] = utf8.char(tonumber(text:sub(stop + 2, stop + 5), 16) or fail())
+        at = stop + 6
+      else
+        out[#out + 1] = unescapes[escape] or fail()
+        at = stop + 2
+      end
+    end
+  end
+  local function value()
+    local c = peek()
+    if c == '"' then return str() end
+    if c == "{" or c == "[" then
+      local out, close = {}, c == "{" and "}" or "]"
+      at = at + 1
+      if peek() == close then
+        at = at + 1
+        return out
+      end
+      while true do
+        local key
+        if close == "}" then
+          key = peek() == '"' and str() or fail()
+          if peek() ~= ":" then fail() end
+          at = at + 1
+        end
+        local item = value()
+        if key then out[key] = item else out[#out + 1] = item end
+        local after = peek()
+        at = at + 1
+        if after == close then return out end
+        if after ~= "," then fail() end
+      end
+    end
+    local word = text:match("^[%w.+-]+", at) or fail()
+    at = at + #word
+    if word == "true" or word == "false" then return word == "true" end
+    if word ~= "null" then return tonumber(word) or fail() end
+  end
+  return value()
+end
+
+-- An empty table is written as an object: an empty list is left out.
 local function list(items)
   if #items > 0 then return items end
 end
@@ -183,7 +267,7 @@ local ops = {
 }
 
 local function handle(line)
-  local decoded, request = pcall(json.decode, line)
+  local decoded, request = pcall(decode, line)
   local op = decoded and type(request) == "table" and ops[request.op]
   if not op then return { err = "bad request" } end
   -- An error escaping synchronize leaves this thread waiting forever.
@@ -195,13 +279,13 @@ end
 createThread(function()
   local link = connectToTCPServer("127.0.0.1", port)
   if not link then return end
-  link.writeString(json.encode({ hello = token }) .. "\n")
+  link.writeString(encode({ hello = token }) .. "\n")
   local pending = ""
   while true do
     local bytes = link.readBytesMin(1)
     if bytes == nil then break end
     pending = pending .. byteTableToString(bytes)
-    for line in pending:gmatch("[^\n]*\n") do link.writeString(json.encode(handle(line)) .. "\n") end
+    for line in pending:gmatch("[^\n]*\n") do link.writeString(encode(handle(line)) .. "\n") end
     pending = pending:match("([^\n]*)$")
   end
 end)

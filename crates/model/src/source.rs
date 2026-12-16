@@ -4,6 +4,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use futures::{
     FutureExt as _, StreamExt as _,
+    channel::mpsc::{self, UnboundedSender},
     future::{self, BoxFuture},
     stream::{self, BoxStream},
 };
@@ -258,6 +259,16 @@ pub enum Step {
     },
     Installing,
     Done(Result<(), Failure>),
+}
+
+/// A stream of what `body` sends, in order, ending with it; polling the stream runs the body (a `Setup::get`'s worker).
+pub fn channel<T, F>(body: impl FnOnce(UnboundedSender<T>) -> F) -> BoxStream<'static, T>
+where
+    T: Send + 'static,
+    F: Future<Output = ()> + Send + 'static,
+{
+    let (tx, rx) = mpsc::unbounded();
+    stream::select(rx.map(Some), stream::once(body(tx)).map(|()| None)).filter_map(future::ready).boxed()
 }
 
 /// Files a source keeps, of one kind.

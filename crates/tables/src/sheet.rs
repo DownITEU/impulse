@@ -17,7 +17,7 @@ use crate::{
     mapping::{Mapped, map},
     run::Runner,
     table::{self, ForCe},
-    texts::{self, READ_FAILED},
+    texts::{self, READ_FAILED, START_FAILED},
 };
 
 /// What a run of a table waits for after its process shows, as for a trainer that says nothing.
@@ -78,7 +78,7 @@ async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: St
 
 /// CE's records of `table`, read by `copy`, our copy of the user's CE.
 pub async fn read(copy: &Path, table: ForCe) -> Result<Vec<Record>> {
-    let engine = Engine::start(copy).await.with_context(unread)?;
+    let engine = Engine::start(copy, None).await.with_context(|| Failure::new(FailureKind::Internal).saying(texts::text(START_FAILED)))?;
     engine.load(table).await.with_context(unread)
 }
 

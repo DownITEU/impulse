@@ -1,13 +1,16 @@
 //! Public files over HTTPS: a blocking GET for CDNs (catalog, art, trainer DLLs), through the proxy in force.
 
 use std::{
-    io::{self, Read},
+    io::{self, Read, Write},
     sync::OnceLock,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Result, anyhow, bail, ensure};
-use model::trouble::{self, Trouble};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use model::{
+    Failure, FailureKind,
+    trouble::{self, Trouble},
+};
 use ureq::{
     Agent, RequestBuilder,
     config::{AutoHeaderValue, ConfigBuilder},
@@ -188,6 +191,32 @@ pub fn open(url: &str) -> Result<Stream> {
     }
     let len = answer.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
     Ok(Stream { status, len, body: Box::new(answer.into_body().into_reader()) })
+}
+
+/// `url`'s body written to `out` as it comes, at most `limit` bytes: a stream is bounded by its caller, not by
+/// `MAX_BODY`. `progress(done, total)` after every read, so a cancel is heard on a slow line too; `false` stops it.
+pub fn save(url: &str, limit: u64, out: &mut impl Write, mut progress: impl FnMut(u64, Option<u64>) -> bool) -> Result<u64> {
+    let offline = || Failure::new(FailureKind::Offline);
+    let host = parse(url).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default();
+    let mut stream = open(url).context(offline())?;
+    if stream.status != 200 {
+        return Err(anyhow!("{host} answered {}", stream.status).context(offline()));
+    }
+    ensure!(stream.len.is_none_or(|len| len <= limit), "the download is larger than {limit} bytes");
+    let mut block = vec![0; 1 << 20];
+    let mut done = 0u64;
+    loop {
+        let read = stream.body.read(&mut block).with_context(|| format!("read from {host}")).context(offline())?;
+        if read == 0 {
+            break;
+        }
+        done += read as u64;
+        ensure!(done <= limit, "the download is larger than {limit} bytes");
+        out.write_all(&block[..read]).context("write the download")?;
+        ensure!(progress(done, stream.len), "the download was stopped");
+    }
+    ensure!(stream.len.is_none_or(|len| len == done), "the download ended early");
+    Ok(done)
 }
 
 fn answer(url: &str, etag: Option<&str>, bare: bool) -> Result<Response> {
