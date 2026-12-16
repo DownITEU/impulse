@@ -7,7 +7,7 @@ use anyhow::{Result, bail};
 use futures::future::BoxFuture;
 use gpui_kit::{
     App, Global, ImageSource, RenderImage,
-    http_client::{AsyncBody, HttpClient, Request, Response, Url, http::HeaderValue},
+    http_client::{AsyncBody, HttpClient, Request, Response, StatusCode, Url, http::HeaderValue},
 };
 use image::{DynamicImage, Frame, ImageFormat, ImageReader, Limits};
 
@@ -48,8 +48,12 @@ impl HttpClient for CdnClient {
         let url = req.uri().to_string();
         let (cache, registry) = (self.cache.clone(), self.registry.clone());
         Box::pin(async move {
-            let bytes = blocking::unblock(move || media::load(&cache, &url, &registry)).await?;
-            Ok(Response::new(AsyncBody::from_bytes(bytes.into())))
+            let found = blocking::unblock(move || media::picture(&cache, &url, &registry)).await?;
+            // One the server lacks is a 404, which `img` takes as an answer, not an error.
+            Ok(match found {
+                Some(bytes) => Response::new(AsyncBody::from_bytes(bytes.into())),
+                None => Response::builder().status(StatusCode::NOT_FOUND).body(AsyncBody::empty())?,
+            })
         })
     }
 }

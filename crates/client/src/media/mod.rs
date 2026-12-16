@@ -115,10 +115,12 @@ impl<T> Fetched<T> {
 
 /// `url`'s bytes (blocking).
 pub fn load(cache: &Path, url: &str, registry: &Registry) -> Result<Vec<u8>> {
-    match get(cache, url, &ABSENT, registry)? {
-        Some(bytes) => Ok(bytes),
-        None => bail!("{} does not exist", safe_url(url)),
-    }
+    picture(cache, url, registry)?.ok_or_else(|| anyhow!("{} does not exist", safe_url(url)))
+}
+
+/// `url`'s bytes, `None` when the server lacks it (blocking).
+pub fn picture(cache: &Path, url: &str, registry: &Registry) -> Result<Option<Vec<u8>>> {
+    get(cache, url, &ABSENT, registry)
 }
 
 /// A tile's bytes (blocking).
