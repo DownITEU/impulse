@@ -152,6 +152,15 @@ impl Game {
         Some(&self.install.as_ref()?.install)
     }
 
+    fn launcher_install(&self) -> Option<&Found> {
+        [&self.install, &self.other].into_iter().flatten().find(|found| !found.install.origin.is_picked())
+    }
+
+    fn launcher_ids(&self) -> impl Iterator<Item = (&model::Game, &StoreId)> + Clone {
+        let pair = self.record.as_deref().zip(self.launcher_install());
+        pair.into_iter().flat_map(|(record, found)| store_ids(found).map(move |id| (record, id)))
+    }
+
     /// The records its installs are.
     fn matches(&self) -> impl Iterator<Item = &Match> {
         [&self.install, &self.other].into_iter().flatten().flat_map(|found| &found.matches)
@@ -379,7 +388,8 @@ impl Library {
         let with: Vec<usize> = (0..self.catalog.len()).filter(|&at| self.catalog[at].trainer.is_some()).collect();
         let mut order: Vec<usize> =
             titles::likeness(&game.name, with.iter().map(|&at| self.catalog[at].name.as_str())).into_iter().map(|at| with[at]).collect();
-        let same = one_install(game);
+        let ids = game.launcher_ids();
+        let same = |record: &model::Game| ids.clone().any(|(own, id)| launchers::same_install(record, own, id));
         let group = |record: &model::Game| {
             if game.record.as_deref().is_some_and(|own| title(own) == title(record)) {
                 0
@@ -391,15 +401,6 @@ impl Library {
         };
         order.sort_by_key(|&at| group(&self.catalog[at]));
         order
-    }
-}
-
-/// Whether a record is one install with `game`'s launcher install: the scan listed `game` for it.
-fn one_install(game: &Game) -> impl Fn(&model::Game) -> bool + '_ {
-    let launcher = [&game.install, &game.other].into_iter().flatten().find(|found| !found.install.origin.is_picked());
-    move |record| {
-        let own = game.record.as_deref().zip(launcher);
-        own.is_some_and(|(own, found)| store_ids(found).any(|id| launchers::same_install(record, own, id)))
     }
 }
 

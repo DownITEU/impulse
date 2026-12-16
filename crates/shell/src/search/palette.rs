@@ -1,25 +1,25 @@
 //! The search's dialog: its field, the providers' groups before anything is typed, then their rows ranked as one.
 
 use client::search::rank;
-use gpui_kit::{AnyElement, App, Context, IntoElement, Render, SharedString, Window, div, prelude::*};
-use tweak_ui::widgets::{DialogHandle, Press, dialog};
+use gpui_kit::{App, Context, IntoElement, Render, SharedString, Window, prelude::*};
+use tweak_ui::widgets::{DialogHandle, Press};
 
 use super::{Item, Provider};
 use crate::ui::{
     choices::{Filter, area, body, choice, grouped, tags},
-    dialog::{Kept, headed, show},
+    dialog::{Kept, listed, show},
     key,
     text::t,
 };
 
 pub struct Search {
     providers: Vec<Box<dyn Provider>>,
-    /// What the last dialog listed: it stays for the card's exit, and the next one replaces it.
-    open: Option<Open>,
     dialog: Option<DialogHandle>,
 }
 
+/// Each card owns its results until its exit ends, even if another opens first.
 struct Open {
+    dialog: Option<DialogHandle>,
     items: Vec<Item>,
     /// Before anything is typed: the groups' rows in order, by index into `items`, and each head at its first row.
     start: Vec<usize>,
@@ -30,11 +30,7 @@ struct Open {
 impl Search {
     /// `providers`, in the order their groups show.
     pub fn new(providers: Vec<Box<dyn Provider>>) -> Self {
-        Self { providers, open: None, dialog: None }
-    }
-
-    pub fn is_open(&self, cx: &App) -> bool {
-        self.dialog.is_open(cx)
+        Self { providers, dialog: None }
     }
 
     /// Opens the search, every provider asked anew.
@@ -48,52 +44,51 @@ impl Search {
             }
             items.extend(found.items);
         }
-        let filter = Filter::new(key::PICKER_FIND_FILTER, Self::filter_mut, Self::refilter, Self::choose, window, cx);
-        self.open = Some(Open { items, start, heads, filter });
-        self.dialog.close(window, cx);
-        let body = cx.entity();
-        let opened = dialog(t(cx, key::PICKER_FIND_TITLE), move |handle, _, cx| {
-            headed(t(cx, key::PICKER_FIND_TITLE), 520., Some(handle), body.clone(), cx)
+        self.dismiss(window, cx);
+        let view = cx.new(|cx| {
+            let filter = Filter::new(key::PICKER_FIND_FILTER, Open::filter_mut, Open::refilter, Open::choose, window, cx);
+            Open { dialog: None, items, start, heads, filter }
         });
-        self.dialog = show(opened, window, cx);
-        // After the dialog took the focus for its card.
-        if let Some(open) = &self.open {
+        self.dialog = show(listed(key::PICKER_FIND_TITLE, 520., view.clone(), cx), window, cx);
+        view.update(cx, |open, cx| {
+            open.dialog = self.dialog.clone();
             open.filter.focus(window, cx);
-        }
-        self.refilter(cx);
+            open.refilter(cx);
+        });
     }
 
     pub fn dismiss(&mut self, window: &mut Window, cx: &mut App) {
         self.dialog.close(window, cx);
     }
+}
 
+impl Open {
     fn filter_mut(&mut self) -> Option<&mut Filter> {
-        self.open.as_mut().map(|open| &mut open.filter)
+        Some(&mut self.filter)
     }
 
     fn refilter(&mut self, cx: &mut Context<Self>) {
-        let Some(open) = &mut self.open else { return };
-        let query = open.filter.query(cx);
+        let query = self.filter.query(cx);
         let rows = match query.is_empty() {
-            true => open.start.clone(),
-            false => rank(&open.items, &query, |item| (&item.search, &item.english, item.tier as u8)),
+            true => self.start.clone(),
+            false => rank(&self.items, &query, |item| (&item.search, &item.english, item.tier as u8)),
         };
-        open.filter.show(rows);
+        self.filter.show(rows);
         cx.notify();
     }
 
-    /// `index`: into the items.
     fn choose(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let run = self.open.as_ref().filter(|_| self.is_open(cx)).and_then(|open| open.items.get(index)).map(|item| item.run.clone());
-        if let Some(run) = run {
-            self.dismiss(window, cx);
-            run(window, cx);
+        if self.dialog.is_open(cx)
+            && let Some(item) = self.items.get(index)
+        {
+            self.dialog.close(window, cx);
+            (item.run)(window, cx);
         }
     }
 }
 
-impl Open {
-    fn body(&self, cx: &Context<Search>) -> AnyElement {
+impl Render for Open {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let blank = self.filter.query(cx).is_empty();
         let heads: &[(usize, SharedString)] = if blank { &self.heads } else { &[] };
         let rows = self
@@ -112,18 +107,9 @@ impl Open {
             .collect();
         let title = t(cx, key::PICKER_FIND_TITLE);
         let at = heads.iter().map(|&(at, _)| at).collect();
-        let field = self.filter.driving(title.clone(), at, Search::filter_mut, cx);
+        let field = self.filter.driving(title.clone(), at, Self::filter_mut, cx);
         let (scroll, selected) = (&self.filter.scroll, self.filter.selected);
         let list = grouped(area("found", scroll), title, rows, heads, selected, cx);
         body(None, key::PICKER_FIND, field, list, scroll, self.filter.shown.is_empty() && !blank, cx)
-    }
-}
-
-impl Render for Search {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        match &self.open {
-            Some(open) => open.body(cx),
-            None => div().into_any_element(),
-        }
     }
 }

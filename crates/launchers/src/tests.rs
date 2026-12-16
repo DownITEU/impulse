@@ -22,6 +22,25 @@ pub(crate) fn game(id: &str, exe: Option<&str>, store_ids: &[&str]) -> Game {
 }
 
 #[test]
+fn the_index_and_install_match_ignore_only_ascii_case_in_full_store_ids() {
+    let games = [game("1", Some("game.exe"), &["epic:ns:Äpp"])];
+    let index = index_by_store_id(&games);
+    for (id, matches) in [("EPIC:NS:ÄPP", true), ("epic:ns:äpp", false), ("gog:ns:Äpp", false), ("epic:Äpp", false)] {
+        assert_eq!(index.contains_key(store_key(id).as_ref()), matches);
+        assert_eq!(same_install(&games[0], &games[0], &StoreId::parse(id).unwrap()), matches);
+    }
+}
+
+#[test]
+fn a_shared_store_id_still_needs_a_version_file_on_both_sides() {
+    let missing = game("1", None, &["gog:1"]);
+    let named = game("2", Some("game.exe"), &["gog:1"]);
+    assert!(!same_version_file(&missing, &missing));
+    assert!(!same_version_file(&missing, &named));
+    assert!(!same_version_file(&named, &missing));
+}
+
+#[test]
 fn a_game_found_by_several_launchers_takes_the_store_its_record_lists_first() {
     let base = std::env::temp_dir().join(format!("impulse-launched-{}", std::process::id()));
     // An archive as the version file: its first entry date is the build.

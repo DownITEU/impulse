@@ -1,4 +1,5 @@
 mod collections;
+mod search;
 
 use std::{env, fs, path::PathBuf, process};
 
