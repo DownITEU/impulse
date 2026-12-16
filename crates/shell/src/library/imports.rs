@@ -68,7 +68,10 @@ impl Library {
     /// again reloads nothing).
     pub(super) fn relink(&mut self, cx: &mut Context<Self>) {
         let on = self.on(cx);
-        let Some(list) = &mut self.list else { return };
+        let Some(list) = &mut self.list else {
+            cx.emit(super::TablesChanged);
+            return;
+        };
         for game in list.select(&mut self.selections, &self.imports, &on) {
             cx.emit(LibraryEvent::Retrained(game));
         }

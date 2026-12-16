@@ -1,6 +1,6 @@
 //! The trainer a game uses: its own record's, another record's or an import, one engine at a time.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use model::{EngineId, Imported, Offer, Ref};
 
@@ -46,10 +46,6 @@ pub struct Tab {
 }
 
 impl Tab {
-    pub fn holds(&self, trainer: &Ref) -> bool {
-        self.choices().any(|choice| choice.names() == trainer)
-    }
-
     /// The one in use first, then the kept.
     pub fn choices(&self) -> impl Iterator<Item = &Choice> {
         self.current.iter().chain(&self.kept)
@@ -58,14 +54,8 @@ impl Tab {
 
 /// `game`'s engine in use and what it has of each engine. The engine in use is one that is on: the chosen one, else its
 /// own trainer's, else the first with a trainer, else the first.
-pub(super) fn resolve(
-    game: &Game,
-    chosen: Chosen,
-    on: &[EngineId],
-    catalog: &[model::Game],
-    imports: &[Imported],
-) -> (Option<EngineId>, Vec<Tab>) {
-    let find = |id: &Ref| choice(catalog, imports, id);
+pub(super) fn resolve(game: &Game, chosen: Chosen, on: &[EngineId], choices: &Choices) -> (Option<EngineId>, Vec<Tab>) {
+    let find = |id: &Ref| choices.get(id);
     let mut tabs: Vec<Tab> = chosen
         .engines
         .into_iter()
@@ -96,8 +86,45 @@ pub(super) fn resolve(
     (engine, tabs)
 }
 
-/// The trainer `id` names (`Choice::names`): a catalog record's, else an import's.
-pub(super) fn choice(catalog: &[model::Game], imports: &[Imported], id: &Ref) -> Option<Choice> {
-    let record = catalog.iter().find(|record| record.id == *id && record.trainer.is_some());
-    record.map_or_else(|| imports.iter().find(|imported| imported.offer.id == *id).map(Choice::imported), Choice::record)
+impl Game {
+    pub(super) fn trainer_ids(&self) -> impl Iterator<Item = &Ref> {
+        self.tabs.iter().flat_map(Tab::choices).map(Choice::names)
+    }
+}
+
+enum Listed<'a> {
+    Record(&'a model::Game),
+    Import(&'a Imported),
+}
+
+pub(super) struct Choices<'a>(HashMap<Ref, Option<Listed<'a>>>);
+
+impl Choices<'_> {
+    pub(super) fn get(&self, id: &Ref) -> Option<Choice> {
+        match self.0.get(id)?.as_ref()? {
+            Listed::Record(record) => Choice::record(record),
+            Listed::Import(imported) => Some(Choice::imported(imported)),
+        }
+    }
+}
+
+/// Only requested choices, first trainer-bearing record before first import.
+pub(super) fn lookup<'a, 'id>(catalog: &'a [model::Game], imports: &'a [Imported], ids: impl Iterator<Item = &'id Ref>) -> Choices<'a> {
+    let mut choices: HashMap<_, _> = ids.map(|id| (id.clone(), None)).collect();
+    let mut missing = choices.len();
+    if missing == 0 {
+        return Choices(choices);
+    }
+    let records = catalog.iter().filter(|game| game.trainer.is_some()).map(|game| (&game.id, Listed::Record(game)));
+    let tables = imports.iter().map(|table| (&table.offer.id, Listed::Import(table)));
+    for (id, listed) in records.chain(tables) {
+        if let Some(slot @ None) = choices.get_mut(id) {
+            *slot = Some(listed);
+            missing -= 1;
+            if missing == 0 {
+                break;
+            }
+        }
+    }
+    Choices(choices)
 }

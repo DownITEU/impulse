@@ -125,6 +125,23 @@ fn a_commit_moves_the_draft_in_tells_watchers_and_frees_the_old_files() {
 }
 
 #[test]
+fn deletion_confirms_the_file_not_its_trust_setting() {
+    let (index, root) = staged("index-delete-changed");
+    let before = index.get("a").unwrap().offered();
+    index.commit("a", "r1", "r3", None).unwrap();
+    for revision in [Some(before.as_str()), None] {
+        let failure = Failure::from(index.remove("a", revision).unwrap_err());
+        assert_eq!(failure.message, Some(app_text(TRUST_CHANGED)));
+        assert_eq!(index.text("r3").unwrap(), "three");
+    }
+    let trusted = index.trust("a", "r3", true).unwrap();
+    assert_ne!(trusted.offered(), "r3");
+    index.remove("a", Some("r3")).unwrap();
+    assert!(index.get("a").is_none());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn removing_a_table_drops_its_files_only_when_no_other_has_the_revision() {
     let root = temp("index-remove");
     let index = Index::load(&root);
@@ -133,12 +150,12 @@ fn removing_a_table_drops_its_files_only_when_no_other_has_the_revision() {
     index.state().saved.get_mut().tables.push(plain("c", "r1"));
     let mut told = block_on_stream(index.watch());
     told.next().unwrap();
-    index.remove("a").unwrap();
+    index.remove("a", Some("r1+lua")).unwrap();
     assert_eq!(told.next().unwrap().len(), 1);
     assert_eq!(index.text("r1").unwrap(), "one", "c still has it");
-    index.remove("c").unwrap();
+    index.remove("c", Some("r1")).unwrap();
     assert!(index.text("r1").is_err() && index.records("r1").is_none());
-    index.remove("c").unwrap();
+    index.remove("c", Some("r1")).unwrap();
     fs::remove_dir_all(root).unwrap();
 }
 

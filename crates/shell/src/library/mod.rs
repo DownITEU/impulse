@@ -124,7 +124,12 @@ impl EventEmitter<LibraryEvent> for Library {}
 struct RowsChanged;
 impl EventEmitter<RowsChanged> for Library {}
 
+/// Imports may arrive before the first scan. A kept tab can change without a trainer reload.
+struct TablesChanged;
+impl EventEmitter<TablesChanged> for Library {}
+
 fn rows_changed(cx: &mut Context<Library>) {
+    cx.emit(TablesChanged);
     cx.emit(RowsChanged);
     cx.notify();
 }

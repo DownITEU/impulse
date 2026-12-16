@@ -97,9 +97,9 @@ impl model::Imports for Tables {
             .boxed()
     }
 
-    fn delete(&self, id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
-        let (index, id) = (self.index.clone(), id.id().to_owned());
-        async move { unblock(move || index.remove(&id)).await.map_err(|e| crate::failed("table delete", e)) }.boxed()
+    fn delete(&self, offer: &Offer) -> BoxFuture<'static, Result<(), Failure>> {
+        let (index, id, revision) = (self.index.clone(), offer.id.id().to_owned(), offer.revision.clone());
+        async move { unblock(move || index.remove(&id, revision.as_deref())).await.map_err(|e| crate::failed("table delete", e)) }.boxed()
     }
 
     fn trust(&self, id: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {

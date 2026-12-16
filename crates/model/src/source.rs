@@ -90,8 +90,8 @@ pub trait Imports: Source {
     fn replace(&self, _draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
-    /// Forgets `id` and the copy of its file.
-    fn delete(&self, _id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
+    /// Removes the import and its managed copy only if the file revision matches `offer`.
+    fn delete(&self, _offer: &Offer) -> BoxFuture<'static, Result<(), Failure>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
     /// The user's answer to `id`'s code (`Imported::code`) as of `revision`, the offer's they saw: refused once the

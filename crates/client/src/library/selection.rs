@@ -226,10 +226,13 @@ impl Selections {
         });
     }
 
-    /// Gives each older build's link the engine of the trainer `listed` finds for it; saved when one resolves.
-    pub fn resolve(&mut self, listed: impl Fn(&Ref) -> Option<Choice>) {
-        let pending = self.0.games.iter().filter_map(|(game, selection)| Some((game, Ref::parse(selection.legacy.as_deref()?)?)));
-        let found: Vec<(GameId, Choice)> = pending.filter_map(|(game, link)| Some((game.clone(), listed(&link)?))).collect();
+    /// An older build's links include games missing from the current scan.
+    pub(super) fn resolve(&mut self, catalog: &[model::Game], imports: &[model::Imported]) {
+        let pending: Vec<_> =
+            self.0.games.iter().filter_map(|(game, selection)| Some((game, Ref::parse(selection.legacy.as_deref()?)?))).collect();
+        let listed = super::choice::lookup(catalog, imports, pending.iter().map(|(_, link)| link));
+        let found: Vec<(GameId, Choice)> =
+            pending.into_iter().filter_map(|(game, link)| Some((game.clone(), listed.get(&link)?))).collect();
         if !found.is_empty() {
             self.0.edit(|file| {
                 for (game, choice) in &found {
@@ -328,7 +331,9 @@ mod tests {
         let mut selections = Selections::load(&paths);
         assert_eq!(selections.in_use(&record), Ref::parse("wand:2"), "pending, already in use");
         assert!(!paths.selection().exists(), "nothing saved before a change");
-        selections.resolve(|link| (link.id() == "2").then(|| choice("wand:2", "wand", Some("wand:2"))));
+        let mut listed = super::super::tests::record("wand:2", "t", "steam:2", Some(&[1]));
+        listed.trainer.as_mut().unwrap().engine = model::EngineId::new("wand").unwrap();
+        selections.resolve(&[listed], &[]);
         selections.moved(|key| (key == &record).then(|| GameId::parse("store:steam:9@c:\\h").unwrap()));
         let saved = std::fs::read_to_string(paths.selection()).unwrap();
         assert!(saved.contains(r#""wand": "wand:2""#) && saved.contains(r#""legacy": "tables:a""#), "{saved}");

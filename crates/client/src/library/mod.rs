@@ -354,16 +354,18 @@ impl Library {
     /// Gives each game the engine and trainer `selections` chose of the engines `on`, an older build's link taking its
     /// engine once its trainer is listed. The games whose trainer copy changed (`Stamp`).
     pub fn select(&mut self, selections: &mut Selections, imports: &[Imported], on: &[EngineId]) -> Vec<GameId> {
-        selections.resolve(|link| choice::choice(&self.catalog, imports, link));
+        selections.resolve(&self.catalog, imports);
         self.relink(|game| selections.chosen(game), imports, on)
     }
 
     /// Gives each game what `chosen` names (`choice::resolve`).
     fn relink(&mut self, chosen: impl Fn(&GameId) -> Chosen, imports: &[Imported], on: &[EngineId]) -> Vec<GameId> {
-        let catalog = &self.catalog;
+        let selections: Vec<_> = self.games.iter().map(|game| chosen(&game.id)).collect();
+        let ids = selections.iter().flat_map(|selection| &selection.engines).flat_map(|(_, current, kept)| current.iter().chain(kept));
+        let find = choice::lookup(&self.catalog, imports, ids);
         let mut changed = Vec::new();
-        for game in &mut self.games {
-            let (engine, tabs) = choice::resolve(game, chosen(&game.id), on, catalog, imports);
+        for (game, selection) in self.games.iter_mut().zip(selections) {
+            let (engine, tabs) = choice::resolve(game, selection, on, &find);
             if (&engine, &tabs) != (&game.engine, &game.tabs) {
                 let game = Arc::make_mut(game);
                 let was = game.stamp.clone();
@@ -379,7 +381,22 @@ impl Library {
 
     /// The games that keep `trainer` (`Choice::names`), in use or not.
     pub fn keeping<'a>(&'a self, trainer: &'a Ref) -> impl Iterator<Item = &'a Arc<Game>> {
-        self.games.iter().filter(move |game| game.tabs.iter().any(|tab| tab.holds(trainer)))
+        self.games.iter().filter(move |game| game.trainer_ids().any(|id| id == trainer))
+    }
+
+    /// `keeping` for many trainers in one pass, in library order.
+    pub fn keeping_many<'a>(&'a self, trainers: impl IntoIterator<Item = &'a Ref>) -> HashMap<&'a Ref, Vec<&'a Game>> {
+        let mut groups: HashMap<_, Vec<&Game>> = trainers.into_iter().map(|id| (id, Vec::new())).collect();
+        for game in &self.games {
+            for id in game.trainer_ids() {
+                if let Some(group) = groups.get_mut(id)
+                    && group.last().is_none_or(|last| !std::ptr::eq(*last, game.as_ref()))
+                {
+                    group.push(game);
+                }
+            }
+        }
+        groups
     }
 
     /// The catalog's records with a trainer, by index, in the trainer picker's order: `game`'s title first, then the

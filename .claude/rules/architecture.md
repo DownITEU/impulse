@@ -17,6 +17,14 @@
 - Operations on a game's process go in `agent`, with data in and data out; Win32 calls go in a leaf crate behind a data-only interface.
 - Every file the app keeps is written through `disk::replace` (or `disk::stage`); a missing or damaged file means the defaults, one of another version is left as it is. A `Stored<T>` at a path named in `client::storage::Paths`.
 
+## Large collections
+
+- Before building a list, search or map, name its size limit, what runs per data change and what runs per frame. Assume thousands of items for user or remote data, including map markers and online `.CT` results.
+- Build only the viewport plus bounded neighbors. Cull markers before icon work. Clipping and a growing Show More prefix do not bound layout. Keep focus, selection and actions tied to stable IDs across recycling and reordering.
+- Filter, rank, join and count when their inputs change, never on scroll or hover. Index repeated lookups instead of scanning once per item. Totals and bulk actions cover all matches, not just mounted rows.
+- Page remote results where supported. Drop stale replies on a new query. Keep media, editors and caches scoped to their use; closing a view releases its large projections.
+- Check with thousands of synthetic items. At a fixed viewport, count builds and full passes, not milliseconds in CI. One representative release comparison is enough for a clear win. Aim for 120 FPS (8.33 ms for the whole frame); CPU time alone is not FPS.
+
 ## Standing goals
 
 - Local first: the disk copy shows first, the network only refreshes it; nothing is downloaded ahead for a game the user did not open.

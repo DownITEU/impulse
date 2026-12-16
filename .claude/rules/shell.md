@@ -30,7 +30,8 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 ## Traps
 - `Page` and its `Pane` are drawn cached: an entity they read must be observed; a changed global reaches them only through `cx.refresh_windows()`.
 - A view's notify redraws every view above it; a child not drawn `cached` is made again with its parent; a cached view's box is the style given to `cached` alone.
-- A scrollbar clips but still lays out every child on scroll. For unbounded lists, build only the requested range and keep filtering and sorting off the redraw path. A virtual list may request a row just to measure it.
+- For a list with its own viewport, use `uniform_list` for equal heights or `v_virtual_list` for known mixed heights. A range callback may run just for measurement. Never assume a fixed height for wrapping text or editors.
+- Inside a scrolling page, use `rows().uniform` for fixed-height rows so the page owns scrolling and keyboard reveal. `window.use_keyed_state` drops a projection on unmount; key it by data revision.
 - A dialog can still draw after `on_close`. Give each opening its own body entity for large result sets so the card releases them after exit and old callbacks cannot act on new rows.
 - A view that reads an entity in `render` is redrawn on its every notify, hovers included (the fork's `Frame::readers`): the pane copies the sidebar's width through an observer.
 - The cheat list's menu, flash and editor hold an index: `CheatList::drop_state` on any trainer or game change.
