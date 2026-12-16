@@ -16,14 +16,45 @@ pub use layer::Flags;
 pub use numpad::Adapted;
 pub use wire::{VERSION as WIRE, readable};
 
-use self::layer::{Kept, Layer, Record, Saved, slot_key};
+use self::layer::{Kept, Layer, Record, Saved, Valued, slot_key};
 use crate::storage::{Paths, Stored, stamp};
 
 /// A hotkey of the app's or of a trainer's cheat. An id, not an index: a newer cheat list may arrive meanwhile.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Target {
     Global(Global),
-    Cheat { trainer: Ref, cheat: String, slot: usize },
+    /// One of the trainer's own slots (`Kind::slots`).
+    Cheat {
+        trainer: Ref,
+        cheat: String,
+        slot: usize,
+    },
+    /// A value key the user added (`ValueKey::id`).
+    Value {
+        trainer: Ref,
+        cheat: String,
+        id: u64,
+    },
+}
+
+impl Target {
+    /// The trainer of a cheat's key.
+    pub fn trainer(&self) -> Option<&Ref> {
+        match self {
+            Self::Global(_) => None,
+            Self::Cheat { trainer, .. } | Self::Value { trainer, .. } => Some(trainer),
+        }
+    }
+}
+
+/// A key that sets its cheat to `value`; pressed again at it, back to the value before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ValueKey {
+    pub id: u64,
+    pub value: f64,
+    pub chord: Option<Chord>,
+    /// The press is hidden from the game.
+    pub block: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,9 +128,57 @@ impl Store {
         }
     }
 
-    /// Hides a press of the cheat's `slot` from the game, or lets it through.
-    pub fn set_blocks(&mut self, trainer: &Ref, cheat: &str, slot: usize, block: bool) {
-        self.set_flags(trainer, cheat, slot, |flags| flags.block = block);
+    /// The cheat's value keys, oldest first.
+    pub fn value_keys(&self, trainer: &Ref, cheat: &str) -> Vec<ValueKey> {
+        let Some(layer) = self.saved.trainers.get(trainer) else { return Vec::new() };
+        let keys = layer.valued(cheat, self.saved.trainers_since);
+        keys.filter_map(|(id, valued)| {
+            let chord = valued.keys.as_deref().and_then(Chord::from_vks);
+            Some(ValueKey { id, value: valued.value?, chord, block: valued.block })
+        })
+        .collect()
+    }
+
+    /// A new value key of the cheat, unbound.
+    pub fn add_value(&mut self, trainer: &Ref, cheat: &str, value: f64) -> Target {
+        let id = self.stamp();
+        let valued = Valued { value: Some(value), keys: None, block: false, at: id };
+        self.saved.edit(|saved| {
+            let layer = saved.trainers.entry(trainer.clone()).or_default();
+            layer.values.entry(cheat.to_owned()).or_default().insert(id, valued);
+        });
+        Target::Value { trainer: trainer.clone(), cheat: cheat.to_owned(), id }
+    }
+
+    pub fn remove_value(&mut self, target: &Target) {
+        self.edit_value(target, |valued| valued.value = None);
+    }
+
+    /// Changes a value key in force, stamped anew; `false` when it is gone.
+    fn edit_value(&mut self, target: &Target, change: impl FnOnce(&mut Valued)) -> bool {
+        let Target::Value { trainer, cheat, id } = target else { return false };
+        let floor = self.saved.trainers_since;
+        let layer = self.saved.trainers.get(trainer);
+        let Some(mut valued) = layer.and_then(|layer| layer.valued(cheat, floor).find(|(at, _)| at == id)).map(|(_, kept)| kept.clone())
+        else {
+            return false;
+        };
+        change(&mut valued);
+        valued.at = self.stamp();
+        self.saved.edit(|saved| {
+            let layer = saved.trainers.entry(trainer.clone()).or_default();
+            layer.values.entry(cheat.clone()).or_default().insert(*id, valued);
+        });
+        true
+    }
+
+    /// Hides a press of `target`, a cheat's key, from the game, or lets it through.
+    pub fn set_blocks(&mut self, target: &Target, block: bool) {
+        match target {
+            Target::Cheat { trainer, cheat, slot } => self.set_flags(trainer, cheat, *slot, |flags| flags.block = block),
+            Target::Value { .. } => drop(self.edit_value(target, |valued| valued.block = block)),
+            Target::Global(_) => {}
+        }
     }
 
     /// Makes the cheat on only while its `slot`'s key is held, or a toggle again.
@@ -124,8 +203,16 @@ impl Store {
 
     /// Binds `choice` to `target`; `false` when refused: an app's key takes a modifier and one key, and the overlay's
     /// own is never unbound.
+    /// A value key has no default: `Default` unbinds it too.
     pub fn choose(&mut self, target: &Target, choice: Choice) -> bool {
         let vks = |vks: &mut dyn Iterator<Item = u8>| Kept::Bound(vks.map(u16::from).collect());
+        if let Target::Value { .. } = target {
+            let keys = match choice {
+                Choice::Bound(chord) => Some(chord.vks().map(u16::from).collect()),
+                Choice::Unbound | Choice::Default => None,
+            };
+            return self.edit_value(target, |valued| valued.keys = keys);
+        }
         let keys = match (target, choice) {
             (_, Choice::Default) => Kept::Base,
             (Target::Global(global), Choice::Unbound) if global.required() => return false,
@@ -134,13 +221,14 @@ impl Store {
                 Some(key) => vks(&mut key.vks()),
                 None => return false,
             },
-            (Target::Cheat { .. }, Choice::Bound(chord)) => vks(&mut chord.vks()),
+            (_, Choice::Bound(chord)) => vks(&mut chord.vks()),
         };
         let at = self.stamp();
         self.saved.edit(|saved| {
             let (layer, slot) = match target {
                 Target::Global(global) => (&mut saved.global, global.name().to_owned()),
                 Target::Cheat { trainer, cheat, slot } => (saved.trainers.entry(trainer.clone()).or_default(), slot_key(cheat, *slot)),
+                Target::Value { .. } => return,
             };
             layer.slots.insert(slot, Record { keys, at });
         });

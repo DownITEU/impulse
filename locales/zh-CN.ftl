@@ -426,6 +426,11 @@ hotkeys-reset-app = 重置应用快捷键
 hotkeys-reset-app-ask = 所有应用快捷键都将恢复为默认设置。
 hotkeys-unset-app = 解除应用快捷键绑定
 hotkeys-unset-app-ask = 除悬浮窗自身的快捷键外，其他应用快捷键都将解除绑定。
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

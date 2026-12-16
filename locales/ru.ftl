@@ -504,6 +504,11 @@ hotkeys-reset-app = Сбросить хоткеи приложения
 hotkeys-reset-app-ask = Все хоткеи приложения вернутся к значениям по умолчанию.
 hotkeys-unset-app = Снять хоткеи приложения
 hotkeys-unset-app-ask = Все хоткеи приложения будут сняты, кроме хоткея самого оверлея.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

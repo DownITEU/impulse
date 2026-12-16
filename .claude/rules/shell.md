@@ -34,7 +34,8 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - Inside a scrolling page, use `rows().uniform` for fixed-height rows or `ListBox::windowed` with cached offsets for options of known heights. The page owns scrolling and keyboard reveal. `window.use_keyed_state` drops a projection on unmount; key it by data revision.
 - A dialog can still draw after `on_close`. Give each opening its own body entity for large result sets so the card releases them after exit and old callbacks cannot act on new rows.
 - A view that reads an entity in `render` is redrawn on its every notify, hovers included (the fork's `Frame::readers`): the pane copies the sidebar's width through an observer.
-- The cheat list's menu, flash and editor hold an index: `CheatList::drop_state` on any trainer or game change.
+- Use `rows().measured` for wrapping controls. Pass the host's scroll handle, a revision of row order, sorted tab rows and open anchors. Heights are estimates until mounted.
+- The cheat list's menu, flash and editor hold an index: `CheatList::drop_state` on any trainer or game change. Keep drafts with `Printed`, never submit on eviction. Readouts do not change the outline; folds and hidden sections can change it without a `TrainerEvent`.
 - `reload` (caches cleared) stops the run first.
 - `keycap` and `clipped` cut text only inside a parent with `min_w_0`.
 - A key no element binds reaches only the window root, when nothing has the focus.
@@ -46,3 +47,5 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - `Trainers` loads the open game's trainer only: the API cuts a client off after about ten trainer requests.
 - Every header control calls `occlude()`: GPUI picks the window control area by the first hitbox.
 - Quit drops the tray icon first (quitting skips drops), stops a live trainer, then quits on `Ended` or after 5 s.
+- A value the trainer sets by itself is shown only, never the sheet's: a number off its rest is live, so RESET would send it back to 0. The HUD shows it too; only the page asks a source to read.
+- Value keys latch, never hold: a held value would owe a release across rebinds and could be saved as the next run's start.

@@ -439,6 +439,11 @@ hotkeys-reset-app = รีเซ็ตปุ่มลัดของแอป
 hotkeys-reset-app-ask = ปุ่มลัดของแอปทั้งหมดจะกลับไปเป็นค่าเริ่มต้น
 hotkeys-unset-app = ถอดปุ่มลัดของแอป
 hotkeys-unset-app-ask = ถอดปุ่มลัดของแอปทั้งหมด ยกเว้นปุ่มเปิดโอเวอร์เลย์
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

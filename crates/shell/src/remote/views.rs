@@ -225,10 +225,10 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
         let line = match line {
             Line::Section { id, first, .. } => {
                 let name = if id == PINNED { t(cx, key::CHEATS_PINNED) } else { section(&sheet.cheats()[first], cx) };
-                sections.push(Section { key: id.to_owned(), name: name.to_string(), pinned: id == PINNED, lines: Vec::new() });
+                sections.push(Section { pinned: id == PINNED, key: id, name: name.to_string(), lines: Vec::new() });
                 continue;
             }
-            Line::Group { id, name, level, .. } => api::Line::Group { key: id.to_owned(), name: name.to_owned(), level: index(level) },
+            Line::Group { id, name, level, .. } => api::Line::Group { key: id, name, level: index(level) },
             Line::Unsupported { id, level, rows, .. } => {
                 let said: Vec<_> =
                     rows.iter().filter_map(|&at| sheet.cheats()[at].shown.unsupported.as_ref()).map(|said| text(cx, said)).collect();

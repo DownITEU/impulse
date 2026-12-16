@@ -478,6 +478,11 @@ hotkeys-reset-app = App-Hotkeys zurücksetzen
 hotkeys-reset-app-ask = Alle App-Hotkeys werden auf ihre Standardwerte zurückgesetzt.
 hotkeys-unset-app = App-Hotkeys entfernen
 hotkeys-unset-app-ask = Außer dem Overlay-Hotkey bleibt kein App-Hotkey belegt.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

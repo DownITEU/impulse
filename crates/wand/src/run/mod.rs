@@ -153,6 +153,7 @@ impl Attach for Prepared {
                     Event::Log(text) if text.contains("wm_coord_") => None,
                     Event::Log(text) => Some(model::Event::Log(text)),
                     Event::Status(text) => Some(model::Event::Status(text)),
+                    Event::Value { name, value, .. } if !name.starts_with("wm_") => Some(model::Event::Value { key: name, value }),
                     _ => None,
                 }
             });

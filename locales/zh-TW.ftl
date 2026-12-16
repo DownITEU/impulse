@@ -426,6 +426,11 @@ hotkeys-reset-app = 重設應用程式快捷鍵
 hotkeys-reset-app-ask = 所有應用程式快捷鍵都會恢復為預設值。
 hotkeys-unset-app = 解除應用程式快捷鍵
 hotkeys-unset-app-ask = 除重疊介面本身的按鍵外，其餘應用程式快捷鍵都將解除綁定。
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

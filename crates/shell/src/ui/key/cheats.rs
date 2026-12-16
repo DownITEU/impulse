@@ -113,6 +113,11 @@ pub const HOTKEYS_RESET_APP: Key = Key("hotkeys-reset-app");
 pub const HOTKEYS_RESET_APP_ASK: Key = Key("hotkeys-reset-app-ask");
 pub const HOTKEYS_UNSET_APP: Key = Key("hotkeys-unset-app");
 pub const HOTKEYS_UNSET_APP_ASK: Key = Key("hotkeys-unset-app-ask");
+pub const HOTKEYS_BUTTON: Key = Key("hotkeys-button");
+pub const HOTKEYS_SET_TO: Key = Key("hotkeys-set-to");
+pub const HOTKEYS_ADD_VALUE: Key = Key("hotkeys-add-value");
+pub const HOTKEYS_REMOVE: Key = Key("hotkeys-remove");
+pub const HOTKEYS_BIND_HINT_VALUE: Key = Key("hotkeys-bind-hint-value");
 
 pub const TRAINER_NONE: Key = Key("trainer-none");
 pub const TRAINER_MODS: Key = Key("trainer-mods");

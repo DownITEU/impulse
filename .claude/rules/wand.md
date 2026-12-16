@@ -35,3 +35,5 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, 
 - A real Wand install wins over our copy of the trainer files, which is never saved as a choice; only the newest copy is kept, renamed in place once every file is signed. WebView2's installer is kept under Wine only.
 - The session is client `infinity`'s, Wand's own: another client's token gets no trainers. `log_in` is Wand's own form (`app_password`, a Turnstile token); that session is ours, kept and refreshed.
 - Account maps' pictures and clips are not taken; the session's token is never kept.
+- A cheat's variable is Wand's: our write kept before it is sent, the trainer's reports over it in the stream's order; an activation answered `Changed` with a report of 0 before its verdict is refused (Wand's value error), because the trainer put it back.
+- Only a cheat with `flags & 1` comes back at the next run (Wand's `SupportsActivateOnLoad`), because Wand restores no other.

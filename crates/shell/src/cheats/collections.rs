@@ -62,16 +62,12 @@ fn listed(key: &str) -> (&'static str, Icon) {
 }
 
 impl CheatList {
-    pub(super) fn collections_bar(&self, game: &GameId, sheet: &Sheet, running: bool, cx: &Context<Self>) -> Div {
+    pub(super) fn collections_bar(&self, game: &GameId, shown: &super::shown::Shown, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let collections = &self.trainers.read(cx).trainer_profile(game).collections;
-        // A new one is made of the mods that are on.
-        let addable = running && sheet.active() > 0 && collections.len() < COLLECTIONS_LIMIT;
+        let addable = shown.active && collections.len() < COLLECTIONS_LIMIT;
         let add_tip = t(cx, key::CHEATS_COLLECT_TIP);
-        let chips = collections
-            .iter()
-            .enumerate()
-            .map(|(at, collection)| self.chip(at, collection, running, running && sheet.holds(&collection.mods), cx));
+        let chips = collections.iter().enumerate().map(|(at, collection)| self.chip(at, collection, shown.running, shown.held[at], cx));
         h_flex()
             .h(px(40.))
             .flex_none()

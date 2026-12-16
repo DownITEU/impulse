@@ -177,6 +177,15 @@ pub fn day(cx: &App, secs: u64) -> Option<SharedString> {
     Some(tf(cx, key::DAY, &args))
 }
 
+/// `3`, `0.5`, `0.25`: the value's own decimals, four at most, so a field left as shown sends nothing.
+pub fn number(value: f64) -> String {
+    let text = format!("{value:.4}");
+    match text.trim_end_matches('0').trim_end_matches('.') {
+        "-0" => "0".to_owned(),
+        text => text.to_owned(),
+    }
+}
+
 /// A number as Rust prints it (`,` between thousands, `.` before decimals) with the language's marks.
 pub fn digits(cx: &App, printed: &str) -> String {
     cx.global::<Texts>().digits(printed)
@@ -284,10 +293,15 @@ fn kind(kind: FailureKind) -> Key {
 mod tests {
     use i18n::{Arg, Language};
 
-    use super::{APP, Texts, key};
+    use super::{APP, Texts, key, number};
 
     fn texts(tag: &str) -> Texts {
         Texts::new(Language::find(tag).unwrap(), &[], &[])
+    }
+
+    #[test]
+    fn a_value_prints_its_own_decimals_up_to_four() {
+        assert_eq!([3., 0.5, 0.25, -1.5, 100., 0.1 + 0.2, -0.].map(number), ["3", "0.5", "0.25", "-1.5", "100", "0.3", "0"]);
     }
 
     #[test]

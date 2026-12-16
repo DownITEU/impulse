@@ -2,30 +2,32 @@
 //! choices and the hotkeys that fire on the same press (`clash`). All go through the app's one hook (`Input`); a capture
 //! hides what it takes from every app.
 
+mod arm;
 mod caps;
 mod clash;
 mod global_cap;
 mod menu;
 mod scope;
 mod settings;
+mod values;
 
 use std::{cell::Cell, collections::HashMap, sync::Arc};
 
 use client::{
-    bindings::{Choice, Flags, Global, Scope as Keys, Store, Target},
+    bindings::{Choice, Flags, Global, Scope as Layer, Store, Target},
     library::GameId,
     storage::Paths,
-    trainer::Sheet,
+    trainer::{Keys, Sheet, settle, takes_value_keys},
 };
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{App, Context, Entity, EventEmitter, Task, Window};
 use i18n::Arg;
 use keyhook::{Outcome, Step};
-use model::{Chord, Key, Kind, Ref, Trigger};
+use model::{Chord, Key, Ref};
 use tweak_ui::widgets::{Toasts, toast};
 
 use crate::{
-    input::{Action, Bound, Input, Owner, Scope},
+    input::Input,
     library::{Library, LibraryEvent},
     run::{RunEvent, Runs},
     trainer::{TrainerEvent, Trainers},
@@ -35,7 +37,8 @@ use crate::{
     },
 };
 
-pub use caps::{caps, slot};
+use arm::Press;
+pub use caps::{caps, slot, value_cap};
 use clash::Clash;
 pub use global_cap::{GlobalCap, caption, key_text, setting};
 pub use scope::hotkeys_scope;
@@ -70,12 +73,10 @@ pub struct Hotkeys {
     clash_counts: HashMap<Ref, usize>,
     /// The keys of the sheets held that act otherwise than a plain key.
     flags: HashMap<Target, Flags>,
+    marks: values::Marks,
     /// The hotkey whose menu is open.
     menu: Option<Target>,
 }
-
-/// A chord's press for a run (`session`): its cheat, its slot, and for a held toggle on or off.
-type Press = (Arc<GameId>, usize, usize, Option<bool>);
 
 impl EventEmitter<GlobalsChanged> for Hotkeys {}
 impl EventEmitter<KeysEdited> for Hotkeys {}
@@ -103,12 +104,12 @@ impl Hotkeys {
                 _ => return,
             };
             let Some(sheet) = trainers.read(cx).sheet(game) else { return };
-            let (slots, trainer) = (hotkeys.slots(sheet), sheet.trainer.clone());
+            let (keys, trainer) = (hotkeys.laid(sheet), sheet.trainer.clone());
             // Its cap may be gone, and with it the click that ends the capture.
-            if matches!(hotkeys.capturing(), Some(Target::Cheat { trainer: of, .. }) if *of == trainer) {
+            if hotkeys.capturing().is_some_and(|target| target.trainer() == Some(&trainer)) {
                 hotkeys.cancel(cx);
             }
-            trainers.update(cx, |trainers, cx| trainers.bind(game, slots, cx));
+            trainers.update(cx, |trainers, cx| trainers.bind(game, keys, cx));
             hotkeys.relate(cx);
         })
         .detach();
@@ -126,23 +127,7 @@ impl Hotkeys {
         })
         .detach();
         cx.observe_global::<Texts>(Self::relate).detach();
-        let (presses, mut pressed) = mpsc::unbounded::<Press>();
-        let _presses = cx.spawn(async move |hotkeys, cx| {
-            while let Some((session, index, slot, held)) = pressed.next().await {
-                let sent = hotkeys.update(cx, |hotkeys, cx| {
-                    if !hotkeys.session.as_ref().is_some_and(|live| Arc::ptr_eq(live, &session)) {
-                        return;
-                    }
-                    hotkeys.runs.update(cx, |runs, cx| match held {
-                        Some(on) => runs.set(index, f64::from(u8::from(on)), cx),
-                        None => runs.step(index, slot, cx),
-                    });
-                });
-                if sent.is_err() {
-                    break;
-                }
-            }
-        });
+        let (presses, _presses) = arm::presses(cx);
         let mut hotkeys = Self {
             store: Store::load(paths),
             trainers,
@@ -156,15 +141,23 @@ impl Hotkeys {
             clashes: HashMap::new(),
             clash_counts: HashMap::new(),
             flags: HashMap::new(),
+            marks: HashMap::new(),
             menu: None,
         };
         hotkeys.relate(cx);
         hotkeys
     }
 
-    /// Each cheat's slots, with the user's choices laid over the source's.
-    pub fn slots(&self, sheet: &Sheet) -> Vec<Vec<Option<Chord>>> {
-        sheet.cheats().iter().map(|cheat| self.store.slots(&sheet.trainer, cheat)).collect()
+    /// Each cheat's slots, with the user's choices laid over the source's, and its value keys. A key for a value the
+    /// trainer no longer takes (an option it dropped) stays in the store but is not laid: it would set nothing.
+    fn laid(&self, sheet: &Sheet) -> Keys {
+        let cheats = sheet.cheats().iter();
+        let slots = cheats.clone().map(|cheat| self.store.slots(&sheet.trainer, cheat)).collect();
+        let values = cheats.map(|cheat| {
+            let keys = self.store.value_keys(&sheet.trainer, &cheat.id).into_iter();
+            keys.filter(|key| takes_value_keys(cheat.kind) && settle(cheat, key.value).is_some()).collect()
+        });
+        (slots, values.collect())
     }
 
     /// `global`'s key; the overlay's own always has one.
@@ -210,7 +203,7 @@ impl Hotkeys {
 
     /// Whether a key of `game`'s trainer differs from its default.
     pub fn chose(&self, game: &GameId, cx: &App) -> bool {
-        self.trainer(game, cx).is_some_and(|trainer| self.store.chose(&Keys::Trainer(trainer)))
+        self.trainer(game, cx).is_some_and(|trainer| self.store.chose(&Layer::Trainer(trainer)))
     }
 
     /// Whether a key of any trainer differs from its default.
@@ -242,27 +235,27 @@ impl Hotkeys {
     pub fn set_holds(&mut self, target: &Target, hold: bool, cx: &mut Context<Self>) {
         if let Target::Cheat { trainer, cheat, slot } = target {
             self.store.set_holds(trainer, cheat, *slot, hold);
-            self.changed(&Keys::Trainer(trainer.clone()), cx);
+            self.changed(&Layer::Trainer(trainer.clone()), cx);
         }
     }
 
     /// Hides a press of `target`, a cheat's key, from the game, or lets it through.
     pub fn set_blocks(&mut self, target: &Target, block: bool, cx: &mut Context<Self>) {
-        if let Target::Cheat { trainer, cheat, slot } = target {
-            self.store.set_blocks(trainer, cheat, *slot, block);
-            self.changed(&Keys::Trainer(trainer.clone()), cx);
+        if let Some(trainer) = target.trainer() {
+            self.store.set_blocks(target, block);
+            self.changed(&Layer::Trainer(trainer.clone()), cx);
         }
     }
 
     /// Every key of `game`'s trainer back to the trainer's own, or off (`unset`).
     pub fn renew_game(&mut self, game: &GameId, unset: bool, cx: &mut Context<Self>) {
         if let Some(trainer) = self.trainer(game, cx) {
-            self.renew(&Keys::Trainer(trainer), unset, cx);
+            self.renew(&Layer::Trainer(trainer), unset, cx);
         }
     }
 
     /// Every key of `scope` back to its default, or off (`unset`); the overlay's own keeps one.
-    pub fn renew(&mut self, scope: &Keys, unset: bool, cx: &mut Context<Self>) {
+    pub fn renew(&mut self, scope: &Layer, unset: bool, cx: &mut Context<Self>) {
         self.cancel(cx);
         match unset {
             false => self.store.reset(scope),
@@ -282,6 +275,8 @@ impl Hotkeys {
     /// Takes in the other PCs' hotkeys (`client::bindings::Store::merge`) and answers this PC's.
     pub fn merge(&mut self, documents: &[Vec<u8>], cx: &mut Context<Self>) -> anyhow::Result<Vec<u8>> {
         if self.store.merge(documents)? {
+            // The key being bound may be gone.
+            self.cancel(cx);
             cx.emit(GlobalsChanged);
             self.rebound_all(cx);
         }
@@ -302,21 +297,18 @@ impl Hotkeys {
     /// Binds `choice` to `target`; an app's key needs a modifier and one key, and the overlay's own keeps one.
     pub fn choose(&mut self, target: &Target, choice: Choice, cx: &mut Context<Self>) {
         if self.store.choose(target, choice) {
-            let scope = match target {
-                Target::Global(_) => Keys::Global,
-                Target::Cheat { trainer, .. } => Keys::Trainer(trainer.clone()),
-            };
+            let scope = target.trainer().map_or(Layer::Global, |trainer| Layer::Trainer(trainer.clone()));
             self.changed(&scope, cx);
         }
     }
 
-    fn changed(&mut self, scope: &Keys, cx: &mut Context<Self>) {
+    fn changed(&mut self, scope: &Layer, cx: &mut Context<Self>) {
         match scope {
-            Keys::Global => {
+            Layer::Global => {
                 cx.emit(GlobalsChanged);
                 self.relate(cx);
             }
-            Keys::Trainer(trainer) => self.rebound(std::slice::from_ref(trainer), cx),
+            Layer::Trainer(trainer) => self.rebound(std::slice::from_ref(trainer), cx),
         }
         cx.emit(KeysEdited);
     }
@@ -332,7 +324,7 @@ impl Hotkeys {
         let Some(sheet) = self.trainers.read(cx).sheet(game) else { return };
         let trainer = sheet.trainer.clone();
         let adapted = self.store.adapt_numpad(&trainer, sheet.cheats(), &sheet.hotkeys);
-        self.changed(&Keys::Trainer(trainer.clone()), cx);
+        self.changed(&Layer::Trainer(trainer.clone()), cx);
         let (Some(adapted), Some(toasts)) = (adapted, Toasts::of(window, cx)) else { return };
         let said = tf(cx, key::CHEATS_NUMPAD_MOVED, &[("count", Arg::Num(adapted.moved as f64))]);
         let (hotkeys, adapted) = (cx.weak_entity(), Cell::new(Some(adapted)));
@@ -341,7 +333,7 @@ impl Hotkeys {
             hotkeys
                 .update(cx, |hotkeys, cx| {
                     if let Some(trainer) = hotkeys.store.undo(adapted) {
-                        hotkeys.changed(&Keys::Trainer(trainer), cx);
+                        hotkeys.changed(&Layer::Trainer(trainer), cx);
                     }
                 })
                 .ok();
@@ -355,7 +347,7 @@ impl Hotkeys {
         let trainers = self.trainers.clone();
         trainers.update(cx, |trainers, cx| {
             for trainer in held {
-                trainers.rebind(trainer, |sheet, _| self.slots(sheet), cx);
+                trainers.rebind(trainer, |sheet, _| self.laid(sheet), cx);
             }
         });
         self.relate(cx);
@@ -378,12 +370,23 @@ impl Hotkeys {
             let flags = store.flags(trainer, cheat, slot);
             flags.any().then(|| (Target::Cheat { trainer: trainer.clone(), cheat: cheat.clone(), slot }, flags))
         });
-        self.flags = flagged.collect();
+        let blocked = sheets.iter().flat_map(|sheet| {
+            let cheats = sheet.cheats().iter().zip(&sheet.value_keys);
+            cheats.flat_map(move |(cheat, keys)| {
+                let blocked = keys.iter().filter(|key| key.block);
+                blocked.map(|key| {
+                    (
+                        Target::Value { trainer: sheet.trainer.clone(), cheat: cheat.id.clone(), id: key.id },
+                        Flags { block: true, ..Flags::default() },
+                    )
+                })
+            })
+        });
+        self.flags = flagged.chain(blocked).collect();
+        self.marks = values::marks(&self.clashes, &self.flags);
         self.clash_counts.clear();
-        for target in self.clashes.keys() {
-            if let Target::Cheat { trainer, .. } = target {
-                *self.clash_counts.entry(trainer.clone()).or_default() += 1;
-            }
+        for trainer in self.clashes.keys().filter_map(Target::trainer) {
+            *self.clash_counts.entry(trainer.clone()).or_default() += 1;
         }
         cx.notify();
     }
@@ -447,41 +450,5 @@ impl Hotkeys {
             }
         }
         cx.notify();
-    }
-
-    /// Binds the live run's hotkeys, or none when no run is live or they are off.
-    fn arm(&mut self, cx: &mut Context<Self>) {
-        cx.notify();
-        let scope = if self.store.game_only() { Scope::Game } else { Scope::Anywhere };
-        let live = self.runs.read(cx).live();
-        if self.session.as_deref() != live {
-            self.session = live.cloned().map(Arc::new);
-        }
-        let enabled = live.is_some_and(|game| self.enabled_for(game, cx));
-        let session = self.session.clone().filter(|_| enabled);
-        let held = session.and_then(|game| Some((self.trainers.read(cx).sheet(&game)?, game)));
-        let mut bound = Vec::new();
-        if let Some((sheet, game)) = &held {
-            for (index, (cheat, slots)) in sheet.cheats().iter().zip(&sheet.hotkeys).enumerate() {
-                for (slot, chord) in slots.iter().enumerate() {
-                    let Some(chord) = *chord else { continue };
-                    let flags = self.store.flags(&sheet.trainer, &cheat.id, slot);
-                    let send = |held: Option<bool>| {
-                        let (presses, game) = (self.presses.clone(), game.clone());
-                        Arc::new(move || {
-                            let _ = presses.unbounded_send((game.clone(), index, slot, held));
-                        }) as Action
-                    };
-                    // A held toggle is on from its press to its release; any other key steps its cheat.
-                    let (action, release) = match cheat.kind == Kind::Toggle && flags.hold {
-                        true => (send(Some(true)), Some(send(Some(false)))),
-                        false => (send(None), None),
-                    };
-                    bound.push(Bound { trigger: Trigger::Chord(chord), scope, hide: flags.block, action, release });
-                }
-            }
-        }
-        self.armed = held.is_some();
-        self.input.update(cx, |input, cx| input.bind(Owner::Trainer, bound, cx));
     }
 }

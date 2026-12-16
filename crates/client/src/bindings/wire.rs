@@ -11,8 +11,8 @@ use super::{
     layer::{Layer, Saved},
 };
 
-/// The wire's format: a document of a newer one is left as it is.
-pub const VERSION: u32 = 1;
+/// The wire's format: a document of a newer one is left as it is. 2: value keys.
+pub const VERSION: u32 = 2;
 
 /// Whether `document`, of this format or an older one, is one `Store::merge` takes.
 pub fn readable(document: &[u8]) -> serde_json::Result<()> {
@@ -102,6 +102,14 @@ impl Layer {
                 self.flags.insert(slot, flags);
             }
         }
+        for (cheat, keys) in other.values {
+            let ours = self.values.entry(cheat).or_default();
+            for (id, valued) in keys {
+                if ours.get(&id).is_none_or(|kept| valued.rank() > kept.rank()) {
+                    ours.insert(id, valued);
+                }
+            }
+        }
         self.prune(self.since);
     }
 
@@ -109,5 +117,9 @@ impl Layer {
     fn prune(&mut self, floor: u64) {
         self.slots.retain(|_, record| record.at > floor);
         self.flags.retain(|_, flags| flags.at > floor);
+        self.values.retain(|_, keys| {
+            keys.retain(|_, valued| valued.at > floor);
+            !keys.is_empty()
+        });
     }
 }

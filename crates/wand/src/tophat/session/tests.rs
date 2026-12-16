@@ -215,6 +215,16 @@ impl Fake {
 }
 
 #[tokio::test]
+async fn an_activation_the_trainer_reports_back_off_before_its_verdict_is_put_back() {
+    let (session, mut fake, _events) = started().await;
+    let (outcome, _) = tokio::join!(session.set_value("hp", 1.), fake.take_value(&[("hp", 0.)], 1));
+    assert_eq!(outcome.unwrap(), Outcome::PutBack);
+    // With no report of 0 before it, a changed answer stands.
+    let (outcome, _) = tokio::join!(session.set_value("hp", 1.), fake.take_value(&[], 1));
+    assert_eq!(outcome.unwrap(), Outcome::Changed);
+}
+
+#[tokio::test]
 async fn position_is_what_the_trainer_pushes_for_this_request() {
     let (session, mut fake, _events) = started().await;
     let service = async {

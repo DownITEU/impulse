@@ -12,6 +12,7 @@ pub use outline::{Line, Listing};
 pub use shelf::Shelf;
 
 use crate::{
+    bindings::ValueKey,
     library::Stamp,
     profile::{TrainerProfile, Values},
 };
@@ -34,8 +35,10 @@ pub struct Sheet {
     pub trainer: Ref,
     /// Fixed from `new`: `parents` is made from it.
     cheats: Vec<Cheat>,
-    /// By cheat, then slot: the source's bindings, with the user's choices once their owner lays them over.
+    /// By cheat, then slot: the source's bindings, with the user's choices once their owner lays them over (`lay`).
     pub hotkeys: Vec<Vec<Option<Chord>>>,
+    /// By cheat: the value keys the user added.
+    pub value_keys: Vec<Vec<ValueKey>>,
     /// What it was asked for; another stamp on the game means it is stale.
     pub stamp: Stamp,
     /// The disk copy was stale and its refresh failed: the next open asks again.
@@ -66,6 +69,9 @@ pub struct Sheet {
     pub plan: Plan,
 }
 
+/// The keys in effect, by cheat: the slots, then the value keys.
+pub type Keys = (Vec<Vec<Option<Chord>>>, Vec<Vec<ValueKey>>);
+
 /// What a hotkey does to a cheat.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
@@ -93,6 +99,7 @@ impl Sheet {
             counts,
             pinned: HashSet::new(),
             hotkeys: cheats.iter().map(slots).collect(),
+            value_keys: vec![Vec::new(); cheats.len()],
             cheats,
             stamp,
             stale: false,
@@ -164,6 +171,10 @@ impl Sheet {
         if !profile.folded.remove(section) {
             profile.folded.insert(section.to_owned());
         }
+    }
+
+    pub fn lay(&mut self, (hotkeys, value_keys): Keys) {
+        (self.hotkeys, self.value_keys) = (hotkeys, value_keys);
     }
 
     pub fn reset(&mut self) {
@@ -244,12 +255,22 @@ impl Sheet {
     }
 
     pub fn live_values(&self) -> Values {
-        live(&self.cheats, &self.values)
+        live(self.cheats.iter().zip(&self.values))
     }
 
-    /// What the session took and keeps on: what a run leaves.
+    /// What the session took and keeps on that may come back at the next run: what a run leaves.
     pub fn left(&self) -> Values {
-        live(&self.cheats, &self.taken)
+        live(self.cheats.iter().zip(&self.taken).filter(|(cheat, _)| restores(cheat)))
+    }
+
+    /// Whether a kept value of `index` comes back at the next run.
+    pub fn restores(&self, index: usize) -> bool {
+        restores(&self.cheats[index])
+    }
+
+    /// The kept `values` that come back at the next run: of the cheats here that may.
+    pub fn restorable<'a>(&'a self, values: &'a Values) -> impl Iterator<Item = (&'a String, &'a f64)> {
+        self.cheats.iter().filter(|cheat| restores(cheat)).filter_map(|cheat| values.get_key_value(&cheat.id))
     }
 
     /// The rest values of the cheats in `values` that have one.
@@ -273,6 +294,21 @@ impl Sheet {
 
     pub fn step(&self, index: usize, slot: usize) -> Option<Step> {
         step(&self.cheats[index], self.values[index], slot)
+    }
+
+    /// A value key's press: the value it sets now and the value to remember after. Away from `to` it sets `to` and
+    /// remembers the value it left; at `to` it goes back to `before`, else to rest. A write (`Args::once`) always sets.
+    pub fn value_key(&self, index: usize, to: f64, before: Option<f64>) -> Option<(f64, Option<f64>)> {
+        let cheat = &self.cheats[index];
+        if !takes_value_keys(cheat.kind) {
+            return None;
+        }
+        let (to, now) = (settle(cheat, to)?, self.values[index]);
+        match rest(cheat) {
+            Some(rest) if now == to => Some((before.unwrap_or(rest), None)),
+            Some(_) => Some((to, Some(now))),
+            None => Some((to, None)),
+        }
     }
 }
 
@@ -325,9 +361,13 @@ fn changes(cheats: &[Cheat], current: &[f64], wanted: &Values) -> Vec<(usize, f6
         .collect()
 }
 
-/// The `values` held on, by cheat id.
-fn live(cheats: &[Cheat], values: &[f64]) -> Values {
-    let live = cheats.iter().zip(values).filter(|&(cheat, &value)| held(cheat, value) && value.is_finite());
+fn restores(cheat: &Cheat) -> bool {
+    !cheat.args.once && !cheat.args.unkept
+}
+
+/// The values held on, by cheat id.
+fn live<'a>(values: impl Iterator<Item = (&'a Cheat, &'a f64)>) -> Values {
+    let live = values.filter(|&(cheat, &value)| held(cheat, value) && value.is_finite());
     live.map(|(cheat, &value)| (cheat.id.clone(), value)).collect()
 }
 
@@ -395,6 +435,11 @@ impl Span {
         }
         (self.min + ((value - self.min) / self.step).round() * self.step).clamp(self.min, self.max)
     }
+}
+
+/// Whether a cheat of `kind` takes value keys: a toggle already flips, a button already applies.
+pub fn takes_value_keys(kind: Kind) -> bool {
+    matches!(kind, Kind::Number | Kind::Slider | Kind::Selection)
 }
 
 /// A typed or a device's `value` for `cheat`, as its control could set it; `None` when it cannot be one.

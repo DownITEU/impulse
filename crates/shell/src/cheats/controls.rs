@@ -25,12 +25,16 @@ use tweak_ui::{
     },
 };
 
-use super::{CheatList, Menu, Printed, number, row::Draw};
+use super::{
+    CheatList, Menu, Printed,
+    printed::{Field, number_input},
+    row::Draw,
+};
 use crate::ui::{
     assets::Icon,
     key,
     select::select_face,
-    text::{t, tf},
+    text::{number, t, tf},
 };
 
 /// A row's controls and actions: the medium, as a pair and a select are.
@@ -38,7 +42,7 @@ pub(super) const SIZE: Size = Size::Md;
 const TICKS: f32 = 90.;
 /// A slider's value field beside its ticks.
 const SLIDER_FIELD: f32 = 60.;
-const FIELD: f32 = 72.;
+pub(super) const FIELD: f32 = 72.;
 const SELECT: f32 = 112.;
 
 /// The control column's width: the widest control the sheet has, in the theme's sizes, so the caps stand level in every
@@ -65,7 +69,7 @@ impl CheatList {
 
     /// The cheat and its value in the live sheet, for the game a handler was drawn for: a render may be behind the
     /// pointer, so none once another game is open or its sheet has no such cheat.
-    fn current<'a>(&self, game: &GameId, index: usize, cx: &'a App) -> Option<(&'a Cheat, f64)> {
+    pub(super) fn current<'a>(&self, game: &GameId, index: usize, cx: &'a App) -> Option<(&'a Cheat, f64)> {
         if self.library.read(cx).open_id() != Some(game) {
             return None;
         }
@@ -88,57 +92,77 @@ impl CheatList {
         self.change_value(game, index, |_, now| if now == 0. { 1. } else { 0. }, cx);
     }
 
-    /// A field without a button takes its typed value on Enter or blur; a write's is staged while it holds text.
-    pub(super) fn follow_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(printed) = self.printed.as_mut() else { return };
-        let game = &printed.game;
-        let mut typed: Vec<_> = printed
-            .inputs
-            .iter()
-            .map(|(&index, input)| {
-                let game = game.clone();
-                cx.subscribe_in(input, window, move |list, input, event: &InputEvent, window, cx| {
-                    if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                        list.typed(&game, index, input, window, cx);
-                    }
-                })
-            })
-            .collect();
-        // The list redraws only when a field turns empty or not, never per key.
-        typed.extend(printed.writes.iter().map(|(&index, input)| {
-            cx.subscribe(input, move |list, input, event: &InputEvent, cx| {
-                let Some(printed) = list.printed.as_mut().filter(|_| matches!(event, InputEvent::Change)) else { return };
+    pub(super) fn mount_field(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(printed) = &mut self.printed else { return };
+        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return };
+        let cheat = &sheet.cheats()[index];
+        if !matches!(cheat.kind, Kind::Number | Kind::Slider) {
+            return;
+        }
+        if let Some(field) = printed.fields.get_mut(&index) {
+            field.mounted = true;
+            return;
+        }
+        let (once, value) = (cheat.args.once, sheet.values[index]);
+        let draft = printed.drafts.remove(&index);
+        let staged = once && draft.as_ref().is_some_and(|draft| !draft.text.trim().is_empty());
+        let input = cx.new(|cx| {
+            let input = number_input(window, cx);
+            let input = if once { input.placeholder(t(cx, key::CHEATS_VALUE)) } else { input };
+            match draft {
+                Some(draft) => input.default_value(draft.text),
+                None if !once => input.default_value(number(value)),
+                None => input,
+            }
+        });
+        let game = printed.game.clone();
+        let typed = cx.subscribe_in(&input, window, move |list, input, event: &InputEvent, window, cx| {
+            let Some(printed) = list.printed.as_mut() else { return };
+            let Some(field) = printed.fields.get_mut(&index).filter(|field| field.input == *input) else { return };
+            if once && matches!(event, InputEvent::Change) {
                 let holds = !input.read(cx).value().trim().is_empty();
-                let flipped = if holds { printed.staged.insert(index) } else { printed.staged.remove(&index) };
-                if flipped {
+                if field.staged != holds {
+                    field.staged = holds;
                     cx.notify();
                 }
-            })
-        }));
-        printed.typed = typed;
+            } else if !once
+                && matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur)
+                && list.shown.as_ref().is_some_and(|shown| shown.contains(index))
+            {
+                // Ctrl+F blurs after prepaint, when the previous focus may already be offscreen.
+                list.typed(&game, index, input, window, cx);
+            }
+        });
+        printed.fields.insert(index, Field { input, once, mounted: true, staged, _typed: typed });
     }
 
-    /// A write's field and the value its text means, for the game a handler was drawn for.
-    fn draft(&self, game: &GameId, index: usize, cx: &App) -> Option<(Entity<InputState>, Option<f64>)> {
+    fn draft(&self, game: &GameId, index: usize, cx: &App) -> Option<f64> {
         let (cheat, _) = self.current(game, index, cx)?;
-        let input = self.printed.as_ref().filter(|printed| printed.game == *game)?.writes.get(&index)?;
-        Some((input.clone(), typed_value(input, cheat, cx)))
+        let printed = self.printed.as_ref().filter(|printed| printed.game == *game && cheat.args.once)?;
+        match printed.input(index) {
+            Some(input) => typed_value(input, cheat, cx),
+            None => parsed(&printed.drafts.get(&index)?.text, cheat),
+        }
     }
 
-    /// Sends the write's typed value; its field empties once the session takes it (`sent`).
     fn send(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
-        if let Some((_, Some(value))) = self.draft(game, index, cx) {
+        if let Some(value) = self.draft(game, index, cx) {
             self.set_value(index, value, cx);
         }
     }
 
-    /// The session took `value` for the write `index`: its field empties, unless it holds a newer text by now.
+    /// The acknowledgement may arrive offscreen or after the user typed another value.
     pub(super) fn sent(&mut self, game: &GameId, index: usize, value: f64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((input, _)) = self.draft(game, index, cx).filter(|(_, typed)| *typed == Some(value)) else { return };
-        // A set text may raise no change event: unstaged here.
-        input.update(cx, |input, cx| input.set_value("", window, cx));
-        if self.printed.as_mut().is_some_and(|printed| printed.staged.remove(&index)) {
-            cx.notify();
+        if self.draft(game, index, cx) != Some(value) {
+            return;
+        }
+        let Some(printed) = &mut self.printed else { return };
+        printed.drafts.remove(&index);
+        if let Some(field) = printed.fields.get_mut(&index) {
+            field.input.update(cx, |input, cx| input.set_value("", window, cx));
+            if std::mem::take(&mut field.staged) {
+                cx.notify();
+            }
         }
     }
 
@@ -165,6 +189,8 @@ impl CheatList {
         let name = printed.rows[index].name.clone();
         let live = draw.live && sheet.is_live(index);
         let value_color = if live { tk.color.accent.ink } else { tk.color.text_3 };
+        // What the game has beside what the field asks: a trainer may set a number by itself.
+        let game = || draw.game.and_then(|game| game.text(index)).map(|game| readout(t(cx, key::CHEATS_GAME), game, Role::Accent, cx));
         match cheat.kind {
             // A mod names its state in every theme, as on the remote panel; at rest a kept one shows on, unlit.
             Kind::Toggle => switch_pair(("toggle", index), name, draw.on(index), cx)
@@ -181,22 +207,24 @@ impl CheatList {
             Kind::Slider => h_flex()
                 .gap(tk.u(1.25))
                 .child(self.ticks(&printed.game, sheet, index, running, live, cx))
-                .when_some(printed.inputs.get(&index), |control, input| {
+                .when_some(printed.input(index), |control, input| {
                     control.child(field(input, name, SLIDER_FIELD, running, Some(value_color), cx))
                 })
                 .into_any_element(),
             Kind::Number if cheat.args.once => self.write(draw, index, running, cx),
             Kind::Number if cheat.args.button => h_flex()
                 .gap(tk.u(2.))
-                .when_some(printed.inputs.get(&index), |control, input| control.child(field(input, name, FIELD, running, None, cx)))
+                .children(game())
+                .when_some(printed.input(index), |control, input| control.child(field(input, name, FIELD, running, None, cx)))
                 .child(self.press(&printed.game, index, key::CHEATS_SET, key::CHEATS_SET_DONE, running, cx))
                 .into_any_element(),
             Kind::Number => {
                 let step = cheat.args.stride();
                 h_flex()
                     .gap(tk.u(2.))
+                    .children(game())
                     .child(self.nudge(&printed.game, index, ("decrease", key::DECREASE, Icon::Minus), -step, running, cx))
-                    .when_some(printed.inputs.get(&index), |control, input| {
+                    .when_some(printed.input(index), |control, input| {
                         control.child(field(input, name, FIELD, running, Some(value_color), cx))
                     })
                     .child(self.nudge(&printed.game, index, ("increase", key::INCREASE, Icon::Plus), step, running, cx))
@@ -206,7 +234,11 @@ impl CheatList {
                 .press(&printed.game, index, key::CHEATS_EXECUTE, key::CHEATS_EXECUTE_DONE, running, cx)
                 .px(tk.u(3.5))
                 .into_any_element(),
-            Kind::Selection => self.selection(index, value as usize, printed, running, cx),
+            Kind::Selection => {
+                // The option the game has, when the trainer said and it is one of the list's.
+                let game = draw.game.and_then(|game| game.value(index)).and_then(|at| settle(cheat, at));
+                self.selection(index, game.unwrap_or(value) as usize, printed, running, cx)
+            }
             // Its row says so in a badge.
             Kind::Unknown => div().into_any_element(),
         }
@@ -216,18 +248,18 @@ impl CheatList {
     fn write(&self, draw: &Draw, index: usize, running: bool, cx: &Context<Self>) -> AnyElement {
         let tk = tokens(cx);
         let printed = draw.printed;
-        let staged = running && printed.staged.contains(&index);
+        let staged = running && printed.fields.get(&index).is_some_and(|field| field.staged);
         let (variant, role) = if staged { (Variant::Solid, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
         let game = printed.game.clone();
         h_flex()
             .gap(tk.u(2.))
-            .map(|control| match (draw.sheet.sent(index), draw.game.and_then(|game| game.value(index))) {
+            .map(|control| match (draw.sheet.sent(index), draw.game.and_then(|game| game.text(index))) {
                 // Whole: a small float rounds to zero in a field's print.
                 (Some(sent), _) => control.child(readout(t(cx, key::CHEATS_SENT), sent.to_string(), Role::Neutral, cx)),
-                (None, Some(game)) => control.child(readout(t(cx, key::CHEATS_GAME), number(game), Role::Accent, cx)),
+                (None, Some(game)) => control.child(readout(t(cx, key::CHEATS_GAME), game, Role::Accent, cx)),
                 (None, None) => control,
             })
-            .when_some(printed.writes.get(&index), |control, input| {
+            .when_some(printed.input(index), |control, input| {
                 let field = field(input, printed.rows[index].name.clone(), FIELD, running, None, cx);
                 control.child(field.when(staged, |field| field.border_color(tk.color.accent.edge)))
             })
@@ -262,7 +294,7 @@ impl CheatList {
             )
     }
 
-    /// A selection's dropdown of its options, `current` the one on.
+    /// A selection's dropdown of its options, `current` the one shown.
     fn selection(&self, index: usize, current: usize, printed: &Printed, running: bool, cx: &Context<Self>) -> AnyElement {
         let (name, options) = (printed.rows[index].name.clone(), printed.rows[index].options.clone());
         let (game, list) = (printed.game.clone(), cx.weak_entity());
@@ -273,7 +305,12 @@ impl CheatList {
                         list.menu = None;
                         // The menu is dropped when another game opens, so the open game is the one it was drawn for.
                         if list.selected(cx).as_ref() == Some(&game) && list.is_running(cx) {
-                            list.change_value(&game, index, |_, _| option as f64, cx);
+                            // It may show the game's option, not the sheet's: another pick is sent even if the sheet has it.
+                            if option == current {
+                                list.change_value(&game, index, |_, _| option as f64, cx);
+                            } else {
+                                list.set_value(index, option as f64, cx);
+                            }
                         }
                     }
                     MenuEvent::Open(open) => {
@@ -304,7 +341,7 @@ impl CheatList {
                 // A cheat with a text field takes its value from it; a button cheat sends its own and
                 // keeps no state. A control drawn for another game does nothing.
                 let Some((cheat, now)) = list.current(&game, index, cx) else { return };
-                let input = list.printed.as_ref().filter(|printed| printed.game == game).and_then(|printed| printed.inputs.get(&index));
+                let input = list.printed.as_ref().filter(|printed| printed.game == game).and_then(|printed| printed.input(index));
                 let typed = input.and_then(|input| field_value(input, cheat, now, cx));
                 let button = cheat.kind == Kind::Button;
                 if let Some(value) = typed {
@@ -343,13 +380,12 @@ impl CheatList {
     }
 
     /// The right of the filter row: the game's save switch and the reset.
-    pub(super) fn saved_bar(&self, game: &GameId, sheet: &Sheet, running: bool, cx: &Context<Self>) -> impl IntoElement {
+    pub(super) fn saved_bar(&self, game: &GameId, shown: &super::shown::Shown, cx: &Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let profile = self.trainers.read(cx).trainer_profile(game);
-        let (save, kept) = (profile.save_mods, profile.values.len());
-        let resettable = if running { sheet.active() > 0 } else { kept > 0 };
-        // How many it keeps, once there are some and no run shows its own.
-        let label = if kept == 0 || running {
+        let (save, kept, running) = (profile.save_mods, shown.kept, shown.running);
+        let resettable = if running { shown.active } else { !profile.values.is_empty() };
+        let label = if kept == 0 {
             t(cx, key::CHEATS_SAVE)
         } else {
             let padded = format!("{kept:02}");
@@ -399,11 +435,15 @@ fn field_value(input: &Entity<InputState>, cheat: &Cheat, now: f64, cx: &App) ->
 }
 
 /// The value the field's text means, as typed.
-fn typed_value(input: &Entity<InputState>, cheat: &Cheat, cx: &App) -> Option<f64> {
-    input.read(cx).value().trim().parse().ok().and_then(|value| settle(cheat, value))
+pub(super) fn typed_value(input: &Entity<InputState>, cheat: &Cheat, cx: &App) -> Option<f64> {
+    parsed(&input.read(cx).value(), cheat)
 }
 
-fn field(input: &Entity<InputState>, name: SharedString, width: f32, running: bool, color: Option<Hsla>, cx: &App) -> TextField {
+fn parsed(text: &str, cheat: &Cheat) -> Option<f64> {
+    text.trim().parse().ok().and_then(|value| settle(cheat, value))
+}
+
+pub(super) fn field(input: &Entity<InputState>, name: SharedString, width: f32, running: bool, color: Option<Hsla>, cx: &App) -> TextField {
     let tk = tokens(cx);
     let h = tk.character.controls[SIZE as usize].height;
     text_field(input, name)

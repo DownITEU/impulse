@@ -72,6 +72,8 @@ struct Blueprint {
 // Bits of `Blueprint::flags`.
 const TELEPORTS: u32 = 4;
 const LOCATES: u32 = 8;
+// A bit of `Cheat::flags`: a kept value of it may come back at the next run.
+const RESTORES: u32 = 1;
 
 #[derive(Deserialize)]
 struct Cheat {
@@ -90,6 +92,8 @@ struct Cheat {
     args: Args,
     instructions: Option<String>,
     description: Option<String>,
+    #[serde(default, deserialize_with = "or_default")]
+    flags: u32,
 }
 
 #[derive(Deserialize)]
@@ -216,6 +220,7 @@ fn cheat(cheat: Cheat, strings: &HashMap<String, String>) -> model::Cheat {
             button: typed && !matches!(args.button, None | Some(Value::Null | Value::Bool(false))),
             pressed: args.value.as_ref().and_then(Value::as_f64).unwrap_or(1.),
             once: false,
+            unkept: cheat.flags & RESTORES == 0,
         },
         hotkeys: cheat.hotkeys.iter().map(|vks| Chord::from_vks(vks)).collect(),
         instructions: cheat.instructions.map(translate),

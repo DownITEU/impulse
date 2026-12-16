@@ -59,8 +59,8 @@ impl Outline {
 
 /// The lines a list draws and what they leave out.
 #[derive(Debug, PartialEq)]
-pub struct Listing<'a> {
-    pub lines: Vec<Line<'a>>,
+pub struct Listing {
+    pub lines: Vec<Line>,
     /// Every row of the trainer but a value's actions, whatever the folds, the filter and the hidden sections.
     pub total: usize,
     /// The sections left out: those of the `hidden` ids that hold a row, outside Pinned.
@@ -69,11 +69,11 @@ pub struct Listing<'a> {
 
 /// A line of the list, in the order drawn.
 #[derive(Debug, PartialEq)]
-pub enum Line<'a> {
+pub enum Line {
     /// `first`: the row whose groups or category name it.
-    Section { id: &'a str, first: usize, rows: usize, live: usize, folded: bool },
+    Section { id: String, first: usize, rows: usize, live: usize, folded: bool },
     /// A deeper group, at `level` 1 and down.
-    Group { id: &'a str, name: &'a str, level: usize, rows: usize, live: usize, folded: bool },
+    Group { id: String, name: String, level: usize, rows: usize, live: usize, folded: bool },
     /// What cannot be set in a section or group, on one line that opens; its rows follow it while open.
     Unsupported { id: String, level: usize, rows: Vec<usize>, open: bool },
     /// `number`: its place among every row, whatever the folds and the filter.
@@ -107,16 +107,16 @@ impl Sheet {
     }
 
     /// Pinned families first, then visible sections. Filtering ignores folds but not hidden sections.
-    pub fn listing(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>) -> Listing<'_> {
+    pub fn listing(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>) -> Listing {
         self.walk(shows, opened, hidden, true)
     }
 
     /// Every line, no fold closed and no section hidden; an unsupported line's rows only in it.
-    pub fn whole(&self) -> Vec<Line<'_>> {
+    pub fn whole(&self) -> Vec<Line> {
         self.walk(None, &HashSet::new(), &BTreeSet::new(), false).lines
     }
 
-    fn walk(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>, folds: bool) -> Listing<'_> {
+    fn walk(&self, shows: Option<&dyn Fn(usize) -> bool>, opened: &HashSet<String>, hidden: &BTreeSet<String>, folds: bool) -> Listing {
         let mut walk = Walk { sheet: self, shows, opened, folds, lines: Vec::new(), open: Vec::new(), number: 0 };
         let mut pinned: Vec<usize> = self.own_rows().filter(|&index| self.in_pinned(index)).collect();
         // A family together, whatever lies between its rows in the trainer.
@@ -170,12 +170,14 @@ impl Sheet {
     /// The rows by section, in the trainer's order, but those in Pinned.
     fn buckets(&self) -> Vec<(&str, Vec<usize>)> {
         let mut buckets: Vec<(&str, Vec<usize>)> = Vec::new();
+        let mut slots = HashMap::new();
         for index in self.own_rows().filter(|&index| !self.in_pinned(index)) {
             let id = self.section_of(index);
-            match buckets.iter_mut().find(|(at, _)| *at == id) {
-                Some((_, rows)) => rows.push(index),
-                None => buckets.push((id, vec![index])),
-            }
+            let at = slots.entry(id).or_insert_with(|| {
+                buckets.push((id, Vec::new()));
+                buckets.len() - 1
+            });
+            buckets[*at].1.push(index);
         }
         buckets
     }
@@ -217,7 +219,7 @@ struct Walk<'a, 'f> {
     opened: &'f HashSet<String>,
     /// The sheet's folds close sections and groups.
     folds: bool,
-    lines: Vec<Line<'a>>,
+    lines: Vec<Line>,
     open: Vec<Open<'a>>,
     number: usize,
 }
@@ -233,8 +235,9 @@ impl<'a> Walk<'a, '_> {
         let folded = self.folds && self.shows.is_none() && self.sheet.folded.contains(id);
         let at = (self.open.is_empty() || self.drawn()).then_some(self.lines.len());
         if at.is_some() {
+            let id = id.to_owned();
             self.lines.push(match name {
-                Some(name) => Line::Group { id, name, level, rows: 0, live: 0, folded },
+                Some(name) => Line::Group { id, name: name.to_owned(), level, rows: 0, live: 0, folded },
                 None => Line::Section { id, first, rows: 0, live: 0, folded },
             });
         }

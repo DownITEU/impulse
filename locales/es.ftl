@@ -505,6 +505,11 @@ hotkeys-reset-app = Restablecer atajos de la app
 hotkeys-reset-app-ask = Todos los atajos de la app volverán a su valor predeterminado.
 hotkeys-unset-app = Quitar atajos de la app
 hotkeys-unset-app-ask = No quedará ningún atajo de la app asignado, salvo el del overlay.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

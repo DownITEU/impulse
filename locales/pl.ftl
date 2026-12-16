@@ -514,6 +514,11 @@ hotkeys-reset-app = Resetuj skróty aplikacji
 hotkeys-reset-app-ask = Wszystkie skróty aplikacji wrócą do ustawień domyślnych.
 hotkeys-unset-app = Usuń skróty aplikacji
 hotkeys-unset-app-ask = Żaden skrót aplikacji poza nakładką nie pozostanie przypisany.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

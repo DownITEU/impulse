@@ -496,6 +496,11 @@ hotkeys-reset-app = Скинути клавіші програми
 hotkeys-reset-app-ask = Усі гарячі клавіші програми повернуться до стандартних.
 hotkeys-unset-app = Зняти клавіші програми
 hotkeys-unset-app-ask = Усі гарячі клавіші програми буде знято, крім клавіші оверлея.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

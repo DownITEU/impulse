@@ -439,6 +439,11 @@ hotkeys-reset-app = 앱 단축키 초기화
 hotkeys-reset-app-ask = 모든 앱 단축키가 기본값으로 돌아갑니다.
 hotkeys-unset-app = 앱 단축키 해제
 hotkeys-unset-app-ask = 오버레이 단축키를 제외한 모든 앱 단축키가 해제됩니다.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

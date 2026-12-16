@@ -14,9 +14,10 @@ use crate::{
 pub struct Mods(pub Entity<CheatList>);
 
 impl Render for Mods {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        // The dock frames the list: no margin of its own.
-        div().id(MODS).size_full().overflow_y_scrollbar().child(self.0.clone())
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let scroll = self.0.read(cx).dock_scroll();
+        let body = div().id(MODS).size_full().overflow_y_scroll().restrict_scroll_to_axis().track_scroll(scroll).child(self.0.clone());
+        div().relative().size_full().child(body).vertical_scrollbar(scroll)
     }
 }
 

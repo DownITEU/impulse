@@ -39,6 +39,9 @@ use agent::Image;
 mod location;
 #[cfg(test)]
 mod tests;
+mod variables;
+
+use variables::Variables;
 
 const PLUGIN: &str = "trainerlib";
 // The service's timings: a beat every 5 s, 120 s to answer the first, 60 s after.
@@ -68,6 +71,8 @@ pub enum Outcome {
     Set,
     Changed,
     Failed,
+    /// Changed, but the trainer turned the activation back off before its verdict (`variables::put_back`).
+    PutBack,
 }
 
 pub struct Run<'a> {
@@ -95,16 +100,21 @@ pub struct Session {
 #[derive(Default)]
 struct Waiting {
     replies: HashMap<u64, oneshot::Sender<Vec<u8>>>,
-    verdicts: HashMap<u64, oneshot::Sender<u64>>,
+    /// By request: the variable, and where its verdict goes.
+    verdicts: HashMap<u64, (String, Verdict)>,
 }
+
+/// A verdict's code, with its variable's value at that moment.
+type Verdict = oneshot::Sender<(u64, Option<f64>)>;
 
 /// What the session handle and its driver task both touch.
 struct Shared {
     client_id: String,
     outgoing: Mutex<Option<UnboundedSender<Vec<u8>>>>,
     waiting: Mutex<Waiting>,
-    // Only the five location protocol keys are cached; forwarding handles all other values.
+    // The five location protocol keys: their own scratch, apart from the cheats' variables.
     values: Mutex<HashMap<&'static str, f64>>,
+    variables: Mutex<Variables>,
     phase: watch::Sender<Phase>,
     // Sequence numbers start at 1 and do not skip: they are only for requests.
     seq: AtomicU64,
@@ -120,6 +130,7 @@ impl Session {
             outgoing: Mutex::new(Some(channel.outgoing)),
             waiting: Mutex::default(),
             values: Mutex::default(),
+            variables: Mutex::default(),
             phase,
             seq: AtomicU64::new(0),
             ids: AtomicU64::new(0),
@@ -160,6 +171,7 @@ impl Session {
         ensure!(!self.started.swap(true, Ordering::Relaxed), "the session was already started");
         // Before the first await, so cancelling this future cannot drop them.
         lock(&self.held).extend([plugin, run.trainer]);
+        lock(&self.shared.variables).declare(run.variables);
         let started = self.load_and_run(&plugin_path, params).await;
         if started.is_err() {
             if lock(&self.plugin).is_some() {
@@ -188,16 +200,19 @@ impl Session {
     pub async fn set_value(&self, name: &str, value: f64) -> Result<Outcome> {
         let id = self.shared.ids.fetch_add(1, Ordering::Relaxed) + 1;
         let (verdict, verdicts) = oneshot::channel();
-        self.shared.waiting().verdicts.insert(id, verdict);
+        self.shared.waiting().verdicts.insert(id, (name.to_owned(), verdict));
+        let before = lock(&self.shared.variables).write(name, value);
         let _forget = Forget(|| {
             self.shared.waiting().verdicts.remove(&id);
         });
         let params = json!({"requestId": id, "name": name, "value": value});
         self.execute("trainer_push_client_req_from_json", Some(params), COMMAND_WITHIN).await?;
-        let code =
+        let verdict =
             within(&self.runtime, COMMAND_WITHIN, verdicts).await.ok_or_else(|| anyhow!("no verdict for {name} in {COMMAND_WITHIN:?}"))?;
-        Ok(match code.map_err(|_| closed())? {
+        let (code, at_verdict) = verdict.map_err(|_| closed())?;
+        Ok(match code {
             0 => Outcome::Set,
+            _ if variables::put_back(code, before, value, at_verdict) => Outcome::PutBack,
             1 => Outcome::Changed,
             _ => Outcome::Failed,
         })
@@ -314,8 +329,9 @@ impl Shared {
                 }
             }
             Some(Incoming::Applied { id, code }) => {
-                if let Some(verdict) = self.waiting().verdicts.remove(&id) {
-                    let _ = verdict.send(code);
+                // The reports before it in the stream are in already: the put-back rule reads them.
+                if let Some((name, verdict)) = self.waiting().verdicts.remove(&id) {
+                    let _ = verdict.send((code, lock(&self.variables).get(&name)));
                 }
             }
             Some(Incoming::Event(event)) => {
@@ -336,10 +352,11 @@ impl Shared {
                         starting
                     });
                 }
-                if let Event::Value { name, value, .. } = &event
-                    && let Some(&key) = location::TRACKED_KEYS.iter().find(|&&key| key == name)
-                {
-                    lock(&self.values).insert(key, *value);
+                if let Event::Value { name, value, .. } = &event {
+                    match location::TRACKED_KEYS.iter().find(|&&key| key == name) {
+                        Some(&key) => drop(lock(&self.values).insert(key, *value)),
+                        None => lock(&self.variables).report(name, *value),
+                    }
                 }
                 let _ = events.try_send(event);
             }

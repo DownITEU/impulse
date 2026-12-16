@@ -457,6 +457,11 @@ hotkeys-reset-app = ऐप हॉटकी रीसेट करें
 hotkeys-reset-app-ask = ऐप की हर हॉटकी अपने डिफ़ॉल्ट पर लौट जाएगी।
 hotkeys-unset-app = ऐप हॉटकी हटाएँ
 hotkeys-unset-app-ask = ओवरले की कुंजी के अलावा ऐप की कोई भी हॉटकी सेट नहीं रहेगी।
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

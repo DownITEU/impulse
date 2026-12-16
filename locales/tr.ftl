@@ -457,6 +457,11 @@ hotkeys-reset-app = Uygulama kısayollarını sıfırla
 hotkeys-reset-app-ask = Tüm uygulama kısayolları varsayılanına döner.
 hotkeys-unset-app = Uygulama kısayollarını kaldır
 hotkeys-unset-app-ask = Overlay kısayolu dışında hiçbir uygulama kısayolu atanmış kalmaz.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

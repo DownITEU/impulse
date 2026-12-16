@@ -396,6 +396,11 @@ hotkeys-reset-app ef571151f5118922
 hotkeys-reset-app-ask 48242ee400991bf8
 hotkeys-unset-app 68463c2859c09f96
 hotkeys-unset-app-ask 799fdf2617967ab3
+hotkeys-button 9e7916cb3962346b
+hotkeys-set-to 6b95c26f14332746
+hotkeys-add-value 4c8468ed10883b16
+hotkeys-remove af66524ff11307f2
+hotkeys-bind-hint-value ab21e0db2e8d7361
 trainer-none bcc88139f6a71914
 trainer-mods faafa5e7612a8b9c
 trainer-from 6e0e78d917ac4708

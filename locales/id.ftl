@@ -439,6 +439,11 @@ hotkeys-reset-app = Reset hotkey aplikasi
 hotkeys-reset-app-ask = Semua hotkey aplikasi kembali ke pengaturan default.
 hotkeys-unset-app = Hapus hotkey aplikasi
 hotkeys-unset-app-ask = Semua hotkey aplikasi akan dihapus, kecuali tombol overlay.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

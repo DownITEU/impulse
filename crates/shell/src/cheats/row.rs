@@ -1,6 +1,9 @@
 //! A cheat's row: dot and number, the name line, a hint, the body line with a value's actions, the caps, the control.
 
-use client::{profile::Values, trainer::Sheet};
+use client::{
+    profile::Values,
+    trainer::{Sheet, takes_value_keys},
+};
 use gpui_kit::{AnyElement, Context, Div, Hsla, IntoElement, SharedString, Stateful, component::h_flex, div, prelude::*, px};
 use i18n::Arg;
 use model::Kind;
@@ -45,9 +48,26 @@ impl Draw<'_> {
     pub fn on(&self, index: usize) -> bool {
         match self.live {
             true => self.sheet.is_live(index),
-            false => self.kept.and_then(|kept| kept.get(&self.sheet.cheats()[index].id)).is_some_and(|&value| value != 0.),
+            false => {
+                let kept = self.kept.and_then(|kept| kept.get(&self.sheet.cheats()[index].id));
+                self.sheet.restores(index) && kept.is_some_and(|&value| value != 0.)
+            }
         }
     }
+}
+
+pub(super) struct Access {
+    waits: bool,
+    unsupported: bool,
+    pub control: bool,
+    pub actions: bool,
+}
+
+pub(super) fn access(sheet: &Sheet, index: usize, running: bool) -> Access {
+    let waits = sheet.waits(index);
+    let unsupported = sheet.cheats()[index].kind == Kind::Unknown;
+    let actions = running && !waits;
+    Access { waits, unsupported, control: actions && !unsupported, actions }
 }
 
 /// A row's place: its index, the group level it is in, how many parents up it nests and its number.
@@ -60,9 +80,7 @@ impl CheatList {
         let (sheet, printed) = (draw.sheet, draw.printed);
         let row = &printed.rows[index];
         let live = draw.live && sheet.is_live(index);
-        let waits = sheet.waits(index);
-        let unsupported = sheet.cheats()[index].kind == Kind::Unknown;
-        let settable = draw.live && !waits && !unsupported;
+        let Access { waits, unsupported, control: settable, actions } = access(sheet, index, draw.live);
         let name_color = match (live, settable) {
             (true, _) => tk.color.text_1,
             (false, true) => tk.color.text_2,
@@ -91,7 +109,7 @@ impl CheatList {
             (None, true) => Some(badge(t(cx, key::CHEATS_UNSUPPORTED), Role::Neutral).outline(None)),
             (None, false) => None,
         };
-        let actions = self.actions(draw, index, cx);
+        let actions = self.actions(draw, index, actions, cx);
         // GPUI repaints a hover style on its own only for an element with an id.
         h_flex()
             .id(("cheat", index))
@@ -134,10 +152,14 @@ impl CheatList {
                     .when(!actions.is_empty(), |column| column.child(h_flex().flex_wrap().gap(px(6.)).pt(px(6.)).children(actions))),
             )
             .when(draw.caps, |cheat| {
-                let caps = caps(&self.hotkeys, sheet, index, &row.keys, cx);
+                // A stepped cheat's keys are behind a button: its value keys leave no room in the row.
+                let caps = match takes_value_keys(sheet.cheats()[index].kind) {
+                    true => self.keys_button(draw, index, cx),
+                    false => caps(&self.hotkeys, sheet, index, &row.keys, cx).into_any_element(),
+                };
                 cheat.child(match cap {
                     true => anchor(anchor::CAP, caps).into_any_element(),
-                    false => caps.into_any_element(),
+                    false => caps,
                 })
             })
             .child(
@@ -179,9 +201,8 @@ impl CheatList {
     }
 
     /// A value's actions on its body line: a freeze is a toggle, a set or step a button, each ended by its key's cap.
-    fn actions(&self, draw: &Draw, value: usize, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn actions(&self, draw: &Draw, value: usize, settable: bool, cx: &Context<Self>) -> Vec<AnyElement> {
         let (sheet, printed) = (draw.sheet, draw.printed);
-        let settable = draw.live && !sheet.waits(value);
         sheet
             .actions(value)
             .map(|index| {

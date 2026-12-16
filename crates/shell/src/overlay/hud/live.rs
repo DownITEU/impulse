@@ -3,7 +3,7 @@
 use gpui_kit::{App, Context, Window};
 
 use super::Hud;
-use crate::overlay::layout::{MINIMAP_DOCK, NEARBY_DOCK, TRACKING_DOCK};
+use crate::overlay::layout::{MINIMAP_DOCK, MODS_DOCK, NEARBY_DOCK, TRACKING_DOCK};
 
 impl Hud {
     /// The toast's choices are prefs; its entity is the map's.
@@ -44,7 +44,11 @@ impl Hud {
     pub(super) fn let_go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let docks = self.docks.read(cx);
         let (minimap, nearby) = (docks.is_shown(&MINIMAP_DOCK), docks.is_shown(&NEARBY_DOCK));
+        let hide_mods = self.over && !docks.is_shown(&MODS_DOCK);
         let drawn = self.over && self.minimapped(cx);
+        if hide_mods {
+            self.cheat_list.update(cx, |list, cx| list.hide_dock(cx));
+        }
         if !(drawn && minimap && self.maps.read(cx).live_map().read(cx).ready(cx)) {
             self.minimap.update(cx, |minimap, cx| minimap.hide(window, cx));
         }

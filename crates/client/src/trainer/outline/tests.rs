@@ -95,6 +95,40 @@ fn a_listing_counts_every_row_but_actions_and_the_sections_it_skipped() {
 }
 
 #[test]
+fn thousands_of_interleaved_sections_keep_their_first_seen_order() {
+    let cheats = (0..4000).map(|i| row(&i.to_string(), &[&format!("s{}", i % 2000)])).collect();
+    let sheet = sheet(cheats);
+    let listing = sheet.listing(Some(&|_| true), &HashSet::new(), &BTreeSet::new());
+    assert_eq!(listing.lines.len(), 6000);
+    for (i, section) in listing.lines.as_chunks::<3>().0.iter().enumerate() {
+        assert!(matches!(&section[0], Line::Section { first, rows: 2, .. } if *first == i));
+        assert!(matches!(section[2], Line::Row { index, number, .. } if index == 2000 + i && number == 2 * i + 2));
+    }
+}
+
+#[test]
+fn a_large_folded_sheet_keeps_its_totals_and_filtering_reveals_the_last_live_row() {
+    let cheats = (0..2000)
+        .map(|i| {
+            let kind = if i % 2 == 0 { Kind::Slider } else { Kind::Number };
+            Cheat { category: "values".into(), ..cheat(&i.to_string(), kind, Args::default()) }
+        })
+        .collect();
+    let mut sheet = sheet(cheats);
+    let (opened, hidden) = (HashSet::new(), BTreeSet::new());
+    let expanded = sheet.listing(None, &opened, &hidden);
+    assert_eq!(expanded.lines.len(), 2001);
+    sheet.folded.insert("values".into());
+    sheet.values[1999] = 7.;
+    let folded = sheet.listing(None, &opened, &hidden);
+    assert!(matches!(folded.lines.as_slice(), [Line::Section { rows: 2000, live: 1, folded: true, .. }]));
+    let found = sheet.listing(Some(&|i| i == 1999), &opened, &hidden);
+    assert_eq!(found.total, 2000);
+    assert!(matches!(found.lines.as_slice(), [Line::Section { rows: 1, live: 1, .. }, Line::Row { index: 1999, number: 2000, .. }]));
+    assert!(matches!(expanded.lines[0], Line::Section { live: 0, .. }));
+}
+
+#[test]
 fn a_hidden_id_without_a_section_skips_nothing() {
     let sheet = sheet(vec![row("a", &["inv"]), row("b", &["world"])]);
     assert_eq!(counted(&sheet, None, &["gone", "old"]), (2, 0), "ids left from another trainer");

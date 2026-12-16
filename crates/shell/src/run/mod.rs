@@ -5,6 +5,7 @@ mod blocked;
 mod cheats;
 mod clock;
 mod elevation;
+mod events;
 mod readout;
 mod resume;
 mod seen;
@@ -20,7 +21,7 @@ use std::{collections::HashMap, mem, sync::Arc, time::Instant};
 pub use ask::{Ask, Closed as AskClosed};
 pub use blocked::Blocked;
 use blocking::unblock;
-use cheats::Write;
+use cheats::{Memory, Write};
 use client::{
     engines::{self, Engines},
     library::{self, Game, GameId, Holds},
@@ -28,9 +29,9 @@ use client::{
 };
 use clock::Clock;
 pub use elevation::{Elevation, Hosted, Pending};
-use futures::{StreamExt, channel::mpsc::UnboundedSender, stream::BoxStream};
+use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
-use model::{Event, Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
+use model::{Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
 pub use readout::{ReadLease, Readout};
 use resume::Resume;
 pub use tracker::{Fix, Lease, Tracked, Tracker};
@@ -77,6 +78,7 @@ pub enum State<'a> {
     Failed(&'a Failure),
 }
 
+#[expect(clippy::large_enum_variant, reason = "one per app: `Runs` holds a single play")]
 enum Play {
     Idle,
     /// Dropping the task abandons the run.
@@ -109,6 +111,7 @@ enum Play {
         /// By cheat: why its last write was refused, until one is taken.
         refused: HashMap<usize, Failure>,
         readout: Option<Entity<Readout>>,
+        memory: Memory,
     },
     /// The trainer is being taken down: a new run waits until it is gone.
     Stopping {
@@ -401,16 +404,17 @@ impl Runs {
         log::info!("trainer is live in {game}");
         let session: Arc<dyn Session> = Arc::from(session);
         let (writes, writer) = cheats::writer(session.clone(), cx);
+        let readout =
+            self.trainers.read(cx).sheet(&game).and_then(|sheet| Readout::of(sheet, session.clone())).map(|readout| cx.new(|_| readout));
+        let reports = readout.as_ref().map(Entity::downgrade);
         let watcher = cx.spawn(async move |runs, cx| {
-            let failure = watch(events).await;
+            let failure = events::watch(events, reports, cx).await;
             runs.update(cx, |runs, cx| runs.ended(failure, cx)).ok();
         });
         let since = Instant::now();
         let clock = cx.new(|cx| Clock::new(since, cx));
         let (location, teleport) = self.trainers.read(cx).sheet(&game).map_or((false, false), |sheet| (sheet.location, sheet.teleport));
         let tracker = location.then(|| cx.new(|_| Tracker::new(session.clone())));
-        let readout =
-            self.trainers.read(cx).sheet(&game).and_then(|sheet| Readout::of(sheet, session.clone())).map(|readout| cx.new(|_| readout));
         self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
         self.play = Play::Live {
             game: game.clone(),
@@ -426,6 +430,7 @@ impl Runs {
             _writer: writer,
             refused: HashMap::new(),
             readout,
+            memory: Memory::default(),
         };
         if let Some(kept) = self.trainers.update(cx, |trainers, cx| trainers.run_opened(&game, cx)) {
             self.apply(&kept, cx);
@@ -482,17 +487,4 @@ impl Runs {
         let (game, secs) = (game.clone(), since.elapsed().as_secs());
         self.trainers.update(cx, |trainers, cx| trainers.run_closed(&game, secs, cx));
     }
-}
-
-/// Until the session ends; why it failed, if it says.
-async fn watch(mut events: BoxStream<'static, Event>) -> Option<Failure> {
-    let mut failed = None;
-    while let Some(event) = events.next().await {
-        match event {
-            Event::Log(text) => log::info!("trainer: {text}"),
-            Event::Status(text) => log::debug!("trainer status: {text}"),
-            Event::Failed(failure) => failed = Some(failure),
-        }
-    }
-    failed
 }

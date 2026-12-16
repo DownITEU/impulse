@@ -119,6 +119,8 @@ pub struct Args {
     pub pressed: f64,
     /// Each value is a write the game then owns, not a state: no rest to go back to, never kept or reset.
     pub once: bool,
+    /// The source never lets its value come back at the next run, even when the user keeps mods.
+    pub unkept: bool,
 }
 
 impl Args {

@@ -107,6 +107,25 @@ fn a_typed_value_settles_as_its_control_sets_it() {
     assert_eq!(settle(&cheat("e", Kind::Toggle, Args::default()), f64::NAN), None);
 }
 
+#[test]
+fn a_value_key_sets_its_value_and_pressed_at_it_goes_back() {
+    let speed = cheat("speed", Kind::Slider, Args { min: Some(0.5), max: Some(5.), step: Some(0.5), ..Args::default() });
+    let gold = cheat("gold", Kind::Number, Args { once: true, ..Args::default() });
+    let pick = cheat("pick", Kind::Selection, Args { options: vec!["a".into(), "b".into()], ..Args::default() });
+    let mut sheet = sheet_with(vec![speed, gold, pick, cheat("god", Kind::Toggle, Args::default())], 1, &TrainerProfile::default());
+    sheet.values[0] = 1.;
+    assert_eq!(sheet.value_key(0, 3., None), Some((3., Some(1.))), "away from it: set, the value left kept");
+    sheet.values[0] = 3.;
+    assert_eq!(sheet.value_key(0, 3., Some(1.)), Some((1., None)), "at it: back");
+    assert_eq!(sheet.value_key(0, 3., None), Some((0.5, None)), "nothing kept: to rest");
+    assert_eq!(sheet.value_key(0, 9., None), Some((5., Some(3.))), "a value past the bounds settles");
+    sheet.values[1] = 100.;
+    assert_eq!(sheet.value_key(1, 100., Some(5.)), Some((100., None)), "a write writes again");
+    assert_eq!(sheet.value_key(2, 1., None), Some((1., Some(0.))));
+    assert_eq!(sheet.value_key(2, 7., None), None, "no such option");
+    assert_eq!(sheet.value_key(3, 1., None), None, "a toggle takes none");
+}
+
 struct Idle;
 
 impl Runner for Idle {
@@ -298,6 +317,22 @@ fn a_refused_value_goes_back_to_the_last_taken_unless_written_since() {
     assert_eq!(sheet.values[0], 1., "written since: kept");
     sheet.answered(0, on, 1., true);
     assert_eq!(sheet.left(), Values::from([("god".to_owned(), 1.)]), "a run leaves what was taken");
+}
+
+#[test]
+fn only_a_cheat_the_source_lets_come_back_is_left_or_restored() {
+    let (unkept, once) = (Args { unkept: true, ..Args::default() }, Args { once: true, ..Args::default() });
+    let cheats = vec![cheat("god", Kind::Toggle, Args::default()), cheat("speed", Kind::Slider, unkept), cheat("gold", Kind::Number, once)];
+    let mut sheet = sheet_with(cheats, 1, &TrainerProfile::default());
+    for (index, value) in [(0, 1.), (1, 5.)] {
+        let write = sheet.set(index, value).unwrap();
+        sheet.answered(index, write, value, true);
+    }
+    assert_eq!(sheet.live_values().len(), 2, "both are on");
+    assert_eq!(sheet.left(), Values::from([("god".to_owned(), 1.)]));
+    let kept = Values::from([("god".to_owned(), 1.), ("speed".to_owned(), 5.), ("gold".to_owned(), 1.), ("gone".to_owned(), 1.)]);
+    assert_eq!(sheet.restorable(&kept).collect::<Vec<_>>(), [(&"god".to_owned(), &1.)]);
+    assert!(sheet.restores(0) && !sheet.restores(1) && !sheet.restores(2));
 }
 
 #[test]

@@ -2,7 +2,7 @@ use super::*;
 
 const JSON: &str = r#"{
     "blueprint": {"cheats": [
-        {"uuid": "a", "name": "Health", "category": "player", "type": "toggle", "hotkeys": [[16, 112]]},
+        {"uuid": "a", "name": "Health", "category": "player", "type": "toggle", "hotkeys": [[16, 112]], "flags": 1},
         {"uuid": "b", "name": "Crit", "category": "player", "type": "number",
          "hotkeys": [[18, 117], [16, 117]], "args": {"min": 0, "max": 1000, "step": 10, "button": "set"}},
         {"uuid": "c", "name": "Time", "category": "world", "type": "selection",
@@ -28,6 +28,8 @@ fn parses_every_control_shape() {
     assert!(cheats[3].kind == model::Kind::Unknown);
     assert!(cheats[4].kind == model::Kind::Number && !cheats[4].args.button);
     assert!(cheats[5].kind == model::Kind::Slider);
+    // Only a cheat flagged for it comes back at the next run.
+    assert!(!cheats[0].args.unkept && cheats[1].args.unkept);
     assert_eq!(pinned, ["b"]);
 }
 

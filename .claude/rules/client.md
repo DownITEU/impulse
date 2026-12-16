@@ -26,6 +26,7 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 ### Hotkeys
 - `bindings.json` takes over `hotkeys.json` and `overlay.json` once, only when it is missing (not unreadable); the older files are never written.
 - A choice is a stamped record over the source's default; a reset or an unset moves a layer's `since` (and `blank`), never removes records, so a merge can order them. Stamps only grow (`storage::stamp`).
+- A value key is one record keyed by the stamp it was made at, never by an index nor reused: a merge takes it whole, so a value never pairs with another PC's keys; its removal is a tombstone (`value: None`).
 - The sync carries each PC's `keys-<device>.json` (`bindings::wire`): the layers, never `enabled` nor `game_only`. Its bytes are sorted (an unchanged document is not sent); a newer `v` of this PC's own is never written over.
 
 ## Decisions

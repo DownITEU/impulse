@@ -23,12 +23,12 @@ pub struct Clash {
 }
 
 pub(super) fn relate(store: &Store, sheets: &[&Sheet], cx: &App) -> HashMap<Target, Clash> {
-    let clashes = store.clashes(sheets.iter().map(|sheet| (&sheet.trainer, sheet.cheats(), &sheet.hotkeys[..])));
+    let clashes = store.clashes(sheets.iter().map(|sheet| (&sheet.trainer, sheet.cheats(), &sheet.hotkeys[..], &sheet.value_keys[..])));
     let name = |target: &Target| match target {
         // Its caption is only "Hotkey", under the overlay's own heading.
         Target::Global(Global::Overlay) => t(cx, key::SETTINGS_OVERLAY),
         Target::Global(global) => t(cx, caption(*global)),
-        Target::Cheat { trainer, cheat, .. } => {
+        Target::Cheat { trainer, cheat, .. } | Target::Value { trainer, cheat, .. } => {
             let sheet = sheets.iter().find(|sheet| sheet.trainer == *trainer);
             let cheat = sheet.and_then(|sheet| sheet.cheats().iter().find(|found| found.id == *cheat));
             cheat.map(|cheat| SharedString::from(cheat.name.clone())).unwrap_or_default()

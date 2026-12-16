@@ -457,6 +457,11 @@ hotkeys-reset-app = Reset app hotkeys
 hotkeys-reset-app-ask = Every app hotkey goes back to its default.
 hotkeys-unset-app = Unset app hotkeys
 hotkeys-unset-app-ask = No app hotkey stays bound but the overlay's own.
+hotkeys-button = Hotkeys
+hotkeys-set-to = Set to { $value }
+hotkeys-add-value = Add value key
+hotkeys-remove = Remove
+hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 

@@ -28,6 +28,41 @@ enum Answer {
     Dropped,
 }
 
+/// By cheat: what a value key's next press puts back (`Runs::value_key`), as its last write taken left it and as each of
+/// its writes not yet answered would: one refused or dropped leaves it as it was.
+#[derive(Default)]
+pub(super) struct Memory(HashMap<usize, Kept>);
+
+#[derive(Default)]
+struct Kept {
+    taken: Option<f64>,
+    pending: Vec<(u32, Option<f64>)>,
+}
+
+impl Memory {
+    fn get(&self, index: usize) -> Option<f64> {
+        let kept = self.0.get(&index)?;
+        kept.pending.last().map_or(kept.taken, |&(_, value)| value)
+    }
+
+    fn forget(&mut self, index: usize) {
+        self.0.remove(&index);
+    }
+
+    fn keep(&mut self, index: usize, write: u32, value: Option<f64>) {
+        self.0.entry(index).or_default().pending.push((write, value));
+    }
+
+    fn answered(&mut self, index: usize, write: u32, taken: bool) {
+        let Some(kept) = self.0.get_mut(&index) else { return };
+        let Some(at) = kept.pending.iter().position(|&(id, _)| id == write) else { return };
+        let (_, value) = kept.pending.remove(at);
+        if taken {
+            kept.taken = value;
+        }
+    }
+}
+
 /// Sends a run's values one by one, each answered before the next goes: a child's after its parent's, and the answers
 /// in the order sent. Dropping the task drops what waits.
 pub(super) fn writer(session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (UnboundedSender<Write>, Task<()>) {
@@ -56,8 +91,35 @@ pub(super) fn writer(session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (Unbo
 impl Runs {
     /// Sets a live cheat and sends it, unless it waits for its parent. One that sets nothing (no `key`) takes it at once.
     pub fn set(&mut self, index: usize, value: f64, cx: &mut Context<Self>) {
+        if let Play::Live { memory, .. } = &mut self.play {
+            memory.forget(index);
+        }
+        self.put(index, value, cx);
+    }
+
+    /// A value key's press (`Sheet::value_key`): the value it leaves is kept for its next press, unless a set comes between.
+    pub fn value_key(&mut self, index: usize, to: f64, cx: &mut Context<Self>) {
+        let Play::Live { game, memory, .. } = &self.play else { return };
+        let sheet = self.trainers.read(cx).sheet(game);
+        let Some((next, after)) = sheet.and_then(|sheet| sheet.value_key(index, to, memory.get(index))) else { return };
+        // Kept before it is sent: a cheat that sets nothing is answered at once.
+        let Some(write) = self.trainers.update(cx, |trainers, cx| trainers.set(game, index, next, cx)) else { return };
+        if let Play::Live { memory, .. } = &mut self.play {
+            memory.keep(index, write, after);
+        }
+        self.sent(index, next, write, cx);
+    }
+
+    /// `set` itself.
+    fn put(&mut self, index: usize, value: f64, cx: &mut Context<Self>) {
         let Some(game) = self.live().cloned() else { return };
-        let Some(write) = self.trainers.update(cx, |trainers, cx| trainers.set(&game, index, value, cx)) else { return };
+        if let Some(write) = self.trainers.update(cx, |trainers, cx| trainers.set(&game, index, value, cx)) {
+            self.sent(index, value, write, cx);
+        }
+    }
+
+    /// Sends a value the sheet has taken as `write`.
+    fn sent(&mut self, index: usize, value: f64, write: u32, cx: &mut Context<Self>) {
         if !self.send(index, value, Some(write), cx) {
             self.answered(index, value, Some(write), Answer::Taken, cx);
         }
@@ -97,6 +159,10 @@ impl Runs {
         if !self.is_live(game) {
             return self.trainers.update(cx, |trainers, cx| trainers.forget_kept(game, cx));
         }
+        // A cheat already at rest is not set again, and forgets too.
+        if let Play::Live { memory, .. } = &mut self.play {
+            *memory = Memory::default();
+        }
         if let Some(rest) = self.trainers.read(cx).sheet(game).map(|sheet| sheet.rest(&sheet.live_values())) {
             self.apply(&rest, cx);
         }
@@ -130,13 +196,21 @@ impl Runs {
     /// The trainer's answer to a value of the live run.
     fn answered(&mut self, index: usize, sent: f64, write: Option<u32>, answer: Answer, cx: &mut Context<Self>) {
         let Some(game) = self.live().cloned() else { return };
+        let taken = matches!(answer, Answer::Taken);
         if let Some(write) = write {
-            let taken = matches!(answer, Answer::Taken);
             self.trainers.update(cx, |trainers, cx| trainers.answered(&game, index, write, sent, taken, cx));
         }
-        let Play::Live { refused, .. } = &mut self.play else { return };
+        let Play::Live { refused, readout, memory, .. } = &mut self.play else { return };
+        if let Some(write) = write {
+            memory.answered(index, write, taken);
+        }
         let changed = match answer {
-            Answer::Taken => refused.remove(&index).is_some(),
+            Answer::Taken => {
+                if let Some(readout) = readout {
+                    readout.update(cx, |readout, cx| readout.taken(index, cx));
+                }
+                refused.remove(&index).is_some()
+            }
             Answer::Refused(failure) => {
                 refused.insert(index, failure);
                 true
@@ -168,5 +242,30 @@ impl Runs {
             Play::Failed { game: failed, error, live: true } if failed == game => Some(error),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Memory;
+
+    #[test]
+    fn a_write_not_taken_leaves_the_memory_as_its_last_taken_one_left_it() {
+        let mut memory = Memory::default();
+        memory.keep(0, 1, Some(5.));
+        memory.answered(0, 1, true);
+        memory.keep(0, 2, None);
+        memory.answered(0, 2, false);
+        assert_eq!(memory.get(0), Some(5.), "a refused way back keeps the value it would have put back");
+        memory.keep(0, 3, None);
+        memory.keep(0, 4, Some(2.));
+        assert_eq!(memory.get(0), Some(2.), "a press reads what the one before it left, answered or not");
+        memory.answered(0, 3, false);
+        memory.answered(0, 4, false);
+        assert_eq!(memory.get(0), Some(5.), "a burst refused whole leaves nothing of it");
+        memory.keep(0, 5, Some(7.));
+        memory.forget(0);
+        memory.answered(0, 5, true);
+        assert_eq!(memory.get(0), None, "a set in between forgets it for good");
     }
 }
