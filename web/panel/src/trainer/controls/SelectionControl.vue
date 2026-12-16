@@ -31,6 +31,6 @@ const picked = computed({
             size="lg"
             :aria-label="name"
             :placeholder="t('panel-control-no-options')"
-            :disabled="disabled || options.length === 0" />
+            :disabled />
     </div>
 </template>

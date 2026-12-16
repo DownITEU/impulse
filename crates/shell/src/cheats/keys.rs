@@ -122,7 +122,7 @@ impl CheatList {
         &self,
         list: WeakEntity<Self>,
         (game, index): (&GameId, usize),
-        options: Vec<SharedString>,
+        options: std::rc::Rc<[SharedString]>,
         now: f64,
         cx: &App,
     ) -> AnyElement {
@@ -144,7 +144,7 @@ impl CheatList {
                 });
             };
             let face = |_| button(("add-value", index), said.clone(), Variant::Outline, Role::Neutral, Size::Sm, cx);
-            return Dropdown::new(face, said.clone(), options, now as usize, on_event)
+            return Dropdown::windowed(face, said.clone(), options, now as usize, gpui_kit::px(260.), on_event)
                 .open(self.menu == Some(Menu::KeysList(index)))
                 .into_any_element();
         };

@@ -10,10 +10,10 @@ import SelectionControl from './SelectionControl.vue';
 import SliderControl from './SliderControl.vue';
 import ToggleControl from './ToggleControl.vue';
 
-/** A cheat's control by its kind; `set` and `press` say what the user did, the row sends it; `staged`: a number
- *  waits for Apply. */
+/** The row sends `set` and `press`. A draft waits for Apply or Send. */
 defineProps<{ row: CheatRow; value: number | undefined; disabled: boolean }>();
-const emit = defineEmits<{ set: [value: number]; press: []; staged: [waiting: boolean] }>();
+const emit = defineEmits<{ set: [value: number]; press: [] }>();
+const draft = defineModel<number | null>('draft');
 
 const t = useT();
 
@@ -40,7 +40,7 @@ function press(): void {
         :value
         :disabled
         @set="emit('set', $event)"
-        @staged="emit('staged', $event)" />
+        v-model:draft="draft" />
     <SliderControl
         v-else-if="row.control.kind === 'slider'"
         :name="row.name"

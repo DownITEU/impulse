@@ -30,7 +30,7 @@ pub struct Row {
     /// Each value key's line ("Set to 2") and cap, in `Sheet::value_keys`' order.
     pub values: Vec<(SharedString, SharedString)>,
     pub tip: Option<SharedString>,
-    pub options: Vec<SharedString>,
+    pub options: std::rc::Rc<[SharedString]>,
     /// The name of the cheat it waits on.
     pub parent: Option<SharedString>,
     /// An action's label on its value's row.

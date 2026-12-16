@@ -11,8 +11,8 @@ import { useTwoColumns, useWide } from '@/shared/wide';
 
 import { glyphOf } from '../model/collections';
 import { countRefused } from '../model/refused';
-import { columns, countShown, outline, shownSections } from '../model/sections';
-import CheatSection from './CheatSection.vue';
+import { columns, countShown, enabled, outline, shownSections } from '../model/sections';
+import CheatLines from './CheatLines.vue';
 import CollectDialog from './CollectDialog.vue';
 import CollectionsDialog from './CollectionsDialog.vue';
 
@@ -49,13 +49,32 @@ watch(
 );
 
 const ready = computed(() => (props.trainer.trainer.state === 'ready' ? props.trainer.trainer : null));
+const mods = computed(() => (ready.value ? countMods(ready.value) : 0));
+const drafts = reactive(new Map<number, number>());
+function stage(cheat: number, value: number | null | undefined) {
+    if (value == null) drafts.delete(cheat);
+    else drafts.set(cheat, value);
+}
+// A staged value may be offscreen when the run stops or the original value changes.
+watch([() => props.trainer.sheet, () => props.values, () => props.live], ([sheet, values, live], [old, previous]) => {
+    if (sheet !== old || !live) return drafts.clear();
+    for (const cheat of drafts.keys()) {
+        const row = ready.value?.cheats[cheat];
+        if (
+            row?.control.kind !== 'number' ||
+            !enabled(row, cheat, live, values) ||
+            (!row.control.once && values?.values[cheat] !== previous?.values[cheat])
+        ) drafts.delete(cheat);
+    }
+});
 const outlined = computed(() => (ready.value ? outline(ready.value) : []));
 const shown = computed(() => (ready.value ? shownSections(outlined.value, ready.value, query.value.trim()) : []));
 const matches = computed(() => countShown(shown.value));
 const refused = computed(() => (ready.value ? countRefused(ready.value, props.values) : 0));
 const wide = useWide();
 const two = useTwoColumns();
-const sides = computed(() => (two.value ? columns(shown.value).filter((side) => side.length > 0) : [shown.value]));
+// Stack the same two lists on narrow screens so resizing never moves a focused editor between parents.
+const sides = computed(() => columns(shown.value).filter((side) => side.length > 0));
 // Search leads a wide sheet, the collections a phone's; the DOM order follows, so focus does too.
 const rows = computed(() => (wide.value ? (['search', 'actions'] as const) : (['actions', 'search'] as const)));
 // Stays put on a wide sheet; scrolls with the collections on a phone's, where the row is short.
@@ -111,7 +130,7 @@ const collectButton = computed(() => ({
                         <template #leading><span class="font-bold text-accent-ink" aria-hidden="true">/</span></template>
                         <template #trailing>
                             <span class="type-meta whitespace-nowrap tabular-nums" aria-live="polite">
-                                {{ query.trim() ? t('panel-sheet-matches', { count: matches }) : t('panel-section-mods', { count: countMods(ready) }) }}
+                                {{ query.trim() ? t('panel-sheet-matches', { count: matches }) : t('panel-section-mods', { count: mods }) }}
                             </span>
                         </template>
                     </TwInput>
@@ -154,15 +173,14 @@ const collectButton = computed(() => ({
             <TwCallout icon="icon-[lucide--lock]" :description="t('panel-sheet-start-first')" />
         </div>
         <TwEmpty v-if="shown.length === 0 && query.trim()" :title="t('panel-sheet-no-match', { query: query.trim() })" />
-        <div :class="wide ? ['grid items-start gap-u-4 px-u-6', two && 'grid-cols-2'] : 'border-t border-panel-stroke'">
+        <div :class="two ? 'grid grid-cols-2 items-start gap-u-4 px-u-6' : wide ? 'tw-panel mx-u-6 overflow-hidden rounded-lg' : 'border-t border-panel-stroke'">
             <div
                 v-for="(column, index) in sides"
                 :key="index"
-                :class="wide && 'tw-panel flex flex-col overflow-hidden rounded-lg'">
-                <CheatSection
-                    v-for="one in column"
-                    :key="one.section.key"
-                    :shown="one"
+                :class="two ? 'tw-panel overflow-hidden rounded-lg' : index > 0 && 'border-t border-panel-stroke'">
+                <CheatLines
+                    :column
+                    :drafts
                     :ready
                     :sheet="trainer.sheet"
                     :values
@@ -170,6 +188,7 @@ const collectButton = computed(() => ({
                     :online
                     :live
                     :folds
+                    @stage="stage"
                     @fold="fold" />
             </div>
         </div>

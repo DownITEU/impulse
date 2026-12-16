@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { TwButton, TwNumberField } from '@tweak/ui';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed } from 'vue';
 
 import type { Control } from '@/api';
 import { useLanguage, useT } from '@/i18n/texts';
@@ -14,23 +14,12 @@ const props = defineProps<{
     value: number | undefined;
     disabled: boolean;
 }>();
-const emit = defineEmits<{ set: [value: number]; staged: [waiting: boolean] }>();
+const emit = defineEmits<{ set: [value: number] }>();
+const draft = defineModel<number | null>('draft', { default: null });
 
 const t = useT();
 const tag = useLanguage();
 const { shown, show } = useDraft(() => props.value);
-// A number waiting for its button. Apply's belongs to the value it was made over; a one-time write's is typed fresh
-// each time, sent at once and emptied without waiting for an answer. A control that goes off drops it.
-const draft = ref<number | null>(null);
-watch([() => props.value, () => props.disabled], ([, off]) => {
-    if (off || !props.control.once) draft.value = null;
-});
-watch(
-    () => draft.value !== null && !props.control.once,
-    (staged) => emit('staged', staged),
-);
-// The draft goes with the control, as when the row moves it at the layout's breakpoint.
-onBeforeUnmount(() => emit('staged', false));
 
 const field = computed<number | undefined>({
     get: () => draft.value ?? (props.control.once ? undefined : (shown.value ?? 0)),

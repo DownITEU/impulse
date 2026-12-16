@@ -9,19 +9,22 @@ use std::{
 
 use client::search::rank;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, ScrollHandle, SharedString, Subscription, WeakEntity, Window,
+    AnyElement, App, Context, Entity, IntoElement, Pixels, Role, ScrollStrategy, SharedString, Size, Subscription, WeakEntity, Window,
     component::{
+        VirtualListScrollHandle,
         input::{InputEvent, InputState},
         scroll::ScrollableElement,
+        v_flex, v_virtual_list,
     },
     div,
     prelude::*,
+    px, size,
 };
 use i18n::Key;
 use rustc_hash::FxHasher;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Anchor, Press, drives_grouped, text},
+    widgets::{Anchor, Press, drives, menu_head, text},
 };
 
 use super::{
@@ -33,7 +36,7 @@ use crate::{
     search::{Found, Item, Provider, Tier},
     ui::{
         Run,
-        choices::{choice, grouped},
+        choices::{CHOICE_HEIGHT, choice},
         input::{field, input},
         key,
         text::{self as words, Texts, english, english_of, t},
@@ -43,12 +46,11 @@ use crate::{
 pub(super) struct Finder {
     field: Entity<InputState>,
     /// What the field finds, as it read then, grouped by page in the rail's order.
-    found: Vec<Hit>,
-    /// Each page's name at its first find.
-    heads: Vec<(usize, SharedString)>,
+    found: Vec<Match>,
+    sizes: Rc<Vec<Size<Pixels>>>,
     /// Into `found`: what Enter opens.
     selected: usize,
-    scroll: ScrollHandle,
+    scroll: VirtualListScrollHandle,
     _kept: [Subscription; 3],
 }
 
@@ -62,8 +64,8 @@ impl Finder {
         });
         // A language changes what each find says and which match.
         let texts = cx.observe_global::<Texts>(|view, cx| view.refind(cx));
-        let (found, heads, scroll) = (Vec::new(), Vec::new(), ScrollHandle::new());
-        Self { field, found, heads, selected: 0, scroll, _kept: [typed, relabel, texts] }
+        let (found, sizes, scroll) = (Vec::new(), Rc::default(), VirtualListScrollHandle::new());
+        Self { field, found, sizes, selected: 0, scroll, _kept: [typed, relabel, texts] }
     }
 }
 
@@ -92,8 +94,14 @@ impl Named {
 /// Where a find opens: its row's anchor and the fold it sits in.
 type Row = (Anchor, Option<Fold>);
 
+struct Match {
+    link: Destination,
+    name: SharedString,
+    glyph: Option<&'static str>,
+    head: Option<SharedString>,
+}
+
 /// A page or a row as the search finds it.
-#[derive(Clone)]
 struct Hit {
     tab: Tab,
     /// `None`: the page itself.
@@ -197,21 +205,26 @@ impl SettingsView {
         let query = self.finder.field.read(cx).value().trim().to_lowercase();
         // Made as the user types, none for an empty field: engines, folders and components change.
         let hits = if query.is_empty() { Vec::new() } else { self.hits(cx) };
-        let mut found: Vec<Hit> =
-            rank(&hits, &query, |hit| (&hit.search, &hit.english, 0)).into_iter().map(|at| hits[at].clone()).collect();
-        // By page, best first in each.
-        found.sort_by_key(|hit| page(hit.tab).0);
-        let starts = (0..found.len()).filter(|&row| row == 0 || found[row - 1].tab != found[row].tab);
-        let heads = starts.map(|row| (row, t(cx, page(found[row].tab).1))).collect();
+        let found = grouped(&hits, &query, |title| t(cx, title));
         let finder = &mut self.finder;
-        (finder.found, finder.heads, finder.selected) = (found, heads, 0);
-        finder.scroll.scroll_to_item(0);
+        finder.sizes = Rc::new(
+            found
+                .iter()
+                .map(|hit| {
+                    let head = if hit.head.is_some() { px(28.) } else { px(0.) };
+                    size(px(0.), CHOICE_HEIGHT + head)
+                })
+                .collect(),
+        );
+        finder.found = found;
+        finder.selected = 0;
+        finder.scroll.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
     }
 
     /// Opens find `row`'s page at it; the finds stay for the next.
     fn go(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(link) = self.finder.found.get(row).map(Hit::link) else { return };
+        let Some(link) = self.finder.found.get(row).map(|hit| hit.link) else { return };
         self.finder.selected = row;
         self.open_at(link, window, cx);
     }
@@ -220,22 +233,14 @@ impl SettingsView {
     pub(super) fn search_field(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let finder = &self.finder;
         let view = cx.weak_entity();
-        let heads = finder.heads.iter().map(|&(row, _)| row).collect();
-        let move_to = move |row, _: &mut Window, cx: &mut App| {
+        drives(field(&finder.field, t(cx, key::SETTINGS_FIND), cx), finder.found.len(), finder.selected, None, move |row, _, cx| {
             view.update(cx, |view, cx| {
                 view.finder.selected = row;
+                view.finder.scroll.scroll_to_item(row, ScrollStrategy::Top);
                 cx.notify();
             })
             .ok();
-        };
-        drives_grouped(
-            field(&finder.field, t(cx, key::SETTINGS_FIND), cx),
-            finder.found.len(),
-            finder.selected,
-            Some(finder.scroll.clone()),
-            heads,
-            move_to,
-        )
+        })
     }
 
     /// What the field finds, in the rail's place.
@@ -244,20 +249,46 @@ impl SettingsView {
         if finder.found.is_empty() {
             return text(Text::Meta, t(cx, key::SETTINGS_FIND_NONE), cx).text_color(tk.color.text_3).px(tk.u(2.5)).into_any_element();
         }
-        let rows = finder
-            .found
-            .iter()
-            .enumerate()
-            .map(|(row, hit)| {
-                let glyph = hit.row.is_none().then(|| page(hit.tab).2);
-                choice(("setting-found", row), hit.name.clone(), glyph, row == finder.selected, cx)
-                    .on_activate(cx.listener(move |view, _, window, cx| view.go(row, window, cx)))
-            })
-            .collect();
-        let area = div().id("settings-found").size_full().overflow_y_scroll().track_scroll(&finder.scroll).flex().flex_col();
-        let list = grouped(area, t(cx, key::SETTINGS_FIND), rows, &finder.heads, finder.selected, cx);
-        div().relative().flex_1().min_h_0().child(list).vertical_scrollbar(&finder.scroll).into_any_element()
+        let list = v_virtual_list(cx.entity(), "settings-found", finder.sizes.clone(), |view, range, _, cx| {
+            range
+                .map(|row| {
+                    let hit = &view.finder.found[row];
+                    let selected = row == view.finder.selected;
+                    let option = choice(("setting-found", row), hit.name.clone(), hit.glyph, selected, cx)
+                        .aria_selected(selected)
+                        .keeps_focus()
+                        .on_activate(cx.listener(move |view, _, window, cx| view.go(row, window, cx)));
+                    v_flex().when_some(hit.head.clone(), |row, title| row.child(menu_head(title, None, cx))).child(option)
+                })
+                .collect()
+        })
+        .track_scroll(&finder.scroll);
+        div()
+            .id("settings-results")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .role(Role::ListBox)
+            .aria_label(t(cx, key::SETTINGS_FIND))
+            .child(list)
+            .vertical_scrollbar(&finder.scroll)
+            .into_any_element()
     }
+}
+
+fn grouped(hits: &[Hit], query: &str, title: impl Fn(Key) -> SharedString) -> Vec<Match> {
+    let mut ranked = rank(hits, query, |hit| (&hit.search, &hit.english, 0));
+    ranked.sort_by_key(|&at| page(hits[at].tab).0);
+    let mut previous = None;
+    ranked
+        .into_iter()
+        .map(|at| {
+            let hit = &hits[at];
+            let (_, name, icon) = page(hit.tab);
+            let head = (previous.replace(hit.tab) != Some(hit.tab)).then(|| title(name));
+            Match { link: hit.link(), name: hit.name.clone(), glyph: hit.row.is_none().then_some(icon), head }
+        })
+        .collect()
 }
 
 /// Settings' share of the search everywhere: its pages, then every setting, each opening where it is.
@@ -278,5 +309,29 @@ impl Provider for Finds {
             Item { name: hit.name, search: hit.search, english: hit.english, tag, meta: None, icon: Some(glyph), tier: Tier::Settings, run }
         };
         Found { items: hits.into_iter().map(item).collect(), groups: vec![(settings, pages)] }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn many_matches_keep_the_rail_order_and_rank_within_each_page() {
+        let hits = (0..2000)
+            .map(|i| {
+                let tab = if i % 2 == 0 { Tab::Plugins } else { Tab::Appearance };
+                let name = if i < 2 { format!("Other match {i}") } else { format!("Match {i}") };
+                Hit::new(tab, None, name.into(), &[], String::new())
+            })
+            .collect::<Vec<_>>();
+        let found = grouped(&hits, "match", |_| SharedString::default());
+        assert_eq!(found.len(), 2000);
+        assert_eq!(found.iter().filter(|row| row.head.is_some()).count(), 2);
+        assert!(found[0].head.is_some() && found[1000].head.is_some());
+        assert_eq!(found[0].name, "Match 3");
+        assert_eq!(found[999].name, "Other match 1");
+        assert!(matches!(found[1000].link, Destination::Tab(Tab::Plugins)));
+        assert_eq!(found[1999].name, "Other match 0");
     }
 }

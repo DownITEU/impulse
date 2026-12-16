@@ -1,6 +1,6 @@
 //! The RESOURCES tab: what takes how much, each cache's CLEAR, the media limit, the user's own data.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, EventEmitter, Hsla, IntoElement, Render, SharedString, Stateful, Window,
@@ -53,6 +53,7 @@ pub struct ResourcesView {
     sync: Entity<Syncer>,
     /// The maps under "Map progress" are listed.
     maps_open: bool,
+    scroll: gpui_kit::ScrollHandle,
 }
 
 impl EventEmitter<OpenSync> for ResourcesView {}
@@ -65,11 +66,17 @@ impl ResourcesView {
 }
 
 impl ResourcesView {
-    pub fn new(resources: Entity<Resources>, hotkeys: Entity<Hotkeys>, sync: Entity<Syncer>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        resources: Entity<Resources>,
+        hotkeys: Entity<Hotkeys>,
+        sync: Entity<Syncer>,
+        scroll: gpui_kit::ScrollHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe(&resources, |_, _, cx| cx.notify()).detach();
         cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
         cx.observe(&sync, |_, _, cx| cx.notify()).detach();
-        Self { resources, hotkeys, sync, maps_open: false }
+        Self { resources, hotkeys, sync, scroll, maps_open: false }
     }
 }
 
@@ -90,11 +97,63 @@ impl Render for ResourcesView {
             .child(clear_all(light, cx))
             .child(limits(resources.limit(), cx))
             .child(eyebrow(t(cx, key::RESOURCES_KEPT), cx).pt(tk.u(4.5)).pb(tk.u(1.)))
-            .child(anchor(PROGRESS.anchor(), self.progress_row(resources, scan, stored.is_some(), cx)))
+            .child(anchor(PROGRESS.anchor(), self.progress_row(scan, stored.is_some(), cx)))
             .child(self.hotkeys_row(light, cx))
             .child(logs_row(light, cx))
             .child(data_row(resources.data_dir().to_path_buf(), cx))
             .into_any_element()
+    }
+}
+
+#[derive(IntoElement)]
+struct ProgressMaps {
+    view: Entity<ResourcesView>,
+    scan: Arc<Scan>,
+}
+
+impl RenderOnce for ProgressMaps {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { view, scan } = self;
+        let resources = view.read(cx).resources.read(cx);
+        let revision = resources.revision;
+        let shown = resources.maps.read(cx).in_use(cx).map(|id| id.cloned());
+        let key = std::hash::BuildHasher::hash_one(&rustc_hash::FxBuildHasher, (revision, &shown));
+        let in_use = move |id: &Ref| shown.iter().flatten().any(|map| map == id);
+        let tabs = window.use_keyed_state(("map-tabs", key as usize), cx, |_, _| {
+            (0..scan.maps.len()).filter(|&i| !in_use(&scan.maps[i].id)).collect::<Rc<[usize]>>()
+        });
+        let run = tweak_ui::widgets::MeasuredRows {
+            count: scan.maps.len(),
+            revision: revision as u64,
+            tabs: tabs.read(cx).clone(),
+            scroll: view.read(cx).scroll.clone(),
+            estimate: px(39.),
+            retain: Vec::new(),
+        };
+        let keys = scan.clone();
+        let key = move |i: usize, _: &App| SharedString::from(keys.maps[i].id.to_string()).into();
+        let unused = (scan.unused > 0).then(|| {
+            let view = view.clone();
+            let clean =
+                action("clean-up", key::RESOURCES_CLEAN_UP, cx).on_press(move |_, _, cx| view.update(cx, |view, cx| view.clean_up(cx)));
+            entry(None, t(cx, key::RESOURCES_UNUSED), t(cx, key::RESOURCES_UNUSED_HINT), sized(cx, scan.unused), cx)
+                .min_h(px(38.))
+                .border_b_0()
+                .child(clean)
+        });
+        let make = move |index: usize, _: &mut Window, cx: &mut App| {
+            let data = &scan.maps[index];
+            let row =
+                entry(None, data.title.clone().into(), SharedString::default(), sized(cx, data.bytes), cx).min_h(px(38.)).border_b_0();
+            if in_use(&data.id) {
+                return row.child(drawn(Text::Meta, t(cx, key::RESOURCES_MAP_SHOWN), cx).text_color(tokens(cx).color.text_3)).into();
+            }
+            let (id, title, view) = (data.id.clone(), data.title.clone(), view.clone());
+            let delete = button("map-delete", t(cx, key::RESOURCES_MAP_DELETE), Variant::Ghost, Role::Neutral, Size::Sm, cx);
+            row.child(delete.on_press(move |_, window, cx| view.update(cx, |view, cx| view.ask_delete(id.clone(), &title, window, cx))))
+                .into()
+        };
+        v_flex().child(tweak_ui::widgets::rows().flush().measured("maps", run, key, make)).children(unused)
     }
 }
 
@@ -224,7 +283,7 @@ fn folder_button(id: &'static str, caption: Key, cx: &App) -> Stateful<Div> {
 impl ResourcesView {
     /// "Map progress" with what it holds; with maps or unused files under it, the whole row opens their list. `synced`:
     /// it goes to the store.
-    fn progress_row(&self, resources: &Resources, scan: &Scan, synced: bool, cx: &Context<Self>) -> AnyElement {
+    fn progress_row(&self, scan: &Arc<Scan>, synced: bool, cx: &Context<Self>) -> AnyElement {
         let tk = tokens(cx);
         // What goes to the store says so, once a round has taken it there: what a clear of another PC's would leave.
         let synced =
@@ -235,23 +294,8 @@ impl ResourcesView {
         if scan.maps.is_empty() && scan.unused == 0 {
             return row.into_any_element();
         }
-        let nested =
-            |name: SharedString, hint: SharedString, bytes: u64| entry(None, name, hint, sized(cx, bytes), cx).min_h(px(38.)).border_b_0();
-        let maps = scan.maps.iter().enumerate().map(|(index, data)| {
-            let (id, title) = (data.id.clone(), data.title.clone());
-            let row = nested(data.title.clone().into(), SharedString::default(), data.bytes);
-            if resources.in_use(&data.id, cx) {
-                return row.child(drawn(Text::Meta, t(cx, key::RESOURCES_MAP_SHOWN), cx).text_color(tk.color.text_3));
-            }
-            let delete = button(("map-delete", index), t(cx, key::RESOURCES_MAP_DELETE), Variant::Ghost, Role::Neutral, Size::Sm, cx);
-            row.child(delete.on_press(cx.listener(move |view, _, window, cx| view.ask_delete(id.clone(), &title, window, cx))))
-        });
-        let unused = (scan.unused > 0).then(|| {
-            let clean = action("clean-up", key::RESOURCES_CLEAN_UP, cx).on_press(cx.listener(|view, _, _, cx| view.clean_up(cx)));
-            nested(t(cx, key::RESOURCES_UNUSED), t(cx, key::RESOURCES_UNUSED_HINT), scan.unused).child(clean)
-        });
         let view = cx.weak_entity();
-        let list = v_flex().ml(tk.u(5.5)).pb(tk.u(0.5)).children(maps).children(unused);
+        let list = v_flex().ml(tk.u(5.5)).pb(tk.u(0.5)).child(ProgressMaps { view: cx.entity(), scan: scan.clone() });
         collapsible(row.border_b_0())
             .fold("progress-maps", t(cx, PROGRESS.title), self.maps_open, move |open, _, cx| {
                 view.update(cx, |view, cx| {

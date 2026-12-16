@@ -8,6 +8,7 @@ import {
     columns,
     countShown,
     countToggles,
+    displayed,
     type Node,
     nest,
     outline,
@@ -136,6 +137,21 @@ describe('shownSections', () => {
         const kept = cash?.kind === 'group' ? cash.nodes[0] : null;
         expect(kept?.kind === 'unsupported' && kept.nodes.map((one) => one.cheat)).toEqual([5]);
     });
+});
+
+it('keeps fold state, original indices and distinct pinned occurrences through search', () => {
+    const sheet = ready([row(0), group('G'), row(1, 1), unsupported(1, [4, 5])]);
+    sheet.sections.unshift({ key: 'pinned', name: 'Pinned', pinned: true, lines: [row(0)] });
+    const shown = shownOf(sheet, '');
+    const folds = { G: false };
+    const items = displayed(shown, folds, false);
+    expect(items.map((item) => item.kind)).toEqual(['section', 'row', 'section', 'row', 'fold']);
+    expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
+    expect(displayed(shownOf(sheet, 'notes'), folds, true).at(-1)).toMatchObject({
+        kind: 'row',
+        cheat: 5,
+    });
+    expect(displayed(shown, folds, false)).toEqual(items);
 });
 
 describe('counts', () => {

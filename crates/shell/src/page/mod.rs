@@ -220,14 +220,16 @@ impl Page {
         let update_notice = cx.new(|cx| UpdateNotice::new(updates.clone(), signed_out.clone(), window, cx));
         trouble_notice::listen(window, cx);
         let update_panel = cx.new(|cx| UpdatePanel::new(updates.clone(), settings.clone(), cx));
-        let resources_view = cx.new(|cx| ResourcesView::new(resources.clone(), hotkeys.clone(), sync.clone(), cx));
+        let scroll = gpui_kit::ScrollHandle::new();
+        let resources_view = cx.new(|cx| ResourcesView::new(resources.clone(), hotkeys.clone(), sync.clone(), scroll.clone(), cx));
         let tabs = Tabs {
+            scroll: scroll.clone(),
             overlay: TabView::new(cx.new(|cx| OverlaySettings::new(hotkeys.clone(), settings.clone(), cx)), OverlaySettings::listed),
             hotkeys: TabView::new(cx.new(|cx| HotkeySettings::new(hotkeys.clone(), cx)), HotkeySettings::listed),
             sounds: TabView::new(cx.new(|cx| SoundsView::new(settings.clone(), cues.clone(), cx)), SoundsView::listed),
             resources: TabView::new(resources_view.clone(), ResourcesView::listed),
             sync: TabView::new(cx.new(|cx| SyncView::new(sync, cx)), SyncView::listed),
-            plugins: TabView::new(cx.new(|cx| PluginsView::new(plugins.clone(), window, cx)), PluginsView::listed),
+            plugins: TabView::new(cx.new(|cx| PluginsView::new(plugins.clone(), scroll, cx)), PluginsView::listed),
             about: TabView::new(cx.new(|_| AboutView::new(update_panel.into())), || [UpdatePanel::listed(), AboutView::listed()].concat()),
             tables: cx.new(|cx| TablesList::new(library.clone(), cx)).into(),
         };

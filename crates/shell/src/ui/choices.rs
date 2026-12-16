@@ -100,6 +100,8 @@ impl Filter {
     }
 }
 
+pub const CHOICE_HEIGHT: gpui_kit::Pixels = px(32.);
+
 /// A row: its glyph and its name; the caller adds `tags` and `on_activate`.
 pub fn choice(id: (&'static str, usize), name: SharedString, glyph: Option<&'static str>, selected: bool, cx: &App) -> Stateful<Div> {
     let tk = tokens(cx);
@@ -108,7 +110,7 @@ pub fn choice(id: (&'static str, usize), name: SharedString, glyph: Option<&'sta
         .gap(tk.u(2.5))
         .when_some(glyph, |label, glyph| label.child(icon(glyph, 14., tk.color.text_3)))
         .child(clipped(("choice-name", id.1), Text::Name, name.clone()).text_color(tk.color.text_2).min_w_0());
-    list_option(id, name, selected, cx).h(px(32.)).flex_none().px(tk.u(2.5)).gap(tk.u(3.)).justify_between().child(label)
+    list_option(id, name, selected, cx).h(CHOICE_HEIGHT).flex_none().px(tk.u(2.5)).gap(tk.u(3.)).justify_between().child(label)
 }
 
 /// A row's words at its end: `meta` (a count), then `tag`, dimmer.

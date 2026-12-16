@@ -11,7 +11,7 @@ use crate::{
 use std::{path::Path, sync::Arc, time::Duration};
 
 use blocking::unblock;
-use gpui_kit::{App, Context, Entity, EventEmitter, Task};
+use gpui_kit::{Context, Entity, EventEmitter, Task};
 use i18n::Key;
 use model::{Clear, Ref, SourceId, Store};
 
@@ -58,7 +58,8 @@ pub struct Resources {
     paths: Paths,
     maps: Entity<Maps>,
     light: Option<Light>,
-    scan: Option<Scan>,
+    scan: Option<Arc<Scan>>,
+    revision: usize,
     // Sizes were asked for: until then a refresh reads nothing.
     measuring: bool,
     kept: Stored<limit::Kept>,
@@ -80,6 +81,7 @@ impl Resources {
             maps,
             light: None,
             scan: None,
+            revision: 0,
             measuring: false,
             kept,
             _measure: Task::ready(()),
@@ -117,7 +119,8 @@ impl Resources {
             });
             let scan = scan.await;
             view.update(cx, |view, cx| {
-                view.scan = Some(scan);
+                view.revision += 1;
+                view.scan = Some(Arc::new(scan));
                 cx.notify();
             })
             .ok();
@@ -155,11 +158,6 @@ impl Resources {
 
     pub fn data_dir(&self) -> &Path {
         self.paths.root()
-    }
-
-    /// Whether the map's data is on screen, so not to be deleted now.
-    fn in_use(&self, id: &Ref, cx: &App) -> bool {
-        self.maps.read(cx).in_use(id, cx)
     }
 
     /// DELETE of a map's data through its owner, then the sizes again.

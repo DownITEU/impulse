@@ -20,7 +20,7 @@ const t = useT();
 </script>
 
 <template>
-    <TwListRow as="li" :title="game.name" :selected="game.open" flush stretch :dense="compact">
+    <TwListRow :title="game.name" :selected="game.open" flush stretch :dense="compact">
         <template #leading>
             <TwDot v-if="compact" tone="accent" :class="!game.open && 'invisible'" />
             <TwCover :name="game.name" :src="game.art ? coverOf(game.game) : undefined" :size="compact ? 'sm' : 'md'" />

@@ -17,7 +17,7 @@ use super::{
     Folders, Prefs, Setting, Settings, Shown, TabView,
     appearance::section,
     engine_rows::ENGINES,
-    fonts::Face,
+    fonts::Matches,
     index::Fold,
     language::LANGUAGE,
     look_fields::LookFields,
@@ -85,12 +85,12 @@ impl Tab {
 }
 
 /// The dialog's open list: a folder row's picks, the languages, the stages or a font picker's families.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(PartialEq)]
 pub(super) enum Menu {
     Folder(usize),
     Language,
     Stage,
-    Font(Face),
+    Font(Matches),
 }
 
 /// Which folds of the APPEARANCE tab are open.
@@ -109,6 +109,7 @@ impl Folds {
 
 /// The tabs other slices draw.
 pub struct Tabs {
+    pub scroll: ScrollHandle,
     pub overlay: TabView,
     pub hotkeys: TabView,
     pub sounds: TabView,
@@ -167,7 +168,6 @@ pub struct SettingsView {
     /// The setting the search last opened, flashing.
     spotted: Option<Spotted>,
     setup: Entity<Setup>,
-    scroll: ScrollHandle,
 }
 
 impl EventEmitter<Looked> for SettingsView {}
@@ -217,7 +217,6 @@ impl SettingsView {
             finder,
             spotted: None,
             setup,
-            scroll: ScrollHandle::new(),
         };
         view.fields_follow(window, cx);
         view.proxy_follows(window, cx);
@@ -234,17 +233,18 @@ impl SettingsView {
         }
         // What the last look left open or refused is cleared as the next opens: the card drew it through its exit.
         (self.refused, self.renaming) = (None, None);
-        self.find_anew(window, cx);
         let view = cx.entity();
         let card = move |handle: &DialogHandle, _: &mut Window, cx: &mut App| {
             headed(t(cx, key::SETTINGS), SIZE.0, Some(handle), view.clone(), cx).h(px(SIZE.1)).max_h_full()
         };
         let closed = cx.weak_entity();
-        let settings = dialog(t(cx, key::SETTINGS), card).on_close(move |_, cx| {
+        let settings = dialog(t(cx, key::SETTINGS), card).on_close(move |window, cx| {
             closed
                 .update(cx, |view, cx| {
                     if !view.is_open(cx) {
                         view.spotted = None;
+                        view.menu = None;
+                        view.find_anew(window, cx);
                         cx.emit(Looked(None));
                     }
                 })
@@ -269,7 +269,7 @@ impl SettingsView {
             self.open(window, cx);
         }
         match link {
-            Destination::Tables => self.scroll.scroll_to_top_of_item(1),
+            Destination::Tables => self.tabs.scroll.scroll_to_top_of_item(1),
             // Once its page and its fold are drawn.
             Destination::Row(_, row, fold) => {
                 if let Some(fold) = fold {
@@ -285,7 +285,7 @@ impl SettingsView {
         self.tab = tab;
         self.menu = None;
         self.spotted = None;
-        self.scroll.set_offset(Default::default());
+        self.tabs.scroll.set_offset(Default::default());
         if tab == Tab::Sources {
             self.setup.update(cx, |setup, cx| setup.refresh(cx));
         }
@@ -415,7 +415,7 @@ impl Render for SettingsView {
             .pt(tk.u(3.))
             .pb(tk.u(7.))
             .overflow_y_scroll()
-            .track_scroll(&self.scroll)
+            .track_scroll(&self.tabs.scroll)
             .child(block().child(body))
             .when(self.tab == Tab::Sources, |page| page.child(block().child(self.tabs.tables.clone())));
         div()
@@ -423,7 +423,7 @@ impl Render for SettingsView {
             .flex_1()
             .min_h_0()
             .child(self.rail(cx))
-            .child(div().relative().flex_1().min_w_0().child(page).vertical_scrollbar(&self.scroll))
+            .child(div().relative().flex_1().min_w_0().child(page).vertical_scrollbar(&self.tabs.scroll))
     }
 }
 

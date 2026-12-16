@@ -322,7 +322,7 @@ impl CheatList {
             })
             .ok();
         };
-        Dropdown::new(move |label| select_face(("select", index), label, cx).w(px(SELECT)), name, options, current, on_event)
+        Dropdown::windowed(move |label| select_face(("select", index), label, cx).w(px(SELECT)), name, options, current, px(260.), on_event)
             .align(Align::End)
             .open(self.menu == Some(Menu::Cheat(index)))
             .disabled(!running)

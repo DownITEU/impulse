@@ -1,6 +1,6 @@
 //! The font pickers of ADVANCED: a field that narrows the installed families as it is typed in, and the list under it.
 
-use std::iter;
+use std::{iter, rc::Rc};
 
 use gpui_kit::{App, Context, Div, Focusable, SharedString, Window, base::Align, div, prelude::*, px};
 use tweak_theme::Knobs;
@@ -50,6 +50,14 @@ impl Face {
     }
 }
 
+#[derive(PartialEq)]
+pub(super) struct Matches {
+    face: Face,
+    rows: Rc<[SharedString]>,
+    with_default: bool,
+    current: usize,
+}
+
 impl SettingsView {
     pub(super) fn fonts(&self, cx: &Context<Self>) -> [Anchored<Div>; 2] {
         [(Face::Ui, &LOOK_FONT), (Face::Mono, &LOOK_MONO)].map(|(face, of)| item(of, cx).child(self.font_picker(face, cx)))
@@ -70,9 +78,13 @@ impl SettingsView {
     fn font_picker(&self, face: Face, cx: &Context<Self>) -> Dropdown {
         let tk = tokens(cx);
         let state = self.look_fields.face(face);
-        let open = self.menu == Some(Menu::Font(face));
-        let (rows, _) = if open { self.font_choices(face, cx) } else { Default::default() };
-        let current = rows.iter().position(|row| **row == *face.current(look::knobs(cx))).unwrap_or(usize::MAX);
+        let matches = match &self.menu {
+            Some(Menu::Font(found)) if found.face == face => Some(found),
+            _ => None,
+        };
+        let open = matches.is_some();
+        let rows = matches.map(|m| m.rows.clone()).unwrap_or_default();
+        let current = matches.map_or(usize::MAX, |m| m.current);
         let id = face as usize;
         let name = t(cx, if face == Face::Ui { key::LOOK_FONT } else { key::LOOK_MONO });
         let list =
@@ -86,9 +98,8 @@ impl SettingsView {
                 MenuEvent::Open(true) => view.open_font_list(face, true, cx),
                 // The field shows the face again, whatever was typed and left.
                 MenuEvent::Open(false) => {
-                    view.menu = None;
+                    view.open_font_list(face, false, cx);
                     view.fields_follow(window, cx);
-                    cx.notify();
                 }
                 MenuEvent::Pick(at) => view.pick_font(face, at, window, cx),
                 MenuEvent::PickIn(..) => {}
@@ -96,7 +107,7 @@ impl SettingsView {
             .ok();
         };
         let shown = open && !rows.is_empty();
-        Dropdown::new(move |_| trigger, name, rows, current, on_event)
+        Dropdown::windowed(move |_| trigger, name, rows, current, px(LIST_WIDTH), on_event)
             .editable(&state.focus_handle(cx))
             .width(px(LIST_WIDTH))
             .align(Align::End)
@@ -108,38 +119,46 @@ impl SettingsView {
         if open && self.look_fields.families.is_none() {
             self.look_fields.families = Some(cx.text_system().all_font_names().into_iter().map(Into::into).collect());
         }
-        self.menu = open.then_some(Menu::Font(face));
+        self.menu = open.then(|| {
+            let (rows, with_default) = self.font_choices(face, cx);
+            let current = rows.iter().position(|row| **row == *face.current(look::knobs(cx))).unwrap_or(usize::MAX);
+            Menu::Font(Matches { face, rows: rows.into(), current, with_default })
+        });
         cx.notify();
     }
 
     fn pick_font(&mut self, face: Face, at: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let (rows, with_default) = self.font_choices(face, cx);
-        self.menu = None;
-        if let Some(family) = rows.get(at) {
-            let default = with_default && at == 0;
+        let Some(Menu::Font(found)) = &self.menu else { return };
+        if found.face != face {
+            return;
+        }
+        if let Some(family) = found.rows.get(at) {
+            let default = found.with_default && at == 0;
             self.settings.update(cx, |settings, cx| match default {
                 true => settings.forget(face.knob(), cx),
                 false => settings.tweak(|knobs| face.set(knobs, family), cx),
             });
         }
+        self.menu = None;
         self.fields_follow(window, cx);
         cx.notify();
     }
 
     /// Enter takes the family typed in, or the first the typing narrowed the list to; with none, the face stays.
     pub(super) fn keep_face(&mut self, face: Face, window: &mut Window, cx: &mut Context<Self>) {
-        let (rows, with_default) = self.font_choices(face, cx);
-        let typed = self.look_fields.face(face).read(cx).value().trim().to_lowercase();
-        match with_default || rows.is_empty() {
-            true => {
-                self.menu = None;
-                self.fields_follow(window, cx);
-                cx.notify();
-            }
-            false => {
-                let at = rows.iter().position(|row| row.to_lowercase() == typed).unwrap_or(0);
-                self.pick_font(face, at, window, cx);
-            }
+        if !matches!(&self.menu, Some(Menu::Font(found)) if found.face == face) {
+            self.open_font_list(face, true, cx);
+        }
+        if let Some(Menu::Font(found)) = &self.menu
+            && !found.with_default
+            && !found.rows.is_empty()
+        {
+            let typed = self.look_fields.face(face).read(cx).value().trim().to_lowercase();
+            let at = found.rows.iter().position(|row| row.to_lowercase() == typed).unwrap_or(0);
+            self.pick_font(face, at, window, cx);
+        } else {
+            self.open_font_list(face, false, cx);
+            self.fields_follow(window, cx);
         }
     }
 }

@@ -1,6 +1,14 @@
-import type { Line, Section } from '@/api';
+import type { CheatRow, Line, Section } from '@/api';
 import type { Ready, Values } from '@/session/state';
 import { spot } from '@/shared/spot';
+
+export function interactive(control: CheatRow['control']) {
+    return control.kind !== 'none' && (control.kind !== 'selection' || control.options.length > 0);
+}
+
+export function enabled(row: CheatRow, cheat: number, live: boolean, values: Values | null) {
+    return live && (row.parent == null || values?.waits?.[cheat] === false);
+}
 
 /** A row drawn on its own, `level` groups deep. */
 export type RowNode = { kind: 'row'; cheat: number; level: number };
@@ -95,10 +103,43 @@ export function shownSections(outlined: Outline[], ready: Ready, query: string):
     const matches = matcher(ready, query);
     return outlined
         .map(({ section, nodes }) => {
-            const kept = keep(nodes, matches);
+            const kept = query ? keep(nodes, matches) : nodes;
             return { section, nodes: kept, cheats: cheatsIn(kept) };
         })
         .filter((shown) => shown.nodes.length > 0);
+}
+
+export type LineItem = { key: string } & (
+    | RowNode
+    | { kind: 'section'; shown: Shown; open: boolean }
+    | { kind: 'fold'; node: GroupNode | UnsupportedNode; open: boolean }
+);
+
+/** A pinned row can also occur in its original section. Only the displayed occurrence owns focus. */
+export function displayed(
+    sections: Shown[],
+    folds: Record<string, boolean>,
+    searching: boolean,
+): LineItem[] {
+    const result: LineItem[] = [];
+    function append(nodes: Node[], section: string) {
+        for (const node of nodes) {
+            if (node.kind === 'row') {
+                result.push({ ...node, key: `r:${section}:${node.cheat}` });
+            } else {
+                const open = searching || (folds[node.key] ?? node.kind === 'group');
+                result.push({ kind: 'fold', key: `g:${node.key}`, node, open });
+                if (open) append(node.nodes, section);
+            }
+        }
+    }
+    for (const shown of sections) {
+        const key = shown.section.key;
+        const open = searching || (folds[key] ?? true);
+        result.push({ kind: 'section', key: `s:${key}`, shown, open });
+        if (open) append(shown.nodes, key);
+    }
+    return result;
 }
 
 /** Two columns in reading order, cut where their rows (a head and its rows) come closest. */
