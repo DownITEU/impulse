@@ -6,7 +6,7 @@ use std::rc::Rc;
 use model::Map;
 
 use super::{
-    Face, IconRef, Layers, Link, OwnCategory, OwnGroup, OwnIcon, Pack, Saved, SavedView, UserPin,
+    Face, IconRef, Layers, Link, OwnCategory, OwnGroup, OwnIcon, Pack, Preset, Saved, SavedView, UserPin,
     records::{flip, is_on, live},
 };
 
@@ -51,6 +51,7 @@ impl Pack {
             }
         };
         let layer = &mut self.layer;
+        layer.slots.take();
         layer.categories.iter_mut().for_each(|category| category.id = key(&category.id).into());
         layer.icons.iter_mut().for_each(|each| each.id = key(&each.id).into());
         for group in &mut layer.groups {
@@ -87,6 +88,20 @@ fn initials(name: &str) -> String {
     name.split_whitespace().filter_map(|word| word.chars().next()).take(2).flat_map(char::to_uppercase).collect()
 }
 
+impl Preset {
+    pub(super) fn slot(&self, id: &str) -> Option<usize> {
+        let slots = self.slots.get_or_init(|| {
+            Rc::new(self.pins.iter().enumerate().rev().filter(|(_, pin)| !pin.deleted).map(|(at, pin)| (pin.id.clone(), at)).collect())
+        });
+        let at = *slots.get(id)?;
+        self.pins.get(at).filter(|pin| !pin.deleted && &*pin.id == id).map(|_| at)
+    }
+
+    fn pin(&self, id: &str) -> Option<&UserPin> {
+        Some(&self.pins[self.slot(id)?])
+    }
+}
+
 impl Saved {
     /// Every pack taken in, on or off, by id.
     pub fn packs(&self) -> &[Rc<Pack>] {
@@ -94,7 +109,8 @@ impl Saved {
     }
 
     pub fn pack(&self, id: &str) -> Option<&Rc<Pack>> {
-        self.packs.iter().find(|pack| pack.about.id == id)
+        let at = self.packs.binary_search_by(|pack| pack.about.id.as_str().cmp(id)).ok()?;
+        self.packs.get(at)
     }
 
     /// The packs that are on, by id; none while ORIGINAL.
@@ -133,7 +149,11 @@ impl Saved {
     }
 
     pub fn pin(&self, id: &str) -> Option<&UserPin> {
-        self.pins().find(|pin| *pin.id == *id)
+        match pack_of(id) {
+            None => self.mine.pin(id),
+            Some(pack) if !self.original && self.pack_on(pack) => self.pack(pack)?.layer.pin(id),
+            Some(_) => None,
+        }
     }
 
     /// My map's pins, oldest first.

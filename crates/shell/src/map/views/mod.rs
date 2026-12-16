@@ -28,12 +28,12 @@ use crate::ui::{
 };
 
 /// What VIEW shows: the user's view by name, a built-in one or CUSTOM with how many places show.
-pub fn face(map: &Map, board: &Board, current: CurrentView, cx: &App) -> SharedString {
+pub fn face(board: &Board, current: CurrentView, shown: impl FnOnce() -> usize, cx: &App) -> SharedString {
     match current {
         CurrentView::Own { at, .. } => board.saved.views()[at].name.clone().into(),
         CurrentView::Pack { pack, at, .. } => board.saved.packs()[pack].views()[at].name.clone().into(),
         CurrentView::Builtin(view) => builtin(view, board.tally(), cx),
-        CurrentView::Custom => counted(key::MAP_VIEW_CUSTOM, board.shown_places(map), cx),
+        CurrentView::Custom => counted(key::MAP_VIEW_CUSTOM, shown(), cx),
     }
 }
 

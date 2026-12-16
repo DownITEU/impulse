@@ -2,7 +2,7 @@
 //! the account's pins join the user's, known by their account id.
 
 use model::{AccountMap, Map};
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{Saved, UserPin, palette};
 
@@ -24,14 +24,27 @@ impl Saved {
         for id in account.found.iter().filter(|id| pins.contains(id.as_str())) {
             imported.found += usize::from(self.set_found(id, true));
         }
+        if account.pins.is_empty() {
+            return imported;
+        }
+        let mut accounts = FxHashMap::default();
+        let mut live = 0;
+        for (i, pin) in self.mine.pins.iter().enumerate() {
+            if let Some(id) = &pin.account {
+                accounts.entry(id.clone()).or_insert(i);
+            }
+            live += usize::from(!pin.deleted);
+        }
         for pin in &account.pins {
             let at = pin.at.or_else(|| pin.position.zip(map.frame.as_ref()).map(|(position, frame)| frame.to_map(position)));
             // A plane point out of range would be written as null, and the file not read again.
             let Some(at) = at.filter(|at| at.x.is_finite() && at.y.is_finite()) else { continue };
-            let kept = self.mine.pins.iter().find(|kept| kept.account.as_ref() == Some(&pin.id));
-            let id = match kept {
-                Some(kept) if kept.deleted => continue,
-                Some(kept) => {
+            let id = match accounts.get(&pin.id) {
+                Some(&i) => {
+                    let kept = &self.mine.pins[i];
+                    if kept.deleted {
+                        continue;
+                    }
                     let id = kept.id.clone();
                     let color = pin.color.unwrap_or(kept.color);
                     let fresh = (&pin.name, &pin.description, color, (at.x, at.y), pin.position);
@@ -46,7 +59,9 @@ impl Saved {
                 }
                 None => {
                     imported.added += 1;
-                    let color = pin.color.unwrap_or_else(|| palette(self.my_pins().count()));
+                    let color = pin.color.unwrap_or_else(|| palette(live));
+                    live += 1;
+                    accounts.insert(pin.id.clone(), self.mine.pins.len());
                     let (name, description, account) = (pin.name.clone(), pin.description.clone(), Some(pin.id.clone()));
                     self.push(UserPin { name, description, account, ..UserPin::new(at, pin.position, color) })
                 }

@@ -136,6 +136,7 @@ impl Preset {
         self.categories.sort_by(|a, b| a.id().cmp(b.id()));
         self.groups.sort_by(|a, b| a.id().cmp(b.id()));
         self.icons.sort_by(|a, b| a.id().cmp(b.id()));
+        self.slots.take();
         self.pins.sort_by(|a, b| a.id().cmp(b.id()));
     }
 }
@@ -182,6 +183,7 @@ impl Saved {
             *self.progress.get_mut() = progress;
         }
         if records {
+            mine.slots.take();
             *self.mine.get_mut() = mine;
         }
         marks || records
@@ -229,8 +231,11 @@ mod tests {
         a.toggle_found("p");
         let spring = a.add_pin(Point { x: 0.1, y: 0.2 }, None, "Spring".to_owned(), None);
         b.toggle_found("q");
-        b.add_pin(Point { x: 0.3, y: 0.4 }, None, "Camp".to_owned(), None);
+        let camp = b.add_pin(Point { x: 0.3, y: 0.4 }, None, "Camp".to_owned(), None);
+        assert!(a.pin(&camp).is_none() && b.pin(&spring).is_none());
         exchange(&mut a, &mut b, &m);
+        assert_eq!(a.pin(&camp).unwrap().name, "Camp");
+        assert_eq!(b.pin(&spring).unwrap().name, "Spring");
         assert!(a.found("p") && a.found("q") && b.found("p") && b.found("q"));
         assert_eq!(names(&a), ["Camp", "Spring"]);
         assert!(!a.merge(&b.replica(&m)), "a second time brings nothing");
@@ -245,6 +250,7 @@ mod tests {
         a.delete_pin(&spring);
         exchange(&mut a, &mut b, &m);
         assert_eq!(names(&b), ["Camp"], "a delete is carried over");
+        assert!(b.pin(&spring).is_none());
         // Nothing was flushed, so no folder was made.
         assert!(!a_dir.exists() && !b_dir.exists());
     }

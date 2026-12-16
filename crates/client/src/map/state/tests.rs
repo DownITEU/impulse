@@ -375,6 +375,20 @@ fn a_pin_wears_its_own_icon_else_its_groups_and_an_icon_gone_none() {
 }
 
 #[test]
+fn pin_slots_follow_the_first_live_copy_and_do_not_change_an_older_snapshot() {
+    let mut saved = Saved::default();
+    let pin = |name: &str| UserPin { id: "same".into(), name: name.into(), ..Default::default() };
+    saved.mine.get_mut().pins = vec![pin("first"), pin("second")];
+    assert_eq!(saved.pin("same").unwrap().name, "first");
+    let snapshot = saved.clone();
+    saved.delete_pin("same");
+    assert_eq!(saved.pin("same").unwrap().name, "second");
+    saved.edit_pin("same", PinEdit::Name("edited".into()));
+    assert_eq!(saved.pin("same").unwrap().name, "edited");
+    assert_eq!(snapshot.pin("same").unwrap().name, "first");
+}
+
+#[test]
 fn an_import_adds_found_and_the_accounts_pins_once_and_never_unmarks() {
     let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (0.001, 0.001) };
     let map = Map { pins: vec![pin("a"), pin("b")], frame: Some(frame), ..map() };
@@ -413,6 +427,11 @@ fn an_import_adds_found_and_the_accounts_pins_once_and_never_unmarks() {
     assert_eq!(again, Imported { found: 1, added: 0, updated: 1 }, "no copies; a deleted one stays deleted");
     assert_eq!(saved.pins().map(|pin| pin.name.as_str()).collect::<Vec<_>>(), ["flat"]);
     assert_eq!(saved.import(&map, &account), Imported::default());
+    let town = || account_pin("town", Some(Point { x: 0.25, y: 0.25 }), None);
+    let repeated = model::AccountMap { found: vec![], pins: vec![town(), town()] };
+    assert_eq!(saved.import(&map, &repeated), Imported { found: 1, added: 1, updated: 0 });
+    let town = saved.my_pins().next_back().unwrap();
+    assert!(saved.pin(&town.id).is_some_and(|pin| saved.found_mine(pin)));
 }
 
 #[test]

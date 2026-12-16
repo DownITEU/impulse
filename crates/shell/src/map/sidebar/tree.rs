@@ -20,11 +20,12 @@ use crate::{
 };
 
 impl Sidebar {
-    pub(super) fn tree(&mut self, map: &Map, board: &Board, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn tree(&mut self, map: &std::rc::Rc<Map>, board: &Board, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+        let sections = self.sections.get_or_init(|| super::marks::Sections::new(map, board));
         let mut rows = Vec::new();
-        rows.extend(self.marks_section(board, window, cx));
-        rows.extend(self.packs_section(board, window, cx));
-        rows.extend(self.hidden_section(map, board, cx));
+        rows.extend(self.marks_section(board, sections, cx));
+        rows.extend(self.packs_section(board, sections, cx));
+        rows.extend(self.hidden_section(map, board, sections, cx));
         rows.extend(self.regions(map, board, cx));
         // The map's and the packs', then MY MAP's under its heading.
         let categories = &board.layers.categories;

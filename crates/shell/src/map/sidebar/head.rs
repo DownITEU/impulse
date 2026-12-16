@@ -91,7 +91,8 @@ impl Sidebar {
     fn view_row(&self, map: &Map, board: &Board, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let current = board.saved.current(map, &board.layers, board.teleports(map));
-        let select = ViewPicker::popover(&self.views, views::face(map, board, current, cx), cx).flex_1().min_w_0();
+        let shown = || *self.custom_count.get_or_init(|| board.shown_places(map));
+        let select = ViewPicker::popover(&self.views, views::face(board, current, shown, cx), cx).flex_1().min_w_0();
         let row = h_flex()
             .px(tk.u(3.5))
             .pt(tk.u(2.5))

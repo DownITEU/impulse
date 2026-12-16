@@ -30,9 +30,12 @@ impl Stage {
     ) {
         let area = self.size();
         for mark in marks.order(open) {
+            let tip = camera.to_view(drawn_at(mark, moving), area);
+            if super::paint::off_stage(tip, area) {
+                continue;
+            }
             let (look, found) = (self.mark_look(&mark.id, open), marks.saved.found_mine(mark));
             let marker = Marker { fill: marks.layers.color_of(mark), look, found, level: None };
-            let tip = camera.to_view(drawn_at(mark, moving), area);
             self.paint_grouped(marker, marks.layers.face_of(mark), tip, palette, window, cx);
         }
     }
@@ -64,5 +67,22 @@ pub(super) fn drawn_at(mark: &UserPin, moving: Option<&Held>) -> Point {
     match moving {
         Some((id, at)) if *id == mark.id => *at,
         _ => plane(mark.at),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::stage::paint::off_stage;
+
+    #[test]
+    fn a_drag_can_bring_a_culled_mark_back_and_a_selected_head_can_straddle_the_edge() {
+        let area = (600., 400.);
+        let mark = UserPin { id: "a".into(), at: (-500., 20.), ..Default::default() };
+        let moving = (mark.id.clone(), Point { x: 100., y: 448. });
+        assert!(off_stage(mark.at, area));
+        let tip = drawn_at(&mark, Some(&moving));
+        assert!(!off_stage((tip.x, tip.y), area));
+        assert!(off_stage((tip.x, 460.), area));
     }
 }

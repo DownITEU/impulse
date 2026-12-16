@@ -15,9 +15,14 @@ use crate::{
 };
 
 impl Sidebar {
-    pub(super) fn hidden_section(&self, map: &Map, board: &Board, cx: &Context<Self>) -> Vec<AnyElement> {
-        let tk = tokens(cx);
-        let hidden: Vec<usize> = (0..map.pins.len()).filter(|&index| board.layers.hides(index)).collect();
+    pub(super) fn hidden_section(
+        &self,
+        map: &std::rc::Rc<Map>,
+        board: &Board,
+        sections: &super::marks::Sections,
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
+        let hidden = &sections.hidden;
         if hidden.is_empty() {
             return Vec::new();
         }
@@ -38,25 +43,34 @@ impl Sidebar {
         if !self.hidden_open {
             return rows;
         }
-        let current = hidden.iter().position(|&index| board.selected == Some(index));
-        let items: Vec<_> = hidden
-            .into_iter()
-            .map(|index| {
+        let current = board.selected.and_then(|index| hidden.binary_search(&index).ok());
+        let (keys, hidden) = (hidden.clone(), hidden.clone());
+        let (ids, map) = (map.clone(), map.clone());
+        let list = ListBox::windowed(
+            v_flex().id("map-hidden-list"),
+            t(cx, key::MAP_HIDDEN_PINS),
+            current,
+            hidden.len(),
+            |i| px(28. * i as f32),
+            move |i, _| super::pin_key(&ids, keys[i]),
+            cx.processor(move |sidebar, i: usize, _, cx| {
+                let board = sidebar.board.read(cx);
+                let tk = tokens(cx);
+                let index = hidden[i];
                 let pin = &map.pins[index];
-                list_option(("map-hidden-pin", index), pin.name.clone(), board.selected == Some(index), cx)
+                list_option("map-hidden-pin", pin.name.clone(), board.selected == Some(index), cx)
                     .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Hidden(index), cx))
-                    .h(px(28.))
                     .pl(tk.u(8.))
                     .pr(tk.u(3.5))
                     .gap(tk.u(2.5))
                     .child(div().size(px(10.)).flex_none().bg(rgb(map.categories[pin.group.0].color)))
-                    .child(clipped(("map-hidden-name", index), Text::Name, pin.name.clone()).flex_1().min_w_0().text_color(tk.color.text_4))
-                    .child(text(Text::Tag, group(map, pin).name.clone(), cx).text_color(tk.color.text_4))
-                    .children(hiding_pack(board, map, index).map(pack_badge))
+                    .child(clipped("map-hidden-name", Text::Name, pin.name.clone()).flex_1().min_w_0().text_color(tk.color.text_4))
+                    .child(text(Text::Tag, group(&map, pin).name.clone(), cx).text_color(tk.color.text_4))
+                    .children(hiding_pack(board, &map, index).map(pack_badge))
                     .on_activate(cx.listener(move |sidebar, _, _, cx| sidebar.board.update(cx, |board, cx| board.select(index, true, cx))))
-            })
-            .collect();
-        rows.push(ListBox::new(v_flex().id("map-hidden-list"), t(cx, key::MAP_HIDDEN_PINS), current).rows(items).into_any_element());
+            }),
+        );
+        rows.push(list.into_any_element());
         rows
     }
 }

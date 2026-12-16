@@ -107,6 +107,9 @@ struct Preset {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     icons: Vec<OwnIcon>,
     pins: Vec<UserPin>,
+    /// First live slot per ID. Edits do not move pins.
+    #[serde(skip)]
+    slots: std::cell::OnceCell<Rc<rustc_hash::FxHashMap<Rc<str>, usize>>>,
     /// My map as last exported as a pack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pack: Option<PackInfo>,
@@ -350,7 +353,11 @@ impl Saved {
     fn push(&mut self, pin: UserPin) -> Rc<str> {
         let id = pin.id.clone();
         let loose = pin.group.is_none();
-        self.mine.get_mut().pins.push(pin);
+        let mine = self.mine.get_mut();
+        if let Some(slots) = mine.slots.get_mut() {
+            Rc::make_mut(slots).insert(id.clone(), mine.pins.len());
+        }
+        mine.pins.push(pin);
         // MY PINS shows the new one; a pin in a group shows with it.
         if loose && !self.view.pins_shown() {
             self.view.get_mut().toggle_pins();
@@ -389,11 +396,17 @@ impl Saved {
     }
 
     pub fn delete_pin(&mut self, id: &str) {
-        delete(&mut self.mine.get_mut().pins, id);
+        if let Some(at) = self.mine.slot(id) {
+            let mine = self.mine.get_mut();
+            delete(&mut mine.pins[at..=at], id);
+            mine.slots.take();
+        }
     }
 
     fn touch_pin(&mut self, id: &str, change: impl FnOnce(&mut UserPin)) {
-        touch(&mut self.mine.get_mut().pins, id, change);
+        if let Some(at) = self.mine.slot(id) {
+            touch(&mut self.mine.get_mut().pins[at..=at], id, change);
+        }
     }
 }
 

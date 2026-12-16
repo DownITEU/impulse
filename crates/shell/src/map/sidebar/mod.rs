@@ -10,7 +10,7 @@ mod menu;
 mod packs;
 mod tree;
 
-use std::{collections::HashSet, sync::Arc};
+use std::{cell::OnceCell, collections::HashSet, sync::Arc};
 
 use client::map::state::{GroupDiff, Hide, Pack, Tally};
 use gpui_kit::{
@@ -72,6 +72,8 @@ pub struct Sidebar {
     views: Entity<ViewPicker>,
     // The list's places, made again when what shows changes, and how many of them are drawn.
     listed: Option<list::Listed>,
+    sections: OnceCell<marks::Sections>,
+    custom_count: OnceCell<usize>,
     shown: usize,
     // The list is ordered by distance from the player, and ordered again as the player moves.
     nearest: bool,
@@ -111,7 +113,8 @@ impl Sidebar {
                 if sidebar.menu_open {
                     window.focus(&sidebar.focus, cx);
                 }
-                (sidebar.listed, sidebar.menu_for, sidebar.menu_open) = (None, None, false);
+                sidebar.invalidate();
+                (sidebar.menu_for, sidebar.menu_open) = (None, false);
                 if *first {
                     sidebar.folded.clear();
                 }
@@ -119,13 +122,27 @@ impl Sidebar {
             // Distances are the player's: a list shows them, and Nearest orders by them.
             BoardEvent::Moved { fix } => {
                 let board = sidebar.board.read(cx);
-                if board.scope().is_some() || board.searching() {
+                if listing(board) {
                     sidebar.resort |= *fix && sidebar.nearest;
                     cx.notify();
                 }
             }
+            BoardEvent::Selected => {
+                if let Some(listed) = &mut sidebar.listed {
+                    listed.selection_changed();
+                }
+                if let Some(sections) = sidebar.sections.get_mut() {
+                    sections.current.take();
+                }
+            }
+            BoardEvent::Relisted => {
+                sidebar.listed = None;
+                if sidebar.board.read(cx).searching() {
+                    sidebar.custom_count.take();
+                }
+            }
             // A pin given a position may now pass TELEPORTABLE ONLY.
-            BoardEvent::Filtered | BoardEvent::MarkDeleted | BoardEvent::MarkMoved | BoardEvent::Relisted => sidebar.listed = None,
+            BoardEvent::Filtered | BoardEvent::MarkDeleted | BoardEvent::MarkMoved => sidebar.invalidate(),
             _ => {}
         })
         .detach();
@@ -147,6 +164,8 @@ impl Sidebar {
             menu_for: None,
             views,
             listed: None,
+            sections: OnceCell::new(),
+            custom_count: OnceCell::new(),
             shown: list::SHOWN,
             nearest: false,
             resort: false,
@@ -163,9 +182,15 @@ impl Sidebar {
         self.focus.contains_focused(window, cx)
     }
 
+    fn invalidate(&mut self) {
+        self.listed = None;
+        self.sections.take();
+        self.custom_count.take();
+    }
+
     pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.views.update(cx, |views, cx| views.close_popover(window, cx));
-        self.listed = None;
+        self.invalidate();
         self.stale.extend(self.images.clear());
         for image in self.stale.drain(..) {
             let _ = window.drop_image(image);
@@ -238,6 +263,11 @@ impl Render for Sidebar {
             .children(head)
             .child(scroll)
     }
+}
+
+/// Distinct features can share a source ID. The pin index belongs to the map, not the sort order.
+fn pin_key(map: &Map, index: usize) -> ElementId {
+    ("pin", gpui_kit::hash(&(index, &map.pins[index].id))).into()
 }
 
 /// The sidebar lists places (an open group's, a search's) in place of its tree.

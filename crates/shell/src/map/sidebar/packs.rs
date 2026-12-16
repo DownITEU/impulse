@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use client::map::state::{GroupDiff, UserPin};
+use client::map::state::GroupDiff;
 use gpui_kit::{AnyElement, App, Context, IntoElement, MouseButton, Window, component::h_flex, prelude::*};
 use tweak_ui::{
     Role, tokens,
@@ -25,7 +25,7 @@ use crate::{
 };
 
 impl Sidebar {
-    pub(super) fn packs_section(&mut self, board: &Board, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn packs_section(&self, board: &Board, sections: &super::marks::Sections, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut rows = Vec::new();
         for (index, pack) in board.saved.packs().iter().enumerate() {
             let (id, on) = (pack.about.id.clone(), board.saved.pack_on(&pack.about.id));
@@ -59,10 +59,14 @@ impl Sidebar {
             .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Pack(id.clone()), cx));
             rows.push(header.into_any_element());
             if open {
-                // An off pack's groups are not in the layers: none of its pins is listed.
-                let loose: Vec<&UserPin> = pack.pins().iter().filter(|pin| on && board.layers.group_of(pin).is_none()).collect();
-                if !loose.is_empty() {
-                    rows.push(self.pins_list((("map-pack-pins", index), pack.about.name.clone().into()), &loose, on, board, window, cx));
+                if let Some(loose) = sections.packs.get(&id).filter(|pins| !pins.is_empty()) {
+                    rows.push(self.pins_list(
+                        (("map-pack-pins", gpui_kit::hash(&id)), pack.about.name.clone().into()),
+                        loose,
+                        on,
+                        sections.selected(board, loose),
+                        cx,
+                    ));
                 }
                 rows.push(self.actions(index, id, cx));
             }
