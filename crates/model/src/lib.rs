@@ -40,4 +40,4 @@ pub use source::{
 };
 pub use store::{Origin, StoreId};
 pub use text::{Arg, Locale, Text};
-pub use trainer::{Args, Cheat, Kind, Launch, Plan, Shown, Trainer, TrainerVersion};
+pub use trainer::{Apply, Args, Cheat, Kind, Launch, Plan, Shown, Trainer, TrainerVersion};

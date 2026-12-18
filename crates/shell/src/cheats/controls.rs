@@ -57,7 +57,7 @@ pub(super) fn column(printed: &Printed, tk: &Tokens) -> f32 {
         Kind::Number => 2. * side + FIELD + 2. * gap,
         Kind::Button => 100.,
         Kind::Selection => SELECT,
-        Kind::Unknown => 100.,
+        Kind::Readout | Kind::Unknown => 100.,
     };
     printed.shapes.iter().map(width).fold(0., f32::max)
 }
@@ -170,7 +170,7 @@ impl CheatList {
     fn typed(&mut self, game: &GameId, index: usize, input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
         let running = self.is_running(cx);
         let Some((cheat, now)) = self.current(game, index, cx) else { return };
-        if cheat.args.button {
+        if cheat.args.button.is_some() {
             return;
         }
         match field_value(input, cheat, now, cx) {
@@ -212,7 +212,7 @@ impl CheatList {
                 })
                 .into_any_element(),
             Kind::Number if cheat.args.once => self.write(draw, index, running, cx),
-            Kind::Number if cheat.args.button => h_flex()
+            Kind::Number if cheat.args.button.is_some() => h_flex()
                 .gap(tk.u(2.))
                 .children(game())
                 .when_some(printed.input(index), |control, input| control.child(field(input, name, FIELD, running, None, cx)))
@@ -240,7 +240,7 @@ impl CheatList {
                 self.selection(index, game.unwrap_or(value) as usize, printed, running, cx)
             }
             // Its row says so in a badge.
-            Kind::Unknown => div().into_any_element(),
+            Kind::Readout | Kind::Unknown => div().into_any_element(),
         }
     }
 

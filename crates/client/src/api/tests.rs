@@ -68,7 +68,7 @@ fn views_and_commands_are_tagged_by_type() {
 fn a_device_gets_the_window_s_controls_and_bounds() {
     let slider = Control::of(&cheat("a", Kind::Slider, Args { min: Some(5.), max: Some(1.), ..Args::default() }));
     assert_eq!(slider, Control::Slider { min: 5., max: 105., step: 1. });
-    let number = Control::of(&cheat("b", Kind::Number, Args { button: true, ..Args::default() }));
+    let number = Control::of(&cheat("b", Kind::Number, Args { button: Some(model::Apply::Set), ..Args::default() }));
     assert_eq!(number, Control::Number { min: None, max: None, step: 1., apply: true, once: false });
     let line =
         serde_json::to_value(Line::Unsupported { key: "s/unsupported".into(), level: 1, kinds: "Lua".into(), cheats: vec![3] }).unwrap();

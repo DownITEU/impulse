@@ -196,13 +196,13 @@ impl Control {
         match cheat.kind {
             Kind::Toggle => Self::Toggle,
             Kind::Button => Self::Button,
-            Kind::Number => Self::Number { min: args.min, max: args.max, step: args.stride(), apply: args.button, once: args.once },
+            Kind::Number => Self::Number { min: args.min, max: args.max, step: args.stride(), apply: args.button.is_some(), once: args.once },
             Kind::Slider => {
                 let Span { min, max, step } = Span::of(args);
                 Self::Slider { min, max, step }
             }
             Kind::Selection => Self::Selection { options: args.options.clone() },
-            Kind::Unknown => Self::None,
+            Kind::Readout | Kind::Unknown => Self::None,
         }
     }
 }

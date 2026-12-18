@@ -293,7 +293,7 @@ fn value(record: &Record) -> Option<(Kind, Args, Binding, bool)> {
         return Some((Kind::Selection, args, Binding::Choice { record: record.id, values }, float));
     }
     let binding = Binding::Value { record: record.id, float, hex: record.hex };
-    Some((Kind::Number, Args { button: true, once: true, ..args }, binding, float))
+    Some((Kind::Number, Args { button: Some(model::Apply::Set), once: true, ..args }, binding, float))
 }
 
 /// `text` if a plain number of the record's type: CE runs a value with math or brackets as Lua.

@@ -116,12 +116,11 @@ impl Cues {
             Kind::Toggle if value == 0. => Cue::ToggleOff,
             Kind::Toggle => Cue::ToggleOn,
             Kind::Slider => Cue::Slider,
-            // Its SET is a press.
-            Kind::Number if cheat.args.button => Cue::Button,
+            Kind::Number | Kind::Selection if cheat.args.button.is_some() => Cue::Button,
             Kind::Number => Cue::Number,
             Kind::Button => Cue::Button,
             Kind::Selection => Cue::Selection,
-            Kind::Unknown => return,
+            Kind::Unknown | Kind::Readout => return,
         };
         if self.settings.read(cx).prefs().cues.plays(cue) {
             self.play(cue, cx);

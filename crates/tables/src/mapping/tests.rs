@@ -102,7 +102,7 @@ fn a_hooks_value_is_a_number_its_freeze_and_its_presets() {
     assert_eq!(ids, ["1", "2", "2/freeze", "2/hotkey/1", "3", "3/freeze", "3/hotkey/1"]);
     let size = cheat(&mapped, "2");
     assert_eq!((size.kind, size.parent.as_deref(), size.args.min), (Kind::Number, Some("1"), None));
-    assert!(size.args.once && size.args.button && size.hotkeys.is_empty(), "typed, then written once");
+    assert!(size.args.once && size.args.button.is_some() && size.hotkeys.is_empty(), "typed, then written once");
     assert_eq!(mapped.bindings["2"], Binding::Value { record: 2, float: true, hex: false });
     let frozen = cheat(&mapped, "2/freeze");
     assert_eq!((frozen.kind, frozen.name.as_str(), frozen.parent.as_deref()), (Kind::Toggle, "Freeze Dig size", Some("1")));

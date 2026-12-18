@@ -20,13 +20,13 @@ fn parses_every_control_shape() {
     let trainer: Trainer = serde_json::from_str(JSON).unwrap();
     let pinned = trainer.pinned_mods;
     let cheats: Vec<model::Cheat> = trainer.blueprint.cheats.into_iter().map(|c| cheat(c, &HashMap::new())).collect();
-    assert!(cheats[0].kind == model::Kind::Toggle && !cheats[0].args.button && cheats[0].key.is_none());
+    assert!(cheats[0].kind == model::Kind::Toggle && cheats[0].args.button.is_none() && cheats[0].key.is_none());
     assert_eq!(cheats[1].hotkeys, [Chord::from_vks(&[18, 117]), Chord::from_vks(&[16, 117])]);
-    assert!(cheats[1].args.button && cheats[1].args.step == Some(10.));
+    assert!(cheats[1].args.button.is_some() && cheats[1].args.step == Some(10.));
     assert_eq!(cheats[2].args.options, ["Noon", "2", "Night", "Dawn"]);
     assert_eq!((cheats[2].args.pressed, cheats[3].args.pressed), (1., 10.));
     assert!(cheats[3].kind == model::Kind::Unknown);
-    assert!(cheats[4].kind == model::Kind::Number && !cheats[4].args.button);
+    assert!(cheats[4].kind == model::Kind::Number && cheats[4].args.button.is_none());
     assert!(cheats[5].kind == model::Kind::Slider);
     // Only a cheat flagged for it comes back at the next run.
     assert!(!cheats[0].args.unkept && cheats[1].args.unkept);

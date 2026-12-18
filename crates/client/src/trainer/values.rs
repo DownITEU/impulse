@@ -1,0 +1,201 @@
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
+
+use model::{Cheat, Kind};
+
+use super::{Outline, Sheet, Step, Values, round_to, settle};
+
+/// Where the control starts. Not necessarily a value that may be written.
+pub fn initial(cheat: &Cheat) -> f64 {
+    let args = &cheat.args;
+    args.initial.unwrap_or_else(|| if args.once { args.clamp(0.) } else { args.min.unwrap_or(0.) })
+}
+
+pub(super) fn defaults(cheats: &[Cheat], outline: &Outline) -> Vec<Option<f64>> {
+    let mut blocked = HashSet::new();
+    let mut defaults: Vec<_> = cheats
+        .iter()
+        .enumerate()
+        .map(|(index, cheat)| {
+            let args = &cheat.args;
+            let value = initial(cheat);
+            let state = match cheat.kind {
+                Kind::Toggle | Kind::Slider | Kind::Number => true,
+                Kind::Selection => args.option_index(value).is_some() || (args.presets.is_empty() && value == -1. && !args.unkept),
+                _ => false,
+            };
+            if state && !outline.unsupported(index) && !args.once && args.button.is_none() {
+                return Some(value);
+            }
+            if !matches!(cheat.kind, Kind::Readout | Kind::Unknown) {
+                blocked.extend(cheat.key.as_deref());
+            }
+            None
+        })
+        .collect();
+    // Another control on an action's variable can trigger that action too.
+    for (cheat, default) in cheats.iter().zip(&mut defaults) {
+        if cheat.key.as_deref().is_some_and(|key| blocked.contains(key)) {
+            *default = None;
+        }
+    }
+    defaults
+}
+
+/// Reject impossible reports rather than inventing a choice or clipping a GAME readout.
+fn report(cheat: &Cheat, value: f64) -> Option<f64> {
+    if !value.is_finite() {
+        return None;
+    }
+    let args = &cheat.args;
+    match cheat.kind {
+        Kind::Number | Kind::Readout if args.options.is_empty() => Some(value),
+        Kind::Slider => {
+            let span = super::Span::of(args);
+            Some(value.clamp(span.min, span.max))
+        }
+        Kind::Selection | Kind::Readout => {
+            if args.presets.is_empty() && value == -1. {
+                return Some(value);
+            }
+            args.option_index(value).map(|_| value)
+        }
+        _ => settle(cheat, value),
+    }
+}
+
+impl Sheet {
+    /// A queued change wins until the writer answers it.
+    pub fn reported(&self, index: usize, value: f64) -> Option<f64> {
+        if self.pending[index] {
+            return None;
+        }
+        report(&self.cheats[index], value)
+    }
+
+    pub fn current(&self, index: usize, reported: Option<f64>) -> f64 {
+        reported.and_then(|value| self.reported(index, value)).unwrap_or(self.values[index])
+    }
+
+    pub fn is_live(&self, index: usize) -> bool {
+        self.held(index, self.values[index])
+    }
+
+    pub(super) fn held(&self, index: usize, value: f64) -> bool {
+        self.defaults[index].is_some_and(|rest| rest != value)
+    }
+
+    pub fn active(&self) -> usize {
+        (0..self.cheats.len()).filter(|&index| self.is_live(index)).count()
+    }
+
+    pub fn live_values(&self) -> Values {
+        self.cheats.iter().enumerate().filter(|&(i, _)| self.is_live(i)).map(|(i, c)| (c.id.clone(), self.values[i])).collect()
+    }
+
+    /// Save only what the session actually took.
+    pub fn left(&self) -> Values {
+        self.cheats
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| self.restores(i) && self.held(i, self.taken[i]))
+            .map(|(i, c)| (c.id.clone(), self.taken[i]))
+            .collect()
+    }
+
+    pub fn restores(&self, index: usize) -> bool {
+        self.defaults[index].is_some() && !self.cheats[index].args.unkept
+    }
+
+    pub fn can_save(&self) -> bool {
+        (0..self.cheats.len()).any(|i| self.restores(i))
+    }
+
+    pub fn restorable<'a>(&'a self, values: &'a Values) -> impl Iterator<Item = (&'a String, &'a f64)> {
+        self.wanted(values)
+            .filter(|&(i, value)| self.restores(i) && self.held(i, value))
+            .filter_map(|(i, _)| values.get_key_value(&self.cheats[i].id))
+    }
+
+    fn wanted<'a>(&'a self, values: &'a Values) -> impl Iterator<Item = (usize, f64)> + 'a {
+        self.cheats.iter().enumerate().filter_map(|(i, cheat)| {
+            self.defaults[i]?;
+            let value = *values.get(&cheat.id)?;
+            if cheat.kind == Kind::Selection {
+                cheat.args.option_index(value)?;
+            }
+            Some((i, settle(cheat, value)?))
+        })
+    }
+
+    fn reset_value(&self, index: usize) -> Option<f64> {
+        let value = self.defaults[index]?;
+        let cheat = &self.cheats[index];
+        if cheat.kind == Kind::Selection {
+            cheat.args.option_index(value)?;
+        }
+        Some(value)
+    }
+
+    pub fn can_reset(&self) -> bool {
+        (0..self.cheats.len()).any(|i| self.is_live(i) && self.reset_value(i).is_some())
+    }
+
+    pub fn rest(&self, values: &Values) -> Values {
+        self.wanted(values).filter_map(|(i, _)| Some((self.cheats[i].id.clone(), self.reset_value(i)?))).collect()
+    }
+
+    /// Go to rest children first, turn on parents first.
+    pub fn changes(&self, values: &Values) -> Vec<(usize, f64)> {
+        let mut targets = HashSet::new();
+        let changed = self
+            .wanted(values)
+            .filter(|&(i, value)| self.values[i] != value)
+            .filter(|&(i, _)| self.cheats[i].key.as_deref().is_none_or(|key| targets.insert(key)));
+        let (off, on): (Vec<_>, Vec<_>) = changed.partition(|&(i, value)| self.defaults[i] == Some(value));
+        off.into_iter().rev().chain(on).collect()
+    }
+
+    pub fn holds(&self, values: &Values) -> bool {
+        let mut wanted = self.wanted(values).peekable();
+        wanted.peek().is_some() && wanted.all(|(i, value)| self.values[i] == value)
+    }
+}
+
+/// Positional choices wrap. Numeric presets follow the declared order and stop at either end.
+pub(super) fn step(cheat: &Cheat, value: f64, slot: usize) -> Option<Step> {
+    if slot >= cheat.kind.slots() {
+        return None;
+    }
+    let args = &cheat.args;
+    let up = slot == 1;
+    let next = match cheat.kind {
+        Kind::Toggle => {
+            if value == 0. {
+                1.
+            } else {
+                0.
+            }
+        }
+        Kind::Button => return Some(Step::Press),
+        Kind::Number | Kind::Slider => {
+            let step = args.stride();
+            settle(cheat, round_to(if up { value + step } else { value - step }, args, step))?
+        }
+        Kind::Selection => {
+            let last = args.options.len().checked_sub(1)?;
+            let at = match (args.option_index(value), up) {
+                (Some(i), true) if i < last => i + 1,
+                (Some(i), false) if i > 0 => i - 1,
+                (Some(_), _) if !args.presets.is_empty() => return None,
+                (_, true) => 0,
+                (_, false) => last,
+            };
+            args.option_value(at)?
+        }
+        Kind::Readout | Kind::Unknown => return None,
+    };
+    (next != value || cheat.args.once).then_some(Step::Set(next))
+}

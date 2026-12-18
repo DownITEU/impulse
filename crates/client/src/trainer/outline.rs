@@ -81,6 +81,11 @@ pub enum Line {
 }
 
 impl Sheet {
+    /// Includes dependents whose parent can never be activated.
+    pub fn unsupported(&self, index: usize) -> bool {
+        self.outline.unsupported(index)
+    }
+
     /// A value's actions, drawn on its row.
     pub fn actions(&self, index: usize) -> impl Iterator<Item = usize> + '_ {
         self.outline.actions[index].iter().copied()

@@ -97,7 +97,7 @@ impl Printed {
                 .cheats()
                 .iter()
                 .filter(|cheat| cheat.shown.action.is_none() && cheat.kind != Kind::Unknown)
-                .map(|cheat| (cheat.kind, cheat.args.button))
+                .map(|cheat| (cheat.kind, cheat.args.button.is_some()))
                 .fold(Vec::new(), |mut shapes, shape| {
                     if !shapes.contains(&shape) {
                         shapes.push(shape);

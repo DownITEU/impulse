@@ -223,10 +223,10 @@ fn cheat(cheat: Cheat, strings: &HashMap<String, String>) -> model::Cheat {
             max: args.max,
             step: args.step,
             options: options.collect(),
-            button: typed && !matches!(args.button, None | Some(Value::Null | Value::Bool(false))),
+            button: (typed && !matches!(args.button, None | Some(Value::Null | Value::Bool(false)))).then_some(model::Apply::Set),
             pressed: args.value.as_ref().and_then(Value::as_f64).unwrap_or(1.),
-            once: false,
             unkept: cheat.flags & RESTORES == 0,
+            ..Default::default()
         },
         hotkeys: cheat.hotkeys.iter().map(|vks| Chord::from_vks(vks)).collect(),
         instructions: cheat.instructions.map(translate),

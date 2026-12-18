@@ -1,0 +1,119 @@
+use model::{Apply, Args};
+
+use super::*;
+use crate::trainer::{
+    settle_key,
+    tests::{cheat, sheet_with},
+};
+
+fn sheet(cheats: Vec<Cheat>) -> Sheet {
+    sheet_with(cheats, 1, &Default::default())
+}
+
+fn accept(sheet: &mut Sheet, at: usize, value: f64) {
+    let write = sheet.set(at, value).unwrap();
+    sheet.answered(at, write, value, true);
+}
+
+#[test]
+fn presets_keep_order_precision_and_actual_values_across_every_input() {
+    let args = Args {
+        initial: Some(1.),
+        options: ["1x", "0.75x", "0.1x"].map(String::from).into(),
+        presets: vec![1., 0.75, 0.1],
+        ..Args::default()
+    };
+    let mut sheet = sheet(vec![cheat("speed", Kind::Selection, args)]);
+    let row = &sheet.cheats()[0];
+    assert_eq!(row.args.option_index(0.1), Some(2));
+    assert_eq!(row.args.option_value(2), Some(0.1));
+    assert_eq!(settle_key(row, 0.1, Some(1.)), Some((0.1, Some(1.))));
+    assert_eq!(settle(row, 2.), None);
+    assert_eq!(sheet.values, [1.]);
+    assert_eq!(sheet.step(0, 0, None), None);
+    assert_eq!(sheet.step(0, 1, Some(0.75)), Some(Step::Set(0.1)));
+    assert_eq!(sheet.step(0, 1, Some(0.1)), None);
+    assert_eq!(sheet.set(0, 0.2), None);
+    accept(&mut sheet, 0, 0.1);
+    assert_eq!(sheet.left(), Values::from([("speed".into(), 0.1)]));
+    assert_eq!(sheet.changes(&sheet.rest(&sheet.live_values())), [(0, 1.)]);
+    assert!(sheet.changes(&Values::from([("speed".into(), 2.)])).is_empty());
+}
+
+#[test]
+fn a_list_starts_unselected_without_sending_the_sentinel_or_resetting_to_an_item() {
+    let args = Args { initial: Some(-1.), options: vec!["A".into(), "B".into()], ..Default::default() };
+    let mut sheet = sheet(vec![cheat("item", Kind::Selection, args)]);
+    assert_eq!(sheet.step(0, 1, None), Some(Step::Set(0.)));
+    assert_eq!(sheet.step(0, 0, None), Some(Step::Set(1.)));
+    assert_eq!(sheet.set(0, -1.), None);
+    accept(&mut sheet, 0, 0.);
+    assert_eq!(sheet.step(0, 1, Some(-1.)), Some(Step::Set(0.)));
+    let kept = Values::from([("item".to_owned(), 0.)]);
+    assert_eq!(sheet.live_values(), kept);
+    assert_eq!(sheet.left(), kept);
+    assert!(!sheet.can_reset() && sheet.rest(&kept).is_empty());
+    sheet.reset();
+    assert_eq!(sheet.restorable(&kept).count(), 1);
+    assert_eq!(sheet.changes(&kept), [(0, 0.)]);
+}
+
+#[test]
+fn an_unkept_list_without_a_default_stays_manual() {
+    let args = Args { initial: Some(-1.), options: vec!["A".into()], unkept: true, ..Default::default() };
+    let mut sheet = sheet(vec![cheat("item", Kind::Selection, args)]);
+    let old = Values::from([("item".into(), 0.)]);
+    assert!(sheet.changes(&old).is_empty());
+    accept(&mut sheet, 0, 0.);
+    assert!(!sheet.can_reset() && sheet.live_values().is_empty() && sheet.left().is_empty());
+}
+
+#[test]
+fn a_readout_does_not_block_a_maintained_controls_variable() {
+    let mut speed = cheat("speed", Kind::Slider, Args { initial: Some(1.), ..Default::default() });
+    let mut info = cheat("info", Kind::Readout, Args::default());
+    speed.key = Some("rate".into());
+    info.key.clone_from(&speed.key);
+    let mut sheet = sheet(vec![speed, info]);
+    accept(&mut sheet, 0, 2.);
+    assert!(sheet.can_reset());
+    assert_eq!(sheet.left(), Values::from([("speed".into(), 2.)]));
+    assert_eq!(sheet.changes(&sheet.rest(&sheet.live_values())), [(0, 1.)]);
+}
+
+#[test]
+fn actions_and_shared_targets_are_manual_even_in_old_profiles() {
+    let mut add = cheat("add", Kind::Number, Args { button: Some(Apply::Add), min: Some(1.), ..Default::default() });
+    add.key = Some("gold".into());
+    let mut alias = cheat("same", Kind::Slider, Args::default());
+    alias.key.clone_from(&add.key);
+    let mut sheet = sheet(vec![
+        add,
+        alias,
+        cheat("set", Kind::Number, Args { button: Some(Apply::Set), ..Default::default() }),
+        cheat("info", Kind::Readout, Args::default()),
+        cheat("broken", Kind::Unknown, Args::default()),
+    ]);
+    for i in 0..3 {
+        accept(&mut sheet, i, 5.);
+    }
+    for i in 3..5 {
+        assert_eq!(sheet.set(i, 3.), None);
+        assert_eq!(sheet.step(i, 0, None), None);
+        assert!(!sheet.sendable(i, 0.));
+    }
+    let saved = sheet.cheats().iter().map(|c| (c.id.clone(), 2.)).collect();
+    assert!(!sheet.can_save() && sheet.left().is_empty());
+    assert!(sheet.live_values().is_empty() && sheet.rest(&saved).is_empty());
+    assert!(sheet.changes(&saved).is_empty() && !sheet.holds(&saved));
+    assert_eq!(sheet.restorable(&saved).count(), 0);
+}
+
+#[test]
+fn reset_preserves_a_default_more_precise_than_the_step() {
+    let args = Args { initial: Some(0.75), step: Some(1.), max: Some(3.), ..Default::default() };
+    let mut sheet = sheet(vec![cheat("rate", Kind::Slider, args)]);
+    assert_eq!(sheet.step(0, 1, None), Some(Step::Set(1.75)));
+    accept(&mut sheet, 0, 1.75);
+    assert_eq!(sheet.changes(&sheet.rest(&sheet.live_values())), [(0, 0.75)]);
+}
