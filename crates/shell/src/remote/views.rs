@@ -11,7 +11,7 @@ use client::{
     Load,
     api::{self, CheatRow, Collection, Control, Game, PanelScript, RunState, Section, View},
     bindings,
-    trainer::{Line, PINNED, Sheet},
+    trainer::{PINNED, PanelLine as Line, Sheet},
 };
 use gpui_kit::{App, Context, Entity};
 use i18n::{Arg, Key, Language};
@@ -209,8 +209,8 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
             name: cheat.name.clone(),
             description: cheat.description.clone(),
             instructions: cheat.instructions.clone(),
-            pinned: sheet.pinned.contains(&at),
-            pinnable: sheet.pinnable(at),
+            pinned: sheet.pinned.contains(&at) && sheet.panel_pinnable(at),
+            pinnable: sheet.panel_pinnable(at),
             keys: bindings::bound_caps(cheat.kind, &sheet.hotkeys[at]),
             control: Control::of(cheat),
             parent: sheet.parent(at).map(index),

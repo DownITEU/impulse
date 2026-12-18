@@ -4,38 +4,23 @@ use client::{
     bindings::{Target, ValueKey, cap},
     trainer::Sheet,
 };
-use gpui_kit::{AnyElement, App, Div, ElementId, Entity, IntoElement, SharedString, component::h_flex, prelude::*};
+use gpui_kit::{App, Div, ElementId, Entity, SharedString, component::h_flex, prelude::*};
 use i18n::Key;
 use tweak_ui::{
     tokens,
-    widgets::{Clipped, Press, WithTip, keycap_button, tip},
+    widgets::{Press, WithTip, keycap_button, tip},
 };
 
 use super::{Hotkeys, menu::keys_menu};
 use crate::ui::{key, text::t};
 
-/// `keys`: the slots' labels as printed.
-pub fn caps(hotkeys: &Entity<Hotkeys>, sheet: &Sheet, index: usize, keys: &[SharedString], cx: &App) -> impl IntoElement {
-    let tk = tokens(cx);
-    let caps = keys.iter().enumerate().map(|(at, label)| slot(hotkeys, sheet, (index, at), label, |cap| cap.into_any_element(), cx));
-    h_flex().flex_initial().min_w_0().justify_end().gap(tk.u(1.)).children(caps)
-}
-
-/// The cap of `index`'s hotkey `slot`, labelled `label`, in what `hold` makes of it: a cap clips what it holds.
-pub fn slot(
-    hotkeys: &Entity<Hotkeys>,
-    sheet: &Sheet,
-    (index, slot): (usize, usize),
-    label: &SharedString,
-    hold: impl FnOnce(Clipped) -> AnyElement,
-    cx: &App,
-) -> Div {
+pub fn slot(hotkeys: &Entity<Hotkeys>, sheet: &Sheet, (index, slot): (usize, usize), label: &SharedString, cx: &App) -> Div {
     let cheat = &sheet.cheats()[index];
     let target = Target::Cheat { trainer: sheet.trainer.clone(), cheat: cheat.id.clone(), slot };
     let unbound = sheet.hotkeys[index][slot].is_none();
     let face =
         Face { ids: (("cap", index * 2 + slot).into(), ("slot", index * 2 + slot).into()), label, unbound, hint: key::HOTKEYS_BIND_HINT };
-    key_cap(hotkeys, target, face, |keys| cap(cheat.kind, slot, keys), hold, cx)
+    key_cap(hotkeys, target, face, |keys| cap(cheat.kind, slot, keys), cx)
 }
 
 /// The cap of `key`, the value key `target`, labelled `label`.
@@ -43,7 +28,7 @@ pub fn value_cap(hotkeys: &Entity<Hotkeys>, target: Target, key: &ValueKey, labe
     // By its id: an index would name another key once one before it is removed.
     let ids = (("value-cap", key.id).into(), ("value-slot", key.id).into());
     let face = Face { ids, label, unbound: key.chord.is_none(), hint: key::HOTKEYS_BIND_HINT_VALUE };
-    key_cap(hotkeys, target, face, str::to_owned, |cap| cap.into_any_element(), cx)
+    key_cap(hotkeys, target, face, str::to_owned, cx)
 }
 
 /// A cap's ids (its own and its menu area's), its label, whether it has no keys and its hint while it waits for keys.
@@ -54,15 +39,11 @@ struct Face<'a> {
     hint: Key,
 }
 
-/// `target`'s cap: lit while it waits for keys, the keys that end it over it (`held(keys)` the text); in the warning
-/// tone, its tip saying with what, when another hotkey fires on its press; else in the info tone when its press is hidden
-/// from the game or it holds its toggle.
 fn key_cap(
     hotkeys: &Entity<Hotkeys>,
     target: Target,
     Face { ids: (id, area), label, unbound, hint }: Face,
     held_text: impl FnOnce(&str) -> String,
-    hold: impl FnOnce(Clipped) -> AnyElement,
     cx: &App,
 ) -> Div {
     let tk = tokens(cx);
@@ -96,7 +77,7 @@ fn key_cap(
         })
         .pinned(held.is_some().then(|| tip(t(cx, hint))))
         .on_press(move |_, window, cx| bind.update(cx, |hotkeys, cx| hotkeys.capture(pressed.clone(), window, cx)));
-    let area = h_flex().id(area).min_w_0().child(hold(cap));
+    let area = h_flex().id(area).min_w_0().child(cap);
     let menu = keys_menu(hotkeys, &target, area, cx);
     let said = clash.or_else(|| said.map(|said| t(cx, said)));
     match said {

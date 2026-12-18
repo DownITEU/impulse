@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use model::{Args, Cheat, Chord, Kind, Plan, Ref, Trainer};
 use outline::Outline;
-pub use outline::{Line, Listing};
+pub use outline::{Line, Listing, PanelLine};
 pub use shelf::Shelf;
 pub use value_keys::settle_key;
 
@@ -126,8 +126,7 @@ impl Sheet {
         sheet
     }
 
-    /// The user's pins, once there are any, replace the source's; the folds are theirs, a big trainer's defaults until
-    /// they fold or unfold one.
+    /// The user's pins replace the source's. Default folds apply until the first explicit fold choice.
     pub fn restore(&mut self, profile: &TrainerProfile) {
         if let Some(own) = &profile.pinned {
             self.pinned = self.pins(|id| own.contains(id));
@@ -142,7 +141,7 @@ impl Sheet {
         self.folded = folded;
     }
 
-    /// The rows `pinned` names that take a pin: one kept from before, of an action or a child, shows nothing.
+    /// Hosted actions share the value's pin.
     fn pins(&self, pinned: impl Fn(&str) -> bool) -> HashSet<usize> {
         (0..self.cheats.len()).filter(|&index| self.pinnable(index) && pinned(&self.cheats[index].id)).collect()
     }
@@ -170,17 +169,23 @@ impl Sheet {
     /// Folds or unfolds a section or group in `profile`; the labels this sheet has become ids, and the first choice
     /// keeps the folds in effect. `restore` shows it.
     pub fn toggle_fold(&self, section: &str, profile: &mut TrainerProfile) {
+        if section != NOTES {
+            self.keep_folds(profile);
+        }
+        if !profile.folded.remove(section) {
+            profile.folded.insert(section.to_owned());
+        }
+    }
+
+    fn keep_folds(&self, profile: &mut TrainerProfile) {
         for label in std::mem::take(&mut profile.folded_labels) {
             match self.section(&label) {
                 Some(id) => drop(profile.folded.insert(id)),
                 None => drop(profile.folded_labels.insert(label)),
             }
         }
-        if section != NOTES && !std::mem::replace(&mut profile.folds_chosen, true) {
+        if !std::mem::replace(&mut profile.folds_chosen, true) {
             profile.folded.extend(self.folded.iter().cloned());
-        }
-        if !profile.folded.remove(section) {
-            profile.folded.insert(section.to_owned());
         }
     }
 

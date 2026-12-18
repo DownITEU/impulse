@@ -7,13 +7,15 @@ mod heads;
 mod keys;
 mod list;
 mod list_menu;
+mod navigation;
 mod notes;
 mod printed;
 mod row;
 mod shown;
 mod table;
+mod view;
 
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 use client::library::{Game, GameId};
 use gpui_kit::{
@@ -33,15 +35,13 @@ pub use collections::DEFAULT_ICON;
 use printed::Printed;
 pub use printed::{kinds_of, section};
 
-/// The open dropdown: a cheat's or a collection's, by its index in the shown trainer, or the list's own; or a cheat's
-/// hotkeys, with their list of values to add a key for open or not.
-#[derive(Clone, Copy, PartialEq)]
+/// Only the open hotkeys menu owns a value-key draft.
+#[derive(PartialEq)]
 enum Menu {
     Cheat(usize),
     Collection(usize),
     List,
-    Keys(usize),
-    KeysList(usize),
+    Keys(usize, Option<Entity<keys::Adding>>),
 }
 
 /// The collection editor closed: whoever drew it takes the focus back.
@@ -60,18 +60,20 @@ pub struct CheatList {
     edition: usize,
     filter: Entity<InputState>,
     menu: Option<Menu>,
-    adding: Option<keys::Adding>,
     // The press-only button showing its confirmation.
     flashed: Option<(usize, Task<()>)>,
     editor: Option<Entity<CollectionEditor>>,
     // In the HUD's MODS dock, which frames the list, with what its rows show; on the page, `None`.
     docked: Option<ModsChoices>,
-    // The lines of what cannot be set opened this session.
-    opened: HashSet<String>,
+    scope: view::Scope,
+    narrow_depth: Option<usize>,
+    reveal: Option<usize>,
+    selection: Option<(usize, gpui_kit::SharedString)>,
+    tree_focus: gpui_kit::FocusHandle,
     /// Show them: only the live run's refused rows, until cleared.
     only_refused: bool,
-    /// The live game's values; read only while the page shows its list (not the HUD).
-    reading: Option<(Entity<Readout>, Option<ReadLease>, Subscription)>,
+    /// The open live sheet owns one read lease across page and HUD.
+    reading: Option<(Entity<Readout>, ReadLease, Subscription)>,
 }
 
 impl EventEmitter<EditorClosed> for CheatList {}
@@ -117,8 +119,20 @@ impl CheatList {
         .detach();
         cx.subscribe_in(&trainers, window, Self::trainer_changed).detach();
         // Categories are worded in the user's language.
-        cx.observe_global::<Texts>(|list, cx| list.print(cx)).detach();
+        cx.observe_global::<Texts>(|list, cx| {
+            let picks = list.printed.as_mut().map(|printed| std::mem::take(&mut printed.picks));
+            list.print(cx);
+            if let (Some(printed), Some(picks)) = (&mut list.printed, picks) {
+                printed.picks = picks;
+            }
+        })
+        .detach();
         cx.subscribe(&runs, |list, _, event: &RunEvent, cx| {
+            if event.changes_state()
+                && let Some(printed) = &mut list.printed
+            {
+                printed.picks.clear();
+            }
             if let RunEvent::Pressed(index) = event
                 && list.is_running(cx)
             {
@@ -141,11 +155,14 @@ impl CheatList {
             edition: 0,
             filter,
             menu: None,
-            adding: None,
             flashed: None,
             editor: None,
             docked: None,
-            opened: HashSet::new(),
+            scope: view::Scope::All,
+            narrow_depth: None,
+            reveal: None,
+            selection: None,
+            tree_focus: cx.focus_handle(),
             only_refused: false,
             reading: None,
         }
@@ -159,20 +176,23 @@ impl CheatList {
         &self.dock_scroll
     }
 
-    pub fn hide_dock(&mut self, cx: &App) {
+    pub fn hide_dock(&mut self, cx: &mut Context<Self>) {
+        self.close_menu(cx);
         self.shown = None;
         if let Some(printed) = &mut self.printed
             && !printed.fields.is_empty()
-            && let Some(sheet) = self.trainers.read(cx).sheet(&printed.game)
         {
-            printed.recycle(sheet, None, cx);
+            printed.recycle(None, cx);
         }
     }
 
     pub fn set_docked(&mut self, docked: Option<ModsChoices>, cx: &mut Context<Self>) {
         if self.docked != docked {
+            if docked.is_none() {
+                self.close_menu(cx);
+            }
+            self.shown = None;
             self.docked = docked;
-            self.follow_readout(cx);
             cx.notify();
         }
     }
@@ -183,11 +203,16 @@ impl CheatList {
             editor.update(cx, |editor, cx| editor.close(window, cx));
             return true;
         }
-        if self.menu.take().is_some() {
-            cx.notify();
-            return true;
+        self.close_menu(cx)
+    }
+
+    fn close_menu(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(menu) = self.menu.take() else { return false };
+        if matches!(menu, Menu::Keys(..)) {
+            self.hotkeys.update(cx, |keys, cx| keys.cancel(cx));
         }
-        false
+        cx.notify();
+        true
     }
 
     /// Ctrl+F: the filter takes the focus, while the list shows.
@@ -207,18 +232,14 @@ impl CheatList {
         self.library.read(cx).opened().cloned()
     }
 
-    /// Follows the live run's readout while this is its game's list; a value redraws the rows. Only the page asks for
-    /// reads: the trainer's reports reach the HUD too.
     fn follow_readout(&mut self, cx: &mut Context<Self>) {
         let game = self.library.read(cx).open_id();
         let readout = game.and_then(|game| self.runs.read(cx).readout(game)).cloned();
-        let asks = self.docked.is_none();
-        let same = |(held, lease, _): &(Entity<Readout>, Option<ReadLease>, _)| Some(held) == readout.as_ref() && lease.is_some() == asks;
-        if self.reading.as_ref().map_or(readout.is_none(), same) {
+        if self.reading.as_ref().map(|(held, ..)| held) == readout.as_ref() {
             return;
         }
         self.reading = readout.map(|readout| {
-            let lease = asks.then(|| readout.update(cx, |readout, cx| readout.lease(cx)));
+            let lease = readout.update(cx, |readout, cx| readout.lease(cx));
             let redraw = cx.observe(&readout, |_, _, cx| cx.notify());
             (readout, lease, redraw)
         });
@@ -235,6 +256,8 @@ impl CheatList {
     /// The open game's cheat list as printed, made anew when another game opens or another copy shows.
     fn print(&mut self, cx: &mut Context<Self>) {
         self.shown = None;
+        self.selection = None;
+        self.reveal = None;
         self.edition += 1;
         self.printed = self.selected(cx).and_then(|game| {
             let sheet = self.trainers.read(cx).sheet(&game)?;
@@ -270,7 +293,10 @@ impl CheatList {
                 if matches!(self.menu, Some(Menu::Collection(_))) {
                     self.menu = None;
                 }
-                if let Some(printed) = self.printed.as_mut().filter(|printed| printed.game == *game) {
+                // Live values arrive through Set. A pin or collection change must not discard drafts.
+                if !self.is_running(cx)
+                    && let Some(printed) = self.printed.as_mut().filter(|printed| printed.game == *game)
+                {
                     trainers.update(cx, |trainers, cx| {
                         if let Some(sheet) = trainers.sheet(game) {
                             printed.refill(&sheet.values, window, cx);
@@ -284,8 +310,11 @@ impl CheatList {
     /// The open menu, flash and editor are keyed by index, which means another cheat in another trainer; opened lines by
     /// the trainer's ids.
     fn drop_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.menu, self.adding, self.flashed) = (None, None, None);
-        self.opened.clear();
+        (self.menu, self.flashed) = (None, None);
+        self.scope = view::Scope::All;
+        self.only_refused = false;
+        self.reveal = None;
+        self.selection = None;
         self.shown = None;
         if let Some(editor) = self.editor.take() {
             editor.update(cx, |editor, cx| editor.close(window, cx));

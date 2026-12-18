@@ -48,5 +48,5 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - `Trainers` loads the open game's trainer only: the API cuts a client off after about ten trainer requests.
 - Every header control calls `occlude()`: GPUI picks the window control area by the first hitbox.
 - Quit drops the tray icon first (quitting skips drops), stops a live trainer, then quits on `Ended` or after 5 s.
-- A value the trainer sets by itself is shown only, never the sheet's: a number off its rest is live, so RESET would send it back to 0. The HUD shows it too; only the page asks a source to read.
+- Game reports drive the display and relative inputs, never Reset, collections or Save Mods. A queued request wins until answered. The HUD and phone share the page's reads; neither starts polling.
 - Value keys set one value or switch between two explicit values, never hold: a held value would owe a release across rebinds and could be saved as the next run's start.

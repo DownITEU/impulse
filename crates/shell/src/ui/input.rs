@@ -4,16 +4,15 @@ use std::path::PathBuf;
 
 use futures::channel::oneshot;
 use gpui_kit::{
-    App, Context, Div, Entity, FileFilter, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
+    App, Context, Entity, FileFilter, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
     base::input::{InputBaseState, InputModeKind},
-    component::{h_flex, input::InputState},
-    div,
+    component::input::InputState,
     prelude::*,
 };
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Press, TextField, WithTip, icon, icon_button, input as bare, text, text_field, tip},
+    widgets::{Press, TextField, WithTip, icon, icon_button, text, text_field, tip},
 };
 
 use super::{
@@ -143,9 +142,4 @@ pub fn clear_filter(id: &'static str, state: &Entity<InputState>, cx: &App) -> i
 /// The "/" before a filter.
 pub fn slash(cx: &App) -> impl IntoElement {
     text(Text::Field, "/", cx).font_weight(FontWeight::BOLD).text_color(tokens(cx).color.accent.ink)
-}
-
-/// A filter on its parent's surface; a boxed one is the kit's `text_field` with a `slash`.
-pub fn filter(state: &Entity<InputState>, cx: &App) -> Div {
-    h_flex().gap(tokens(cx).u(2.)).child(slash(cx)).child(div().flex_1().min_w_0().child(bare(state, Text::Field, cx)))
 }

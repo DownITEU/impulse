@@ -1,6 +1,10 @@
 //! The list's shape the user keeps per trainer (`TrainerProfile`): pins, folds and hidden sections.
 
-use client::{library::GameId, profile::TrainerProfile, trainer::Sheet};
+use client::{
+    library::GameId,
+    profile::{ModLayout, TrainerProfile},
+    trainer::Sheet,
+};
 use gpui_kit::Context;
 
 use super::{TrainerEvent, Trainers};
@@ -13,6 +17,28 @@ impl Trainers {
         }
     }
 
+    pub fn set_layout(&mut self, game: &GameId, layout: ModLayout, cx: &mut Context<Self>) {
+        self.edit_view(game, |profile| profile.layout = layout, cx);
+    }
+
+    pub fn set_numbers(&mut self, game: &GameId, show: bool, cx: &mut Context<Self>) {
+        self.edit_view(game, |profile| profile.numbers = Some(show), cx);
+    }
+
+    pub fn fold_all(&mut self, game: &GameId, folded: bool, cx: &mut Context<Self>) {
+        if self.edit_sheet(game, |sheet, profile| sheet.fold_all(folded, profile)) {
+            cx.notify();
+        }
+    }
+
+    pub fn reveal(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
+        if self.sheet(game).is_some_and(|sheet| sheet.behind_fold(index))
+            && self.edit_sheet(game, |sheet, profile| sheet.reveal(index, profile))
+        {
+            cx.notify();
+        }
+    }
+
     pub fn toggle_fold(&mut self, game: &GameId, section: &str, cx: &mut Context<Self>) {
         if self.edit_sheet(game, |sheet, profile| sheet.toggle_fold(section, profile)) {
             cx.notify();
@@ -21,17 +47,24 @@ impl Trainers {
 
     /// Hides or shows a section of `game`'s list; `None` shows them all.
     pub fn toggle_hidden(&mut self, game: &GameId, section: Option<&str>, cx: &mut Context<Self>) {
-        let toggled = self.edit_sheet(game, |_, profile| match section {
-            Some(section) => {
-                if !profile.hidden.remove(section) {
-                    profile.hidden.insert(section.to_owned());
+        self.edit_view(
+            game,
+            |profile| match section {
+                Some(section) => {
+                    if !profile.hidden.remove(section) {
+                        profile.hidden.insert(section.to_owned());
+                    }
                 }
-            }
-            None => profile.hidden.clear(),
-        });
-        if toggled {
-            cx.notify();
-        }
+                None => profile.hidden.clear(),
+            },
+            cx,
+        );
+    }
+
+    fn edit_view(&mut self, game: &GameId, change: impl FnOnce(&mut TrainerProfile), cx: &mut Context<Self>) {
+        let Some(sheet) = self.shelf.sheet(game) else { return };
+        self.profiles.edit_trainer(&sheet.trainer, change);
+        cx.notify();
     }
 
     /// Edits the profile of `game`'s trainer through its sheet; every copy of that trainer shows the change.

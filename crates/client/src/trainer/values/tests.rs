@@ -117,3 +117,24 @@ fn reset_preserves_a_default_more_precise_than_the_step() {
     accept(&mut sheet, 0, 1.75);
     assert_eq!(sheet.changes(&sheet.rest(&sheet.live_values())), [(0, 0.75)]);
 }
+
+#[test]
+fn reports_are_relative_bases_not_requests_and_linked_controls_do_not_wait() {
+    let mut speed =
+        cheat("rate", Kind::Slider, Args { min: Some(0.1), max: Some(5.), step: Some(0.1), initial: Some(1.), ..Default::default() });
+    speed.shown.related = Some("enable".into());
+    let mut sheet = sheet(vec![cheat("enable", Kind::Toggle, Args::default()), speed]);
+    assert_eq!(sheet.depth(1), 1);
+    assert!(!sheet.waits(1));
+    assert_eq!(sheet.step(0, 0, Some(1.)), Some(Step::Set(0.)));
+    assert_eq!(sheet.step(1, 1, Some(0.2)), Some(Step::Set(0.3)));
+    assert_eq!(sheet.current(1, Some(f64::NAN)), 1.);
+    assert!(sheet.live_values().is_empty() && sheet.left().is_empty());
+    let write = sheet.set(1, 0.3).unwrap();
+    assert_eq!(sheet.step(1, 1, Some(0.2)), Some(Step::Set(0.4)));
+    sheet.answered(1, write, 0.3, false);
+    assert_eq!(sheet.current(1, Some(0.2)), 0.2);
+    assert_eq!(sheet.values[1], 1.);
+    accept(&mut sheet, 1, 0.1);
+    assert_eq!(sheet.changes(&sheet.rest(&sheet.live_values())), [(1, 1.)]);
+}

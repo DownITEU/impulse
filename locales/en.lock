@@ -290,7 +290,17 @@ drop-refused 7d716cc7bbc81d36
 cheats-failed-tag db61d49a58b420e6
 cheats-failed c9d680233d07bb0a
 cheats-failed-body aa746fb196be843a
-cheats-filter 434e25abce9bf3b1
+cheats-filter 4e1048994f295204
+cheats-all f8470fc24847905f
+cheats-layout 3379ef158e470d9f
+cheats-auto 975d12b772d84cbf
+cheats-list 30358d795c27dd59
+cheats-grid 09aad9abd45e92df
+cheats-collection fd0f491386f4e2fd
+cheats-toggle 3ff2ac50e8419f51
+cheats-reveal c87ee0d5d611c42d
+cheats-match da496c84b7da441c
+cheats-state 0df9ee948b715dbb
 cheats-filter-key 0af146ef5c077a70
 cheats-pinned a127bcf43521ad15
 cheats-kept 7700f2f770708cab
@@ -311,6 +321,8 @@ cheats-clashes fc7386b64ed43759
 cheats-all-hidden 2f83d63ed87c8722
 cheats-no-visible-match 1d8147fdc6c0b8e6
 cheats-no-match f42931fe9fc374aa
+cheats-no-pinned f2e733596e38d8ee
+cheats-no-active 06fd3d8eafee854e
 cheats-updated ea5ccc67108b3f11
 cheats-updated-body 601ec61d0eb2d44e
 cheats-refused 2e3366fce4c40632
@@ -318,6 +330,9 @@ cheats-refused-body 80c3fa6287cb0472
 cheats-refused-show 73a20f682fc8ceea
 cheats-refused-all c0173e491f020741
 cheats-set 3f554aa856db603b
+cheats-add cd67f2afc38035cf
+cheats-apply ab46e4b2b8e01d0f
+cheats-choose aa07e7b1b3cc0939
 cheats-set-done 28e2d867d79d99fc
 cheats-send 96f2b27da4c97119
 cheats-sent 4f70825d0a410439
@@ -376,6 +391,9 @@ hotkeys-works-in-hint 27f5e2bdc58353af
 hotkeys-bind-hint fecbfc7f88952199
 hotkeys-bind-hint-required 373238452699a72a
 hotkeys-clash-tip 621fcc5569ce286f
+hotkeys-conflict 4476fc16b730e7f5
+hotkeys-special f5e376cd895db98c
+hotkeys-conflict-special 8a03c36dec982d86
 hotkeys-menu fc9b12e8f10b7aa3
 hotkeys-change ca7c34511124d8f6
 hotkeys-unset 77f77165987e28c8
@@ -398,6 +416,8 @@ hotkeys-unset-app 68463c2859c09f96
 hotkeys-unset-app-ask 799fdf2617967ab3
 hotkeys-button 9e7916cb3962346b
 hotkeys-set-to 6b95c26f14332746
+hotkeys-toggle-values c20607c5c4b95f7b
+hotkeys-second-value 41ad8d32a9eb4c5d
 hotkeys-add-value 4c8468ed10883b16
 hotkeys-remove af66524ff11307f2
 hotkeys-bind-hint-value ab21e0db2e8d7361
@@ -1193,8 +1213,8 @@ tour-onboarding-search-own 14a04dd110a2c2a2
 tour-onboarding-add 0a66b801f5090026
 tour-onboarding-links 86031552d651e095
 tour-onboarding-log 119f7071da27c541
-tour-onboarding-hotkey 626a145f4d9030e8
-tour-onboarding-hotkeys 1dfa4f904dc16716
+tour-onboarding-hotkey 9b1d550083d30dad
+tour-onboarding-hotkeys 880f9551a2b8a9e2
 tour-onboarding-settings e6b9ec48d5d6b220
 tour-onboarding-remote b0a924135260e193
 tour-onboarding-help 1f22ff874177e0e3
