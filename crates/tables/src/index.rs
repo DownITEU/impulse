@@ -220,9 +220,13 @@ impl Index {
     }
 
     /// Forgets the table and, when no other has its revision, its files (blocking). One already gone is no error.
-    pub fn remove(&self, id: &str) -> Result<()> {
+    pub fn remove(&self, id: &str, offered: Option<&str>) -> Result<()> {
         let mut state = self.state();
         let Some(entry) = state.find(id).cloned() else { return Ok(()) };
+        if offered.map(|revision| offered_parts(revision).0) != Some(entry.revision.as_str()) {
+            let changed = Failure::new(FailureKind::Refused).saying(app_text(TRUST_CHANGED));
+            return Err(anyhow!("table {id} replaced before deletion").context(changed));
+        }
         state.saved.try_edit(|saved| saved.tables.retain(|entry| entry.id != id))?;
         self.drop_files(&state, &entry.revision);
         state.tell();

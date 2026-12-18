@@ -4,19 +4,42 @@ import { nextTick } from 'vue';
 
 import NumberControl from './NumberControl.vue';
 
-const apply = { kind: 'number', min: 0, max: 100, step: 1, apply: true, once: false } as const;
-const once = { kind: 'number', min: 0, max: 100000, step: 1, apply: false, once: true } as const;
+const apply = {
+    kind: 'number',
+    min: 0,
+    max: 100,
+    step: 1,
+    apply: true,
+    add: false,
+    once: false,
+} as const;
+const add = { ...apply, add: true } as const;
+const once = {
+    kind: 'number',
+    min: 0,
+    max: 100000,
+    step: 1,
+    apply: false,
+    add: false,
+    once: true,
+} as const;
 
-it('takes its staged number away with it', async () => {
-    const staged: boolean[] = [];
-    const onStaged = (waiting: boolean) => staged.push(waiting);
-    const number = mount(NumberControl, {
-        props: { name: 'Gold', control: apply, value: 0, disabled: false, onStaged },
-    });
+it('restores a staged number after scrolling without sending it', async () => {
+    const props = { name: 'Gold', control: apply, value: 0, disabled: false };
+    const number = mount(NumberControl, { props });
     await number.find('input').trigger('keydown', { key: 'ArrowUp' });
     await nextTick();
+    expect(number.emitted('set')).toBeUndefined();
+    expect(number.emitted('update:draft')).toEqual([[1]]);
     number.unmount();
-    expect(staged).toEqual([true, false]);
+    const restored = mount(NumberControl, { props: { ...props, draft: 1 } });
+    expect(restored.get('input').element.value).toBe('1');
+    await restored
+        .findAll('button')
+        .find((button) => button.text() === 'Apply')!
+        .trigger('click');
+    expect(restored.emitted('set')).toEqual([[1]]);
+    restored.unmount();
 });
 
 it('sends a once number and empties the field at once', async () => {
@@ -68,17 +91,23 @@ it('sends a once fraction as typed, whatever the step', async () => {
     expect(sent).toEqual([1.25]);
 });
 
-it('drops a once draft when the control goes off', async () => {
+it('repeats an Add with the staged amount and keeps it', async () => {
     const number = mount(NumberControl, {
-        props: { name: 'Ammo', control: once, value: 0, disabled: false },
+        props: { name: 'Gold', control: add, value: 0, disabled: false, draft: 100 },
     });
-    const input = number.find('input');
-    await input.setValue('30');
-    await input.trigger('change');
-    await input.trigger('blur');
-    await nextTick();
-    expect((input.element as HTMLInputElement).value).not.toBe('');
-    await number.setProps({ disabled: true });
-    await nextTick();
-    expect((input.element as HTMLInputElement).value).toBe('');
+    expect(number.findAll('button').some((button) => button.text() === 'Apply')).toBe(false);
+    const press = number.findAll('button').find((button) => button.text() === 'Add')!;
+    await press.trigger('click');
+    await press.trigger('click');
+    expect(number.emitted('set')).toEqual([[100], [100]]);
+    expect(number.emitted('update:draft')).toBeUndefined();
+});
+
+it('does not send a number the game already shows', async () => {
+    const number = mount(NumberControl, {
+        props: { name: 'Weight', control: { ...apply, apply: false }, value: 3, disabled: false },
+    });
+    await number.find('input').setValue('3');
+    await number.find('input').trigger('change');
+    expect(number.emitted('set')).toBeUndefined();
 });

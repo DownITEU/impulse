@@ -4,19 +4,15 @@ use std::path::PathBuf;
 
 use futures::channel::oneshot;
 use gpui_kit::{
-    App, Context, Div, Entity, FileFilter, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
+    App, Context, Entity, FileFilter, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
     base::input::{InputBaseState, InputModeKind},
-    component::{
-        h_flex,
-        input::{InputEvent, InputState},
-    },
-    div,
+    component::input::InputState,
     prelude::*,
 };
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Press, TextField, WithTip, icon, icon_button, input as bare, text, text_field, tip},
+    widgets::{Press, TextField, WithTip, icon, icon_button, text, text_field, tip},
 };
 
 use super::{
@@ -38,11 +34,25 @@ pub fn field(state: &Entity<InputState>, name: impl Into<SharedString>, cx: &App
     text_field(state, name).bg(tint(cx))
 }
 
-/// The text of a `filter`; `V` repaints as it changes (`set_value` sends no change).
+/// Repaints the owner when the filter text changes.
 pub fn filter_input<V: 'static>(placeholder: Key, window: &mut Window, cx: &mut Context<V>) -> (Entity<InputState>, Subscription) {
+    filter_with(placeholder, window, cx, |_, _, _| {})
+}
+
+/// Updates a cached filter before repainting. IME composition and `set_value` notify without a `Change` event.
+pub fn filter_with<V: 'static>(
+    placeholder: Key,
+    window: &mut Window,
+    cx: &mut Context<V>,
+    changed: impl Fn(&mut V, &InputState, &App) + 'static,
+) -> (Entity<InputState>, Subscription) {
     let (state, relabel) = input(placeholder, window, cx);
-    let typed = cx.subscribe(&state, |_, _, event: &InputEvent, cx| {
-        if matches!(event, InputEvent::Change) {
+    let mut previous = state.read(cx).text().clone();
+    let typed = cx.observe(&state, move |view, field, cx| {
+        let field = field.read(cx);
+        if field.text() != &previous {
+            previous = field.text().clone();
+            changed(view, field, cx);
             cx.notify();
         }
     });
@@ -116,27 +126,20 @@ pub fn choose_folder<V: 'static>(
     .detach();
 }
 
-/// Clearing programmatically sends no change event to the list.
-pub fn clear_filter<V: 'static>(id: &'static str, state: &Entity<InputState>, cx: &Context<V>) -> impl IntoElement + use<V> {
+pub fn clear_filter(id: &'static str, state: &Entity<InputState>, cx: &App) -> impl IntoElement + use<> {
     let label = t(cx, key::CLEAR_FILTER);
     let state = state.clone();
     icon_button(id, label.clone(), icon(Icon::Close.path(), 10., tokens(cx).color.text_3), 24., cx)
-        .on_press(cx.listener(move |_, _, window, cx| {
+        .on_press(move |_, window, cx| {
             state.update(cx, |field, cx| {
                 field.set_value("", window, cx);
                 field.focus(window, cx);
             });
-            cx.notify();
-        }))
+        })
         .tip(tip(label))
 }
 
 /// The "/" before a filter.
 pub fn slash(cx: &App) -> impl IntoElement {
     text(Text::Field, "/", cx).font_weight(FontWeight::BOLD).text_color(tokens(cx).color.accent.ink)
-}
-
-/// A filter on its parent's surface; a boxed one is the kit's `text_field` with a `slash`.
-pub fn filter(state: &Entity<InputState>, cx: &App) -> Div {
-    h_flex().gap(tokens(cx).u(2.)).child(slash(cx)).child(div().flex_1().min_w_0().child(bare(state, Text::Field, cx)))
 }

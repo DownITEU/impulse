@@ -79,7 +79,8 @@ impl Pane {
         })
         .detach();
         let sidebar = sidebar.read(cx).width(cx);
-        Self { library, trainers, runs, hotkeys, settings, map, cheat_list, hero, table_select, sidebar, scroll: ScrollHandle::new() }
+        let scroll = cheat_list.read(cx).page_scroll().clone();
+        Self { library, trainers, runs, hotkeys, settings, map, cheat_list, hero, table_select, sidebar, scroll }
     }
 
     fn session(&self, game: &Game, strip: bool, cx: &App) -> Div {

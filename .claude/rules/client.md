@@ -26,6 +26,7 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 ### Hotkeys
 - `bindings.json` takes over `hotkeys.json` and `overlay.json` once, only when it is missing (not unreadable); the older files are never written.
 - A choice is a stamped record over the source's default; a reset or an unset moves a layer's `since` (and `blank`), never removes records, so a merge can order them. Stamps only grow (`storage::stamp`).
+- A value key is one record keyed by the stamp it was made at, never by an index nor reused: a merge takes it whole, so a value never pairs with another PC's keys; its removal is a tombstone (`value: None`).
 - The sync carries each PC's `keys-<device>.json` (`bindings::wire`): the layers, never `enabled` nor `game_only`. Its bytes are sorted (an unchanged document is not sent); a newer `v` of this PC's own is never written over.
 
 ## Decisions
@@ -36,5 +37,5 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - `games`, `sign_in`, `form`, `log_in` are the first source's: one game source is assumed; a second one needs them merged.
 - Sync files are one object each (`f-<name>`), never packed: already compressed, and one copy serves every map and PC.
 - A view, `Preset.pack` and packs are not synced (a view is this device's; packs not yet).
-- Stepping follows Wand's, except that `round_to` keeps the decimals of `min` too.
+- Steps preserve fractional starts as well as fractional strides. Numeric presets keep source order and use their actual values, not option indices.
 - A row's thumbnail is a 96 px square file cut from the launcher's local cover, else its icon (an exe's through `pe::icon`), made by the scan only (`media::thumbnail`): `img` keeps every picture decoded until quit, and the kept list at start never waits on a decode. A source that gives none is an empty square, not read again.

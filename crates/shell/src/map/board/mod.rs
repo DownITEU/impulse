@@ -80,6 +80,12 @@ pub enum BoardEvent {
     Edited,
 }
 
+impl BoardEvent {
+    pub fn changes_places(&self) -> bool {
+        matches!(self, Self::Installed { .. } | Self::Filtered | Self::Relisted | Self::MarkDeleted | Self::MarkMoved)
+    }
+}
+
 impl EventEmitter<BoardEvent> for Board {}
 
 pub struct Board {

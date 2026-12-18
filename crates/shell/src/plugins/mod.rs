@@ -18,7 +18,9 @@ pub use view::PluginsView;
 
 pub struct Plugins {
     plugins: Arc<client::plugins::Plugins>,
-    list: Vec<Installed>,
+    list: Arc<[Installed]>,
+    revision: usize,
+    order: u64,
     approval: Option<(PathBuf, Approval)>,
     failure: Option<Failure>,
     busy: bool,
@@ -26,7 +28,7 @@ pub struct Plugins {
 
 impl Plugins {
     pub fn new(plugins: Arc<client::plugins::Plugins>, cx: &mut Context<Self>) -> Self {
-        let mut this = Self { plugins, list: Vec::new(), approval: None, failure: None, busy: false };
+        let mut this = Self { plugins, list: Arc::default(), revision: 0, order: 0, approval: None, failure: None, busy: false };
         this.refresh(cx);
         this
     }
@@ -108,7 +110,11 @@ impl Plugins {
         cx.spawn(async move |this, cx| {
             let (done, list) = unblock(move || (command(&plugins), plugins.list())).await;
             this.update(cx, |this, cx| {
-                (this.list, this.failure, this.busy) = (list, done.err(), false);
+                this.revision += 1;
+                if this.list.iter().map(|p| &p.id).ne(list.iter().map(|p| &p.id)) {
+                    this.order += 1;
+                }
+                (this.list, this.failure, this.busy) = (list.into(), done.err(), false);
                 cx.notify();
             })
             .ok();

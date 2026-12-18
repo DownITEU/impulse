@@ -23,6 +23,7 @@ mod remote;
 mod resources;
 mod root;
 mod run;
+mod search;
 mod settings;
 mod setup;
 mod sounds;

@@ -8,7 +8,7 @@ paths:
 Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table's code: CE does, hidden, and Impulse drives it over a local socket. Everything that names CE lives here; only `app` names `Tables`.
 
 ## Invariants
-- CE is never shipped, hosted or downloaded by us (its licence): the user's install only, run only from our copy (`ce/<version-size-mtime-folder>`) without the install's `autorun`. A folder inside our copies is never an install.
+- CE is never shipped or hosted by us (its licence allows it only through its own installer): on the user's click its installer comes from CE's CDN, pinned by digest and publisher, and installs CE itself. CE runs only from our copy (`ce/<version-size-mtime-folder>`) of the user's install, without its `autorun`. A folder inside our copies is never an install.
 - A table reaches CE only through `Engine::load`, which takes it only stripped of its root `<LuaScript>` (`table::for_ce`): `loadTable` runs it without asking.
 - We own the listener (127.0.0.1); CE dials it and says the token from its environment; another caller is dropped. The hello is read bounded in time and bytes: anyone on this PC may call.
 - A request given up leaves its answer owed, read before the next request goes: a STOP during a write still reaches CE. After `stop`, nothing is sent.
@@ -22,8 +22,10 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - CE's own server socket accepts nothing (`createSocketServer` on 7.7): CE must dial us.
 - An error escaping `synchronize` hangs the calling Lua thread: `pcall` inside it.
 - A Pascal exception (`loadFromFile` on a missing or locked file) skips `pcall` and corrupts the Lua thread for good: `rpc.lua` checks `fileExists` first and reads only our closed staged file. Lua's `io` cannot open a path outside the ANSI code page.
-- A message box CE shows stops it, since no one sees it: a `CheatEngineTableVersion` newer than CE or past 30 (`for_ce` drops it). `ceshare.lua` in a copy's `autorun` does the same.
-- CE's `json` writes an empty table as `{}`: `rpc.lua` leaves an empty list out.
+- A message box CE shows stops it, since no one sees it: a `CheatEngineTableVersion` newer than CE or past 30 (`for_ce` drops it). `ceshare.lua` in a copy's `autorun` does the same, and so does an error in `rpc.lua`: CE never dials, and the start times out.
+- CE refuses a signed table (root `<Signature>`, about one in ten on FearLess), silently under Wine, and our cuts void the signature anyway: `for_ce` drops it.
+- Under Proton's Wine (10, 11) the 64-bit CE lists none of a 32-bit game's modules, so `aobscanmodule` and `game.exe+offset` fail: such a game gets `cheatengine-i386.exe` there.
+- CE before 7.7 has no `json` and no TCP client (`connectToTCPServer`), and 7.7's `json` writes a number past 2^32 as hex text: `rpc.lua` has its own JSON, and an install before 7.7 is refused.
 - A group header reports `VarType` `vtByte`: test `group`.
 - Tables write names in math-bold letters our fonts lack: names go through NFKC.
 - A qword past 2^53 is not exact in an `f64`: its bounds stop there.
@@ -37,6 +39,7 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - A trusted script that never returns holds CE's one Lua thread: every later request times out and a stop stays unconfirmed. `rpc.lua`'s stubs of CE's dialogs only spare the common case.
 
 ## Decisions
+- CE's installer runs with `/ZBDIST`, as Chocolatey runs it: no offers. The site's link is an offers stub, so the release is pinned in code and our releases bump it.
 - The user starts a table's game (`Launch::User`): its scripts expect a loaded game, and mods switched on during the load would fail.
 - A hook that switches others along is one toggle; what it switches has no toggle of its own. A number or a list is `Args::once`: each value a write the game then owns.
 - Records outside any group are one category, `General`.

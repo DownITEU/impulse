@@ -102,7 +102,7 @@ fn a_hooks_value_is_a_number_its_freeze_and_its_presets() {
     assert_eq!(ids, ["1", "2", "2/freeze", "2/hotkey/1", "3", "3/freeze", "3/hotkey/1"]);
     let size = cheat(&mapped, "2");
     assert_eq!((size.kind, size.parent.as_deref(), size.args.min), (Kind::Number, Some("1"), None));
-    assert!(size.args.once && size.args.button && size.hotkeys.is_empty(), "typed, then written once");
+    assert!(size.args.once && size.args.button.is_some() && size.hotkeys.is_empty(), "typed, then written once");
     assert_eq!(mapped.bindings["2"], Binding::Value { record: 2, float: true, hex: false });
     let frozen = cheat(&mapped, "2/freeze");
     assert_eq!((frozen.kind, frozen.name.as_str(), frozen.parent.as_deref()), (Kind::Toggle, "Freeze Dig size", Some("1")));
@@ -230,7 +230,29 @@ fn names_read_in_our_fonts() {
 }
 
 #[test]
-fn the_groups_shown_are_those_above_the_hook_outer_first() {
+fn record_and_group_titles_drop_only_decorative_edges() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "  ＝＝＝ Scripts Table ==== ", "group": true },
+        { "id": 2, "name": "----[DEV] World", "group": true, "parent": 1 },
+        { "id": 3, "name": "<<<< Time === Speed >>>>", "hook": true, "parent": 2 },
+        { "id": 4, "name": "-10% / #2 ---", "hook": true },
+        { "id": 5, "name": "#2 <Test>", "hook": true },
+        { "id": 6, "name": "====", "hook": true },
+        { "id": 7, "name": "*** Script ***", "hook": true, "lua": true },
+    ]));
+    let row = cheat(&mapped, "3");
+    assert_eq!(row.name, "Time === Speed");
+    assert_eq!(row.category_name, Some(Text::Plain("Scripts Table / [DEV] World".into())));
+    assert_eq!(row.shown.groups, [("1".into(), "Scripts Table".into()), ("2".into(), "[DEV] World".into())]);
+    assert_eq!(cheat(&mapped, "4").name, "-10% / #2");
+    assert_eq!(cheat(&mapped, "5").name, "#2 <Test>");
+    assert_eq!(cheat(&mapped, "6").name, "====");
+    assert_eq!(cheat(&mapped, "7").name, "Script");
+    assert_eq!(mapped.lua, ["*** Script ***"]);
+}
+
+#[test]
+fn the_groups_shown_are_every_plain_group_above_outer_first() {
     let mapped = mapped(json!([
         { "id": 1, "name": "Classes", "group": true },
         { "id": 2, "name": "Scout", "parent": 1, "group": true },
@@ -241,7 +263,8 @@ fn the_groups_shown_are_those_above_the_hook_outer_first() {
     let groups = |id| cheat(&mapped, id).shown.groups.clone();
     let above = vec![("1".to_owned(), "Classes".to_owned()), ("2".to_owned(), "Scout".to_owned())];
     assert_eq!(groups("3"), above);
-    assert_eq!((cheat(&mapped, "5").parent.as_deref(), groups("5")), (Some("3"), above));
+    let full = [above.clone(), vec![("4".to_owned(), "Inner".to_owned())]].concat();
+    assert_eq!((cheat(&mapped, "5").parent.as_deref(), groups("5")), (Some("3"), full));
 }
 
 #[test]
@@ -316,4 +339,114 @@ fn a_trusted_tables_lua_records_map_as_the_rest_and_are_named_either_way() {
     assert_eq!(cheat(&trusted, "2").kind, Kind::Number);
     assert_eq!(cheat(&trusted, "3").kind, Kind::Unknown, "what no trust maps stays listed");
     assert_eq!(trusted.lua, kept.lua);
+}
+
+fn group_ids(mapped: &Mapped, id: &str) -> Vec<(String, String)> {
+    cheat(mapped, id).shown.groups.clone()
+}
+
+#[test]
+fn leaf_group_notes_are_the_instructions_of_their_cheat() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "God mode", "kind": "vtAutoAssembler", "hook": true },
+        { "id": 2, "name": "Use in a match only", "parent": 1, "group": true },
+        { "id": 3, "name": "-----", "parent": 1, "group": true },
+        { "id": 4, "name": "  ", "parent": 1, "group": true },
+        { "id": 5, "name": "WARNING: may crash", "parent": 1, "group": true },
+        { "id": 6, "name": "Gold", "parent": 1, "kind": "vtDword" },
+        { "id": 7, "name": "Other", "kind": "vtAutoAssembler", "hook": true },
+    ]));
+    assert_eq!(cheat(&mapped, "1").instructions.as_deref(), Some("Use in a match only | WARNING: may crash"));
+    assert_eq!((cheat(&mapped, "6").instructions.clone(), cheat(&mapped, "7").instructions.clone()), (None, None));
+    assert_eq!(mapped.cheats.len(), 4, "a note is no cheat");
+}
+
+#[test]
+fn notes_under_hidden_children_and_long_notes_are_cut() {
+    let long = "x".repeat(2 * NOTES);
+    let mapped = mapped(json!([
+        { "id": 1, "name": "Hook", "kind": "vtAutoAssembler", "hook": true, "hides": true },
+        { "id": 2, "name": "Hidden note", "parent": 1, "group": true },
+        { "id": 3, "name": "Loud", "kind": "vtAutoAssembler", "hook": true },
+        { "id": 4, "name": long, "parent": 3, "group": true },
+    ]));
+    assert_eq!(cheat(&mapped, "1").instructions, None);
+    assert_eq!(cheat(&mapped, "3").instructions.as_ref().map(String::len), Some(NOTES));
+}
+
+#[test]
+fn blocks_between_divider_lines_are_numbered_subgroups() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "Items", "group": true },
+        { "id": 2, "name": "-----", "parent": 1, "group": true },
+        { "id": 3, "name": "Amount", "parent": 1, "kind": "vtDword" },
+        { "id": 4, "name": "Durability", "parent": 1, "kind": "vtDword" },
+        { "id": 5, "name": "-----", "parent": 1, "group": true },
+        { "id": 6, "name": "-----", "parent": 1, "group": true },
+        { "id": 7, "name": "Amount", "parent": 1, "kind": "vtDword" },
+        { "id": 8, "name": "Durability", "parent": 1, "kind": "vtDword" },
+        { "id": 9, "name": "-----", "parent": 1, "group": true },
+    ]));
+    for (ids, divider, label) in [(["3", "4"], "2", "01"), (["7", "8"], "6", "02")] {
+        for id in ids {
+            let shown = &cheat(&mapped, id).shown;
+            assert_eq!(shown.groups, [("1".into(), "Items".into())]);
+            assert_eq!(shown.block, Some((format!("{divider}/block"), label.into())));
+        }
+    }
+    assert_eq!(mapped.cheats.len(), 8, "dividers and blocks are no cheats");
+    assert!(cheat(&mapped, "3").category == "1" && mapped.bindings.len() == 8);
+    assert_eq!(mapped.bindings["3"], Binding::Value { record: 3, float: false, hex: false });
+}
+
+#[test]
+fn one_block_or_none_is_no_subgroup_and_a_note_is_no_divider() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "Items", "group": true },
+        { "id": 2, "name": "-----", "parent": 1, "group": true },
+        { "id": 3, "name": "Amount", "parent": 1, "kind": "vtDword" },
+        { "id": 4, "name": "-----", "parent": 1, "group": true },
+        { "id": 5, "name": "Note", "parent": 1, "group": true },
+        { "id": 6, "name": "Other", "group": true },
+        { "id": 7, "name": "Value", "parent": 6, "kind": "vtDword" },
+    ]));
+    for id in ["3", "7"] {
+        assert_eq!(group_ids(&mapped, id).len(), 1);
+        assert!(cheat(&mapped, id).shown.block.is_none());
+    }
+}
+
+#[test]
+fn top_level_blocks_leave_the_ungrouped_category_intact() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "-----", "group": true },
+        { "id": 2, "name": "First", "kind": "vtDword" },
+        { "id": 3, "name": "-----", "group": true },
+        { "id": 4, "name": "Second", "kind": "vtDword" },
+    ]));
+    for id in ["2", "4"] {
+        let value = cheat(&mapped, id);
+        assert_eq!(value.category_name, Some(text(UNGROUPED)));
+        assert!(value.shown.groups.is_empty() && value.shown.block.is_some());
+    }
+}
+
+#[test]
+fn blocks_under_a_hook_nest_in_the_full_path_and_leave_activation_alone() {
+    let mapped = mapped(json!([
+        { "id": 1, "name": "Slots", "group": true },
+        { "id": 2, "name": "Hook", "parent": 1, "kind": "vtAutoAssembler", "hook": true },
+        { "id": 3, "name": "", "parent": 2, "group": true },
+        { "id": 4, "name": "Amount", "parent": 2, "kind": "vtDword" },
+        { "id": 5, "name": "=====", "parent": 2, "group": true },
+        { "id": 6, "name": "Amount", "parent": 2, "kind": "vtDword" },
+    ]));
+    assert_eq!(group_ids(&mapped, "4"), [("1".into(), "Slots".into())]);
+    assert_eq!(cheat(&mapped, "4").shown.block, Some(("3/block".into(), "01".into())));
+    assert_eq!(cheat(&mapped, "6").shown.block, Some(("5/block".into(), "02".into())));
+    let value = cheat(&mapped, "4");
+    assert_eq!((value.parent.as_deref(), value.category.as_str(), value.key.as_deref()), (Some("2"), "1", Some("4")));
+    assert_eq!(mapped.bindings["2"], Binding::Active(2));
+    let unique: HashSet<&str> = mapped.cheats.iter().map(|cheat| cheat.id.as_str()).collect();
+    assert_eq!(unique.len(), mapped.cheats.len());
 }

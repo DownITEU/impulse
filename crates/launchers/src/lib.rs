@@ -21,6 +21,7 @@ mod version;
 mod xbox;
 
 use std::{
+    borrow::Cow,
     cmp::Reverse,
     collections::HashMap,
     fs, io,
@@ -59,8 +60,8 @@ fn discover() -> Discovery {
 
 /// The installs only a catalog names (blocking): packages outside Gaming Services it lists, EA folders holding a
 /// record's executable, standalone games at a record's locators.
-fn probe(found: &Discovery, games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>) -> Vec<Install> {
-    let listed = |id: &str, gaming: bool| !gaming && by_store_id.contains_key(&id.to_ascii_lowercase());
+fn probe(found: &Discovery, games: &[Game], by_store_id: &ByStoreId) -> Vec<Install> {
+    let listed = |id: &str, gaming: bool| !gaming && by_store_id.contains_key(store_key(id).as_ref());
     let probed = [
         timed("xbox, listed", || found.packages.apps(listed)),
         timed("ea", || ea::apps(games, &ea::install_folders())),
@@ -90,8 +91,12 @@ fn words(name: &str) -> Vec<String> {
 
 /// Whether `record` is one install with `game` under `store_id`: it lists the store id and has the same version file.
 pub fn same_install(record: &Game, game: &Game, store_id: &StoreId) -> bool {
-    let lists = record.store_ids.iter().any(|id| id.as_str().eq_ignore_ascii_case(store_id.as_str()));
-    lists && record.exe.as_deref().zip(game.exe.as_deref()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+    record.store_ids.iter().any(|id| id.as_str().eq_ignore_ascii_case(store_id.as_str())) && same_version_file(record, game)
+}
+
+/// The remaining check for `same_install` when both records came from the same store ID bucket.
+pub fn same_version_file(record: &Game, game: &Game) -> bool {
+    record.exe.as_deref().zip(game.exe.as_deref()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
 }
 
 /// An install, with the catalog's records it is: the first is the one shown; none when no record names it.
@@ -118,7 +123,7 @@ pub fn scan(games: &[Game]) -> Vec<Found> {
 /// launcher names. Installs at one location are one: the first launcher's, so its id stays, with the others' folders; a
 /// record another launcher there recorded starts through that one (`Match::via`). A `probed` one, there only for a
 /// catalog, is one only with a record.
-fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovered: &[Install], probed: &[Install]) -> Vec<Found> {
+fn launched(games: &[Game], by_store_id: &ByStoreId, discovered: &[Install], probed: &[Install]) -> Vec<Found> {
     let installs: Vec<&Install> = discovered.iter().chain(probed).collect();
     let mut best = HashMap::<&Ref, (usize, usize, Match)>::new();
     for (at, install) in installs.iter().enumerate() {
@@ -126,7 +131,7 @@ fn launched(games: &[Game], by_store_id: &HashMap<String, Vec<&Game>>, discovere
         let label = install.label.as_deref().map(words).unwrap_or_default();
         let names = |game: &Game| !label.is_empty() && words(&game.name) == label;
         for id in install.origin.store_id().into_iter().chain(&install.aliases) {
-            let editions = by_store_id.get(&id.as_str().to_ascii_lowercase()).map_or(&[][..], Vec::as_slice);
+            let editions = by_store_id.get(store_key(id.as_str()).as_ref()).map_or(&[][..], Vec::as_slice);
             // A collection's games share a store id too: only a record with the same files gives way.
             let renamed = |game: &Game| !names(game) && editions.iter().any(|other| names(other) && same_install(other, game, id));
             for game in editions.iter().filter(|game| !renamed(game)) {
@@ -263,12 +268,18 @@ fn final_path(path: &Path) -> Option<PathBuf> {
     })
 }
 
-fn index_by_store_id(games: &[Game]) -> HashMap<String, Vec<&Game>> {
-    // Several editions can share a store id.
-    let mut by_store_id = HashMap::<String, Vec<&Game>>::new();
+/// The full store ID as compared by `same_install`.
+pub fn store_key(id: &str) -> Cow<'_, str> {
+    if id.bytes().any(|b| b.is_ascii_uppercase()) { Cow::Owned(id.to_ascii_lowercase()) } else { Cow::Borrowed(id) }
+}
+
+type ByStoreId<'a> = HashMap<Cow<'a, str>, Vec<&'a Game>>;
+
+fn index_by_store_id(games: &[Game]) -> ByStoreId<'_> {
+    let mut by_store_id = ByStoreId::new();
     for game in games {
         for id in &game.store_ids {
-            by_store_id.entry(id.as_str().to_ascii_lowercase()).or_default().push(game);
+            by_store_id.entry(store_key(id.as_str())).or_default().push(game);
         }
     }
     by_store_id

@@ -53,6 +53,8 @@ impl Cues {
                 && let Some(game) = runs.read(cx).live().cloned()
             {
                 cues.cue(&game, *index, 1., cx);
+            } else if matches!(event, RunEvent::Refusals { rejected: true }) && cues.settings.read(cx).prefs().cues.plays(Cue::Rejected) {
+                cues.play(Cue::Rejected, cx);
             }
         })
         .detach();
@@ -114,12 +116,11 @@ impl Cues {
             Kind::Toggle if value == 0. => Cue::ToggleOff,
             Kind::Toggle => Cue::ToggleOn,
             Kind::Slider => Cue::Slider,
-            // Its SET is a press.
-            Kind::Number if cheat.args.button => Cue::Button,
+            Kind::Number | Kind::Selection if cheat.args.button.is_some() => Cue::Button,
             Kind::Number => Cue::Number,
             Kind::Button => Cue::Button,
             Kind::Selection => Cue::Selection,
-            Kind::Unknown => return,
+            Kind::Unknown | Kind::Readout => return,
         };
         if self.settings.read(cx).prefs().cues.plays(cue) {
             self.play(cue, cx);

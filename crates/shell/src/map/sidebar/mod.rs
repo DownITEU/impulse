@@ -8,9 +8,11 @@ mod list;
 mod marks;
 mod menu;
 mod packs;
+mod results;
 mod tree;
 
-use std::{collections::HashSet, sync::Arc};
+use results::Results;
+use std::{collections::HashSet, rc::Rc, sync::Arc};
 
 use client::map::state::{GroupDiff, Hide, Pack, Tally};
 use gpui_kit::{
@@ -72,6 +74,9 @@ pub struct Sidebar {
     views: Entity<ViewPicker>,
     // The list's places, made again when what shows changes, and how many of them are drawn.
     listed: Option<list::Listed>,
+    results: Option<Rc<Results>>,
+    flat: bool,
+    manage: bool,
     shown: usize,
     // The list is ordered by distance from the player, and ordered again as the player moves.
     nearest: bool,
@@ -88,6 +93,7 @@ impl Sidebar {
         cx.subscribe(&search, |sidebar, search, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 let query = search.read(cx).value().trim().to_lowercase();
+                sidebar.manage = false;
                 sidebar.board.update(cx, |board, cx| board.set_query(query, cx));
             }
         })
@@ -111,26 +117,37 @@ impl Sidebar {
                 if sidebar.menu_open {
                     window.focus(&sidebar.focus, cx);
                 }
-                (sidebar.listed, sidebar.menu_for, sidebar.menu_open) = (None, None, false);
+                sidebar.invalidate();
+                (sidebar.menu_for, sidebar.menu_open) = (None, false);
                 if *first {
+                    sidebar.manage = false;
+                    sidebar.flat = false;
                     sidebar.folded.clear();
                 }
             }
             // Distances are the player's: a list shows them, and Nearest orders by them.
             BoardEvent::Moved { fix } => {
                 let board = sidebar.board.read(cx);
-                if board.scope().is_some() || board.searching() {
+                if sidebar.listing(board) {
                     sidebar.resort |= *fix && sidebar.nearest;
                     cx.notify();
                 }
             }
-            // A pin given a position may now pass TELEPORTABLE ONLY.
-            BoardEvent::Filtered | BoardEvent::MarkDeleted | BoardEvent::MarkMoved | BoardEvent::Relisted => sidebar.listed = None,
+            BoardEvent::Selected => {
+                if let Some(listed) = &mut sidebar.listed {
+                    listed.selection_changed();
+                }
+                if let Some(results) = &sidebar.results {
+                    results.current.set(None);
+                }
+            }
+            BoardEvent::Relisted if !sidebar.board.read(cx).searching() => sidebar.listed = None,
+            event if event.changes_places() => sidebar.invalidate(),
             _ => {}
         })
         .detach();
         let focus = cx.focus_handle();
-        let views = cx.new(|_| ViewPicker::new(board.clone(), focus.clone()));
+        let views = cx.new(|cx| ViewPicker::new(board.clone(), focus.clone(), cx));
         Self {
             board,
             search,
@@ -147,6 +164,9 @@ impl Sidebar {
             menu_for: None,
             views,
             listed: None,
+            results: None,
+            flat: false,
+            manage: false,
             shown: list::SHOWN,
             nearest: false,
             resort: false,
@@ -163,9 +183,14 @@ impl Sidebar {
         self.focus.contains_focused(window, cx)
     }
 
+    fn invalidate(&mut self) {
+        self.listed = None;
+        self.results = None;
+    }
+
     pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.views.update(cx, |views, cx| views.close_popover(window, cx));
-        self.listed = None;
+        self.invalidate();
         self.stale.extend(self.images.clear());
         for image in self.stale.drain(..) {
             let _ = window.drop_image(image);
@@ -184,13 +209,16 @@ impl Sidebar {
         true
     }
 
-    /// Group `at`'s list, `None` the tree; the search starts over.
+    fn listing(&self, board: &Board) -> bool {
+        self.flat || board.scope().is_some()
+    }
+
+    /// Group `at`'s list, `None` the tree.
     fn open_group(&mut self, at: Option<(usize, usize)>, window: &mut Window, cx: &mut Context<Self>) {
         // The pressed cell, chip or back button is gone with the old list: the map's keys must still reach the map.
         if self.has_focus(window, cx) && !self.search.focus_handle(cx).is_focused(window) {
             window.focus(&self.focus, cx);
         }
-        self.search.update(cx, |search, cx| search.set_value("", window, cx));
         self.board.update(cx, |board, cx| board.set_scope(at, cx));
     }
 
@@ -218,8 +246,13 @@ impl Render for Sidebar {
         let board = self.board.clone();
         let board = board.read(cx);
         let (head, body) = match &board.map {
-            Load::Ready(map) if listing(board) => (self.head(map, board, cx), self.list(map, board, window, cx)),
-            Load::Ready(map) => (self.head(map, board, cx), self.tree(map, board, window, cx)),
+            Load::Ready(map) => {
+                let results = self.results.get_or_insert_with(|| Rc::new(Results::new(map, board))).clone();
+                let head = self.head(map, board, &results, cx);
+                let body =
+                    if self.listing(board) { self.list(map, board, &results, window, cx) } else { self.tree(map, board, &results, cx) };
+                (head, body)
+            }
             _ => (Vec::new(), Vec::new()),
         };
         // The rows keep their heights in one column that never shrinks: the scroll takes what is left.
@@ -240,9 +273,24 @@ impl Render for Sidebar {
     }
 }
 
-/// The sidebar lists places (an open group's, a search's) in place of its tree.
-fn listing(board: &Board) -> bool {
-    board.scope().is_some() || board.searching()
+/// Distinct features can share a source ID. The pin index belongs to the map, not the sort order.
+fn pin_key(map: &Map, index: usize) -> ElementId {
+    ("pin", gpui_kit::hash(&(index, &map.pins[index].id))).into()
+}
+
+fn bulk(tally: Tally, on: bool) -> (i18n::Key, bool) {
+    if on { (key::MAP_MARK_ALL_FOUND, tally.found < tally.total) } else { (key::MAP_CLEAR_FOUND, tally.found > 0) }
+}
+
+fn places(count: usize, cx: &App) -> SharedString {
+    use i18n::Arg;
+    crate::ui::text::tf(cx, key::MAP_PLACES, &[("places", Arg::Num(count as f64)), ("count", Arg::Num(count as f64))])
+}
+
+fn empty(board: &Board, cx: &App) -> AnyElement {
+    let tk = tokens(cx);
+    let message = if board.searching() { key::MAP_NO_MATCHES } else { key::MAP_EMPTY_VIEW };
+    text(Text::Hint, t(cx, message), cx).px(tk.u(3.5)).text_color(tk.color.text_3).into_any_element()
 }
 
 fn tally(Tally { found, total }: Tally) -> String {

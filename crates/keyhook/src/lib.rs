@@ -6,7 +6,9 @@ mod hook;
 mod lag;
 mod matcher;
 mod mouse;
+mod system;
 
 pub use capture::{Capture, Outcome, Step};
 pub use hook::{Hook, Stroke, caps_lock, foreground_pid};
 pub use matcher::{Binding, Matcher};
+pub use system::is_system_key;

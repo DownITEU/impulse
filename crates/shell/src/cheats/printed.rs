@@ -1,160 +1,268 @@
 //! The open game's trainer as the cheat list prints it: its rows, its number fields and the controls it has.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use client::{
-    bindings,
+    bindings::{self, ValueKey},
     library::GameId,
-    trainer::{Line, Sheet},
+    trainer::Sheet,
 };
-use gpui_kit::{App, AppContext as _, Entity, SharedString, Subscription, Window, component::input::InputState};
+use gpui_kit::{App, Context, Entity, Focusable, SharedString, Subscription, Window, component::input::InputState};
+use i18n::Arg;
 use model::{Cheat, Chord, Kind};
 
 use crate::ui::{
     key,
-    text::{t, text},
+    text::{number, text, tf},
 };
 
 // Room for the largest amounts trainers take.
 const INPUT_CHARS: usize = 12;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Bindings {
+    None,
+    Inline,
+    Menu,
+}
+
+impl Bindings {
+    fn for_row(slots: usize, hosted: bool) -> Self {
+        match (slots, hosted) {
+            (0, false) => Self::None,
+            (1, false) => Self::Inline,
+            _ => Self::Menu,
+        }
+    }
+}
+
 /// What a cheat row prints, made once so a frame allocates nothing for it.
 pub struct Row {
     pub name: SharedString,
-    pub search: String,
+    search: String,
+    pub freeze: Option<usize>,
+    pub bindings: Bindings,
     /// Its section's name, when it is the first row there.
     pub section: SharedString,
     /// One cap per hotkey slot.
     pub keys: Vec<SharedString>,
+    /// Each value key's line ("Set to 2") and cap, in `Sheet::value_keys`' order.
+    pub values: Vec<(SharedString, SharedString)>,
     pub tip: Option<SharedString>,
-    pub options: Vec<SharedString>,
-    /// The name of the cheat it waits on.
-    pub parent: Option<SharedString>,
+    pub options: std::rc::Rc<[SharedString]>,
     /// An action's label on its value's row.
-    pub label: Option<SharedString>,
+    label: Option<SharedString>,
     /// What a cheat that cannot be set is.
     pub unsupported: Option<SharedString>,
+}
+
+impl Row {
+    pub fn action_label(&self) -> SharedString {
+        self.label.as_ref().unwrap_or(&self.name).clone()
+    }
+}
+
+pub(super) struct Field {
+    pub input: Entity<InputState>,
+    pub shown: f64,
+    pub once: bool,
+    pub mounted: bool,
+    pub staged: bool,
+    pub _typed: Subscription,
+}
+
+pub(super) struct Draft {
+    pub text: SharedString,
+    once: bool,
+}
+
+impl Draft {
+    fn capture(text: SharedString, once: bool, value: f64) -> Option<Self> {
+        let changed = if once { !text.is_empty() } else { text != number(value).as_str() };
+        changed.then_some(Self { text, once })
+    }
 }
 
 pub struct Printed {
     pub game: GameId,
     pub rows: Vec<Row>,
-    /// The number and slider cheats' text fields, by cheat index: they show the value.
-    pub inputs: HashMap<usize, Entity<InputState>>,
-    /// A one-time write's field (`Args::once`): the user's text alone, emptied once the session takes it.
-    pub writes: HashMap<usize, Entity<InputState>>,
-    /// The writes whose field holds text: Send is lit.
-    pub staged: HashSet<usize>,
-    /// What the fields without a button send on Enter or blur, and the writes' staging.
-    pub typed: Vec<Subscription>,
-    /// Each kind of control here once (a number with a button is its own): the control column is as wide as the widest.
+    pub(super) results: Option<(SharedString, Vec<bool>)>,
+    pub(super) fields: HashMap<usize, Field>,
+    pub(super) drafts: HashMap<usize, Draft>,
+    pub(super) picks: HashMap<usize, usize>,
+    /// Controls with an apply button need their own width.
     pub shapes: Vec<(Kind, bool)>,
+    pub nested: bool,
+    pub unsupported: String,
     /// The trainer's notes, markdown.
     pub notes: Option<SharedString>,
-    /// Deeper groups' names by id, and each unsupported line's kinds ("Lua, text") by its id: a draw copies none.
-    pub groups: HashMap<String, SharedString>,
-    pub kinds: HashMap<String, SharedString>,
 }
 
 impl Printed {
-    pub fn new(game: GameId, sheet: &Sheet, window: &mut Window, cx: &mut App) -> Self {
-        let (mut inputs, mut writes) = (HashMap::new(), HashMap::new());
-        for (index, cheat) in sheet.cheats().iter().enumerate().filter(|(_, cheat)| matches!(cheat.kind, Kind::Number | Kind::Slider)) {
-            let once = cheat.args.once;
-            let input = cx.new(|cx| {
-                let input = InputState::new(window, cx)
-                    .validate(|text, _| text.len() <= INPUT_CHARS && text.bytes().all(|b| b.is_ascii_digit() || b == b'-' || b == b'.'));
-                match once {
-                    true => input.placeholder(t(cx, key::CHEATS_VALUE)),
-                    false => input.default_value(number(sheet.values[index])),
-                }
-            });
-            if once { &mut writes } else { &mut inputs }.insert(index, input);
-        }
-        let rows: Vec<Row> = sheet
+    pub fn new(game: GameId, sheet: &Sheet, cx: &App) -> Self {
+        let mut rows: Vec<Row> = sheet
             .cheats()
             .iter()
             .zip(&sheet.hotkeys)
+            .zip(&sheet.value_keys)
             .enumerate()
-            .map(|(index, (cheat, slots))| {
-                let mut row = row(cheat, slots, cx);
-                row.parent = sheet.parent(index).map(|at| sheet.cheats()[at].name.clone().into());
-                // A search for an action finds the row it is drawn on.
-                for action in sheet.actions(index) {
-                    row.search.push('\n');
-                    row.search.push_str(&sheet.cheats()[action].name.to_lowercase());
+            .map(|(index, ((cheat, slots), keys))| {
+                let mut row = row(cheat, slots, keys, cx);
+                if !sheet.unsupported(index) {
+                    row.freeze = sheet.actions(index).find(|&i| sheet.cheats()[i].kind == Kind::Toggle);
+                    let hosted = sheet.actions(index).any(|at| !sheet.hotkeys[at].is_empty());
+                    row.bindings = Bindings::for_row(row.keys.len(), hosted);
                 }
                 row
             })
             .collect();
-        let groups = sheet.cheats().iter().flat_map(|cheat| cheat.shown.groups.iter().skip(1));
-        let groups = groups.map(|(id, name)| (id.clone(), SharedString::from(name.clone()))).collect();
+        index_rows(&mut rows, sheet);
         Self {
             game,
-            kinds: kinds(sheet, &rows),
+            unsupported: kinds_of(rows.iter().filter_map(|r| r.unsupported.as_deref())),
+            nested: (0..rows.len()).any(|i| sheet.branch(i).is_some()),
+            results: None,
             rows,
-            groups,
             // Actions sit on their value's body line, and what cannot be set has no control.
             shapes: sheet
                 .cheats()
                 .iter()
-                .filter(|cheat| cheat.shown.action.is_none() && cheat.kind != Kind::Unknown)
-                .map(|cheat| (cheat.kind, cheat.args.button))
+                .enumerate()
+                .filter(|&(i, _)| sheet.primary(i) && !sheet.unsupported(i))
+                .map(|(_, cheat)| (cheat.kind, cheat.args.button.is_some() || (cheat.kind == Kind::Number && cheat.args.once)))
                 .fold(Vec::new(), |mut shapes, shape| {
                     if !shapes.contains(&shape) {
                         shapes.push(shape);
                     }
                     shapes
                 }),
-            inputs,
-            writes,
-            staged: HashSet::new(),
-            typed: Vec::new(),
+            fields: HashMap::new(),
+            drafts: HashMap::new(),
+            picks: HashMap::new(),
             notes: sheet.notes.clone().map(SharedString::from),
         }
     }
 
-    pub fn recap(&mut self, sheet: &Sheet) {
-        for ((row, cheat), slots) in self.rows.iter_mut().zip(sheet.cheats()).zip(&sheet.hotkeys) {
+    pub fn trail(&self, sheet: &Sheet, index: usize) -> SharedString {
+        sheet.trail(index, |i| &self.rows[i].section).into()
+    }
+
+    pub fn filter(&mut self, sheet: &Sheet, query: SharedString) {
+        if query.trim().is_empty() {
+            self.results = None;
+        } else if self.results.as_ref().is_none_or(|(last, _)| *last != query) {
+            let lower = query.to_lowercase();
+            let words: Vec<_> = lower.split_whitespace().collect();
+            let matches = sheet.search(&words, |i| &self.rows[i].section, |i| &self.rows[i].search);
+            self.results = Some((query, matches));
+        }
+    }
+
+    pub fn recap(&mut self, sheet: &Sheet, cx: &App) {
+        self.results = None;
+        let cheats = sheet.cheats().iter().zip(&sheet.hotkeys).zip(&sheet.value_keys);
+        for (row, ((cheat, slots), keys)) in self.rows.iter_mut().zip(cheats) {
             row.keys = caps(cheat.kind, slots);
+            row.values = values(cheat, keys, cx);
+        }
+        index_rows(&mut self.rows, sheet);
+    }
+
+    pub fn input(&self, index: usize) -> Option<&Entity<InputState>> {
+        self.fields.get(&index).map(|field| &field.input)
+    }
+
+    /// Keep a field through the next prepaint for blur. Without a host only drafts survive.
+    pub fn recycle(&mut self, host: Option<&Window>, cx: &App) {
+        self.fields.retain(|&index, field| {
+            if host.is_some_and(|window| std::mem::take(&mut field.mounted) || field.input.focus_handle(cx).is_focused(window)) {
+                return true;
+            }
+            if let Some(draft) = Draft::capture(field.input.read(cx).value(), field.once, field.shown) {
+                self.drafts.insert(index, draft);
+            }
+            false
+        });
+    }
+
+    /// A one-time write holds the user's text alone until the session takes it.
+    pub fn put(&mut self, index: usize, value: f64, window: &mut Window, cx: &mut App) {
+        if self.drafts.get(&index).is_some_and(|draft| !draft.once) {
+            self.drafts.remove(&index);
+        }
+        if let Some(field) = self.fields.get_mut(&index) {
+            field.put(value, window, cx);
         }
     }
 
-    /// A cheat's text field follows its value.
-    pub fn put(&self, index: usize, value: f64, window: &mut Window, cx: &mut App) {
-        if let Some(input) = self.inputs.get(&index) {
-            input.update(cx, |input, cx| input.set_value(number(value), window, cx));
+    pub fn refill(&mut self, values: &[f64], window: &mut Window, cx: &mut App) {
+        self.drafts.retain(|_, draft| draft.once);
+        for (&index, field) in &mut self.fields {
+            field.put(values[index], window, cx);
         }
     }
+}
 
-    /// Each unsupported line's kinds again: a pin moves rows between lines.
-    pub fn relist(&mut self, sheet: &Sheet) {
-        self.kinds = kinds(sheet, &self.rows);
+/// Rebuilt only with the sheet or bindings, never when a row scrolls into view.
+fn index_rows(rows: &mut [Row], sheet: &Sheet) {
+    for index in (0..rows.len()).filter(|&i| sheet.primary(i)) {
+        let row = &rows[index];
+        let mut search = row.name.to_string();
+        let slots = std::iter::once(index)
+            .chain(sheet.actions(index))
+            .flat_map(|i| sheet.hotkeys[i].iter().zip(&rows[i].keys).filter_map(|(key, cap)| key.is_some().then_some(cap)));
+        let values = sheet.value_keys[index].iter().zip(&row.values).filter_map(|(key, (_, cap))| key.chord.is_some().then_some(cap));
+        let actions = sheet.actions(index).flat_map(|i| std::iter::once(&rows[i].name).chain(&rows[i].label));
+        for part in slots.chain(values).chain(row.tip.iter()).chain(actions) {
+            search.push('\n');
+            search.push_str(part);
+        }
+        rows[index].search = search.to_lowercase();
     }
+}
 
-    /// Every field but a write's follows the sheet's `values` (a reset, a collection set at rest).
-    pub fn refill(&self, values: &[f64], window: &mut Window, cx: &mut App) {
-        for &index in self.inputs.keys() {
-            self.put(index, values[index], window, cx);
+impl Field {
+    pub(super) fn put(&mut self, value: f64, window: &mut Window, cx: &mut App) {
+        if !self.once {
+            self.shown = value;
+            self.input.update(cx, |input, cx| input.set_value(number(value), window, cx));
         }
     }
+}
+
+/// A field that takes a number as a trainer does.
+pub(super) fn number_input(window: &mut Window, cx: &mut Context<InputState>) -> InputState {
+    InputState::new(window, cx)
+        .validate(|text, _| text.len() <= INPUT_CHARS && text.bytes().all(|b| b.is_ascii_digit() || b == b'-' || b == b'.'))
 }
 
 // A long dash: a hyphen is too short to sit centered in a cap.
 const UNBOUND: &str = "—";
 
+fn body(chord: &Option<Chord>) -> String {
+    chord.map_or_else(|| UNBOUND.to_owned(), |chord| chord.to_string())
+}
+
 fn caps(kind: Kind, slots: &[Option<Chord>]) -> Vec<SharedString> {
-    let body = |chord: &Option<Chord>| chord.map_or_else(|| UNBOUND.to_owned(), |chord| chord.to_string());
     slots.iter().enumerate().map(|(slot, chord)| bindings::cap(kind, slot, &body(chord)).into()).collect()
 }
 
-/// Each unsupported line's kinds by its id.
-fn kinds(sheet: &Sheet, rows: &[Row]) -> HashMap<String, SharedString> {
-    let lines = sheet.whole().into_iter().filter_map(|line| match line {
-        Line::Unsupported { id, rows: under, .. } => Some((id, under)),
-        _ => None,
-    });
-    lines.map(|(id, under)| (id, kinds_of(under.iter().filter_map(|&index| rows[index].unsupported.as_deref())).into())).collect()
+/// A selection's value key sets an option: it is named by it.
+fn values(cheat: &Cheat, keys: &[ValueKey], cx: &App) -> Vec<(SharedString, SharedString)> {
+    let label = |value: f64| match cheat.kind {
+        Kind::Selection => cheat.args.option_index(value).map(|at| cheat.args.options[at].clone()).unwrap_or_else(|| value.to_string()),
+        _ => value.to_string(),
+    };
+    keys.iter()
+        .map(|key| {
+            let first = label(key.value);
+            let line = match key.alternate {
+                Some(second) => tf(cx, key::HOTKEYS_TOGGLE_VALUES, &[("first", Arg::Str(&first)), ("second", Arg::Str(&label(second)))]),
+                None => tf(cx, key::HOTKEYS_SET_TO, &[("value", Arg::Str(&first))]),
+            };
+            (line, body(&key.chord).into())
+        })
+        .collect()
 }
 
 /// An unsupported line's kinds ("Lua, text"): each once, in the order its rows come.
@@ -177,26 +285,19 @@ pub fn section(cheat: &Cheat, cx: &App) -> SharedString {
     }
 }
 
-fn row(cheat: &Cheat, slots: &[Option<Chord>], cx: &App) -> Row {
+fn row(cheat: &Cheat, slots: &[Option<Chord>], keys: &[ValueKey], cx: &App) -> Row {
     Row {
         name: cheat.name.clone().into(),
-        search: cheat.name.to_lowercase(),
+        search: String::new(),
+        freeze: None,
+        bindings: Bindings::None,
         section: section(cheat, cx),
         keys: caps(cheat.kind, slots),
+        values: values(cheat, keys, cx),
         tip: cheat.instructions.clone().or_else(|| cheat.description.clone()).filter(|text| !text.is_empty()).map(SharedString::from),
         options: cheat.args.options.iter().cloned().map(SharedString::from).collect(),
-        parent: None,
         label: cheat.shown.action.as_ref().map(|(_, label)| text(cx, label)),
         unsupported: cheat.shown.unsupported.as_ref().map(|what| text(cx, what)),
-    }
-}
-
-/// `3`, `0.5`, `0.25`: the value's own decimals, four at most, so a field left as shown sends nothing.
-pub fn number(value: f64) -> String {
-    let text = format!("{value:.4}");
-    match text.trim_end_matches('0').trim_end_matches('.') {
-        "-0" => "0".to_owned(),
-        text => text.to_owned(),
     }
 }
 
@@ -204,11 +305,27 @@ pub fn number(value: f64) -> String {
 mod tests {
     use model::{Chord, Kind};
 
-    use super::{caps, number};
+    use super::{Bindings, Draft, caps};
 
     #[test]
-    fn a_value_prints_its_own_decimals_up_to_four() {
-        assert_eq!([3., 0.5, 0.25, -1.5, 100., 0.1 + 0.2, -0.].map(number), ["3", "0.5", "0.25", "-1.5", "100", "0.3", "0"]);
+    fn only_a_single_available_action_binds_inline() {
+        for kind in [Kind::Toggle, Kind::Button] {
+            assert_eq!(Bindings::for_row(kind.slots(), false), Bindings::Inline);
+            assert_eq!(Bindings::for_row(kind.slots(), true), Bindings::Menu);
+        }
+        for kind in [Kind::Selection, Kind::Number, Kind::Slider] {
+            assert_eq!(Bindings::for_row(kind.slots(), false), Bindings::Menu);
+        }
+        assert_eq!(Bindings::for_row(0, false), Bindings::None);
+    }
+
+    #[test]
+    fn recycling_keeps_only_user_text_and_never_rounds_a_draft() {
+        assert!(Draft::capture("1.2346".into(), false, 1.23456).is_none());
+        assert!(Draft::capture("".into(), true, 7.).is_none());
+        for (text, once) in [("", false), ("-", false), ("7.00", true), ("7", true)] {
+            assert_eq!(Draft::capture(text.to_owned().into(), once, 7.).unwrap().text, text);
+        }
     }
 
     #[test]

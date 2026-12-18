@@ -4,7 +4,7 @@
 
 use client::library::GameId;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, IntoElement, MouseButton, ObjectFit, Role as Aria, SharedString, Stateful,
+    AnyElement, App, Context, Div, ElementId, IntoElement, MouseButton, ObjectFit, Pixels, Role as Aria, SharedString, Stateful, Window,
     component::{h_flex, v_flex},
     div, img,
     prelude::*,
@@ -18,7 +18,7 @@ use tweak_ui::{
     },
 };
 
-use super::{CELL, Listed, Sidebar, badges::Mark};
+use super::{CELL, Entry, Sidebar, badges::Mark};
 use crate::{
     settings::{Badges, Lead},
     ui::{art, assets::Icon, key, text::t},
@@ -28,6 +28,7 @@ const GROUP: &str = "library-row";
 
 const TALL: f32 = 52.;
 const ROW: f32 = 40.;
+pub(super) const TITLE: f32 = 26.;
 const STAR: f32 = 24.;
 /// A row's mark cell and lead: the badges start under the name.
 const MARK: f32 = 8.;
@@ -50,38 +51,57 @@ struct Face<'a> {
 }
 
 impl Sidebar {
-    pub(super) fn game_row(&self, number: usize, listed: &Listed, rail: bool, cx: &mut Context<Self>) -> AnyElement {
-        let game = &listed.game;
-        let face = Face {
-            game: &game.id,
-            away: None,
-            name: SharedString::from(&game.name),
-            label: listed.label.clone(),
-            thumbnail: game.thumbnail.as_ref(),
-            faint: listed.faint,
-            marks: &listed.marks,
-        };
-        let id = ("game", listed.place);
-        self.row(id.into(), number, face, rail, cx)
+    pub(super) fn row_height(&self, rail: bool) -> Pixels {
+        px(if rail {
+            CELL
+        } else if self.look == Badges::Text {
+            TALL
+        } else {
+            ROW
+        })
     }
 
-    pub(super) fn away_row(&self, number: usize, at: usize, rail: bool, cx: &mut Context<Self>) -> AnyElement {
-        let away = &self.away[at];
-        let face = Face {
-            game: &away.id,
-            away: Some(&away.record),
-            name: away.name.clone(),
-            label: away.label.clone(),
-            thumbnail: away.thumbnail.as_ref(),
-            faint: true,
-            marks: &self.not_installed,
-        };
-        let id = ("away", at);
-        self.row(id.into(), number, face, rail, cx)
+    fn face<'a>(&'a self, entry: &'a Entry) -> (ElementId, Face<'a>) {
+        match entry {
+            Entry::Game(listed) => {
+                let game = &listed.game;
+                let face = Face {
+                    game: &game.id,
+                    away: None,
+                    name: SharedString::from(&game.name),
+                    label: listed.label.clone(),
+                    thumbnail: game.thumbnail.as_ref(),
+                    faint: listed.faint,
+                    marks: &listed.marks,
+                };
+                (("game", listed.key).into(), face)
+            }
+            Entry::Away(at) => {
+                let away = &self.away[*at];
+                let face = Face {
+                    game: &away.id,
+                    away: Some(&away.record),
+                    name: away.name.clone(),
+                    label: away.label.clone(),
+                    thumbnail: away.thumbnail.as_ref(),
+                    faint: true,
+                    marks: &self.not_installed,
+                };
+                (("away", gpui_kit::hash(&away.id)).into(), face)
+            }
+        }
     }
 
-    /// The context target keeps its hover wash, not the open game's accent.
-    fn row(&self, id: ElementId, number: usize, face: Face, rail: bool, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn row(
+        &self,
+        entry: &Entry,
+        number: usize,
+        rail: bool,
+        height: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (id, face) = self.face(entry);
         let tk = tokens(cx);
         let (game, away) = (face.game.clone(), face.away.cloned());
         let current = Some(face.game) == self.library.read(cx).open_id();
@@ -96,7 +116,7 @@ impl Sidebar {
             .relative()
             .flex_none()
             .when(!current && self.row_menu.targets(face.game), |row| row.bg(tk.color.hover))
-            .on_mouse_down(MouseButton::Right, Self::on_right(face.game, cx));
+            .on_mouse_down(MouseButton::Right, Self::on_right(face.game, face.faint && face.away.is_none(), cx));
         if rail {
             let dots = (self.look != Badges::Hidden).then(|| dots(face.marks, cx)).flatten();
             let cell = row
@@ -104,29 +124,16 @@ impl Sidebar {
                 .justify_center()
                 .child(thumb(face.thumbnail, face.faint, 28., cx))
                 .children(dots.map(|dots| dots.top(px(3.)).right(px(3.))));
-            return control(cell, Aria::Button, face.label.clone(), cx)
-                .on_press(open)
-                .tip(tip(face.label).side(Side::Right))
-                .into_any_element();
+            let cell = control(cell, Aria::Button, face.label.clone(), cx).on_press(open).tip(tip(face.label).side(Side::Right));
+            return h_flex().w_full().h(height).justify_center().child(cell).into_any_element();
         }
-        // Under the pointer, the name ends before the star laid over the row's end.
-        let hot = self.hot.as_ref() == Some(&id);
-        let line = self.line(number, &face, current, cx).when(hot, |line| line.pr(px(STAR) + tk.u(3.)));
+        // Hover styles run after layout. The room for the star must disappear with the row, even without a leave event.
+        let hot = window.use_keyed_state(id, cx, |_, _| false);
+        let tk = tokens(cx);
+        let line = self.line(number, &face, current, cx).when(*hot.read(cx), |line| line.pr(px(STAR) + tk.u(3.)));
         let game = control(line, Aria::Button, face.label, cx).on_press(open);
         let star = div().absolute().top_0().bottom_0().right(tk.u(1.5)).flex().items_center().child(self.star(face.game, cx));
-        row.group(GROUP)
-            .h(px(if self.look == Badges::Text { TALL } else { ROW }))
-            .on_hover(cx.listener(move |sidebar, over: &bool, _, cx| {
-                match over {
-                    true => sidebar.hot = Some(id.clone()),
-                    false if sidebar.hot.as_ref() == Some(&id) => sidebar.hot = None,
-                    false => return,
-                }
-                cx.notify();
-            }))
-            .child(game)
-            .child(star)
-            .into_any_element()
+        row.group(GROUP).w_full().h(height).on_hover(move |over, _, cx| hot.write(cx, *over)).child(game).child(star).into_any_element()
     }
 
     fn star(&self, game: &GameId, cx: &App) -> impl IntoElement + use<> {
@@ -220,14 +227,17 @@ fn thumb(image: Option<&Image>, faint: bool, side: f32, cx: &App) -> Div {
     let tk = tokens(cx);
     let radius = tk.radius(Radius::Sm);
     div().size(px(side)).flex_none().rounded(radius).bg(tk.color.hover).when_some(image, |lead, image| {
-        lead.child(img(art::source(image)).size_full().rounded(radius).object_fit(ObjectFit::Cover).grayscale(faint))
+        // The global cache would keep every thumbnail ever scrolled past.
+        lead.image_cache(gpui_kit::retain_all("thumbnail"))
+            .child(img(art::source(image)).size_full().rounded(radius).object_fit(ObjectFit::Cover).grayscale(faint))
     })
 }
 
-pub(super) fn section_title(title: SharedString, count: usize, cx: &App) -> impl IntoElement {
+pub(super) fn section_title(title: SharedString, count: usize, height: Pixels, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
     h_flex()
-        .h(px(26.))
+        .w_full()
+        .h(height)
         .flex_none()
         .px(tk.u(4.))
         .gap(tk.u(1.75))

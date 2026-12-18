@@ -116,7 +116,8 @@ fn a_checked_file_replaces_a_table_only_when_committed_and_a_deleted_one_goes() 
         let replaced = tables.replace(draft).await.ok().unwrap();
         assert_eq!(replaced.offer.id, table.offer.id);
         assert_ne!(replaced.offer.revision, table.offer.revision);
-        tables.delete(&table.offer.id).await.ok().unwrap();
+        assert!(tables.delete(&table.offer).await.is_err());
+        tables.delete(&replaced.offer).await.ok().unwrap();
         assert!(tables.index.get(table.offer.id.id()).is_none());
     });
     drop(tables);

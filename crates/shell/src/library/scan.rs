@@ -8,7 +8,58 @@ use futures::StreamExt;
 use gpui_kit::{AsyncApp, Context, Task, WeakEntity};
 use model::Snapshot;
 
-use super::Library;
+use super::{Library, LibraryEvent, OwnersChanged, rows_changed};
+
+impl Library {
+    /// The latest picks, selection and open game may differ from those the scan started with.
+    pub(super) fn set(&mut self, mut list: listing::Library, cx: &mut Context<Self>) {
+        let was = self.open_id().cloned();
+        let scanned = self.scanned;
+        if scanned {
+            list.migrate(&mut self.picked, &mut self.links, &mut self.selections);
+        }
+        let moved_to = |id: &listing::GameId| list.moved_to(id).filter(|_| scanned).cloned();
+        // The one kept, not the one open: a list without its row (no catalog yet) may have opened the first meanwhile.
+        let saved = self.settings.read(cx).prefs().game.clone();
+        if let Some(row) = saved.as_ref().and_then(moved_to) {
+            self.keep_open(row, cx);
+        } else if let Some(id) = saved.filter(|id| list.game(id).is_some()) {
+            self.open = Some(id);
+        }
+        // An away favorite shows under its install's id: the install now elsewhere lists it.
+        if let Some(row) = self.shown_as.as_ref().and_then(moved_to) {
+            self.shown_as = Some(row);
+        }
+        let on = self.on(cx);
+        list.select(&mut self.selections, &self.imports, &on);
+        // The browse under way, else the game shown.
+        let browsed = self.wanted.clone().or_else(|| Some((self.browsed.as_ref()?.record_id()?.clone(), false)));
+        let landing = list.land(self.list.as_ref(), self.open.as_ref(), browsed, self.shown_as.as_ref());
+        self.list = Some(list);
+        let listed = match landing {
+            listing::Landing::Listed(id) => {
+                self.stop_browsing();
+                self.keep_open(id, cx);
+                true
+            }
+            listing::Landing::Kept { open, browse } => {
+                self.open = open;
+                if let Some((record, opens)) = browse {
+                    self.load_browsed(record, opens, cx);
+                }
+                false
+            }
+        };
+        if listed || self.open_id() != was.as_ref() {
+            cx.emit(LibraryEvent::Opened);
+        }
+        cx.emit(LibraryEvent::Listed);
+        if self.catalog_ready {
+            cx.emit(OwnersChanged);
+        }
+        rows_changed(cx);
+    }
+}
 
 /// Lists with each copy of the catalog; until there is one, the launchers' games without their records.
 pub(super) fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Task<()> {
@@ -29,7 +80,11 @@ pub(super) fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Tas
                     if all.is_some() {
                         library.scanned = false;
                     }
+                    let was = library.no_catalog();
                     library.catalog_failure = failure;
+                    if was != library.no_catalog() {
+                        cx.emit(super::RowsChanged);
+                    }
                     cx.notify();
                 })
                 .ok();
@@ -52,9 +107,21 @@ pub(super) fn listen(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Tas
         library
             .update(cx, |library, cx| {
                 library.catalog_ready = true;
-                cx.emit(super::OwnersChanged);
+                cx.emit(OwnersChanged);
             })
             .ok();
+    })
+}
+
+/// Lists again only with a newer catalog: the disk copy is the one listed, a failure keeps it.
+pub(super) fn refresh(registry: &Arc<Registry>, cx: &mut Context<Library>) -> Task<()> {
+    let mut games = registry.games();
+    cx.spawn(async move |library, cx| {
+        while let Some(snapshot) = games.next().await {
+            if let Snapshot::Fresh(Ok(all)) = snapshot {
+                rescan(&library, Arc::new(all), cx).await;
+            }
+        }
     })
 }
 

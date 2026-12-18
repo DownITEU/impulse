@@ -117,9 +117,32 @@ impl GameProfile {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModLayout {
+    #[default]
+    Auto,
+    List,
+    #[serde(alias = "dense")]
+    Table,
+}
+
+impl ModLayout {
+    pub fn resolve(self, total: usize) -> Self {
+        match (self, total) {
+            (Self::Auto, 80..) => Self::Table,
+            (Self::Auto, _) => Self::List,
+            _ => self,
+        }
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TrainerProfile {
+    pub layout: ModLayout,
+    /// Until explicitly chosen, only List is numbered.
+    pub numbers: Option<bool>,
     /// A run starts with `values` set.
     pub save_mods: bool,
     /// What the last run left on.

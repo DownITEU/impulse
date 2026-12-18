@@ -1,11 +1,9 @@
-//! The list: pinned first, then the trainer's sections with their groups, each foldable; a filter over them.
-
-use std::collections::HashMap;
+//! The mod list and its toolbar, shared between the page and the dock.
 
 use client::{
     Load,
     library::{Choice, Game, Support},
-    trainer::{Line, PINNED, Sheet},
+    trainer::Sheet,
 };
 use gpui_kit::{
     Context, Div, IntoElement, SharedString,
@@ -15,19 +13,18 @@ use gpui_kit::{
 };
 
 use i18n::Arg;
-use model::Failure;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Row, Rows, Size, Variant, button, callout, keycap, rows, text},
+    widgets::{Press, Rows, Size, Variant, button, callout, icon, keycap, rows, text, text_field},
 };
 
-use super::{CheatList, Printed, heads::Counts, row::Draw};
+use super::{CheatList, Printed, view::Scope};
 use crate::{
     library::catalog_failed,
-    run::{busy, ended_callout, run_note},
+    run::{ended_callout, run_note},
     ui::{
         assets::Icon,
-        input::{clear_filter, filter},
+        input::clear_filter,
         key, notice_card,
         text::{failed, t, tf},
     },
@@ -79,9 +76,25 @@ impl CheatList {
             printed.notes.as_ref().map(|notes| self.notes(notes, sheet, cx).into_any_element()),
         ];
         let mut above = above.into_iter().flatten().peekable();
+        let (list, depth) = (cx.weak_entity(), self.narrow_depth);
         column
+            .on_children_prepainted(move |children, window, cx| {
+                let next = children.last().and_then(|bounds| super::view::narrow_depth(bounds.size.width, cx));
+                if depth != next {
+                    let list = list.clone();
+                    window.defer(cx, move |_, cx| {
+                        _ = list.update(cx, |list, cx| {
+                            if list.narrow_depth != next {
+                                list.narrow_depth = next;
+                                cx.notify();
+                            }
+                        });
+                    });
+                }
+            })
             .when(has_ended || above.peek().is_some(), |column| column.child(head.children(above)))
-            .child(self.cheat_list(game, sheet, printed, running, cx))
+            .on_key_down(cx.listener(Self::navigate))
+            .child(self.cheat_list(game, sheet, printed, cx))
     }
 
     /// Offers the trainers of the title's other releases and the picker for any other, to an installed game.
@@ -118,84 +131,62 @@ impl CheatList {
             .when(game.installed(), |card| card.child(h_flex().flex_wrap().justify_center().gap(tk.u(2.)).children(uses).child(other)))
     }
 
-    fn cheat_list(&self, game: &Game, sheet: &Sheet, printed: &Printed, running: bool, cx: &Context<Self>) -> impl IntoElement {
+    fn cheat_list(&self, game: &Game, sheet: &Sheet, printed: &Printed, cx: &Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
-        let query = self.filter.read(cx).value().trim().to_lowercase();
-        let refused = self.runs.read(cx).refusals(&game.id).filter(|_| self.only_refused);
-        // As the row's mark: its own refusal or one of an action on it.
-        let marked = |refused: &HashMap<usize, Failure>, index| {
-            refused.contains_key(&index) || sheet.actions(index).any(|action| refused.contains_key(&action))
-        };
-        let matches = |index: usize| printed.rows[index].search.contains(&query) && refused.is_none_or(|refused| marked(refused, index));
-        // While filtering, what matches stays open and no fold has anything to press (as the remote panel).
-        let filtering = !query.is_empty() || refused.is_some();
-        let profile = self.trainers.read(cx).trainer_profile(&game.id);
-        let listing = sheet.listing(filtering.then_some(&matches as &dyn Fn(usize) -> bool), &self.opened, &profile.hidden);
-        let busy = busy(self.runs.read(cx), &game.id, cx);
-        let kept = profile.save_mods.then_some(&profile.values);
-        // The dock may hide the caps; the page shows them.
-        let caps = busy.is_none() && self.docked.is_none_or(|docked| docked.hotkeys);
-        let game_values = self.reading.as_ref().map(|(readout, ..)| readout.read(cx));
-        let draw = Draw { sheet, printed, live: running, caps, kept, game: game_values };
-        let mut why = busy;
-        let mut shown = 0;
-        // The tours point at the first caps drawn.
-        let mut capped = false;
-        let items: Vec<Row> = listing
-            .lines
-            .into_iter()
-            .map(|line| match line {
-                Line::Section { id, first, rows, live, folded } => {
-                    shown += rows;
-                    let title = if id == PINNED { t(cx, key::CHEATS_PINNED) } else { printed.rows[first].section.clone() };
-                    let counts = Counts { rows, live: if running { live } else { 0 } };
-                    // The first section says why nothing can be pressed.
-                    self.section((id, title), counts, (!filtering).then_some(folded), why.take(), cx).into()
+        let projection = self.shown.as_ref().expect("prepared before rendering the sheet");
+        let (shown, listing, filtering) = (projection.listing.shown, &projection.listing, projection.filtering);
+        let toolbar = h_flex()
+            .min_h(px(40.))
+            .px(tk.u(3.))
+            .py(tk.u(1.))
+            .gap(tk.u(2.))
+            .flex_wrap()
+            .justify_end()
+            .child(self.collections_bar(&game.id, projection, cx))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .justify_end()
+                    .gap(tk.u(2.))
+                    .child(self.view_tools(projection, cx))
+                    .child(self.saved_bar(&game.id, projection, cx)),
+            );
+        let search = text_field(&self.filter, t(cx, key::CHEATS_FILTER))
+            .leading(icon("icons/search.svg", 14., tk.color.accent.ink))
+            .flex_1()
+            .min_w_0()
+            .max_w(px(540.))
+            .map(|field| {
+                if self.filter.read(cx).value().is_empty() {
+                    field.when(self.narrow_depth.is_none(), |field| {
+                        field.trailing(keycap("filter-key", t(cx, key::CHEATS_FILTER_KEY), cx).py_0().h_full())
+                    })
+                } else {
+                    field.trailing(clear_filter("clear-mods", &self.filter, cx))
                 }
-                Line::Group { id, name, level, rows, live, folded } => {
-                    let counts = Counts { rows, live: if running { live } else { 0 } };
-                    let name = printed.groups.get(id).cloned().unwrap_or_else(|| name.to_owned().into());
-                    self.group((id, name), level, counts, (!filtering).then_some(folded), cx).into()
-                }
-                Line::Unsupported { id, level, rows, open } => {
-                    // Filtered, a line may hold fewer kinds than it was printed with: it gives its count alone.
-                    let kinds = if filtering { "" } else { printed.kinds.get(&id).map_or("", |kinds| kinds.as_ref()) };
-                    self.unsupported((id, level), (rows.len(), kinds), (!filtering).then_some(open), cx).into()
-                }
-                Line::Row { index, level, depth, number } => {
-                    let cap = !capped && !printed.rows[index].keys.is_empty();
-                    capped |= cap;
-                    self.cheat_row(&draw, (index, level, depth, number), cap, cx).into()
-                }
-            })
-            .collect();
-        // The kit's rows: a hairline between two, none after the last, the outer ones round to the panel's corners.
+            });
         rows()
             .when(self.docked.is_some(), Rows::flush)
-            .row(self.collections_bar(&game.id, sheet, running, cx))
+            .row(toolbar)
             .row(
-                filter(&self.filter, cx)
-                    .h(px(38.))
-                    .pl(tk.u(3.5))
+                h_flex()
+                    .py(tk.u(1.5))
+                    .pl(tk.u(3.))
                     .pr(tk.u(2.))
                     .gap(tk.u(2.5))
-                    .map(|bar| {
-                        if self.filter.read(cx).value().is_empty() {
-                            bar.child(keycap("filter-key", t(cx, key::CHEATS_FILTER_KEY), cx))
-                        } else {
-                            bar.child(clear_filter("clear-mods", &self.filter, cx))
-                        }
-                    })
-                    .child(text(Text::Meta, shown_text(shown, listing.total, cx), cx).flex_none().text_color(tk.color.text_3))
-                    .child(self.saved_bar(&game.id, sheet, running, cx))
-                    .child(self.list_menu(&game.id, sheet, printed, listing.hidden, cx)),
+                    .child(h_flex().flex_1().min_w_0().child(search))
+                    .child(self.scopes(projection, cx))
+                    .child(self.list_menu(&game.id, sheet, printed, listing, cx)),
             )
-            .rows(items)
+            .row(self.columns(printed, projection, shown_text(shown, listing.total, cx), cx))
+            .map(|rows| self.lines(rows, projection, cx))
             .when(shown == 0, |list| {
-                let message = match (listing.hidden, filtering) {
-                    (0, _) => key::CHEATS_NO_MATCH,
-                    (_, false) => key::CHEATS_ALL_HIDDEN,
-                    (_, true) => key::CHEATS_NO_VISIBLE_MATCH,
+                let message = match self.scope {
+                    _ if listing.hidden_match && !filtering => key::CHEATS_ALL_HIDDEN,
+                    _ if listing.hidden_match => key::CHEATS_NO_VISIBLE_MATCH,
+                    Scope::Pinned => key::CHEATS_NO_PINNED,
+                    Scope::Active => key::CHEATS_NO_ACTIVE,
+                    Scope::All => key::CHEATS_NO_MATCH,
                 };
                 let row = h_flex()
                     .flex_wrap()
@@ -203,14 +194,19 @@ impl CheatList {
                     .px(tk.u(3.5))
                     .py(tk.u(4.))
                     .child(text(Text::Meta, t(cx, message), cx).text_color(tk.color.text_3));
-                list.row(row.when(listing.hidden > 0, |row| {
+                let categories = listing.hidden_match;
+                list.row(row.when(categories || self.scope != Scope::All, |row| {
                     let id = game.id.clone();
-                    row.child(
-                        button("show-categories", t(cx, key::CHEATS_MENU_RESET_FILTERS), Variant::Outline, Role::Neutral, Size::Sm, cx)
-                            .on_press(cx.listener(move |list, _, _, cx| {
-                                list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&id, None, cx))
-                            })),
-                    )
+                    let label = if categories { key::CHEATS_MENU_RESET_FILTERS } else { key::CHEATS_REFUSED_ALL };
+                    row.child(button("show-all", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(
+                        move |list, _, window, cx| {
+                            if categories {
+                                list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&id, None, cx));
+                            } else {
+                                list.clear_filters(window, cx);
+                            }
+                        },
+                    )))
                 }))
             })
     }
@@ -221,9 +217,10 @@ impl CheatList {
         let title = tf(cx, key::CHEATS_REFUSED, &[("count", Arg::Num(count as f64))]);
         let caption = t(cx, if self.only_refused { key::CHEATS_REFUSED_ALL } else { key::CHEATS_REFUSED_SHOW });
         let show =
-            button("refused-show", caption, Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(|list, _, _, cx| {
-                list.only_refused = !list.only_refused;
-                cx.notify();
+            button("refused-show", caption, Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(|list, _, window, cx| {
+                let show = !list.only_refused;
+                list.clear_filters(window, cx);
+                list.only_refused = show;
             }));
         Some(callout(Role::Warning, title).description(t(cx, key::CHEATS_REFUSED_BODY)).glyph(Icon::Warn.path()).action(show))
     }
@@ -231,14 +228,6 @@ impl CheatList {
     pub(super) fn toggle_fold(&mut self, section: &str, cx: &mut Context<Self>) {
         let Some(game) = self.selected(cx) else { return };
         self.trainers.update(cx, |trainers, cx| trainers.toggle_fold(&game, section, cx));
-    }
-
-    /// Opens or closes a line of what cannot be set, for the session.
-    pub(super) fn toggle_unsupported(&mut self, id: &str, cx: &mut Context<Self>) {
-        if !self.opened.remove(id) {
-            self.opened.insert(id.to_owned());
-        }
-        cx.notify();
     }
 }
 

@@ -345,7 +345,18 @@ drop-refused = Eine Datei ablegen: { $types }
 cheats-failed-tag = [ Keine Daten ]
 cheats-failed = Cheatliste nicht geladen
 cheats-failed-body = Der Download ist fehlgeschlagen: { $why }. Impulse versucht es beim nächsten Öffnen des Spiels erneut.
+# outdated, English now: Search mods, paths or hotkeys
 cheats-filter = tippen, um Mods zu suchen
+# cheats-all = All
+# cheats-layout = Display
+# cheats-auto = Auto
+# cheats-list = List
+# cheats-grid = Table
+# cheats-collection = Collection
+# cheats-toggle = Toggle
+# cheats-reveal = Show in context
+# cheats-match = { $name } { $count }
+# cheats-state = Value / state
 cheats-filter-key = Ctrl F
 cheats-pinned = Angeheftet
 cheats-kept = Nach dem ersten Download ist die Liste lokal gespeichert.
@@ -373,6 +384,8 @@ cheats-clashes = { $count ->
 cheats-all-hidden = Alle Kategorien sind ausgeblendet
 cheats-no-visible-match = Keine Treffer in sichtbaren Kategorien
 cheats-no-match = Keine passenden Mods
+# cheats-no-pinned = No pinned mods match
+# cheats-no-active = No active mods match
 cheats-updated = Spiel-Update
 cheats-updated-body = Der Trainer unterstützt die aktuelle Spielversion noch nicht. Manche Mods funktionieren eventuell erst nach einem Trainer-Update.
 cheats-refused = { $count ->
@@ -383,6 +396,9 @@ cheats-refused-body = Sie sind unten für diese Sitzung markiert.
 cheats-refused-show = Anzeigen
 cheats-refused-all = Alle anzeigen
 cheats-set = OK
+# cheats-add = Add
+# cheats-apply = Apply
+# cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = Senden
 cheats-sent = Gesendet
@@ -458,6 +474,9 @@ hotkeys-works-in-hint = „Im Spiel“: Hotkeys nur bei aktivem Spielfenster
 hotkeys-bind-hint = Esc Abbruch · Rücktaste Standard · Entf Entfernen
 hotkeys-bind-hint-required = Esc Abbruch · Rücktaste Standard
 hotkeys-clash-tip = Löst auch aus: { $names } · Rechtsklick zum Ändern
+# hotkeys-conflict = Hotkeys: conflict
+# hotkeys-special = Hotkeys: block or hold enabled
+# hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled
 hotkeys-menu = Hotkey
 hotkeys-change = Tasten ändern
 hotkeys-unset = Entfernen
@@ -478,6 +497,13 @@ hotkeys-reset-app = App-Hotkeys zurücksetzen
 hotkeys-reset-app-ask = Alle App-Hotkeys werden auf ihre Standardwerte zurückgesetzt.
 hotkeys-unset-app = App-Hotkeys entfernen
 hotkeys-unset-app-ask = Außer dem Overlay-Hotkey bleibt kein App-Hotkey belegt.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-toggle-values = Toggle { $first } ↔ { $second }
+# hotkeys-second-value = Second value
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 
@@ -594,6 +620,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Als gefunden markieren
 map-mark-all-found = Alle abhaken
 map-clear-found = Gefundene zurücksetzen
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = Offen
 map-back = Zurück zu allen Gruppen
 map-on-map = Auf der Karte
@@ -644,16 +676,22 @@ map-my-icon = Mein Symbol
 map-regions = Regionen
 map-layer-regions = Regionen
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $count ->
     [one] { $places } Ort
    *[other] { $places } Orte
 }
 map-no-matches = Keine Treffer. Nach einer Gruppe oder einem kürzeren Begriff suchen.
+# map-empty-view = No places match this view.
 map-show-more = { $count } weitere anzeigen
 map-nearby = Umgebung
 map-copy = Kopieren
 map-copied = Kopiert
 map-hide-group = Alle { $group } auf der Karte ausblenden
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = Über „Auf der Karte“ in der Liste wieder einblenden
 map-this-pin = Dieser Marker
 map-pin-hide = Diesen Marker ausblenden
@@ -919,6 +957,8 @@ overlay-exclusive-ask-hint = nachfragen, wenn das Overlay über einem Spiel im e
 ## Settings
 
 settings = Einstellungen
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Design
 settings-sources = Quellen
 settings-overlay = Overlay
@@ -986,6 +1026,8 @@ sounds-button = Buttons
 sounds-button-hint = ein Klick, wenn ein Mod per Button ausgeführt wird
 sounds-selection = Auswahl
 sounds-selection-hint = ein Ton beim Wechsel zu einer anderen Option
+# sounds-rejected = Mod not applied
+# sounds-rejected-hint = a tone when the trainer refuses a change
 sounds-listen = Anhören
 sounds-choose = Stattdessen eine WAV-Datei wählen
 sounds-reset = Standardton wiederherstellen
@@ -1047,6 +1089,8 @@ look-motion-hint = Wie viel sich auf der Oberfläche bewegt
 look-motion-none = Keine
 look-motion-reduced = Reduziert
 look-motion-full = Voll
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Theme
 look-layout = Layout
 look-color = Farbe
@@ -1324,7 +1368,9 @@ tour-onboarding-search-own = Finde deine Spiele hier oder drücke überall Ctrl 
 tour-onboarding-add = Fehlt ein Spiel in der Liste? Füge es hier über die .exe-Datei hinzu.
 tour-onboarding-links = Komm auf unseren Discord für Neuigkeiten, melde Fehler auf GitHub oder unterstütze Impulse als Sponsor.
 tour-onboarding-log = Etwas ist schiefgelaufen? Das Log hier zeigt warum. Bitte hänge es an, wenn du ein Issue eröffnest.
+# outdated, English now: Click a keycap to bind it. The keyboard icon opens more bindings.
 tour-onboarding-hotkey = Lieber eine andere Taste? Klicke auf den Hotkey eines Mods und drücke dann die gewünschten Tasten.
+# outdated, English now: Hotkeys work while a game runs. Right-click a keycap for options.
 tour-onboarding-hotkeys = Hotkeys funktionieren, während ein Spiel läuft. Zum Ändern öffne ein Spiel und klicke auf den Hotkey eines Mods.
 tour-onboarding-settings = Öffne die Einstellungen, um Overlay, Hotkeys, Töne, Sprache und Aussehen von Impulse anzupassen.
 tour-onboarding-remote = Steuere deine Mods vom Handy oder über den Webbrowser im Steam-Overlay.
@@ -1360,6 +1406,7 @@ wand-store-trainer-files-hint = Trainer-DLLs vom CDN
 wand-store-browser = Browser
 wand-store-browser-hint = WebView2-Cache
 wand-engine = Wand-Trainer
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Trainer aus dem Wand-Katalog, ausgeführt über die Wand-Runtime. Benötigt dein Wand-Konto und die zugehörigen Komponenten.
 wand-engine-tag = Wand
 wand-engine-about = Trainer aus dem Wand-Katalog für Tausende Spiele, mit Versionshinweisen, Prüfung deiner Spielversion, Karten mit deinem Standort und dem In-Game-Overlay.
@@ -1388,9 +1435,13 @@ tables-folder = Cheat-Engine-Ordner
 tables-folder-hint = von hier wird Cheat Engine für Cheat-Tabellen kopiert
 tables-folder-empty = kein Cheat Engine in diesem Ordner
 tables-folder-ours = das ist die eigene Kopie von Impulse, wähle den Installationsordner von Cheat Engine
+tables-folder-old = Cheat Engine { $version } ist zu alt, Tabellen brauchen { $oldest } oder neuer
 tables-part-about = führt Cheat-Tabellen aus, ca. 90 MB
 tables-part-site = Von der Website des Entwicklers herunterladen
 tables-read-failed = Cheat Engine konnte diese Tabelle nicht lesen
+tables-start-failed = Cheat Engine ist nicht gestartet
+tables-get-changed = das heruntergeladene Installationsprogramm ist nicht das von Cheat Engine, das Impulse kennt
+tables-get-unfinished = das Cheat-Engine-Installationsprogramm wurde nicht abgeschlossen
 tables-not-a-table = keine Cheat-Engine-Tabelle
 tables-step-checked = Datei geprüft
 tables-step-checked-detail = eine Cheat-Engine-Tabelle, { $count ->
@@ -1530,6 +1581,7 @@ panel-cheat-waits = Zuerst { $name } einschalten
 panel-cheat-unsupported = Nicht unterstützt
 panel-cheat-refused = Nicht angewendet
 panel-cheat-sent = { $value } gesendet
+# panel-cheat-game = Game { $value }
 panel-actions-reset = Reset
 panel-actions-collect = Sammlung
 panel-actions-forget = Sammlung { $name } löschen
@@ -1547,6 +1599,8 @@ panel-collect-name = Name
 panel-collect-save = Speichern
 panel-control-press = Ausführen
 panel-control-apply = Übernehmen
+# panel-control-add = Add
+# panel-control-choose = Choose…
 panel-control-send = Senden
 panel-control-value-placeholder = Wert
 panel-control-staged = Nicht angewendet

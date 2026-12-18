@@ -22,7 +22,7 @@ use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        DialogHandle, Item, Press, Size, Variant, WithTip, button, context_menu, dialog, eyebrow, icon, icon_button, pressable, text,
+        DialogHandle, Item, Press, Size, Variant, WithTip, button, button_with_icon, context_menu, dialog, eyebrow, icon, pressable, text,
         text_field, tip,
     },
 };
@@ -62,41 +62,33 @@ fn listed(key: &str) -> (&'static str, Icon) {
 }
 
 impl CheatList {
-    pub(super) fn collections_bar(&self, game: &GameId, sheet: &Sheet, running: bool, cx: &Context<Self>) -> Div {
+    pub(super) fn collections_bar(&self, game: &GameId, shown: &super::shown::Shown, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let collections = &self.trainers.read(cx).trainer_profile(game).collections;
-        // A new one is made of the mods that are on.
-        let addable = running && sheet.active() > 0 && collections.len() < COLLECTIONS_LIMIT;
-        let add_tip = t(cx, key::CHEATS_COLLECT_TIP);
-        let chips = collections
-            .iter()
-            .enumerate()
-            .map(|(at, collection)| self.chip(at, collection, running, running && sheet.holds(&collection.mods), cx));
-        h_flex()
-            .h(px(40.))
-            .flex_none()
-            .pl(tk.u(3.5))
-            .pr(tk.u(1.5))
+        let addable = shown.active && collections.len() < COLLECTIONS_LIMIT;
+        let add_tip = t(cx, if collections.is_empty() && !addable { key::CHEATS_COLLECTIONS_EMPTY } else { key::CHEATS_COLLECT_TIP });
+        let add = button_with_icon(
+            "collection-add",
+            t(cx, key::CHEATS_COLLECTION),
+            Icon::Plus.path(),
+            Variant::Outline,
+            Role::Neutral,
+            Size::Sm,
+            cx,
+        )
+        .gap(tk.u(1.5))
+        .px(tk.u(2.))
+        .on_press_unless(!addable, cx.listener(|list, _, window, cx| list.edit_collection(None, window, cx)))
+        .tip(tip(add_tip));
+        let bar = h_flex().mr_auto().child(add);
+        if collections.is_empty() {
+            return bar;
+        }
+        let chips = collections.iter().enumerate().map(|(at, collection)| self.chip(at, collection, shown.running, shown.held[at], cx));
+        bar.flex_1()
+            .min_w(px(216.))
             .gap(tk.u(2.))
-            .child(
-                h_flex()
-                    .id("collections")
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .gap(tk.u(1.5))
-                    .when(collections.is_empty(), |bar| {
-                        bar.child(text(Text::Meta, t(cx, key::CHEATS_COLLECTIONS_EMPTY), cx).text_color(tk.color.text_4))
-                    })
-                    .children(chips)
-                    // The kit's scroller: inside the pane's, a plain one never gets the wheel.
-                    .overflow_x_scrollbar(),
-            )
-            .child(
-                icon_button("collection-add", t(cx, key::CHEATS_NEW_COLLECTION), icon(Icon::Plus.path(), 13., tk.color.text_3), 28., cx)
-                    .on_press_unless(!addable, cx.listener(|list, _, window, cx| list.edit_collection(None, window, cx)))
-                    .tip(tip(add_tip)),
-            )
+            .child(h_flex().id("collections").flex_1().min_w_0().h(px(32.)).gap(tk.u(1.5)).children(chips).overflow_x_scrollbar())
     }
 
     fn chip(&self, at: usize, collection: &Collection, running: bool, on: bool, cx: &Context<Self>) -> impl IntoElement {
@@ -107,7 +99,6 @@ impl CheatList {
             (false, true) => tk.color.text_2,
             (false, false) => tk.color.text_3,
         };
-        let menu = Menu::Collection(at);
         let chip = pressable(("collection", at), collection.name.clone(), variant, role, Size::Sm, cx)
             .px(tk.u(2.25))
             .gap(tk.u(1.75))
@@ -129,8 +120,8 @@ impl CheatList {
             opened
                 .update(cx, |list, cx| {
                     // A close that comes after another chip's menu opened must not take that one down.
-                    if open || list.menu == Some(menu) {
-                        list.menu = open.then_some(menu);
+                    if open || list.menu == Some(Menu::Collection(at)) {
+                        list.menu = open.then_some(Menu::Collection(at));
                         cx.notify();
                     }
                 })
@@ -140,7 +131,7 @@ impl CheatList {
             Item::new(t(cx, key::CHEATS_EDIT)).icon(Icon::Edit.path()),
             Item::new(t(cx, key::CHEATS_DELETE)).icon(Icon::Trash.path()).danger(),
         ];
-        context_menu(collection.name.clone(), chip, items, pick).open(self.menu == Some(menu), on_open)
+        context_menu(collection.name.clone(), chip, items, pick).open(self.menu == Some(Menu::Collection(at)), on_open)
     }
 
     fn toggle_collection(&mut self, at: usize, cx: &mut Context<Self>) {

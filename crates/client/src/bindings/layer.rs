@@ -46,6 +46,30 @@ impl Flags {
     }
 }
 
+/// A value key, whole: a merge takes it as one, so one PC's value never meets another's keys.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct Valued {
+    /// `None` once removed: a tombstone the merge carries.
+    pub value: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternate: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Vec<u16>>,
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub block: bool,
+    pub at: u64,
+}
+
+impl Valued {
+    /// A merge's order: the later, a removal at the same stamp, then any fixed order.
+    pub fn rank(&self) -> impl Ord + '_ {
+        (self.at, self.value.is_none(), self.value.map(f64::to_bits), self.alternate.map(f64::to_bits), &self.keys, self.block)
+    }
+}
+
+/// Value keys by cheat id, then by the stamp each was made at: never reused, so an old record cannot bind to a new key.
+pub(super) type Values = BTreeMap<String, BTreeMap<u64, Valued>>;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Layer {
@@ -58,12 +82,21 @@ pub(super) struct Layer {
     pub slots: BTreeMap<String, Record>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub flags: BTreeMap<String, Flags>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: Values,
 }
 
 impl Layer {
     /// A whole layer anew, as of `at`.
     pub fn fresh(blank: bool, at: u64) -> Self {
-        Self { blank, since: at, slots: BTreeMap::new(), flags: BTreeMap::new() }
+        Self { blank, since: at, ..Self::default() }
+    }
+
+    /// `cheat`'s value keys in force past `floor`, oldest first.
+    pub fn valued(&self, cheat: &str, floor: u64) -> impl Iterator<Item = (u64, &Valued)> {
+        let floor = self.since.max(floor);
+        let keys = self.values.get(cheat).into_iter().flatten();
+        keys.filter(move |(_, valued)| valued.at > floor && valued.value.is_some()).map(|(&id, valued)| (id, valued))
     }
 
     /// Whether its defaults are off, past `floor` (a reset of every layer like it).
@@ -86,12 +119,14 @@ impl Layer {
         self.blank(floor)
             || self.slots.keys().any(|slot| self.kept(slot, floor).is_some_and(|kept| *kept != Kept::Base))
             || self.flags.keys().any(|slot| self.flags(slot, floor).any())
+            || self.values.keys().any(|cheat| self.valued(cheat, floor).next().is_some())
     }
 
     /// The latest stamp in it.
     pub fn latest(&self) -> u64 {
         let flags = self.flags.values().map(|flags| flags.at);
-        self.slots.values().map(|record| record.at).chain(flags).fold(self.since, u64::max)
+        let values = self.values.values().flat_map(|keys| keys.values().map(|valued| valued.at));
+        self.slots.values().map(|record| record.at).chain(flags).chain(values).fold(self.since, u64::max)
     }
 
     /// `slot`'s chord: the choice in force, else the base's `default` unless the layer is blank.

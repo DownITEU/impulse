@@ -25,7 +25,7 @@ impl Library {
         browsed: Option<(Ref, bool)>,
         shown_as: Option<&GameId>,
     ) -> Landing {
-        let listed = |id: &GameId| self.games.iter().any(|game| game.id == *id);
+        let listed = |id: &GameId| self.game(id).is_some();
         let row = |record: &Ref| match shown_as {
             Some(id) => listed(id).then_some(id),
             None => self.row_of(record),
@@ -63,6 +63,16 @@ mod tests {
 
     fn game(text: &str) -> GameId {
         GameId::record(&id(text))
+    }
+
+    #[test]
+    fn lookup_follows_the_first_row_in_each_list() {
+        let all = catalog();
+        let first = list(&all, &["wand:1", "wand:2", "wand:1"]);
+        let next = list(&all, &["wand:2"]);
+        assert!(Arc::ptr_eq(first.game(&game("wand:1")).unwrap(), &first.games[0]));
+        assert!(Arc::ptr_eq(next.game(&game("wand:2")).unwrap(), &next.games[0]));
+        assert!(next.game(&game("wand:1")).is_none());
     }
 
     #[test]

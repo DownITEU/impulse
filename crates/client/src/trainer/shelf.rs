@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use model::{Chord, Failure, Ref};
+use model::{Failure, Ref};
 
-use super::Sheet;
+use super::{Keys, Sheet};
 use crate::{
     Load,
     library::{GameId, Stamp},
@@ -45,9 +45,9 @@ impl Shelf {
     }
 
     /// Every copy of `trainer`, shown or waiting, takes its `slots`; the shown games it reached.
-    pub fn rebind(&mut self, trainer: &Ref, slots: impl Fn(&Sheet) -> Vec<Vec<Option<Chord>>>) -> Vec<GameId> {
+    pub fn rebind(&mut self, trainer: &Ref, keys: impl Fn(&Sheet) -> Keys) -> Vec<GameId> {
         for sheet in self.sheets_of_mut(trainer) {
-            sheet.hotkeys = slots(sheet);
+            sheet.lay(keys(sheet));
         }
         let of_trainer = |load: &Load<Sheet>| load.ready().is_some_and(|sheet| sheet.trainer == *trainer);
         self.shown.iter().filter(|(_, load)| of_trainer(load)).map(|(game, _)| game.clone()).collect()

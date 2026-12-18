@@ -9,7 +9,9 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 
 ## Invariants
 - `map` never names the overlay: `Maps` follows `RunEvent`s itself. A new gathering of offers replaces the task, so nothing of another game lands.
-- Each part is its own entity drawn `cached`, observing the `Board`. The board notifies on what a person does, never per frame; the player's moves are `BoardEvent::Moved`, heard by the stage and `Nearby` only.
+- Each part is its own entity drawn `cached`, observing the `Board`. A player's move is `BoardEvent::Moved`, not a board notify. An open list updates visible distances and only Nearest reorders it. Neither changes membership or Found totals.
+- Filter, group, progress, pin and pack changes invalidate sidebar membership, including after sync. Search narrows the view. Show More and folds never limit bulk actions or Track Nearest.
+- Hidden and empty groups stay manageable. Their visibility controls cover the whole group, but Found actions only change matching places, once per shared mark. A refresh invalidates pending confirmations.
 - Only the big board writes the user's state (the live board's `saves` are off; it adopts the big one's `Rc<Saved>`), blocking, on each change, in order; a board saves before it swaps or closes a map.
 - Sync merges only through `Maps::merge`: the big board holding the map merges in memory, any other map in its files off the UI thread behind `state::claim` (as `Maps::erase` does).
 - A dialog acts only on the map it opened on (`Board::map_target`); media attach only while the board holds that map and the pin lives.

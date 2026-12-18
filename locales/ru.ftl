@@ -357,7 +357,18 @@ drop-refused = Перетащите один файл: { $types }
 cheats-failed-tag = [ Нет данных ]
 cheats-failed = Не удалось загрузить список читов
 cheats-failed-body = Не удалось скачать: { $why }. Impulse попробует снова, когда вы откроете игру.
+# outdated, English now: Search mods, paths or hotkeys
 cheats-filter = введите для поиска модов
+# cheats-all = All
+# cheats-layout = Display
+# cheats-auto = Auto
+# cheats-list = List
+# cheats-grid = Table
+# cheats-collection = Collection
+# cheats-toggle = Toggle
+# cheats-reveal = Show in context
+# cheats-match = { $name } { $count }
+# cheats-state = Value / state
 cheats-filter-key = Ctrl F
 cheats-pinned = Закреплённые
 cheats-kept = После первой загрузки список сохранится на диске.
@@ -389,6 +400,8 @@ cheats-clashes = { $count ->
 cheats-all-hidden = Все категории скрыты
 cheats-no-visible-match = В видимых категориях совпадений нет
 cheats-no-match = Моды не найдены
+# cheats-no-pinned = No pinned mods match
+# cheats-no-active = No active mods match
 cheats-updated = Игра обновлена
 cheats-updated-body = Трейнер пока не поддерживает эту версию игры. Некоторые моды могут не работать до обновления трейнера.
 cheats-refused = { $count ->
@@ -401,6 +414,9 @@ cheats-refused-body = В этой сессии они отмечены в спи
 cheats-refused-show = Показать их
 cheats-refused-all = Показать все
 cheats-set = Ввод
+# cheats-add = Add
+# cheats-apply = Apply
+# cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = Задать
 cheats-sent = Задано
@@ -484,6 +500,9 @@ hotkeys-works-in-hint = «В игре» — только пока окно иг�
 hotkeys-bind-hint = Esc отмена · Bksp сброс · Del снять
 hotkeys-bind-hint-required = Esc отмена · Bksp сброс
 hotkeys-clash-tip = Также срабатывает: { $names } · Нажмите правой кнопкой, чтобы исправить
+# hotkeys-conflict = Hotkeys: conflict
+# hotkeys-special = Hotkeys: block or hold enabled
+# hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled
 hotkeys-menu = Хоткей
 hotkeys-change = Изменить клавиши
 hotkeys-unset = Снять
@@ -504,6 +523,13 @@ hotkeys-reset-app = Сбросить хоткеи приложения
 hotkeys-reset-app-ask = Все хоткеи приложения вернутся к значениям по умолчанию.
 hotkeys-unset-app = Снять хоткеи приложения
 hotkeys-unset-app-ask = Все хоткеи приложения будут сняты, кроме хоткея самого оверлея.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-toggle-values = Toggle { $first } ↔ { $second }
+# hotkeys-second-value = Second value
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 
@@ -624,6 +650,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Отметить как найденную
 map-mark-all-found = Отметить все как найденные
 map-clear-found = Сбросить найденные
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = Не найдено
 map-back = Ко всем группам
 map-on-map = На карте
@@ -674,6 +706,10 @@ map-my-icon = Моя иконка
 map-regions = Регионы
 map-layer-regions = Регионы
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $count ->
     [one] { $places } точка
     [few] { $places } точки
@@ -681,11 +717,13 @@ map-places = { $count ->
    *[other] { $places } точки
 }
 map-no-matches = Ничего не найдено. Попробуйте поискать по группе или сократить запрос.
+# map-empty-view = No places match this view.
 map-show-more = Показать ещё { $count }
 map-nearby = Рядом
 map-copy = Копировать
 map-copied = Скопировано
 map-hide-group = Скрыть всю группу «{ $group }» на карте
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = Вернуть можно переключателем «На карте» в списке группы
 map-this-pin = Эта точка
 map-pin-hide = Скрыть эту точку
@@ -961,6 +999,8 @@ overlay-exclusive-ask-hint = спрашивать, когда оверлей о�
 ## Settings
 
 settings = Настройки
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Оформление
 settings-sources = Источники
 settings-overlay = Оверлей
@@ -1028,6 +1068,8 @@ sounds-button = Кнопки
 sounds-button-hint = щелчок при нажатии кнопки мода
 sounds-selection = Выбор
 sounds-selection-hint = звук при смене варианта
+# sounds-rejected = Mod not applied
+# sounds-rejected-hint = a tone when the trainer refuses a change
 sounds-listen = Прослушать
 sounds-choose = Выбрать свой WAV-файл
 sounds-reset = Вернуть встроенный звук
@@ -1089,6 +1131,8 @@ look-motion-hint = насколько подвижен интерфейс
 look-motion-none = Выкл
 look-motion-reduced = Уменьшенная
 look-motion-full = Полная
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Тема
 look-layout = Макет
 look-color = Цвет
@@ -1366,7 +1410,9 @@ tour-onboarding-search-own = Здесь можно найти свои игры,
 tour-onboarding-add = Игры нет в списке? Добавьте её вручную, указав .exe файл.
 tour-onboarding-links = Заходите в Discord за новостями, сообщайте об ошибках на GitHub или станьте спонсором Impulse.
 tour-onboarding-log = Что-то пошло не так? Причина будет здесь, в логе. Прикладывайте его, когда сообщаете об ошибке.
+# outdated, English now: Click a keycap to bind it. The keyboard icon opens more bindings.
 tour-onboarding-hotkey = Хотите другую клавишу? Нажмите на хоткей мода и задайте нужное сочетание.
+# outdated, English now: Hotkeys work while a game runs. Right-click a keycap for options.
 tour-onboarding-hotkeys = Хоткеи работают, пока запущена игра. Чтобы изменить их, откройте игру и нажмите на хоткей мода.
 tour-onboarding-settings = В настройках можно настроить оверлей, хоткеи, звуки, язык и оформление Impulse.
 tour-onboarding-remote = Управляйте модами с телефона или через браузер в оверлее Steam.
@@ -1402,6 +1448,7 @@ wand-store-trainer-files-hint = DLL трейнеров, скачанные с CD
 wand-store-browser = Браузер
 wand-store-browser-hint = кэш WebView2
 wand-engine = Трейнеры Wand
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Трейнеры из каталога Wand на базе среды выполнения Wand. Нужны аккаунт Wand и его компоненты.
 wand-engine-tag = Wand
 wand-engine-about = Трейнеры из каталога Wand для тысяч игр: описания версий, проверка сборки игры, карты с вашей позицией и внутриигровой оверлей.
@@ -1430,9 +1477,13 @@ tables-folder = Папка Cheat Engine
 tables-folder-hint = откуда копируется Cheat Engine для работы с таблицами
 tables-folder-empty = в этой папке нет Cheat Engine
 tables-folder-ours = это собственная копия Impulse: выберите папку с установленным Cheat Engine
+tables-folder-old = Cheat Engine { $version } слишком старый, для таблиц нужен { $oldest } или новее
 tables-part-about = запускает чит-таблицы, около 90 МБ
 tables-part-site = Скачайте с сайта разработчика
 tables-read-failed = Cheat Engine не смог прочитать эту таблицу
+tables-start-failed = Cheat Engine не запустился
+tables-get-changed = скачанный установщик не совпадает с известным Impulse установщиком Cheat Engine
+tables-get-unfinished = установщик Cheat Engine не завершил работу
 tables-not-a-table = не является таблицей Cheat Engine
 tables-step-checked = Файл проверен
 tables-step-checked-detail = таблица Cheat Engine, { $count ->
@@ -1584,6 +1635,7 @@ panel-cheat-waits = Сначала включите «{ $name }»
 panel-cheat-unsupported = Не поддерживается
 panel-cheat-refused = Не применён
 panel-cheat-sent = Задано: { $value }
+# panel-cheat-game = Game { $value }
 panel-actions-reset = Сброс
 panel-actions-collect = Коллекция
 panel-actions-forget = Удалить коллекцию { $name }
@@ -1601,6 +1653,8 @@ panel-collect-name = Название
 panel-collect-save = Сохранить
 panel-control-press = Применить
 panel-control-apply = Применить
+# panel-control-add = Add
+# panel-control-choose = Choose…
 panel-control-send = Задать
 panel-control-value-placeholder = значение
 panel-control-staged = Не применено

@@ -8,10 +8,16 @@ use i18n::Key;
 use tweak_ui::widgets::Item;
 
 use crate::{
-    library::{Actions, Command, Commands, Favorite, Library, Marks, Played, Run},
+    library::{Actions, Commands, Favorite, Library, Marks, Played},
     run::{Ask, Runs, State},
+    search,
     trainer::Trainers,
-    ui::{assets::Icon, key, text::t},
+    ui::{
+        Run,
+        assets::Icon,
+        key,
+        text::{english, t},
+    },
 };
 
 /// The starred games, those Impulse ran, and the run.
@@ -76,7 +82,7 @@ pub(super) fn actions(library: Entity<Library>, trainers: Entity<Trainers>, runs
                     (live.run)(window, cx);
                 }
             });
-            Command { name: t(cx, command.key), tag: tag.clone(), icon: command.icon, run }
+            search::Item::command(t(cx, command.key), english(cx, command.key), tag.clone(), command.icon, run)
         };
         commands(&game.id, cx).into_iter().filter(|command| command.enabled).map(command).collect()
     });

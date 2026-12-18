@@ -28,10 +28,12 @@ const moving = computed({
     },
 });
 // The app settles a typed value as precise as the step; a drag the run outlived ends without a set.
+// A value the control already shows (the game's report, or the drag's last move) is not sent again.
 function end(next: number | undefined): void {
     if (next === undefined) return;
+    const same = next === shown.value;
     show(next);
-    if (!props.disabled) emit('set', next);
+    if (!same && !props.disabled) emit('set', next);
 }
 </script>
 

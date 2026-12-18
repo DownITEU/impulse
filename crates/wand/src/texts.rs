@@ -15,6 +15,7 @@ pub const STORE_TRAINER_FILES_HINT: Key = Key("wand-store-trainer-files-hint");
 pub const STORE_BROWSER: Key = Key("wand-store-browser");
 pub const STORE_BROWSER_HINT: Key = Key("wand-store-browser-hint");
 pub const ENGINE: Key = Key("wand-engine");
+pub const MOD_BROKEN: Key = Key("wand-mod-broken");
 pub const ENGINE_HINT: Key = Key("wand-engine-hint");
 pub const ENGINE_ABOUT: Key = Key("wand-engine-about");
 pub const ENGINE_TAG: Key = Key("wand-engine-tag");

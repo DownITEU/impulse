@@ -5,6 +5,7 @@ mod blocked;
 mod cheats;
 mod clock;
 mod elevation;
+mod events;
 mod readout;
 mod resume;
 mod seen;
@@ -28,10 +29,10 @@ use client::{
 };
 use clock::Clock;
 pub use elevation::{Elevation, Hosted, Pending};
-use futures::{StreamExt, channel::mpsc::UnboundedSender, stream::BoxStream};
+use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
-use model::{Event, Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
-pub use readout::{ReadLease, Readout};
+use model::{Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
+pub use readout::{ReadLease, ReadingsChanged, Readout};
 use resume::Resume;
 pub use tracker::{Fix, Lease, Tracked, Tracker};
 pub use view::{busy, ended_callout, run_button, run_note, session_panel};
@@ -56,7 +57,9 @@ pub enum RunEvent {
     /// The open game's program came or went, for a trainer the user starts (`Runs::seen`).
     Seen,
     /// The live run's refusals changed (`Runs::refusals`).
-    Refusals,
+    Refusals {
+        rejected: bool,
+    },
 }
 
 /// A live run as the map follows it.
@@ -151,7 +154,7 @@ pub struct Runs {
 impl RunEvent {
     /// The run's state changed: not a press, the program seen or a refusal.
     pub fn changes_state(&self) -> bool {
-        !matches!(self, Self::Pressed(_) | Self::Seen | Self::Refusals)
+        !matches!(self, Self::Pressed(_) | Self::Seen | Self::Refusals { .. })
     }
 }
 
@@ -401,16 +404,17 @@ impl Runs {
         log::info!("trainer is live in {game}");
         let session: Arc<dyn Session> = Arc::from(session);
         let (writes, writer) = cheats::writer(session.clone(), cx);
+        let readout =
+            self.trainers.read(cx).sheet(&game).and_then(|sheet| Readout::of(sheet, session.clone())).map(|readout| cx.new(|_| readout));
+        let reports = readout.as_ref().map(Entity::downgrade);
         let watcher = cx.spawn(async move |runs, cx| {
-            let failure = watch(events).await;
+            let failure = events::watch(events, reports, cx).await;
             runs.update(cx, |runs, cx| runs.ended(failure, cx)).ok();
         });
         let since = Instant::now();
         let clock = cx.new(|cx| Clock::new(since, cx));
         let (location, teleport) = self.trainers.read(cx).sheet(&game).map_or((false, false), |sheet| (sheet.location, sheet.teleport));
         let tracker = location.then(|| cx.new(|_| Tracker::new(session.clone())));
-        let readout =
-            self.trainers.read(cx).sheet(&game).and_then(|sheet| Readout::of(sheet, session.clone())).map(|readout| cx.new(|_| readout));
         self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
         self.play = Play::Live {
             game: game.clone(),
@@ -482,17 +486,4 @@ impl Runs {
         let (game, secs) = (game.clone(), since.elapsed().as_secs());
         self.trainers.update(cx, |trainers, cx| trainers.run_closed(&game, secs, cx));
     }
-}
-
-/// Until the session ends; why it failed, if it says.
-async fn watch(mut events: BoxStream<'static, Event>) -> Option<Failure> {
-    let mut failed = None;
-    while let Some(event) = events.next().await {
-        match event {
-            Event::Log(text) => log::info!("trainer: {text}"),
-            Event::Status(text) => log::debug!("trainer status: {text}"),
-            Event::Failed(failure) => failed = Some(failure),
-        }
-    }
-    failed
 }

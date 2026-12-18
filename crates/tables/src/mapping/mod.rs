@@ -17,6 +17,15 @@ use crate::{
 /// Past 2^53 an f64 skips integers.
 const EXACT: f64 = 9_007_199_254_740_992.;
 
+/// The most characters of a cheat's notes: they are a table's own text.
+const NOTES: usize = 512;
+
+/// Each record's children, in table order.
+type Kids<'a> = HashMap<Option<i64>, Vec<&'a Record>>;
+
+/// The subgroup `(id, label)` of each record that sits in a divided block.
+type Blocks = HashMap<i64, (String, String)>;
+
 pub struct Mapped {
     pub cheats: Vec<Cheat>,
     /// By `Cheat::key`.
@@ -44,7 +53,7 @@ struct Place {
     category: Option<(i64, String)>,
     /// The nearest hook above: its activation comes first.
     parent: Option<i64>,
-    /// The plain groups above that hook (all of them with none), outer first, as id and name.
+    /// Authored groups only, outer first.
     groups: Vec<(String, String)>,
 }
 
@@ -55,23 +64,31 @@ pub fn map(records: &[Record], trusted: bool) -> Mapped {
     let unique: Vec<&Record> = records.iter().filter(|record| seen.insert(record.id)).collect();
     let by_id: HashMap<i64, &Record> = unique.iter().map(|&record| (record.id, record)).collect();
     let runs = lua(&unique, &by_id);
+    let kids = kids(&unique);
+    let mut blocks = blocks(&kids);
     let mut mapped = Mapped { cheats: Vec::new(), bindings: HashMap::new(), lua: Vec::new() };
     for &record in &unique {
         let Some(place) = place(record, &by_id) else { continue };
         let runs_lua = runs.contains(&record.id);
         if runs_lua {
-            mapped.lua.push(name(record));
+            mapped.lua.push(author_name(record));
         }
         let runs_lua = runs_lua && !trusted;
         // A category: its name is on its records.
         if record.group && !record.hook && !runs_lua {
             continue;
         }
+        let first = mapped.cheats.len();
         if runs_lua || !mapped.sets(record, &place, &by_id) {
             // Listed so the user sees what the table holds, never set.
             let unknown = place.cheat(record.id.to_string(), name(record), Kind::Unknown);
             let unsupported = Some(unsupported(record, runs_lua));
             mapped.cheats.push(Cheat { shown: Shown { unsupported, ..unknown.shown }, ..unknown });
+        }
+        // The record's own row is the first added.
+        if let Some(main) = mapped.cheats.get_mut(first) {
+            main.instructions = notes(record, &kids);
+            main.shown.block = blocks.remove(&record.id);
         }
     }
     mapped
@@ -191,30 +208,73 @@ fn lua(records: &[&Record], by_id: &HashMap<i64, &Record>) -> HashSet<i64> {
 
 /// `None` when a record above hides it for good.
 fn place(record: &Record, by_id: &HashMap<i64, &Record>) -> Option<Place> {
-    let (mut groups, mut parent) = (Vec::new(), None);
-    // How many groups were met before the nearest hook: the rest sit above it.
-    let mut below = 0;
-    let mut above = record.parent.and_then(|id| by_id.get(&id));
-    // Bounded: a chain longer than the table is a loop in a damaged copy.
+    let (mut groups, mut inner, mut parent) = (Vec::new(), None, None);
+    let mut above = record.parent;
+    // A chain longer than the table is a loop in a damaged copy.
     for _ in 0..by_id.len() {
-        let Some(&up) = above else { break };
+        let Some(&up) = above.and_then(|id| by_id.get(&id)) else { break };
         if up.hides {
             return None;
         }
         if up.hook && switcher(up, by_id).is_none() {
-            if parent.is_none() {
-                (parent, below) = (Some(up.id), groups.len());
-            }
+            parent.get_or_insert(up.id);
         } else if up.group {
-            groups.push(up);
+            inner.get_or_insert(up.id);
+            groups.push((up.id.to_string(), name(up)));
         }
-        above = up.parent.and_then(|id| by_id.get(&id));
+        above = up.parent;
     }
-    let named: Vec<(i64, String)> = groups.iter().rev().map(|group| (group.id, name(group))).collect();
-    let category = groups.first().map(|inner| (inner.id, named.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>().join(" / ")));
-    // Outer first: the groups above the hook are the first ones.
-    let shown = named.into_iter().take(groups.len() - below).map(|(id, name)| (id.to_string(), name)).collect();
-    Some(Place { category, parent, groups: shown })
+    groups.reverse();
+    let category = inner.map(|id| (id, groups.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>().join(" / ")));
+    Some(Place { category, parent, groups })
+}
+
+fn kids<'a>(records: &[&'a Record]) -> Kids<'a> {
+    let mut kids = Kids::new();
+    for &record in records {
+        kids.entry(record.parent).or_default().push(record);
+    }
+    kids
+}
+
+/// A plain group with no record in it, drawn as words (a note) or none (a divider line such as `-----`).
+fn leaf(record: &Record, kids: &Kids) -> Option<Option<String>> {
+    let plain = record.group && !record.hook && !kids.contains_key(&Some(record.id));
+    plain.then(|| Some(clean(&record.name)).filter(|text| text.chars().any(char::is_alphanumeric)))
+}
+
+/// The notes under `record`, as one line.
+fn notes(record: &Record, kids: &Kids) -> Option<String> {
+    if record.hides {
+        return None;
+    }
+    let notes: Vec<String> = kids.get(&Some(record.id))?.iter().filter_map(|&kid| leaf(kid, kids)?).collect();
+    Some(notes.join(" | ").chars().take(NOTES).collect()).filter(|line: &String| !line.is_empty())
+}
+
+/// Records repeated between divider lines are slots: each nonempty block, numbered from 01, is a subgroup of its
+/// parent, named by the divider that opens it. Only a parent with two or more such blocks has them.
+fn blocks(kids: &Kids) -> Blocks {
+    let mut blocks = Blocks::new();
+    for siblings in kids.values() {
+        let mut found: Vec<(i64, Vec<i64>)> = Vec::new();
+        for &record in siblings {
+            match (leaf(record, kids), found.last_mut()) {
+                (Some(None), _) => found.push((record.id, Vec::new())),
+                (None, Some((_, members))) => members.push(record.id),
+                _ => {}
+            }
+        }
+        found.retain(|(_, members)| !members.is_empty());
+        if found.len() < 2 {
+            continue;
+        }
+        for (number, (divider, members)) in found.iter().enumerate() {
+            let block = (format!("{divider}/block"), format!("{:02}", number + 1));
+            blocks.extend(members.iter().map(|&id| (id, block.clone())));
+        }
+    }
+    blocks
 }
 
 /// The parent CE switches it on along with: its activation is that parent's.
@@ -233,7 +293,7 @@ fn value(record: &Record) -> Option<(Kind, Args, Binding, bool)> {
         return Some((Kind::Selection, args, Binding::Choice { record: record.id, values }, float));
     }
     let binding = Binding::Value { record: record.id, float, hex: record.hex };
-    Some((Kind::Number, Args { button: true, once: true, ..args }, binding, float))
+    Some((Kind::Number, Args { button: Some(model::Apply::Set), once: true, ..args }, binding, float))
 }
 
 /// `text` if a plain number of the record's type: CE runs a value with math or brackets as Lua.
@@ -285,8 +345,24 @@ fn chord(hotkey: Option<&Hotkey>) -> Option<Chord> {
     Chord::from_vks(&vks?)
 }
 
-fn name(record: &Record) -> String {
+fn author_name(record: &Record) -> String {
     Some(clean(&record.name)).filter(|name| !name.is_empty()).unwrap_or_else(|| format!("#{}", record.id))
+}
+
+fn name(record: &Record) -> String {
+    let original = author_name(record);
+    let mut title = original.as_str();
+    for &mark in b"=-<>#*~_" {
+        let run = [mark; 3];
+        if title.as_bytes().starts_with(&run) {
+            title = title.trim_start_matches(char::from(mark));
+        }
+        if title.as_bytes().ends_with(&run) {
+            title = title.trim_end_matches(char::from(mark));
+        }
+    }
+    let title = title.trim();
+    if title.is_empty() || title.len() == original.len() { original } else { title.to_owned() }
 }
 
 /// NFKC: tables write names in math-bold letters our fonts lack.

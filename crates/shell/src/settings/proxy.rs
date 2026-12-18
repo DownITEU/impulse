@@ -10,9 +10,12 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use tweak_ui::{Text, tokens, widgets::text};
+use tweak_ui::{
+    Text, tokens,
+    widgets::{Anchored, text},
+};
 
-use super::{Settings, SettingsView, view::row};
+use super::{Setting, Settings, SettingsView, setting};
 use crate::ui::{
     input::{field, input},
     key,
@@ -57,13 +60,15 @@ pub(super) fn proxy_field(window: &mut Window, cx: &mut Context<SettingsView>) -
     state
 }
 
+pub(super) const PROXY: Setting = Setting::new(key::PROXY, key::PROXY_HINT);
+
 impl SettingsView {
-    pub(super) fn proxy_row(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn proxy_row(&self, cx: &Context<Self>) -> Anchored<Div> {
         let (tk, name) = (tokens(cx), t(cx, key::PROXY));
         // Never the address itself: it may hold a password.
         let refused = self.proxy_refused.then(|| text(Text::Hint, t(cx, key::PROXY_REFUSED), cx).text_color(tk.color.danger.ink));
         let field = v_flex().items_end().gap(tk.u(1.)).child(field(&self.proxy, name.clone(), cx).w(px(240.))).children(refused);
-        row(name, t(cx, key::PROXY_HINT), cx).child(field)
+        setting(&PROXY, cx).child(field)
     }
 
     /// A proxy that does not parse stays in the field, said so, while the one before stays in force.

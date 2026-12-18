@@ -77,7 +77,11 @@ impl Remote {
                 self.runs.update(cx, |runs, cx| runs.press(index, cx));
             }
             Command::Pin { sheet, cheat } => {
-                let (game, index, _) = self.cheat(sheet, cheat, cx)?;
+                let (game, sheet) = self.sheet(sheet, cx)?;
+                let index = cheat as usize;
+                if index >= sheet.cheats().len() || !sheet.panel_pinnable(index) {
+                    return Err(CHANGED);
+                }
                 self.trainers.update(cx, |trainers, cx| trainers.toggle_pin(&game, index, cx));
             }
             Command::Reset { sheet } => {
@@ -121,7 +125,7 @@ impl Remote {
         Ok((game.clone(), sheet))
     }
 
-    fn cheat<'a>(&self, sheet: u32, cheat: u32, cx: &'a App) -> Result<(GameId, usize, &'a Cheat), Key> {
+    pub(super) fn cheat<'a>(&self, sheet: u32, cheat: u32, cx: &'a App) -> Result<(GameId, usize, &'a Cheat), Key> {
         let (game, sheet) = self.sheet(sheet, cx)?;
         let index = cheat as usize;
         Ok((game, index, sheet.cheats().get(index).ok_or(CHANGED)?))

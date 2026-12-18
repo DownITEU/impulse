@@ -8,7 +8,7 @@ use gpui_kit::{
     px,
 };
 use i18n::{Arg, Key};
-use model::{Approval, Installed};
+use model::Approval;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Press, Size, Variant, button, callout, eyebrow, frame, hint, name, switch, text as drawn},
@@ -16,7 +16,7 @@ use tweak_ui::{
 
 use super::{Plugins, fields};
 use crate::{
-    settings::{label, row},
+    settings::{Setting, label, setting},
     ui::{
         assets::Icon,
         key,
@@ -24,20 +24,23 @@ use crate::{
     },
 };
 
+const INSTALL: Setting = Setting::new(key::PLUGINS_INSTALL, key::PLUGINS_INSTALL_HINT);
+
 pub struct PluginsView {
     pub(super) plugins: Entity<Plugins>,
-    pub(super) fields: fields::Fields,
+    pub(super) editing: Option<Entity<fields::Field>>,
+    scroll: gpui_kit::ScrollHandle,
 }
 
 impl PluginsView {
-    pub fn new(plugins: Entity<Plugins>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe_in(&plugins, window, |view, plugins, window, cx| {
-            let list = plugins.read(cx).list().to_vec();
-            view.fields.sync(&list, window, cx);
-            cx.notify();
-        })
-        .detach();
-        Self { plugins, fields: fields::Fields::default() }
+    /// Its settings for the search, in the order drawn.
+    pub fn listed() -> Vec<Setting> {
+        vec![INSTALL]
+    }
+
+    pub fn new(plugins: Entity<Plugins>, scroll: gpui_kit::ScrollHandle, cx: &mut Context<Self>) -> Self {
+        cx.observe(&plugins, |_, _, cx| cx.notify()).detach();
+        Self { plugins, scroll, editing: None }
     }
 
     fn approval(&self, approval: &Approval, cx: &Context<Self>) -> Div {
@@ -63,34 +66,36 @@ impl PluginsView {
             .child(h_flex().gap(tk.u(2.)).child(approve).child(cancel))
     }
 
-    fn plugin(&self, at: usize, plugin: &Installed, next: &mut usize, cx: &Context<Self>) -> Div {
+    fn plugin(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) -> tweak_ui::widgets::Row {
+        let list = self.plugins.read(cx).list.clone();
+        let plugin = &list[at];
+        let settings = if plugin.enabled { fields::rows(self, plugin, window, cx) } else { Vec::new() };
         let size = sized(cx, plugin.bytes);
         let meta = tf(cx, key::PLUGINS_VERSION, &[("version", Arg::Str(&plugin.version)), ("size", Arg::Str(&size))]);
         let (id, on, tk) = (plugin.id.clone(), plugin.enabled, tokens(cx));
         let remove = plugin.id.clone();
-        let toggle = switch(("plugin-on", at), plugin.name.clone(), on, cx).on_press(cx.listener(move |view, _, _, cx| {
+        let toggle = switch("plugin-on", plugin.name.clone(), on, cx).on_press(cx.listener(move |view, _, _, cx| {
             let id = id.clone();
             view.plugins.update(cx, |plugins, cx| plugins.set_enabled(id, !on, cx));
         }));
-        let erase = button(("plugin-remove", at), t(cx, key::PLUGINS_REMOVE), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(
+        let erase = button("plugin-remove", t(cx, key::PLUGINS_REMOVE), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(
             cx.listener(move |view, _, _, cx| {
                 let id = remove.clone();
                 view.plugins.update(cx, |plugins, cx| plugins.remove(id, cx));
             }),
         );
-        let head = h_flex().gap(tk.u(3.5)).child(label(plugin.name.clone(), meta, cx).flex_1().min_w_0()).child(toggle).child(erase);
-        let settings = if plugin.enabled { fields::rows(self, plugin, next, cx) } else { Vec::new() };
+        let head =
+            h_flex().id("header").gap(tk.u(3.5)).child(label(plugin.name.clone(), meta, cx).flex_1().min_w_0()).child(toggle).child(erase);
         let failed = plugin.failure.as_ref().map(|failure| drawn(Text::Meta, why(cx, failure), cx).text_color(tk.color.danger.ink));
         v_flex()
             .gap(tk.u(2.))
             .py(tk.u(3.))
-            .border_b_1()
-            .border_color(tk.color.stroke_1)
             .child(head)
             .child(scope(key::PLUGINS_HOSTS, &plugin.hosts, &[], cx))
             .when(!plugin.links.is_empty(), |card| card.child(scope(key::PLUGINS_LINKS, &plugin.links, &[], cx)))
             .children(failed)
             .children(settings)
+            .into()
     }
 }
 
@@ -120,9 +125,21 @@ fn scope(caption: Key, hosts: &[String], widened: &[String], cx: &Context<Plugin
 }
 
 impl Render for PluginsView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let count = self.plugins.read(cx).list.len();
+        let tabs = window.use_keyed_state(("plugin-tabs", count), cx, |_, _| (0..count).collect::<std::rc::Rc<[usize]>>());
         let plugins = self.plugins.read(cx);
-        let (list, approval, failure) = (plugins.list().to_vec(), plugins.approval().cloned(), plugins.failure().cloned());
+        let run = tweak_ui::widgets::MeasuredRows {
+            count,
+            revision: plugins.order,
+            tabs: tabs.read(cx).clone(),
+            scroll: self.scroll.clone(),
+            estimate: px(110.),
+            retain: Vec::new(),
+        };
+        let list = plugins.list.clone();
+        let key = move |i: usize, _: &gpui_kit::App| gpui_kit::SharedString::from(list[i].id.as_str().to_owned()).into();
+        let cards = tweak_ui::widgets::rows().flush().measured("plugins", run, key, cx.processor(Self::plugin));
         let tk = tokens(cx);
         let pick = |id: &'static str, caption: Key, zip: bool| {
             button(id, t(cx, caption), Variant::Outline, Role::Neutral, Size::Sm, cx)
@@ -133,18 +150,18 @@ impl Render for PluginsView {
             key::PLUGINS_ZIP,
             true,
         ));
-        let install = row(t(cx, key::PLUGINS_INSTALL), t(cx, key::PLUGINS_INSTALL_HINT), cx).child(picks);
-        let mut next = 0;
-        let cards: Vec<Div> = list.iter().enumerate().map(|(at, plugin)| self.plugin(at, plugin, &mut next, cx)).collect();
+        let install = setting(&INSTALL, cx).child(picks);
         // The format and the host may still change, so it stays in view for as long as plugins are alpha.
         let warning =
             callout(Role::Warning, t(cx, key::ALPHA)).description(t(cx, key::PLUGINS_ALPHA_HINT)).glyph(Icon::Warn.path()).my(tk.u(2.5));
         v_flex()
             .child(warning)
             .child(install)
-            .children(failure.map(|failure| drawn(Text::Meta, why(cx, &failure), cx).pt(tk.u(2.5)).text_color(tk.color.danger.ink)))
-            .children(approval.map(|approval| self.approval(&approval, cx)))
-            .when(list.is_empty(), |tab| tab.child(hint(t(cx, key::PLUGINS_NONE), cx).py(tk.u(3.5))))
-            .children(cards)
+            .children(
+                plugins.failure().map(|failure| drawn(Text::Meta, why(cx, failure), cx).pt(tk.u(2.5)).text_color(tk.color.danger.ink)),
+            )
+            .children(plugins.approval().map(|approval| self.approval(approval, cx)))
+            .when(count == 0, |tab| tab.child(hint(t(cx, key::PLUGINS_NONE), cx).py(tk.u(3.5))))
+            .child(cards)
     }
 }

@@ -359,7 +359,18 @@ drop-refused = Перетягніть один файл: { $types }
 cheats-failed-tag = [ Немає даних ]
 cheats-failed = Список читів не завантажено
 cheats-failed-body = Не вдалося завантажити список: { $why }. Impulse спробує ще раз, коли ви знову відкриєте гру.
+# outdated, English now: Search mods, paths or hotkeys
 cheats-filter = пишіть для пошуку модів
+# cheats-all = All
+# cheats-layout = Display
+# cheats-auto = Auto
+# cheats-list = List
+# cheats-grid = Table
+# cheats-collection = Collection
+# cheats-toggle = Toggle
+# cheats-reveal = Show in context
+# cheats-match = { $name } { $count }
+# cheats-state = Value / state
 cheats-filter-key = Ctrl F
 cheats-pinned = Закріплені
 cheats-kept = Після першого завантаження список залишиться на диску.
@@ -391,6 +402,8 @@ cheats-clashes = { $count ->
 cheats-all-hidden = Усі категорії сховано
 cheats-no-visible-match = У видимих категоріях збігів немає
 cheats-no-match = Модів не знайдено
+# cheats-no-pinned = No pinned mods match
+# cheats-no-active = No active mods match
 cheats-updated = Гру оновлено
 cheats-updated-body = Трейнер ще не підтримує цю версію гри. Деякі моди можуть не працювати, доки трейнер не оновлять.
 cheats-refused = { $count ->
@@ -403,6 +416,9 @@ cheats-refused-body = Нижче вони позначені для цієї с�
 cheats-refused-show = Показати їх
 cheats-refused-all = Показати всі
 cheats-set = Задати
+# cheats-add = Add
+# cheats-apply = Apply
+# cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = Надіслати
 cheats-sent = Надіслано
@@ -476,6 +492,9 @@ hotkeys-works-in-hint = у режимі «У грі» клавіші діють,
 hotkeys-bind-hint = Esc скасувати · Bksp стандартна · Del зняти
 hotkeys-bind-hint-required = Esc скасувати · Bksp стандартна
 hotkeys-clash-tip = Також спрацьовує: { $names } · Клацніть правою, щоб виправити
+# hotkeys-conflict = Hotkeys: conflict
+# hotkeys-special = Hotkeys: block or hold enabled
+# hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled
 hotkeys-menu = Гаряча клавіша
 hotkeys-change = Змінити клавіші
 hotkeys-unset = Зняти
@@ -496,6 +515,13 @@ hotkeys-reset-app = Скинути клавіші програми
 hotkeys-reset-app-ask = Усі гарячі клавіші програми повернуться до стандартних.
 hotkeys-unset-app = Зняти клавіші програми
 hotkeys-unset-app-ask = Усі гарячі клавіші програми буде знято, крім клавіші оверлея.
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-toggle-values = Toggle { $first } ↔ { $second }
+# hotkeys-second-value = Second value
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 
@@ -616,6 +642,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Позначити як знайдену
 map-mark-all-found = Позначити всі як знайдені
 map-clear-found = Очистити знайдені
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = Незнайдені
 map-back = Назад до всіх груп
 map-on-map = На карті
@@ -666,6 +698,10 @@ map-my-icon = Мій значок
 map-regions = Регіони
 map-layer-regions = Регіони
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $count ->
     [one] { $places } місце
     [few] { $places } місця
@@ -673,11 +709,13 @@ map-places = { $count ->
    *[other] { $places } місця
 }
 map-no-matches = Нічого не знайдено. Спробуйте ввести назву групи або коротше слово.
+# map-empty-view = No places match this view.
 map-show-more = Показати ще { $count }
 map-nearby = Поруч
 map-copy = Копіювати
 map-copied = Скопійовано
 map-hide-group = Сховати всю групу «{ $group }» на карті
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = Повернути можна перемикачем «На карті» в списку групи
 map-this-pin = Ця мітка
 map-pin-hide = Сховати цю мітку
@@ -953,6 +991,8 @@ overlay-exclusive-ask-hint = питати, коли оверлей відкри�
 ## Settings
 
 settings = Налаштування
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = Вигляд
 settings-sources = Джерела
 settings-overlay = Оверлей
@@ -1020,6 +1060,8 @@ sounds-button = Кнопки
 sounds-button-hint = клацання під час виконання мода з кнопкою
 sounds-selection = Вибір
 sounds-selection-hint = звук, коли вибираєте інший варіант
+# sounds-rejected = Mod not applied
+# sounds-rejected-hint = a tone when the trainer refuses a change
 sounds-listen = Прослухати
 sounds-choose = Вибрати свій WAV-файл
 sounds-reset = Повернути стандартний звук
@@ -1081,6 +1123,8 @@ look-motion-hint = Скільки руху в інтерфейсі
 look-motion-none = Вимкнено
 look-motion-reduced = Зменшена
 look-motion-full = Повна
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Тема
 look-layout = Макет
 look-color = Колір
@@ -1358,7 +1402,9 @@ tour-onboarding-search-own = Знаходьте свої ігри тут або 
 tour-onboarding-add = Гри немає у списку? Додайте її тут, вибравши .exe-файл.
 tour-onboarding-links = Приєднуйтеся до нашого Discord, щоб стежити за новинами, повідомляйте про помилки на GitHub або підтримайте Impulse як спонсор.
 tour-onboarding-log = Щось пішло не так? Причину видно тут, у лозі. Додайте його, коли повідомлятимете про помилку.
+# outdated, English now: Click a keycap to bind it. The keyboard icon opens more bindings.
 tour-onboarding-hotkey = Хочете іншу клавішу? Натисніть на гарячу клавішу мода й укажіть потрібну комбінацію.
+# outdated, English now: Hotkeys work while a game runs. Right-click a keycap for options.
 tour-onboarding-hotkeys = Гарячі клавіші працюють, поки запущено гру. Щоб змінити комбінацію, відкрийте гру й натисніть на гарячу клавішу мода.
 tour-onboarding-settings = Відкрийте «Налаштування», щоб налаштувати оверлей, клавіші, звуки, мову й вигляд Impulse.
 tour-onboarding-remote = Керуйте модами з телефона або з браузера в оверлеї Steam.
@@ -1394,6 +1440,7 @@ wand-store-trainer-files-hint = DLL трейнерів із CDN
 wand-store-browser = Браузер
 wand-store-browser-hint = кеш WebView2
 wand-engine = Трейнери Wand
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Трейнери з каталогу Wand, які запускаються середовищем Wand. Потрібен ваш обліковий запис Wand і його компоненти.
 wand-engine-tag = Wand
 wand-engine-about = Трейнери з каталогу Wand для тисяч ігор: з описом версій, перевіркою збірки гри, картами з вашою позицією та оверлеєм у грі.
@@ -1422,9 +1469,13 @@ tables-folder = Папка Cheat Engine
 tables-folder-hint = звідси копіюється Cheat Engine для таблиць читів
 tables-folder-empty = у цій папці немає Cheat Engine
 tables-folder-ours = це власна копія Impulse, виберіть папку встановленого Cheat Engine
+tables-folder-old = Cheat Engine { $version } застарий, для таблиць потрібен { $oldest } або новіший
 tables-part-about = запускає таблиці читів, приблизно 90 МБ
 tables-part-site = Завантажте з сайту розробника
 tables-read-failed = Cheat Engine не зміг прочитати цю таблицю
+tables-start-failed = Cheat Engine не запустився
+tables-get-changed = завантажений інсталятор не збігається з відомим Impulse інсталятором Cheat Engine
+tables-get-unfinished = інсталятор Cheat Engine не завершив роботу
 tables-not-a-table = це не таблиця Cheat Engine
 tables-step-checked = Файл перевірено
 tables-step-checked-detail = таблиця Cheat Engine, записів: { $count }
@@ -1572,6 +1623,7 @@ panel-cheat-waits = Спершу ввімкніть «{ $name }»
 panel-cheat-unsupported = Не підтримується
 panel-cheat-refused = Не застосовано
 panel-cheat-sent = Надіслано { $value }
+# panel-cheat-game = Game { $value }
 panel-actions-reset = Скинути
 panel-actions-collect = Колекція
 panel-actions-forget = Видалити колекцію «{ $name }»
@@ -1589,6 +1641,8 @@ panel-collect-name = Назва
 panel-collect-save = Зберегти
 panel-control-press = Активувати
 panel-control-apply = Застосувати
+# panel-control-add = Add
+# panel-control-choose = Choose…
 panel-control-send = Надіслати
 panel-control-value-placeholder = значення
 panel-control-staged = Не застосовано

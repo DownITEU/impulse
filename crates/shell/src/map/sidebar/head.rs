@@ -13,8 +13,8 @@ use model::Map;
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        Press, Size, Variant, anchor, button, checkbox, clipped, control, icon, icon_button, input as bare, keycap, list_row, pressable,
-        progress as progress_bar, segmented, switch, text,
+        Press, Size, Variant, WithTip, anchor, button, checkbox, clipped, control, icon, icon_button, input as bare, keycap, list_row,
+        pressable, progress as progress_bar, segmented, switch, text, tip,
     },
 };
 
@@ -68,14 +68,15 @@ impl Sidebar {
     }
 
     /// What shows over the tree or the list.
-    pub(super) fn head(&self, map: &Map, board: &Board, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn head(&self, map: &Map, board: &Board, results: &super::Results, cx: &Context<Self>) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let mut rows = Vec::new();
         if let Some(at) = board.scope() {
             rows.push(self.group_bar(board, at, cx).into_any_element());
         }
-        rows.push(self.view_row(map, board, cx).into_any_element());
-        rows.push(progress(board, cx).into_any_element());
+        rows.push(self.view_row(board, results.view, results.places.len(), cx).into_any_element());
+        rows.push(progress(board, results.progress, cx).into_any_element());
+        rows.push(self.result_bar(board, results, cx).into_any_element());
         if map.unfinished {
             let notice = h_flex().gap(tk.u(2.)).mx(tk.u(3.5)).mb(tk.u(2.)).child(icon(Icon::Warn.path(), 12., tk.color.warning.ink));
             let note = text(Text::Hint, t(cx, key::MAP_UNFINISHED), cx).flex_1().min_w_0().text_color(tk.color.text_3);
@@ -88,10 +89,9 @@ impl Sidebar {
     }
 
     /// VIEW: the user's view, a built-in one or CUSTOM; under it the bar of the user's view while it differs.
-    fn view_row(&self, map: &Map, board: &Board, cx: &Context<Self>) -> Div {
+    fn view_row(&self, board: &Board, current: CurrentView, shown: usize, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
-        let current = board.saved.current(map, &board.layers, board.teleports(map));
-        let select = ViewPicker::popover(&self.views, views::face(map, board, current, cx), cx).flex_1().min_w_0();
+        let select = ViewPicker::popover(&self.views, views::face(board, current, shown, cx), cx).flex_1().min_w_0();
         let row = h_flex()
             .px(tk.u(3.5))
             .pt(tk.u(2.5))
@@ -106,6 +106,51 @@ impl Sidebar {
         v_flex()
             .child(anchor(anchor::MAP_VIEW, row))
             .children(changed.map(|own| views::changed(&self.board, &self.views, own, &self.focus, cx)))
+    }
+
+    fn result_bar(&self, board: &Board, results: &super::Results, cx: &Context<Self>) -> Div {
+        let tk = tokens(cx);
+        let mut row = h_flex().items_center().gap(tk.u(1.)).px(tk.u(3.5)).pb(tk.u(1.5));
+        if board.scope().is_none() {
+            let sidebar = cx.weak_entity();
+            let options = [t(cx, key::MAP_RESULTS_GROUPS), t(cx, key::MAP_RESULTS_LIST)];
+            let switch = segmented("map-results", t(cx, key::MAP_VIEW), options, usize::from(self.flat), move |at, _, cx| {
+                _ = sidebar.update(cx, |sidebar, cx| {
+                    sidebar.flat = at == 1;
+                    sidebar.manage = false;
+                    sidebar.listed = None;
+                    cx.notify();
+                });
+            });
+            row = row.child(switch.flex_1().min_w_0());
+            if !self.flat {
+                let label = t(cx, if self.manage { key::MAP_RESULTS_ONLY } else { key::MAP_MANAGE_GROUPS });
+                let glyph = if self.manage {
+                    icon(Icon::Eye.path(), 14., tk.color.accent.ink)
+                } else {
+                    icon(Icon::EyeOff.path(), 14., tk.color.text_2)
+                };
+                row = row.child(
+                    icon_button("map-manage-groups", label.clone(), glyph, 26., cx)
+                        .on_press(cx.listener(|sidebar, _, _, cx| {
+                            sidebar.manage ^= true;
+                            cx.notify();
+                        }))
+                        .tip(tip(label)),
+                );
+            }
+        } else {
+            let count = super::places(results.places.len(), cx);
+            row = row.child(text(Text::Meta, count, cx).text_color(tk.color.text_3).flex_1());
+        }
+        for (on, glyph) in [(true, Icon::Check), (false, Icon::Minus)] {
+            let (key, enabled) = super::bulk(results.progress, on);
+            let label = t(cx, key);
+            let button = icon_button(key.0, label.clone(), icon(glyph.path(), 13., tk.color.text_2), 26., cx)
+                .on_press_unless(!enabled, cx.listener(move |sidebar, _, window, cx| sidebar.confirm_found(None, on, window, cx)));
+            row = row.child(button.tip(tip(label)));
+        }
+        row
     }
 
     /// Back to the tree under the group's crumb; ON MAP for the whole group and SHOW ONLY THIS.
@@ -166,8 +211,8 @@ impl Sidebar {
 }
 
 /// FOUND (in the open group), how many of how many and the share, over a bar.
-fn progress(board: &Board, cx: &App) -> Div {
-    let (tk, Tally { found, total }) = (tokens(cx), board.tally());
+fn progress(board: &Board, Tally { found, total }: Tally, cx: &App) -> Div {
+    let tk = tokens(cx);
     let percent = (found * 100 + total / 2).checked_div(total).unwrap_or(0);
     let label = match board.scoped_group() {
         Some(group) => tf(cx, key::MAP_FOUND_IN, &[("group", Arg::Str(&group.name))]),

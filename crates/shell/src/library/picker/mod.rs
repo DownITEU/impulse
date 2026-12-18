@@ -1,20 +1,18 @@
 //! `+ ADD`: a game by its executable, then its trainer when there is a choice (`add`). The name list (`list`) tells
-//! which of several catalog games it is, finds one for it by name, chooses a listed game's trainer, and is the search
-//! (Ctrl+K), with the open game's actions (`actions`) and the pages given from above.
+//! which of several catalog games it is, finds one for it by name, and chooses a listed game's trainer.
 
-mod actions;
 mod add;
 mod list;
 
-use std::{path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
-use gpui_kit::{App, Context, Entity, IntoElement, Render, SharedString, Window, div};
+use gpui_kit::{App, Context, Entity, IntoElement, Render, Window, div};
 use i18n::Key;
 use model::Ref;
 use tweak_ui::widgets::{DialogHandle, dialog};
 
 use self::{add::Adding, list::List};
-use super::{Library, Played};
+use super::Library;
 use crate::ui::{
     dialog::{Kept, card, headed, show},
     input::{Pick, ask_paths},
@@ -28,35 +26,8 @@ enum Shown {
     Add(Adding),
 }
 
-pub type Run = Rc<dyn Fn(&mut Window, &mut App)>;
-
-/// A row of the search that does something instead of naming a game; found by its name or its tag.
-pub struct Command {
-    pub name: SharedString,
-    pub tag: SharedString,
-    pub icon: &'static str,
-    /// Runs once the dialog closed.
-    pub run: Run,
-}
-
-/// Rows the search lists after the games, made each time it opens.
-pub type Commands = Box<dyn Fn(&App) -> Vec<Command>>;
-
-/// Each game Impulse ran, for Recent in the library's Last played order.
-pub type History = Box<dyn Fn(&App) -> Played>;
-
-/// What the search lists from the slices above, made each time it opens.
-pub struct Above {
-    /// The open game's commands, as its right-click menu offers them.
-    pub game: Commands,
-    pub played: History,
-    /// Settings' pages.
-    pub pages: Commands,
-}
-
 pub struct GamePicker {
     library: Entity<Library>,
-    above: Above,
     /// What the last dialog showed: it stays for the card's exit, and the next one replaces it.
     shown: Option<Shown>,
     dialog: Option<DialogHandle>,
@@ -65,8 +36,8 @@ pub struct GamePicker {
 }
 
 impl GamePicker {
-    pub fn new(library: Entity<Library>, above: Above) -> Self {
-        Self { library, above, shown: None, dialog: None, asked: 0 }
+    pub fn new(library: Entity<Library>) -> Self {
+        Self { library, shown: None, dialog: None, asked: 0 }
     }
 
     pub fn is_open(&self, cx: &App) -> bool {

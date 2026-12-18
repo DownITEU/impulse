@@ -79,6 +79,10 @@ pub struct Cheat {
 pub struct Shown {
     /// The groups it sits in, outer first: an id unique in the trainer and a name. The first is its section.
     pub groups: Vec<(String, String)>,
+    /// Nest under this row without requiring its activation.
+    pub related: Option<String>,
+    /// A run of sibling rows between dividers, never a section of its own.
+    pub block: Option<(String, String)>,
     /// An action of a value (its freeze, a set or a step), drawn on that value's row: the value's id and its label there.
     pub action: Option<(String, Text)>,
     /// What it is, in words, when it cannot be set (`Kind::Unknown`).
@@ -92,6 +96,7 @@ pub enum Kind {
     Slider,
     Button,
     Selection,
+    Readout,
     Unknown,
 }
 
@@ -101,9 +106,16 @@ impl Kind {
         match self {
             Self::Toggle | Self::Button => 1,
             Self::Number | Self::Slider | Self::Selection => 2,
-            Self::Unknown => 0,
+            Self::Readout | Self::Unknown => 0,
         }
     }
+}
+
+/// A number or selection committed explicitly, not on edit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Apply {
+    Set,
+    Add,
 }
 
 #[derive(Default, Debug, PartialEq)]
@@ -111,17 +123,34 @@ pub struct Args {
     pub min: Option<f64>,
     pub max: Option<f64>,
     pub step: Option<f64>,
-    /// A selection's labels; the value sent is the index.
+    /// A selection can start unselected (-1); that sentinel is never sent.
+    pub initial: Option<f64>,
     pub options: Vec<String>,
-    /// A number typed, then applied with a button.
-    pub button: bool,
+    /// Ordered numeric choices, one per label. Empty for positional selections.
+    pub presets: Vec<f64>,
+    pub button: Option<Apply>,
     /// What a button cheat sends when pressed.
     pub pressed: f64,
     /// Each value is a write the game then owns, not a state: no rest to go back to, never kept or reset.
     pub once: bool,
+    /// The source never lets its value come back at the next run, even when the user keeps mods.
+    pub unkept: bool,
 }
 
 impl Args {
+    pub fn option_value(&self, index: usize) -> Option<f64> {
+        self.options.get(index)?;
+        if self.presets.is_empty() { Some(index as f64) } else { self.presets.get(index).copied() }
+    }
+
+    pub fn option_index(&self, value: f64) -> Option<usize> {
+        if self.presets.is_empty() {
+            let index = value as usize;
+            return (index < self.options.len() && value == index as f64).then_some(index);
+        }
+        self.presets.iter().position(|&preset| preset == value)
+    }
+
     /// Never panics: trainers may send `min > max`.
     pub fn clamp(&self, value: f64) -> f64 {
         value.max(self.min.unwrap_or(f64::MIN)).min(self.max.unwrap_or(f64::MAX))

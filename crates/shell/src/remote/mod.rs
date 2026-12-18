@@ -144,7 +144,7 @@ impl Remote {
                 _ if event.changes_state() => Dirty::LIBRARY | Dirty::RUN | Dirty::VALUES,
                 // Whether the panel may start the game.
                 RunEvent::Seen => Dirty::LIBRARY,
-                RunEvent::Refusals => Dirty::VALUES,
+                RunEvent::Refusals { .. } => Dirty::VALUES,
                 _ => return,
             };
             remote.touch(dirty, cx);
@@ -249,9 +249,11 @@ impl Remote {
                         let mut burst = vec![ask];
                         burst.extend(iter::from_fn(|| asks.next().now_or_never().flatten()));
                         // Filter revoked devices before coalescing so an unpaired Set cannot hide a paired one.
-                        let kept = remote.read_with(cx, |remote, _| {
+                        let kept = remote.read_with(cx, |remote, cx| {
                             burst.retain(|ask| !matches!(ask, Ask::Command { device, .. } if !remote.devices.has(*device)));
-                            coalesce(burst)
+                            coalesce(burst, |sheet, at| {
+                                remote.cheat(sheet, at, cx).is_ok_and(|(_, _, row)| row.kind == model::Kind::Slider)
+                            })
                         });
                         let Ok(kept) = kept else { return };
                         // One update each: the views a command changes go out before the next is checked.

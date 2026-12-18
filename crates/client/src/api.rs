@@ -11,7 +11,7 @@ mod link;
 pub use link::{Ask, Feed, Seen, ServerSide, Views, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 /// Closed script hint for the panel's CSS font stack (only scripts for languages Impulse ships).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -53,12 +53,13 @@ pub enum View {
         game: Option<u32>,
         trainer: Sheet,
     },
-    /// One per cheat of `sheet`: 0 or 1 for a toggle, the option's index for a selection, else the number; and
-    /// whether it waits on its parent, its control off. `sent`: a one-time write the run took, its value; `refused`:
-    /// why the run refused a cheat's last write, worded; both by cheat, in its order.
+    /// Requested values by row. Game reports never make a row active for reset or collections.
     Values {
         sheet: u32,
         values: Vec<f64>,
+        reported: Vec<(u32, f64)>,
+        can_reset: bool,
+        can_collect: bool,
         waits: Vec<bool>,
         sent: Vec<(u32, f64)>,
         refused: Vec<(u32, String)>,
@@ -177,6 +178,7 @@ pub enum Control {
         max: Option<f64>,
         step: f64,
         apply: bool,
+        add: bool,
         once: bool,
     },
     Slider {
@@ -186,6 +188,12 @@ pub enum Control {
     },
     Selection {
         options: Vec<String>,
+        presets: Vec<f64>,
+        apply: bool,
+        add: bool,
+    },
+    Readout {
+        options: Vec<String>,
     },
     None,
 }
@@ -193,15 +201,18 @@ pub enum Control {
 impl Control {
     pub fn of(cheat: &Cheat) -> Self {
         let args = &cheat.args;
+        let apply = args.button.is_some();
+        let add = args.button == Some(model::Apply::Add);
         match cheat.kind {
             Kind::Toggle => Self::Toggle,
             Kind::Button => Self::Button,
-            Kind::Number => Self::Number { min: args.min, max: args.max, step: args.stride(), apply: args.button, once: args.once },
+            Kind::Number => Self::Number { min: args.min, max: args.max, step: args.stride(), apply, add, once: args.once },
             Kind::Slider => {
                 let Span { min, max, step } = Span::of(args);
                 Self::Slider { min, max, step }
             }
-            Kind::Selection => Self::Selection { options: args.options.clone() },
+            Kind::Selection => Self::Selection { options: args.options.clone(), presets: args.presets.clone(), apply, add },
+            Kind::Readout => Self::Readout { options: args.options.clone() },
             Kind::Unknown => Self::None,
         }
     }

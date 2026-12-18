@@ -224,7 +224,7 @@ impl Stage {
     /// one, which shows even when a filter or a group hides it.
     fn paint_pins(&mut self, shot: &Shot, markers: &[pins::Marker], camera: &Camera, window: &mut Window, cx: &mut App) {
         let (origin, area, map, look) = (self.bounds.origin, self.size(), &shot.map, shot.look);
-        let off = |(x, y): (f64, f64)| x < -SIZE.0 || y < -GROUP_RADIUS || x > area.0 + SIZE.0 || y > area.1 + SIZE.1;
+        let off = |tip| off_stage(tip, area);
         for marker in markers {
             let (x, y) = camera.to_view(marker.at, area);
             if off((x, y)) {
@@ -347,6 +347,11 @@ impl Stage {
             }
         }
     }
+}
+
+/// A selected marker reaches above its tip, and a cluster straddles it.
+pub(super) fn off_stage((x, y): Pixel, area: Pixel) -> bool {
+    x < -SIZE.0 || y < -GROUP_RADIUS || x > area.0 + SIZE.0 || y > area.1 + SIZE.1 * Look::Selected.scale()
 }
 
 /// What the tiles cover, else the pins, whole with room around them; the middle of the plane for a map without either.

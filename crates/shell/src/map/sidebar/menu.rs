@@ -76,11 +76,11 @@ impl MenuItems {
 
     /// MARK ALL AS FOUND and CLEAR FOUND, each while it would change `tally`.
     fn found(&mut self, tally: Tally, category: usize, group: Option<usize>, cx: &App) {
-        if tally.found < tally.total {
-            self.add(key::MAP_MARK_ALL_FOUND, Command::Found(category, group, true), cx);
-        }
-        if tally.found > 0 {
-            self.add(key::MAP_CLEAR_FOUND, Command::Found(category, group, false), cx);
+        for on in [true, false] {
+            let (label, enabled) = super::bulk(tally, on);
+            if enabled {
+                self.add(label, Command::Found(category, group, on), cx);
+            }
         }
     }
 
@@ -133,9 +133,10 @@ impl Sidebar {
 
     fn offer(&self, map: &Map, board: &Board, cx: &App) -> MenuItems {
         let mut offer = MenuItems::default();
+        let Some(results) = &self.results else { return offer };
         match &self.menu_for {
-            Some(MenuTarget::Category(key)) => offer_category(key, board, &mut offer, cx),
-            Some(MenuTarget::Group(id)) => offer_group(id, board, &mut offer, cx),
+            Some(MenuTarget::Category(key)) => offer_category(key, board, results, &mut offer, cx),
+            Some(MenuTarget::Group(id)) => offer_group(id, board, results, &mut offer, cx),
             Some(MenuTarget::Place(place)) => offer_place(place, map, board, &mut offer, cx),
             Some(MenuTarget::Hidden(index)) => offer_hidden(*index, map, board, &mut offer, cx),
             Some(MenuTarget::Pack(id)) => offer_pack(id, board, &mut offer, cx),
@@ -144,8 +145,10 @@ impl Sidebar {
         // On no row, or one gone since the press.
         if offer.0.is_empty() {
             offer.add(key::MAP_CATEGORY_NEW, Command::NewCategory, cx);
-            offer.add(key::MAP_FOLD_ALL, Command::Fold(true), cx);
-            offer.add(key::MAP_UNFOLD_ALL, Command::Fold(false), cx);
+            if !self.listing(board) {
+                offer.add(key::MAP_FOLD_ALL, Command::Fold(true), cx);
+                offer.add(key::MAP_UNFOLD_ALL, Command::Fold(false), cx);
+            }
         }
         offer
     }
@@ -199,11 +202,7 @@ impl Sidebar {
             Command::ShowOnly(ids) => {
                 board.update(cx, |board, cx| board.views(|saved, layers| saved.view_mut().show_only(&ids, layers), cx))
             }
-            Command::Found(category, group, on) => board.update(cx, |board, cx| {
-                let Load::Ready(map) = &board.map else { return };
-                let places = board.places_in(map, |(at, slot)| at == category && group.is_none_or(|group| group == slot));
-                board.set_found(&places, on, cx);
-            }),
+            Command::Found(category, group, on) => self.confirm_found(Some((category, group)), on, window, cx),
             Command::ToggleFound(place) => board.update(cx, |board, cx| board.toggle_place_found(&place, cx)),
             Command::Teleport(Place::Map(index)) => board.update(cx, |board, cx| {
                 let Load::Ready(map) = &board.map else { return };
@@ -221,6 +220,33 @@ impl Sidebar {
         }
     }
 
+    pub(super) fn confirm_found(&self, within: Option<(usize, Option<usize>)>, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let board = self.board.read(cx);
+        let (Load::Ready(map), Some(target), Some(results)) = (&board.map, board.map_target(), &self.results) else { return };
+        let changes = results.changes(map, board, within, on);
+        if changes.is_empty() {
+            return;
+        }
+        let name = super::places(changes.len(), cx);
+        let (sidebar, snapshot) = (cx.weak_entity(), Rc::downgrade(results));
+        let confirm = move |_: &mut Window, cx: &mut App| {
+            // A refreshed copy of the same map may reuse indices for other places.
+            let Some(snapshot) = snapshot.upgrade() else { return };
+            _ = sidebar.update(cx, |sidebar, cx| {
+                if sidebar.results.as_ref().is_some_and(|current| Rc::ptr_eq(current, &snapshot)) {
+                    sidebar.board.update(cx, |board, cx| {
+                        if board.holds_map(&target) {
+                            board.set_found(&changes, on, cx);
+                        }
+                    });
+                }
+            });
+        };
+        let (label, _) = super::bulk(results.progress, on);
+        let words = if on { key::MAP_BULK_MARK } else { key::MAP_BULK_CLEAR };
+        ask((label, words, label), &name, confirm, window, cx);
+    }
+
     /// FOLD ALL or UNFOLD ALL: every section and category.
     fn fold_all(&mut self, fold_all: bool, cx: &mut Context<Self>) {
         let board = self.board.read(cx);
@@ -234,7 +260,7 @@ impl Sidebar {
     }
 }
 
-fn offer_category(key: &FoldKey, board: &Board, offer: &mut MenuItems, cx: &App) {
+fn offer_category(key: &FoldKey, board: &Board, results: &super::Results, offer: &mut MenuItems, cx: &App) {
     let categories = &board.layers.categories;
     let Some(index) = (0..categories.len()).find(|&index| fold(index, &categories[index].id) == *key) else { return };
     let category = &categories[index];
@@ -242,7 +268,7 @@ fn offer_category(key: &FoldKey, board: &Board, offer: &mut MenuItems, cx: &App)
         offer.add(key::MAP_GROUP_NEW_HERE, Command::NewGroup(category.id.clone()), cx);
     }
     offer.show(category.groups.iter().map(|group| group.id.clone()).collect(), board.saved.view(), cx);
-    offer.found(category.groups.iter().map(|group| &group.tally).sum(), index, None, cx);
+    offer.found(results.categories[index].count, index, None, cx);
     if let Some(id) = category.id.mine() {
         let id: Rc<str> = id.into();
         let delete = Command::DeleteCategory(id.clone(), category.name.clone());
@@ -250,11 +276,11 @@ fn offer_category(key: &FoldKey, board: &Board, offer: &mut MenuItems, cx: &App)
     }
 }
 
-fn offer_group(id: &Link, board: &Board, offer: &mut MenuItems, cx: &App) {
+fn offer_group(id: &Link, board: &Board, results: &super::Results, offer: &mut MenuItems, cx: &App) {
     let Some(at) = board.layers.at(id) else { return };
     let group = board.layers.group(at);
     offer.show(Rc::from([id.clone()]), board.saved.view(), cx);
-    offer.found(group.tally, at.0, Some(at.1), cx);
+    offer.found(results.groups[at.0][at.1], at.0, Some(at.1), cx);
     if let Some(own) = id.mine() {
         let own: Rc<str> = own.into();
         let delete = Command::DeleteGroup(own.clone(), group.name.clone());

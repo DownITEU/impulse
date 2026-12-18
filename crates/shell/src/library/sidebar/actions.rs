@@ -1,5 +1,5 @@
-//! A game row's right-click menu: what the page offers for the game a right press was on. A press off the rows opens
-//! none.
+//! A game row's right-click menu: what the page offers for the game a right press was on, and the trainer filter for one
+//! without a trainer. A press off the rows opens the `⋮` menu there.
 
 use std::rc::Rc;
 
@@ -9,7 +9,7 @@ use tweak_ui::widgets::{ContextMenu, Item, context_menu};
 
 use super::Sidebar;
 use crate::{
-    library::Run,
+    ui::Run,
     ui::{key, text::t},
 };
 
@@ -23,8 +23,8 @@ pub struct Actions {
 
 pub(super) struct RowMenu {
     actions: Actions,
-    /// The game a right press was on.
-    pressed: Option<GameId>,
+    /// The game a right press was on and whether to offer the trainer filter.
+    pressed: Option<(GameId, bool)>,
     open: bool,
 }
 
@@ -34,7 +34,7 @@ impl RowMenu {
     }
 
     pub(super) fn targets(&self, game: &GameId) -> bool {
-        self.open && self.pressed.as_ref() == Some(game)
+        self.open && self.pressed.as_ref().is_some_and(|(id, _)| id == game)
     }
 
     pub(super) fn favorite(&self) -> Favorite {
@@ -48,16 +48,34 @@ impl RowMenu {
 
 impl Sidebar {
     /// A row's right press, before the menu's own: the game it opens for.
-    pub(super) fn on_right(game: &GameId, cx: &Context<Self>) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    pub(super) fn on_right(
+        game: &GameId,
+        untrained: bool,
+        cx: &Context<Self>,
+    ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         let game = game.clone();
-        cx.listener(move |sidebar, _, _, _| sidebar.row_menu.pressed = Some(game.clone()))
+        cx.listener(move |sidebar, _, _, _| sidebar.row_menu.pressed = Some((game.clone(), untrained)))
+    }
+
+    /// A right press after a row's had its turn: off the rows, the `⋮` menu at it.
+    pub(super) fn on_right_off(cx: &Context<Self>) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+        cx.listener(|sidebar, event: &MouseDownEvent, _, cx| {
+            if sidebar.row_menu.pressed.is_none() {
+                (sidebar.menu, sidebar.menu_at) = (true, Some(event.position));
+                cx.notify();
+            }
+        })
     }
 
     /// `area` with the menu of the row a right press was on.
     pub(super) fn with_actions(&self, area: Stateful<Div>, cx: &Context<Self>) -> ContextMenu {
         let menu = &self.row_menu;
         let offer = match &menu.pressed {
-            Some(game) if menu.open => (menu.actions.menu)(game, cx),
+            Some((game, untrained)) if menu.open => {
+                let mut offer = (menu.actions.menu)(game, cx);
+                offer.extend(untrained.then(|| self.trainer_filter(cx)));
+                offer
+            }
             _ => Vec::new(),
         };
         let (items, runs): (Vec<Item>, Vec<Run>) = offer.into_iter().unzip();

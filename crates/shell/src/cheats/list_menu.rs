@@ -1,6 +1,6 @@
-//! The list's ⚙ menu: which categories show, numpad keys moved for a keyboard without one, the resets.
+//! List settings: categories, display, keyboard and resets.
 
-use client::{library::GameId, trainer::Sheet};
+use client::{library::GameId, profile::ModLayout, trainer::Sheet};
 use gpui_kit::{App, Context, IntoElement, SharedString, Window, base::Align, prelude::*, px};
 use i18n::Arg;
 use tweak_ui::{
@@ -24,6 +24,7 @@ const MENU: f32 = 260.;
 enum Pick {
     /// Opens the sections beside it, by id: a pick there shows or hides one.
     Categories(Vec<String>),
+    Layout(ModLayout),
     Numpad,
     ResetHotkeys,
     UnsetHotkeys,
@@ -36,10 +37,11 @@ impl CheatList {
         game: &GameId,
         sheet: &Sheet,
         printed: &Printed,
-        hidden_count: usize,
+        listing: &client::trainer::Listing,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let (hidden, hotkeys) = (&self.trainers.read(cx).trainer_profile(game).hidden, self.hotkeys.read(cx));
+        let profile = self.trainers.read(cx).trainer_profile(game);
+        let (hidden_count, hotkeys) = (listing.hidden, self.hotkeys.read(cx));
         let clashes = hotkeys.clash_count(&sheet.trainer);
         let label = match (clashes, hidden_count) {
             (0, 0) => t(cx, key::CHEATS_MENU),
@@ -60,11 +62,24 @@ impl CheatList {
             let mut ids = Vec::new();
             for (id, first, count) in sheet.sections() {
                 ids.push(id.to_owned());
-                items.push((printed.rows[first].section.clone(), !hidden.contains(id), Some(SharedString::from(count.to_string()))));
+                items.push((
+                    printed.rows[first].section.clone(),
+                    !profile.hidden.contains(id),
+                    Some(SharedString::from(count.to_string())),
+                ));
             }
             if !ids.is_empty() {
                 rows.push((Pick::Categories(ids), (key::CHEATS_MENU_CATEGORIES, Icon::Mods.path())));
             }
+        }
+        let display = rows.len();
+        let layouts = [
+            (ModLayout::Auto, key::CHEATS_AUTO, Icon::Auto),
+            (ModLayout::List, key::CHEATS_LIST, Icon::Mods),
+            (ModLayout::Table, key::CHEATS_GRID, Icon::Table),
+        ];
+        if open {
+            rows.extend(layouts.map(|(layout, label, icon)| (Pick::Layout(layout), (label, icon.path()))));
         }
         let numpad = (open && hotkeys.adaptable(game, cx)).then_some(rows.len());
         if numpad.is_some() {
@@ -86,6 +101,7 @@ impl CheatList {
             .commands()
             .align(Align::End)
             .width(px(MENU))
+            .list_style(|list| list.max_h(px(400.)))
             .open(open)
             .footer(resets);
         for (at, (_, icon)) in options.into_iter().enumerate() {
@@ -94,6 +110,16 @@ impl CheatList {
         if !items.is_empty() {
             let total = items.len();
             menu = menu.meta(0, format!("{} / {total}", total - hidden_count)).branch_checked(0, items);
+        }
+        if open {
+            let auto = ModLayout::Auto.resolve(listing.total);
+            menu = menu.group(display, t(cx, key::CHEATS_LAYOUT), None);
+            for (at, (layout, label, _)) in layouts.into_iter().enumerate() {
+                menu = menu.checked(display + at, profile.layout == layout);
+                if layout == auto {
+                    menu = menu.meta(display, t(cx, label));
+                }
+            }
         }
         if let Some(at) = numpad {
             menu = menu.group(at, t(cx, key::CHEATS_MENU_KEYBOARD), None);
@@ -126,6 +152,7 @@ fn on_pick(game: &GameId, picks: Vec<Pick>, cx: &Context<CheatList>) -> impl Fn(
                 MenuEvent::Pick(at) => {
                     list.menu = None;
                     match picks.get(at) {
+                        Some(Pick::Layout(layout)) => list.trainers.update(cx, |trainers, cx| trainers.set_layout(&game, *layout, cx)),
                         Some(Pick::Numpad) => list.hotkeys.update(cx, |hotkeys, cx| hotkeys.adapt_numpad(&game, window, cx)),
                         Some(Pick::ResetHotkeys) => list.ask_hotkeys(false, window, cx),
                         Some(Pick::UnsetHotkeys) => list.ask_hotkeys(true, window, cx),

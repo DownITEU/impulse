@@ -3,15 +3,22 @@
 
 mod outline;
 mod shelf;
+mod value_keys;
+mod values;
+
+pub use values::initial;
+use values::{defaults, step};
 
 use std::collections::{HashMap, HashSet};
 
 use model::{Args, Cheat, Chord, Kind, Plan, Ref, Trainer};
 use outline::Outline;
-pub use outline::{Line, Listing};
+pub use outline::{Line, Listing, PanelLine};
 pub use shelf::Shelf;
+pub use value_keys::settle_key;
 
 use crate::{
+    bindings::ValueKey,
     library::Stamp,
     profile::{TrainerProfile, Values},
 };
@@ -34,19 +41,24 @@ pub struct Sheet {
     pub trainer: Ref,
     /// Fixed from `new`: `parents` is made from it.
     cheats: Vec<Cheat>,
-    /// By cheat, then slot: the source's bindings, with the user's choices once their owner lays them over.
+    /// By cheat, then slot: the source's bindings, with the user's choices once their owner lays them over (`lay`).
     pub hotkeys: Vec<Vec<Option<Chord>>>,
+    /// By cheat, in ascending creation stamp order for lookup by id.
+    pub value_keys: Vec<Vec<ValueKey>>,
     /// What it was asked for; another stamp on the game means it is stale.
     pub stamp: Stamp,
     /// The disk copy was stale and its refresh failed: the next open asks again.
     pub stale: bool,
-    /// One per cheat: 0 or 1 for a toggle, the option index for a selection, else the number.
+    /// Requested values, not game reports. Numeric presets keep the value, not its index.
     pub values: Vec<f64>,
+    /// Only maintained state may be changed by bulk operations.
+    defaults: Vec<Option<f64>>,
+    pending: Vec<bool>,
     /// The last value the run's session took, per cheat: where a refused one goes back to, and what a run leaves on.
     taken: Vec<f64>,
     /// Per cheat, the number of its last write: only the answer to it puts a value back.
     writes: Vec<u32>,
-    /// Per one-time cheat (`Args::once`): the run's session took a write of it, the value in `taken`.
+    /// One-time writes start without a current value, even if the input suggests zero.
     sent: Vec<bool>,
     /// Per cheat, its parent's index; `None` too for a parent not listed, which never turns on.
     parents: Vec<Option<usize>>,
@@ -65,6 +77,9 @@ pub struct Sheet {
     pub version: Option<String>,
     pub plan: Plan,
 }
+
+/// The keys in effect, by cheat: the slots, then the value keys.
+pub type Keys = (Vec<Vec<Option<Chord>>>, Vec<Vec<ValueKey>>);
 
 /// What a hotkey does to a cheat.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,6 +101,8 @@ impl Sheet {
             trainer: id,
             values: cheats.iter().map(initial).collect(),
             taken: cheats.iter().map(initial).collect(),
+            defaults: defaults(&cheats, &outline),
+            pending: vec![false; cheats.len()],
             writes: vec![0; cheats.len()],
             sent: vec![false; cheats.len()],
             parents,
@@ -93,6 +110,7 @@ impl Sheet {
             counts,
             pinned: HashSet::new(),
             hotkeys: cheats.iter().map(slots).collect(),
+            value_keys: vec![Vec::new(); cheats.len()],
             cheats,
             stamp,
             stale: false,
@@ -108,8 +126,7 @@ impl Sheet {
         sheet
     }
 
-    /// The user's pins, once there are any, replace the source's; the folds are theirs, a big trainer's defaults until
-    /// they fold or unfold one.
+    /// The user's pins replace the source's. Default folds apply until the first explicit fold choice.
     pub fn restore(&mut self, profile: &TrainerProfile) {
         if let Some(own) = &profile.pinned {
             self.pinned = self.pins(|id| own.contains(id));
@@ -124,7 +141,7 @@ impl Sheet {
         self.folded = folded;
     }
 
-    /// The rows `pinned` names that take a pin: one kept from before, of an action or a child, shows nothing.
+    /// Hosted actions share the value's pin.
     fn pins(&self, pinned: impl Fn(&str) -> bool) -> HashSet<usize> {
         (0..self.cheats.len()).filter(|&index| self.pinnable(index) && pinned(&self.cheats[index].id)).collect()
     }
@@ -152,17 +169,23 @@ impl Sheet {
     /// Folds or unfolds a section or group in `profile`; the labels this sheet has become ids, and the first choice
     /// keeps the folds in effect. `restore` shows it.
     pub fn toggle_fold(&self, section: &str, profile: &mut TrainerProfile) {
+        if section != NOTES {
+            self.keep_folds(profile);
+        }
+        if !profile.folded.remove(section) {
+            profile.folded.insert(section.to_owned());
+        }
+    }
+
+    fn keep_folds(&self, profile: &mut TrainerProfile) {
         for label in std::mem::take(&mut profile.folded_labels) {
             match self.section(&label) {
                 Some(id) => drop(profile.folded.insert(id)),
                 None => drop(profile.folded_labels.insert(label)),
             }
         }
-        if section != NOTES && !std::mem::replace(&mut profile.folds_chosen, true) {
+        if !std::mem::replace(&mut profile.folds_chosen, true) {
             profile.folded.extend(self.folded.iter().cloned());
-        }
-        if !profile.folded.remove(section) {
-            profile.folded.insert(section.to_owned());
         }
     }
 
@@ -170,6 +193,7 @@ impl Sheet {
         self.values = self.cheats.iter().map(initial).collect();
         self.taken.clone_from(&self.values);
         self.sent.fill(false);
+        self.pending.fill(false);
     }
 
     /// Whether `index` can be set on: it has no parent, or its parent is on. Sent in order, a child's value reaches the
@@ -199,18 +223,27 @@ impl Sheet {
 
     /// Whether `value` may reach the session now: to rest, or with its parent's activation taken.
     pub fn sendable(&self, index: usize, value: f64) -> bool {
-        resting(&self.cheats[index], value) || self.parent_on(index, &self.taken)
+        !self.unsupported(index)
+            && self.cheats[index].kind != Kind::Readout
+            && (self.defaults[index] == Some(value) || self.parent_on(index, &self.taken))
     }
 
     fn parent_on(&self, index: usize, values: &[f64]) -> bool {
-        self.cheats[index].parent.is_none() || self.parent(index).is_some_and(|at| held(&self.cheats[at], values[at]))
+        self.cheats[index].parent.is_none() || self.parent(index).is_some_and(|at| self.held(at, values[at]))
     }
 
     /// Sets `index`, unless it waits for its parent (`ready`): to rest it never does. The write's number, for `answered`.
     pub fn set(&mut self, index: usize, value: f64) -> Option<u32> {
-        if !resting(&self.cheats[index], value) && !self.ready(index) {
+        let cheat = self.cheats.get(index)?;
+        if self.unsupported(index)
+            || !value.is_finite()
+            || matches!(cheat.kind, Kind::Button | Kind::Readout)
+            || cheat.kind == Kind::Selection && cheat.args.option_index(value).is_none()
+            || self.defaults[index] != Some(value) && !self.ready(index)
+        {
             return None;
         }
+        self.pending[index] = true;
         self.values[index] = value;
         self.writes[index] = self.writes[index].wrapping_add(1);
         Some(self.writes[index])
@@ -220,13 +253,19 @@ impl Sheet {
     /// last taken unless written since.
     /// Whether it was a one-time write taken (`sent`).
     pub fn answered(&mut self, index: usize, write: u32, sent: f64, taken: bool) -> bool {
+        if self.writes[index] == write {
+            self.pending[index] = false;
+        }
         if taken {
             self.taken[index] = sent;
-            self.sent[index] |= self.cheats[index].args.once;
+            if self.cheats[index].args.once {
+                self.sent[index] = true;
+                return true;
+            }
         } else if self.writes[index] == write {
             self.values[index] = self.taken[index];
         }
-        taken && self.cheats[index].args.once
+        false
     }
 
     /// The last value of a one-time cheat the run's session took: the game owns it from then on.
@@ -234,45 +273,9 @@ impl Sheet {
         self.sent[index].then_some(self.taken[index])
     }
 
-    /// Whether the cheat was moved away from its resting value.
-    pub fn is_live(&self, index: usize) -> bool {
-        held(&self.cheats[index], self.values[index])
-    }
-
-    pub fn active(&self) -> usize {
-        (0..self.cheats.len()).filter(|&index| self.is_live(index)).count()
-    }
-
-    pub fn live_values(&self) -> Values {
-        live(&self.cheats, &self.values)
-    }
-
-    /// What the session took and keeps on: what a run leaves.
-    pub fn left(&self) -> Values {
-        live(&self.cheats, &self.taken)
-    }
-
-    /// The rest values of the cheats in `values` that have one.
-    pub fn rest(&self, values: &Values) -> Values {
-        let named = self.cheats.iter().filter(|cheat| values.contains_key(&cheat.id));
-        named.filter_map(|cheat| Some((cheat.id.clone(), rest(cheat)?))).collect()
-    }
-
-    /// What setting `values` changes, by cheat index, in an order each is `ready` in: what goes to rest children first,
-    /// the others parents first (a parent comes before its children).
-    pub fn changes(&self, values: &Values) -> Vec<(usize, f64)> {
-        let (resting, on): (Vec<_>, Vec<_>) =
-            changes(&self.cheats, &self.values, values).into_iter().partition(|&(index, value)| resting(&self.cheats[index], value));
-        resting.into_iter().rev().chain(on).collect()
-    }
-
-    /// Every cheat of `values` present on this sheet is at its value.
-    pub fn holds(&self, values: &Values) -> bool {
-        self.cheats.iter().any(|cheat| wanted_value(cheat, values).is_some()) && self.changes(values).is_empty()
-    }
-
-    pub fn step(&self, index: usize, slot: usize) -> Option<Step> {
-        step(&self.cheats[index], self.values[index], slot)
+    pub fn step(&self, index: usize, slot: usize, reported: Option<f64>) -> Option<Step> {
+        let cheat = self.cheats.get(index)?;
+        step(cheat, self.current(index, reported), slot)
     }
 }
 
@@ -281,73 +284,6 @@ fn tally(cheats: &[Cheat], outline: &Outline) -> Counts {
     let unsupported = (0..cheats.len()).filter(|&at| outline.unsupported(at)).count();
     let wait = cheats.iter().enumerate().filter(|(at, cheat)| !outline.unsupported(*at) && cheat.parent.is_some()).count();
     Counts { work: cheats.len() - unsupported - wait, wait, unsupported }
-}
-
-/// Numbers stop at their bounds; selections wrap. Returns `None` when nothing changes.
-fn step(cheat: &Cheat, value: f64, slot: usize) -> Option<Step> {
-    let up = slot == 1;
-    let next = match cheat.kind {
-        Kind::Toggle => 1. - value.min(1.),
-        Kind::Button => return Some(Step::Press),
-        Kind::Number | Kind::Slider => {
-            let step = cheat.args.stride();
-            cheat.args.clamp(round_to(if up { value + step } else { value - step }, &cheat.args, step))
-        }
-        Kind::Selection => {
-            let count = cheat.args.options.len() as f64;
-            if count == 0. {
-                return None;
-            }
-            (value + if up { 1. } else { -1. }).rem_euclid(count)
-        }
-        Kind::Unknown => return None,
-    };
-    (next != value).then_some(Step::Set(next))
-}
-
-fn wanted_value(cheat: &Cheat, wanted: &Values) -> Option<f64> {
-    let value = cheat.args.clamp(*wanted.get(&cheat.id)?);
-    let fits = value.is_finite()
-        && match cheat.kind {
-            Kind::Button | Kind::Unknown => false,
-            Kind::Selection => value.fract() == 0. && (0. ..cheat.args.options.len() as f64).contains(&value),
-            Kind::Toggle | Kind::Number | Kind::Slider => true,
-        };
-    fits.then_some(value)
-}
-
-/// `wanted` against `current`: each within its cheat's bounds. A button keeps no value.
-fn changes(cheats: &[Cheat], current: &[f64], wanted: &Values) -> Vec<(usize, f64)> {
-    cheats
-        .iter()
-        .enumerate()
-        .filter_map(|(index, cheat)| wanted_value(cheat, wanted).filter(|&value| value != current[index]).map(|value| (index, value)))
-        .collect()
-}
-
-/// The `values` held on, by cheat id.
-fn live(cheats: &[Cheat], values: &[f64]) -> Values {
-    let live = cheats.iter().zip(values).filter(|&(cheat, &value)| held(cheat, value) && value.is_finite());
-    live.map(|(cheat, &value)| (cheat.id.clone(), value)).collect()
-}
-
-/// The value a cheat is off at; a write (`Args::once`) has none.
-fn rest(cheat: &Cheat) -> Option<f64> {
-    (!cheat.args.once).then(|| cheat.args.min.unwrap_or(0.))
-}
-
-/// Its rest, or where a write's control starts.
-pub fn initial(cheat: &Cheat) -> f64 {
-    rest(cheat).unwrap_or_else(|| cheat.args.clamp(0.))
-}
-
-fn resting(cheat: &Cheat, value: f64) -> bool {
-    rest(cheat) == Some(value)
-}
-
-/// `value` is a state away from rest: one a run leaves, RESET undoes and a profile keeps.
-fn held(cheat: &Cheat, value: f64) -> bool {
-    rest(cheat).is_some_and(|rest| rest != value)
 }
 
 /// A slider's bounds; trainers may leave any of them out.
@@ -397,6 +333,11 @@ impl Span {
     }
 }
 
+/// Whether a cheat of `kind` takes value keys: a toggle already flips, a button already applies.
+pub fn takes_value_keys(kind: Kind) -> bool {
+    matches!(kind, Kind::Number | Kind::Slider | Kind::Selection)
+}
+
 /// A typed or a device's `value` for `cheat`, as its control could set it; `None` when it cannot be one.
 pub fn settle(cheat: &Cheat, value: f64) -> Option<f64> {
     let args = &cheat.args;
@@ -411,15 +352,19 @@ pub fn settle(cheat: &Cheat, value: f64) -> Option<f64> {
             let inside = value > span.min && value < span.max;
             Some(if inside { round_to(value, args, span.step).clamp(span.min, span.max) } else { value.clamp(span.min, span.max) })
         }
-        Kind::Selection => Some(value.round()).filter(|at| (0. ..args.options.len() as f64).contains(at)),
-        Kind::Button | Kind::Unknown => None,
+        Kind::Selection => {
+            let choice = if args.presets.is_empty() { value.round() } else { value };
+            args.option_index(choice).map(|_| choice)
+        }
+        Kind::Readout | Kind::Button | Kind::Unknown => None,
     }
 }
 
-/// Keeps the precision of both the step and `min`: adding 1 to 0.5 should give 1.5, not 2.
+/// A whole step from a fractional start must keep the fraction.
 fn round_to(value: f64, args: &Args, step: f64) -> f64 {
     let decimals = |x: f64| x.to_string().split_once('.').map_or(0, |(_, fraction)| fraction.len());
-    let scale = 10_f64.powi(decimals(step).max(args.min.map_or(0, decimals)) as i32);
+    let precision = decimals(step).max(args.min.map_or(0, decimals)).max(args.initial.map_or(0, decimals));
+    let scale = 10_f64.powi(precision as i32);
     let rounded = (value * scale).round() / scale;
     // Far past f64's range the scale overflows: the step is then too coarse to drift.
     if rounded.is_finite() { rounded } else { value }

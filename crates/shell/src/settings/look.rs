@@ -18,7 +18,7 @@ use tweak_theme::{Knobs, Overrides};
 use tweak_ui::look;
 
 /// A slider's drag saves once it stops.
-const SETTLE: Duration = Duration::from_millis(300);
+pub(super) const SETTLE: Duration = Duration::from_millis(300);
 /// The default look.
 pub const BASE: &str = "hud";
 /// Accents older builds kept by name in the prefs; lime is the base's own.

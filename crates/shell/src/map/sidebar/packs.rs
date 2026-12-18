@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use client::map::state::{GroupDiff, UserPin};
+use client::map::state::GroupDiff;
 use gpui_kit::{AnyElement, App, Context, IntoElement, MouseButton, Window, component::h_flex, prelude::*};
 use tweak_ui::{
     Role, tokens,
@@ -25,17 +25,24 @@ use crate::{
 };
 
 impl Sidebar {
-    pub(super) fn packs_section(&mut self, board: &Board, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn packs_section(&self, board: &Board, sections: &super::Results, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut rows = Vec::new();
         for (index, pack) in board.saved.packs().iter().enumerate() {
+            let matches = sections.packs.get(&pack.about.id);
+            let pins = matches.map(|found| found.count).unwrap_or_default();
+            let hidden = if self.manage || !sections.filtered {
+                board.layers.pack_hides.get(pack.about.id.as_str()).copied().unwrap_or(0)
+            } else {
+                0
+            };
+            if pins.total == 0 && hidden == 0 && !self.manage {
+                continue;
+            }
             let (id, on) = (pack.about.id.clone(), board.saved.pack_on(&pack.about.id));
             let open = self.packs_open.contains(&id);
             let switched = id.clone();
             let toggle = checkbox(("map-pack-check", index), pack.about.name.clone(), on, cx)
                 .on_press(cx.listener(move |sidebar, _, _, cx| sidebar.board.update(cx, |board, cx| board.toggle_pack(&switched, cx))));
-            // On, what it adds and hides, then how many of its pins are found: its count is what it adds.
-            let pins = board.layers.packs.get(id.as_str()).copied().unwrap_or_default();
-            let hidden = board.layers.pack_hides.get(id.as_str()).copied().unwrap_or(0);
             let note = h_flex()
                 .gap(tokens(cx).u(2.))
                 .child(changed(GroupDiff { added: pins.total, hidden }, cx))
@@ -59,10 +66,14 @@ impl Sidebar {
             .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Pack(id.clone()), cx));
             rows.push(header.into_any_element());
             if open {
-                // An off pack's groups are not in the layers: none of its pins is listed.
-                let loose: Vec<&UserPin> = pack.pins().iter().filter(|pin| on && board.layers.group_of(pin).is_none()).collect();
-                if !loose.is_empty() {
-                    rows.push(self.pins_list((("map-pack-pins", index), pack.about.name.clone().into()), &loose, on, board, window, cx));
+                if let Some(loose) = matches.map(|pack| &pack.loose).filter(|pins| !pins.is_empty()) {
+                    rows.push(self.pins_list(
+                        (("map-pack-pins", gpui_kit::hash(&id)), pack.about.name.clone().into()),
+                        loose,
+                        on,
+                        sections.selected(board, loose),
+                        cx,
+                    ));
                 }
                 rows.push(self.actions(index, id, cx));
             }

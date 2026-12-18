@@ -1,6 +1,6 @@
-//! The open game's actions in the search: an import per kind whose engine is on, a switch to each other engine it
-//! shows as a tab; none while a run holds it. A chosen one runs only if still offered: the remote panel may open
-//! another game, an engine switch end or a run start while the search shows.
+//! The open game's actions in the search: an import per kind whose engine is on, a switch to each other engine it shows
+//! as a tab; none while a run holds it. A chosen one runs only if still offered: the remote panel may open another game,
+//! an engine switch end or a run start while the search shows.
 
 use std::rc::Rc;
 
@@ -9,9 +9,9 @@ use gpui_kit::{App, Entity, SharedString};
 use i18n::Arg;
 use model::{EngineId, SourceId};
 
-use super::Command;
 use crate::{
     library::{Library, import},
+    search::Item,
     ui::{
         assets::Icon,
         key,
@@ -43,15 +43,15 @@ fn offered<'a>(library: &'a Library, cx: &App) -> Option<(&'a Game, Vec<(Act, Sh
 }
 
 /// The search's rows for the open game's actions, tagged with its name.
-pub(super) fn actions(library: &Entity<Library>, cx: &App) -> Vec<Command> {
+pub(super) fn actions(library: &Entity<Library>, cx: &App) -> Vec<Item> {
     let Some((game, offered)) = offered(library.read(cx), cx) else { return Vec::new() };
     let (id, tag) = (game.id.clone(), SharedString::from(&game.name));
-    let command = |(act, name): (Act, SharedString)| {
+    let item = |(act, name): (Act, SharedString)| {
         let icon = if matches!(act, Act::Import(_)) { Icon::FileImport.path() } else { "icons/cpu.svg" };
         let (library, game) = (library.clone(), id.clone());
-        Command { name, tag: tag.clone(), icon, run: Rc::new(move |_, cx| perform(&library, &game, &act, cx)) }
+        Item::command(name, String::new(), tag.clone(), icon, Rc::new(move |_, cx| perform(&library, &game, &act, cx)))
     };
-    offered.into_iter().map(command).collect()
+    offered.into_iter().map(item).collect()
 }
 
 fn perform(library: &Entity<Library>, game: &GameId, act: &Act, cx: &mut App) {

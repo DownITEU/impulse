@@ -25,6 +25,15 @@ fn engine() -> model::EngineId {
     model::EngineId::new(ENGINE).expect("a valid engine id")
 }
 
+/// A file removed once dropped.
+struct Temporary(std::path::PathBuf);
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Logged under `what`, then the user's failure.
 fn failed(what: &str, error: anyhow::Error) -> model::Failure {
     log::warn!("{what}: {error:#}");

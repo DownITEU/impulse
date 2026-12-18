@@ -25,18 +25,20 @@ use futures::{
     lock::{Mutex, MutexGuard},
 };
 use hidden::Hidden;
+use model::Process;
 use serde::{
     Deserialize, Serialize,
     de::{DeserializeOwned, IgnoredAny},
 };
 use serde_json::json;
 
-use crate::table::ForCe;
+use crate::{Temporary, table::ForCe};
 
 const RPC: &str = include_str!("rpc.lua");
 /// What `rpc.lua` answers: records kept from another are read again.
 pub const ANSWERS: u32 = 3;
 pub const EXE: &str = "cheatengine-x86_64.exe";
+const EXE_X86: &str = "cheatengine-i386.exe";
 /// CE's start up to its call; a cold one from a slow disk takes seconds.
 const DIAL: Duration = Duration::from_secs(30);
 /// A hello's line, once a peer called: anyone on this PC may call.
@@ -151,19 +153,28 @@ struct Reply<T> {
 }
 
 impl Engine {
-    /// Starts CE from `folder`, our copy of an install; its `autorun` gets our script first.
-    pub async fn start(folder: &Path) -> Result<Self> {
+    /// Starts CE from `folder`, our copy of an install, for `game` if it will open one; its `autorun` gets our script
+    /// first.
+    pub async fn start(folder: &Path, game: Option<&Process>) -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.context("listen for Cheat Engine")?;
         let port = listener.local_addr()?.port().to_string();
         let token = crate::random();
-        let (folder, given) = (folder.to_owned(), token.clone());
-        let ce = blocking::unblock(move || launch(&folder, &port, &given)).await?;
-        let link = within(DIAL, called(&listener, &token)).await.context("Cheat Engine did not answer")?;
+        let (folder, game, given) = (folder.to_owned(), game.cloned(), token.clone());
+        let ce = blocking::unblock(move || launch(&folder, game.as_ref(), &port, &given)).await?;
+        let link = within(DIAL, called(&listener, &token)).await.with_context(|| match ce.exit_code() {
+            Some(code) => format!("Cheat Engine exited with code {code:#x} before it answered"),
+            None => "Cheat Engine runs but did not answer".into(),
+        })?;
         Ok(Self { link: Mutex::new(Slot::Open(link, Phase::Ready)), ce })
     }
 
     pub fn pid(&self) -> u32 {
         self.ce.pid()
+    }
+
+    /// `None` while CE runs.
+    pub(crate) fn exit_code(&self) -> Option<u32> {
+        self.ce.exit_code()
     }
 
     /// Loads a table: its records, then CE's own hotkeys of it removed.
@@ -265,22 +276,24 @@ fn stage(table: &ForCe) -> Result<Temporary> {
     Ok(Temporary(path))
 }
 
-/// Removed once dropped: the load done or abandoned.
-struct Temporary(PathBuf);
-
-impl Drop for Temporary {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
-fn launch(folder: &Path, port: &str, token: &str) -> Result<Hidden> {
+fn launch(folder: &Path, game: Option<&Process>, port: &str, token: &str) -> Result<Hidden> {
     // Rewritten only when changed: a CE starting beside reads it.
     let script = folder.join("autorun").join("impulse.lua");
     if fs::read(&script).ok().as_deref() != Some(RPC.as_bytes()) {
         disk::replace(&script, RPC.as_bytes())?;
     }
-    Hidden::start(&folder.join(EXE), &[("IMPULSE_CE_PORT", port), ("IMPULSE_CE_TOKEN", token)])
+    let exe = exe(folder, game);
+    // From our copies' folder: a copy's name says its version, and the rest may name the user.
+    log::debug!("start {}", exe.strip_prefix(folder.parent().unwrap_or(folder)).unwrap_or(&exe).display());
+    Hidden::start(&exe, &[("IMPULSE_CE_PORT", port), ("IMPULSE_CE_TOKEN", token)])
+}
+
+/// The 32-bit CE for a 32-bit game under Wine, where the 64-bit one lists none of its modules (Proton's toolhelp
+/// reads only the 64-bit loader list); the 64-bit one otherwise or if the install lacks it.
+fn exe(folder: &Path, game: Option<&Process>) -> PathBuf {
+    let x86 = folder.join(EXE_X86);
+    let wants = game.is_some_and(|game| agent::wine() && agent::x64(game).is_ok_and(|x64| !x64));
+    if wants && x86.is_file() { x86 } else { folder.join(EXE) }
 }
 
 /// The first caller that says `token`; others are dropped.

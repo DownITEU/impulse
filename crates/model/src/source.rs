@@ -4,6 +4,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use futures::{
     FutureExt as _, StreamExt as _,
+    channel::mpsc::{self, UnboundedSender},
     future::{self, BoxFuture},
     stream::{self, BoxStream},
 };
@@ -90,8 +91,8 @@ pub trait Imports: Source {
     fn replace(&self, _draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
-    /// Forgets `id` and the copy of its file.
-    fn delete(&self, _id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
+    /// Removes the import and its managed copy only if the file revision matches `offer`.
+    fn delete(&self, _offer: &Offer) -> BoxFuture<'static, Result<(), Failure>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
     /// The user's answer to `id`'s code (`Imported::code`) as of `revision`, the offer's they saw: refused once the
@@ -258,6 +259,16 @@ pub enum Step {
     },
     Installing,
     Done(Result<(), Failure>),
+}
+
+/// A stream of what `body` sends, in order, ending with it; polling the stream runs the body (a `Setup::get`'s worker).
+pub fn channel<T, F>(body: impl FnOnce(UnboundedSender<T>) -> F) -> BoxStream<'static, T>
+where
+    T: Send + 'static,
+    F: Future<Output = ()> + Send + 'static,
+{
+    let (tx, rx) = mpsc::unbounded();
+    stream::select(rx.map(Some), stream::once(body(tx)).map(|()| None)).filter_map(future::ready).boxed()
 }
 
 /// Files a source keeps, of one kind.

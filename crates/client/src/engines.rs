@@ -62,6 +62,12 @@ struct State {
     holds: usize,
 }
 
+impl State {
+    fn is_on(&self, id: &EngineId) -> bool {
+        self.on.iter().any(|(on, _)| on == id)
+    }
+}
+
 /// While it lives no engine is switched.
 pub struct Held(Arc<Engines>);
 
@@ -83,14 +89,15 @@ impl Engines {
         }
         let on = wanted.into_iter().map(|slot| (slot.engine.id.clone(), register(&registry, slot))).collect();
         let state = Mutex::new(State { file, on, switching: false, holds: 0 });
-        Arc::new(Self { registry, slots, state })
+        let engines = Arc::new(Self { registry, slots, state });
+        engines.report(&engines.state(), if chosen { "at start" } else { "at a first start, before the choice" });
+        engines
     }
 
     /// The engines here, each with whether it is on.
     pub fn list(&self) -> Vec<(Engine, bool)> {
         let state = self.state();
-        let on = |id: &EngineId| state.on.iter().any(|(on, _)| on == id);
-        self.slots.iter().filter(|slot| slot.available).map(|slot| (slot.engine.clone(), on(&slot.engine.id))).collect()
+        self.slots.iter().filter(|slot| slot.available).map(|slot| (slot.engine.clone(), state.is_on(&slot.engine.id))).collect()
     }
 
     /// Holds every engine as it is; `None` while one switches.
@@ -136,7 +143,7 @@ impl Engines {
             if wanted.is_empty() {
                 return Err(Refused::Last);
             }
-            let starting: Vec<&Slot> = wanted.iter().filter(|id| !state.on.iter().any(|(on, _)| on == *id)).filter_map(&here).collect();
+            let starting: Vec<&Slot> = wanted.iter().filter(|id| !state.is_on(id)).filter_map(&here).collect();
             let (kept, leaving): (Vec<_>, Vec<_>) = std::mem::take(&mut state.on).into_iter().partition(|(id, _)| wanted.contains(id));
             state.on = kept;
             if starting.is_empty() && leaving.is_empty() {
@@ -170,11 +177,23 @@ impl Engines {
             }
         });
         state.switching = false;
+        self.report(&state, "switched");
         Ok(())
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// For a user's log: each engine on, off or not here.
+    fn report(&self, state: &State, when: &str) {
+        let how = |slot: &Slot| match (slot.available, state.is_on(&slot.engine.id)) {
+            (false, _) => "not here",
+            (true, true) => "on",
+            (true, false) => "off",
+        };
+        let each: Vec<String> = self.slots.iter().map(|slot| format!("{} {}", slot.engine.id.as_str(), how(slot))).collect();
+        log::info!("engines {when}: {}", each.join(", "));
     }
 }
 

@@ -7,18 +7,31 @@ use gpui_kit::{
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, icon, pressable, text},
+    widgets::{Anchored, Press, Size, Variant, anchor, icon, pressable, text},
 };
 
 use super::links::{EMAIL, Link, VERSION};
 use crate::{
-    settings::label,
+    settings::{Setting, label},
     ui::{
         assets::Icon,
         key,
         text::{t, tf},
     },
 };
+
+/// A way to reach or help: its row, glyph, link and button, and whether the accent lights it.
+type Way = (Setting, Icon, Link, Key, bool);
+
+/// The ways, in the order drawn.
+const WAYS: [Way; 5] = [
+    (Setting::new(key::ABOUT_GITHUB, key::ABOUT_GITHUB_HINT), Icon::Github, Link::Repo, key::ABOUT_STAR, true),
+    (Setting::new(key::ABOUT_DISCORD, key::ABOUT_DISCORD_HINT), Icon::Discord, Link::Discord, key::ABOUT_JOIN, false),
+    (Setting::new(key::ABOUT_BUG, key::ABOUT_BUG_HINT), Icon::Bug, Link::Bug, key::ABOUT_REPORT, false),
+    (Setting::new(key::ABOUT_SUPPORT, key::ABOUT_SUPPORT_HINT), Icon::Coffee, Link::Support, key::ABOUT_COFFEE, true),
+    // Its hint takes the address, so none is indexed.
+    (Setting::bare(key::ABOUT_CONTACT), Icon::Mail, Link::Email, key::ABOUT_EMAIL, false),
+];
 
 /// The ABOUT tab: who made it and how to reach them. Each row is one way to help, the support ones lit in the accent.
 /// The update rows come in from their slice, so this one never names it.
@@ -29,6 +42,11 @@ pub struct AboutView {
 impl AboutView {
     pub fn new(updates: AnyView) -> Self {
         Self { updates }
+    }
+
+    /// Its settings for the search, in the order drawn.
+    pub fn listed() -> Vec<Setting> {
+        WAYS.iter().map(|way| way.0).collect()
     }
 }
 
@@ -54,15 +72,8 @@ fn page(updates: &AnyView, cx: &App) -> impl IntoElement {
         )
         .child(text(Text::Meta, t(cx, key::ABOUT_TAGLINE), cx).text_color(tk.color.accent.ink))
         .child(text(Text::Body, t(cx, key::ABOUT_INTRO), cx).text_color(tk.color.text_3));
-    let contact = tf(cx, key::ABOUT_CONTACT_HINT, &[("address", Arg::Str(EMAIL))]);
-    v_flex()
-        .child(intro)
-        .child(updates.clone())
-        .child(entry(cx, Icon::Github, Link::Repo, [key::ABOUT_GITHUB, key::ABOUT_STAR], t(cx, key::ABOUT_GITHUB_HINT), true))
-        .child(entry(cx, Icon::Discord, Link::Discord, [key::ABOUT_DISCORD, key::ABOUT_JOIN], t(cx, key::ABOUT_DISCORD_HINT), false))
-        .child(entry(cx, Icon::Bug, Link::Bug, [key::ABOUT_BUG, key::ABOUT_REPORT], t(cx, key::ABOUT_BUG_HINT), false))
-        .child(entry(cx, Icon::Coffee, Link::Support, [key::ABOUT_SUPPORT, key::ABOUT_COFFEE], t(cx, key::ABOUT_SUPPORT_HINT), true))
-        .child(entry(cx, Icon::Mail, Link::Email, [key::ABOUT_CONTACT, key::ABOUT_EMAIL], contact, false).border_b_0())
+    let ways = WAYS.iter().enumerate().map(|(at, way)| entry(way, cx).when(at == WAYS.len() - 1, |row| row.border_b_0()));
+    v_flex().child(intro).child(updates.clone()).children(ways)
 }
 
 fn frame(cx: &App, glyph: Icon, lit: bool) -> Div {
@@ -95,13 +106,17 @@ pub fn stacked_row(
         .child(v_flex().flex_1().min_w_0().gap(tk.u(2.5)).child(label(title, hint, cx)).child(controls))
 }
 
-fn entry(cx: &App, glyph: Icon, link: Link, [title, action]: [Key; 2], hint: SharedString, lit: bool) -> Div {
-    let tk = tokens(cx);
+fn entry(&(setting, glyph, link, action, lit): &Way, cx: &App) -> Anchored<Div> {
+    let (tk, (title, hint)) = (tokens(cx), setting.texts(cx));
+    let hint = match link {
+        Link::Email => tf(cx, key::ABOUT_CONTACT_HINT, &[("address", Arg::Str(EMAIL))]),
+        _ => hint,
+    };
     let (role, ink) = if lit { (Role::Accent, tk.color.accent.ink) } else { (Role::Neutral, tk.color.text_3) };
     let caption = t(cx, action);
-    let go = pressable(title.0, caption.clone(), Variant::Outline, role, Size::Sm, cx)
+    let go = pressable(setting.title.0, caption.clone(), Variant::Outline, role, Size::Sm, cx)
         .on_press(move |_, _, cx| link.open(cx))
         .child(caption)
         .child(icon(Icon::External.path(), 12., ink));
-    tab_row(cx, glyph, lit, t(cx, title), hint).child(go)
+    anchor(setting.anchor(), tab_row(cx, glyph, lit, title, hint).child(go))
 }

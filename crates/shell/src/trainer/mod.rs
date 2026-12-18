@@ -17,11 +17,11 @@ use client::{
     profile::{Collection, GameProfile, Profiles, TrainerProfile, Values},
     run,
     storage::Paths,
-    trainer::{Sheet, Shelf},
+    trainer::{Keys, Sheet, Shelf},
 };
 use futures::{StreamExt, channel::oneshot};
 use gpui_kit::{App, Context, Entity, EventEmitter};
-use model::{Chord, Locale, Ref, Snapshot, TrainerVersion};
+use model::{Locale, Ref, Snapshot, TrainerVersion};
 
 use crate::{
     account::{Account, SignedIn},
@@ -74,6 +74,10 @@ pub struct Trainers {
 
 impl EventEmitter<TrainerEvent> for Trainers {}
 
+/// Stars or play history changed outside a run, including a moved install.
+pub struct GameMarksChanged;
+impl EventEmitter<GameMarksChanged> for Trainers {}
+
 impl Trainers {
     pub fn new(
         registry: Arc<Registry>,
@@ -107,8 +111,11 @@ impl Trainers {
                 // What a record's id or a moved install's kept is its row's now.
                 let library = trainers.library.read(cx);
                 let moved = library.scanned().is_some_and(|list| trainers.profiles.moved(|id| list.moved_to(id).cloned()));
-                if let Some(open) = moved.then(|| library.open_id().cloned()).flatten() {
-                    cx.emit(TrainerEvent::Changed(open));
+                if moved {
+                    if let Some(open) = library.open_id() {
+                        cx.emit(TrainerEvent::Changed(open.clone()));
+                    }
+                    cx.emit(GameMarksChanged);
                 }
                 trainers.open(cx);
             }
@@ -250,16 +257,16 @@ impl Trainers {
     }
 
     /// The hotkeys in effect, by cheat: the user's choices over the source's.
-    pub fn bind(&mut self, game: &GameId, hotkeys: Vec<Vec<Option<Chord>>>, cx: &mut Context<Self>) {
+    pub fn bind(&mut self, game: &GameId, keys: Keys, cx: &mut Context<Self>) {
         let Some(sheet) = self.shelf.sheet_mut(game) else { return };
-        sheet.hotkeys = hotkeys;
+        sheet.lay(keys);
         cx.emit(TrainerEvent::Rebound(game.clone()));
         cx.notify();
     }
 
     /// Updates hotkeys on every cached or waiting sheet of `trainer`.
-    pub fn rebind(&mut self, trainer: &Ref, slots: impl Fn(&Sheet, &App) -> Vec<Vec<Option<Chord>>>, cx: &mut Context<Self>) {
-        let rebound = self.shelf.rebind(trainer, |sheet| slots(sheet, cx));
+    pub fn rebind(&mut self, trainer: &Ref, keys: impl Fn(&Sheet, &App) -> Keys, cx: &mut Context<Self>) {
+        let rebound = self.shelf.rebind(trainer, |sheet| keys(sheet, cx));
         if !rebound.is_empty() {
             for game in rebound {
                 cx.emit(TrainerEvent::Rebound(game));
@@ -337,7 +344,9 @@ impl Trainers {
         cx.notify();
         let trainer = self.shelf.sheet(game)?.trainer.clone();
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
-        self.profiles.edit_run(game, &trainer, |game, trainer| run::opened(game, trainer, now))
+        let kept = self.profiles.edit_run(game, &trainer, |game, trainer| run::opened(game, trainer, now))?;
+        let sheet = self.shelf.sheet(game)?;
+        Some(sheet.restorable(&kept).map(|(id, &value)| (id.clone(), value)).collect())
     }
 
     /// Keeps a run's time and what it leaves on.

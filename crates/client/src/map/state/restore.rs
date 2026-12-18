@@ -18,6 +18,7 @@ impl Saved {
         self.add_views(views);
         let own: HashSet<String> = layer.pins.iter().map(|pin| pin.id.to_string()).collect();
         let mine = self.mine.get_mut();
+        mine.slots.take();
         retire(&mut mine.categories, &layer.categories);
         retire(&mut mine.groups, &layer.groups);
         retire(&mut mine.pins, &layer.pins);

@@ -10,7 +10,7 @@ paths:
 ## Invariants
 - Hotkey, foreground events, activation loss and UI asks are `Ask`s run one at a time by the one `switch` task. Win32 calls that move, show, raise, lower or cloak our window run there (or in `Glance`'s call task), never inside a GPUI update: they run GPUI's callbacks at once.
 - The overlay goes over the live game only, never the desktop or another app; a window hidden or minimized before goes back so as it leaves. Without the foreground it leaves again.
-- One set of keys in both modes, bound in `Input` as `Scope::Hud`: they act, hidden from other apps, only while the live game is in front or the HUD is up. Inside the game `Input` sends each key to `inside::type_keys`; the game keeps the focus.
+- One set of keys in both modes, bound in `Input` as `Scope::Hud`: they act, hidden from other apps, only while the live game is in front or the HUD is up. Inside the game `Input` sends each key to the HUD, hidden from the game but for what the system acts on (Alt, Win and their shortcuts): the DLL's block misses some games' input (Unity 6's raw input buffers). The game keeps the focus.
 - `InGame` asks for the canvas off the UI thread; any `Err` falls back to over the game quietly. A generation bumps whenever the canvas drops, so a late answer is dropped. Under Wine the overlay never goes over the game: a canvas refused or not ready 10 s after it came opens the `Unavailable` dialog, which offers OFF for that game.
 - `Glance` alone tells the live map to follow the player, and only while a map pane's dock shows. Its rect is read on the mirror's start, `Resized` and `Playing`, never per frame.
 - The map never names the overlay: the `Hud` hands `Maps` the shot (PIN HERE WITH A SHOT) and keeps SHOW ON MAP's `Spot` until `Maps::reveal` takes it.
@@ -33,4 +33,5 @@ paths:
 ## Decisions
 - Over the game the HUD takes the focus; inside, the main window sits cloaked and never activated behind the game, mirrored into layer 0: one HUD, two ways in.
 - No brackets on a HUD card: themes differ in rounding.
+- No DLL of ours in a game: one whose clicks pass the DLL's block keeps OVER THE GAME.
 - The notes never show while the overlay is up, and all go as it comes up or the run ends.

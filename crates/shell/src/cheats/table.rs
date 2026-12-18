@@ -93,7 +93,13 @@ impl CheatList {
             parts.push(text(Text::Meta, count(key::CHEATS_TABLE_WAIT, wait), cx));
         }
         if unsupported > 0 {
-            parts.push(text(Text::Meta, count(key::CHEATS_UNSUPPORTED_COUNT, unsupported), cx));
+            let kinds = self.printed.as_ref().map_or("", |printed| printed.unsupported.as_str());
+            let said = if kinds.is_empty() {
+                count(key::CHEATS_UNSUPPORTED_COUNT, unsupported)
+            } else {
+                tf(cx, key::CHEATS_UNSUPPORTED_FOLD, &[("count", Arg::Num(unsupported as f64)), ("kinds", Arg::Str(kinds))])
+            };
+            parts.push(text(Text::Meta, said, cx));
         }
         if let Some(off) = &kind.off {
             parts.push(text(Text::Meta, said(cx, off), cx));

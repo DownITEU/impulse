@@ -15,7 +15,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, GENERIC_ALL, HANDLE},
+        Foundation::{CloseHandle, GENERIC_ALL, HANDLE, WAIT_OBJECT_0},
         System::{
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -23,8 +23,8 @@ use windows::{
             },
             StationsAndDesktops::{CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS, HDESK},
             Threading::{
-                CREATE_NEW_CONSOLE, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, PROCESS_INFORMATION, ResumeThread,
-                STARTUPINFOW, TerminateProcess,
+                CREATE_NEW_CONSOLE, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, GetExitCodeProcess, PROCESS_INFORMATION,
+                ResumeThread, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
             },
         },
     },
@@ -34,7 +34,7 @@ use windows::{
 pub struct Hidden {
     pid: u32,
     /// Held open, so Windows gives `pid` to no other process while `self` lives.
-    _process: Owned,
+    process: Owned,
     /// Kill on close: dropping it ends the program and what it started, as Windows does when this process goes.
     _job: Owned,
     _desktop: Desktop,
@@ -94,11 +94,24 @@ impl Hidden {
         if unsafe { ResumeThread(thread.0) } == u32::MAX {
             bail!("resume {}", exe.display());
         }
-        Ok(Self { pid: started.dwProcessId, _process: process, _job: job, _desktop: desktop })
+        Ok(Self { pid: started.dwProcessId, process, _job: job, _desktop: desktop })
     }
 
     pub fn pid(&self) -> u32 {
         self.pid
+    }
+
+    /// `None` while it runs.
+    pub fn exit_code(&self) -> Option<u32> {
+        // Asked first: 259 (`STILL_ACTIVE`) is also a code a program may end with.
+        // SAFETY: the process handle is live and ours.
+        if unsafe { WaitForSingleObject(self.process.0, 0) } != WAIT_OBJECT_0 {
+            return None;
+        }
+        let mut code = 0;
+        // SAFETY: as above; `code` outlives the call.
+        unsafe { GetExitCodeProcess(self.process.0, &mut code) }.ok()?;
+        Some(code)
     }
 }
 
@@ -151,8 +164,8 @@ impl Drop for Desktop {
 #[cfg(test)]
 mod tests {
     use windows::Win32::{
-        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
-        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+        Foundation::WAIT_TIMEOUT,
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE},
     };
 
     use super::*;
@@ -165,9 +178,21 @@ mod tests {
         let process = Owned(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, hidden.pid()) }.unwrap());
         // SAFETY: a live handle of ours.
         assert_eq!(unsafe { WaitForSingleObject(process.0, 0) }, WAIT_TIMEOUT, "a console program waits on its own console");
+        assert_eq!(hidden.exit_code(), None);
         drop(hidden);
         // SAFETY: a live handle of ours.
         assert_eq!(unsafe { WaitForSingleObject(process.0, 5000) }, WAIT_OBJECT_0);
+    }
+
+    #[test]
+    fn an_ended_program_has_its_exit_code() {
+        let root = env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let hidden = Hidden::start(&Path::new(&root).join(r"System32\whoami.exe"), &[]).unwrap();
+        // SAFETY: a plain open by pid; the handle is owned below.
+        let process = Owned(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, hidden.pid()) }.unwrap());
+        // SAFETY: a live handle of ours.
+        assert_eq!(unsafe { WaitForSingleObject(process.0, 5000) }, WAIT_OBJECT_0);
+        assert_eq!(hidden.exit_code(), Some(0));
     }
 
     #[test]

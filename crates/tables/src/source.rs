@@ -10,14 +10,10 @@ use std::{
 };
 
 use blocking::unblock;
-use futures::{
-    FutureExt, StreamExt,
-    future::BoxFuture,
-    stream::{self, BoxStream},
-};
+use futures::{FutureExt, StreamExt, future::BoxFuture, stream::BoxStream};
 use model::{
-    Code, Draft, Failure, FailureKind, Folder, ImportKind, ImportStep, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text,
-    Trainer, Trust,
+    Code, Draft, Failure, Folder, ImportKind, ImportStep, Imported, Locale, Offer, Part, Ref, Snapshot, SourceId, Step, Text, Trainer,
+    Trust,
 };
 
 use crate::{
@@ -97,9 +93,9 @@ impl model::Imports for Tables {
             .boxed()
     }
 
-    fn delete(&self, id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
-        let (index, id) = (self.index.clone(), id.id().to_owned());
-        async move { unblock(move || index.remove(&id)).await.map_err(|e| crate::failed("table delete", e)) }.boxed()
+    fn delete(&self, offer: &Offer) -> BoxFuture<'static, Result<(), Failure>> {
+        let (index, id, revision) = (self.index.clone(), offer.id.id().to_owned(), offer.revision.clone());
+        async move { unblock(move || index.remove(&id, revision.as_deref())).await.map_err(|e| crate::failed("table delete", e)) }.boxed()
     }
 
     fn trust(&self, id: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {
@@ -120,8 +116,16 @@ impl model::Setup for Tables {
         self.parts().map(Ok).boxed()
     }
 
+    /// CE's own installer; dropped before `Installing`, the download stops.
     fn get(&self, _: &Ref) -> BoxStream<'static, Step> {
-        stream::iter([Step::Done(Err(Failure::new(FailureKind::Unsupported)))]).boxed()
+        let (ce, call) = (self.ce.clone(), self.ce.call());
+        model::channel(|tx| {
+            unblock(move || {
+                let progress = |done, total| tx.unbounded_send(Step::Progress { done, total }).is_ok();
+                let done = ce.get(call, progress, || tx.unbounded_send(Step::Installing).is_ok());
+                let _ = tx.unbounded_send(Step::Done(done.map_err(|e| crate::failed("Cheat Engine setup", e))));
+            })
+        })
     }
 }
 

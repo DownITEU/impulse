@@ -108,12 +108,13 @@ impl Library {
         self.registry.trust(trainer, revision, trusted)
     }
 
-    /// Deletes `trainer` and the copy of its file: every game keeping it lets it go, and what the user kept of it goes.
-    pub fn delete(&mut self, trainer: Ref, cx: &mut Context<Self>) -> Task<Result<(), Failure>> {
-        if self.in_a_run(&trainer) {
+    /// Every game keeping the import lets it go once its file is deleted.
+    pub fn delete(&mut self, offer: &model::Offer, cx: &mut Context<Self>) -> Task<Result<(), Failure>> {
+        if self.in_a_run(&offer.id) {
             return Task::ready(Err(held()));
         }
-        let deleted = self.registry.delete(&trainer);
+        let trainer = offer.id.clone();
+        let deleted = self.registry.delete(offer);
         cx.spawn(async move |library, cx| {
             deleted.await?;
             library

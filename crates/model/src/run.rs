@@ -51,6 +51,12 @@ pub struct Live {
 pub enum Event {
     Log(String),
     Status(String),
+    /// The game's value of the variable `key` names, as the trainer set it by itself. Shown only, never set back; a
+    /// source that pushes these has no `read`.
+    Value {
+        key: String,
+        value: f64,
+    },
     /// Why the run ends by itself, other than the game closing; the last event.
     Failed(Failure),
 }

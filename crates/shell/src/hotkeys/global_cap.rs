@@ -11,7 +11,10 @@ use tweak_ui::{
 };
 
 use super::{Hotkeys, menu::keys_menu};
-use crate::ui::{key, text::t};
+use crate::{
+    settings::Setting,
+    ui::{key, text::t},
+};
 
 pub struct GlobalCap {
     hotkeys: Entity<Hotkeys>,
@@ -103,6 +106,11 @@ pub fn hint(global: Global) -> Message {
         Global::TeleportBack => key::OVERLAY_TELEPORT_BACK_HOTKEY_HINT,
         Global::TrackNext => key::OVERLAY_TRACK_NEXT_HOTKEY_HINT,
     }
+}
+
+/// `global`'s row as Settings' search knows it.
+pub fn setting(global: Global) -> Setting {
+    Setting::new(caption(global), hint(global))
 }
 
 /// A key as a cap prints it; a dash for none.

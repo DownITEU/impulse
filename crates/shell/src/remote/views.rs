@@ -11,7 +11,7 @@ use client::{
     Load,
     api::{self, CheatRow, Collection, Control, Game, PanelScript, RunState, Section, View},
     bindings,
-    trainer::{Line, PINNED, Sheet},
+    trainer::{PINNED, PanelLine as Line, Sheet},
 };
 use gpui_kit::{App, Context, Entity};
 use i18n::{Arg, Key, Language};
@@ -67,6 +67,7 @@ pub struct Shown {
     pub sheet: u32,
     /// When the live run started, in Unix seconds: made once, so the panel's clock never jitters.
     since: Option<u64>,
+    reading: Option<gpui_kit::Subscription>,
 }
 
 impl Shown {
@@ -118,6 +119,11 @@ impl Remote {
                 views.publish(&view);
                 shown.trainer = Some(view);
             }
+        }
+        if dirty.has(Dirty::TRAINER | Dirty::RUN) {
+            let readout = library.read(cx).open_id().and_then(|game| runs.read(cx).readout(game)).cloned();
+            shown.reading = readout
+                .map(|entity| cx.subscribe(&entity, |remote, _, _: &crate::run::ReadingsChanged, cx| remote.touch(Dirty::VALUES, cx)));
         }
         if dirty.has(Dirty::TRAINER | Dirty::VALUES) {
             let view = values(shown.sheet, library, trainers, runs, cx);
@@ -209,8 +215,8 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
             name: cheat.name.clone(),
             description: cheat.description.clone(),
             instructions: cheat.instructions.clone(),
-            pinned: sheet.pinned.contains(&at),
-            pinnable: sheet.pinnable(at),
+            pinned: sheet.pinned.contains(&at) && sheet.panel_pinnable(at),
+            pinnable: sheet.panel_pinnable(at),
             keys: bindings::bound_caps(cheat.kind, &sheet.hotkeys[at]),
             control: Control::of(cheat),
             parent: sheet.parent(at).map(index),
@@ -225,10 +231,10 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
         let line = match line {
             Line::Section { id, first, .. } => {
                 let name = if id == PINNED { t(cx, key::CHEATS_PINNED) } else { section(&sheet.cheats()[first], cx) };
-                sections.push(Section { key: id.to_owned(), name: name.to_string(), pinned: id == PINNED, lines: Vec::new() });
+                sections.push(Section { pinned: id == PINNED, key: id, name: name.to_string(), lines: Vec::new() });
                 continue;
             }
-            Line::Group { id, name, level, .. } => api::Line::Group { key: id.to_owned(), name: name.to_owned(), level: index(level) },
+            Line::Group { id, name, level, .. } => api::Line::Group { key: id, name, level: index(level) },
             Line::Unsupported { id, level, rows, .. } => {
                 let said: Vec<_> =
                     rows.iter().filter_map(|&at| sheet.cheats()[at].shown.unsupported.as_ref()).map(|said| text(cx, said)).collect();
@@ -245,18 +251,38 @@ fn ready<'a>(sheet: &Sheet, collections: impl Iterator<Item = &'a client::profil
 
 /// The open game's values, the run's one-time writes taken and its refusals.
 fn values(sheet: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, runs: &Entity<Runs>, cx: &App) -> View {
-    let Some(game) = listed_open(library.read(cx)).map(|game| &game.id) else {
-        return View::Values { sheet, values: Vec::new(), waits: Vec::new(), sent: Vec::new(), refused: Vec::new() };
+    let open = listed_open(library.read(cx)).and_then(|g| Some((&g.id, trainers.read(cx).sheet(&g.id)?)));
+    let Some((game, open)) = open else {
+        return View::Values {
+            sheet,
+            values: vec![],
+            waits: vec![],
+            sent: vec![],
+            refused: vec![],
+            reported: vec![],
+            can_reset: false,
+            can_collect: false,
+        };
     };
-    let open = trainers.read(cx).sheet(game);
-    let cheats = 0..open.map_or(0, |open| open.cheats().len());
-    let values = open.map(|open| open.values.clone()).unwrap_or_default();
-    let waits = open.map(|open| cheats.clone().map(|at| open.waits(at)).collect()).unwrap_or_default();
-    let sent = open.map(|open| cheats.filter_map(|at| Some((at as u32, open.sent(at)?))).collect()).unwrap_or_default();
+    let readout = runs.read(cx).readout(game).map(|r| r.read(cx));
+    let values = open.values.clone();
+    let mut waits = Vec::with_capacity(values.len());
+    let (mut sent, mut reported) = (Vec::new(), Vec::new());
+    let mut can_collect = false;
+    for at in 0..values.len() {
+        waits.push(open.waits(at));
+        can_collect |= open.is_live(at);
+        if let Some(value) = open.sent(at) {
+            sent.push((at as u32, value));
+        }
+        if let Some(value) = readout.and_then(|r| r.value(at)).and_then(|v| open.reported(at, v)) {
+            reported.push((at as u32, value));
+        }
+    }
     let mut refused: Vec<(u32, String)> =
         (runs.read(cx).refusals(game).into_iter().flatten()).map(|(&at, failure)| (at as u32, why(cx, failure).to_string())).collect();
     refused.sort_unstable_by_key(|(at, _)| *at);
-    View::Values { sheet, values, waits, sent, refused }
+    View::Values { sheet, values, waits, sent, refused, reported, can_reset: can_collect && open.can_reset(), can_collect }
 }
 
 fn run(handles: &mut Handles, runs: &Entity<Runs>, since: &mut Option<u64>, cx: &App) -> View {

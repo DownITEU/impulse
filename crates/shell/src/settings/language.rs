@@ -9,15 +9,14 @@ use tweak_ui::{
     widgets::{Dropdown, MenuEvent, Press, Size, Variant, WithTip, badge, button, tip},
 };
 
-use super::{
-    SettingsView,
-    view::{Menu, row},
-};
+use super::{Setting, SettingsView, setting, view::Menu};
 use crate::ui::{
     key,
     select::select_face,
     text::{t, tf},
 };
+
+pub(super) const LANGUAGE: Setting = Setting::new(key::LANGUAGE, key::LANGUAGE_HINT);
 
 impl SettingsView {
     pub(super) fn language_row(&self, cx: &mut Context<Self>) -> Div {
@@ -69,7 +68,7 @@ impl SettingsView {
             .flex_col()
             .border_b_1()
             .border_color(tk.color.stroke_1)
-            .child(row(t(cx, key::LANGUAGE), t(cx, key::LANGUAGE_HINT), cx).border_b_0().pb(tk.u(1.5)).child(dropdown))
+            .child(setting(&LANGUAGE, cx).border_b_0().pb(tk.u(1.5)).child(dropdown))
             .child(bar)
     }
 }

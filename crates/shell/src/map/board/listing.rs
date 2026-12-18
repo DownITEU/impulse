@@ -24,10 +24,14 @@ pub(super) struct Scope {
 }
 
 impl Board {
-    pub fn set_query(&mut self, query: String, cx: &mut Context<Self>) {
+    pub(in crate::map) fn search(&mut self, query: String) {
         self.query = query;
         self.index();
         self.match_marks();
+    }
+
+    pub fn set_query(&mut self, query: String, cx: &mut Context<Self>) {
+        self.search(query);
         cx.emit(BoardEvent::Filtered);
         cx.notify();
     }
@@ -41,20 +45,28 @@ impl Board {
         self.scope.as_ref().map(|scope| scope.at)
     }
 
-    /// The open group's tally, else the map's.
-    pub fn tally(&self) -> Tally {
-        self.scope().map_or_else(|| self.layers.total(), |at| self.layers.group(at).tally)
+    /// Built-in views replace the filters but keep the search, scope and My pins switch.
+    pub fn available(&self, map: &Map) -> Tally {
+        let marks = self.marks(map);
+        let pins =
+            (0..map.pins.len()).filter(|&i| !self.layers.hides(i) && self.matches(map, i)).map(|i| self.saved.found(&map.pins[i].id));
+        let mine = self.saved.pins().filter(|pin| marks.matches(pin) && marks.enabled(pin)).map(|pin| self.saved.found_mine(pin));
+        pins.chain(mine).fold(Tally::default(), |mut tally, found| {
+            tally.add(found);
+            tally
+        })
     }
 
     pub fn scoped_group(&self) -> Option<&Group> {
         self.scope().map(|at| self.layers.group(at))
     }
 
-    /// Opens a group's list, `None` the tree; the search starts over.
+    /// Drilling into a group narrows the current search without losing it on Back.
     pub fn set_scope(&mut self, at: Option<(usize, usize)>, cx: &mut Context<Self>) {
         self.scope = at.map(|at| Scope { at, id: self.layers.group(at).id.clone() });
         self.packs_only = false;
-        self.set_query(String::new(), cx);
+        cx.emit(BoardEvent::Filtered);
+        cx.notify();
     }
 
     /// FROM PACKS, which goes with its group however the group goes (a reload, another map); ORIGINAL sets it aside.
@@ -89,26 +101,27 @@ impl Board {
             .collect();
     }
 
-    /// Whether pin `index` is in the sidebar's list: the filters, the search and the open group, whether its group
-    /// shows or not; a hidden pin only in its group's list, when a pack hides it; FROM PACKS only those.
-    pub fn listed(&self, map: &Map, index: usize) -> bool {
+    fn matches(&self, map: &Map, index: usize) -> bool {
         let pin = &map.pins[index];
         let seen = match self.layers.hider(index) {
             Hide::No => !self.packs_only(),
             Hide::Packs => self.scope.is_some(),
             Hide::User => false,
         };
-        seen && self.passes(map, index)
-            && self.scope().is_none_or(|scope| pin.group == scope)
+        seen && self.scope().is_none_or(|scope| pin.group == scope)
             && (self.query.is_empty() || self.haystacks[index].contains(&self.query))
     }
 
-    /// Whether pin `index` shows on the map: what the sidebar lists and nothing hides, of the shown groups unless a
-    /// search runs.
+    /// A group can be inspected even when switched off, including pins hidden by its packs.
+    pub fn listed(&self, map: &Map, index: usize) -> bool {
+        if self.scope.is_some() { self.matches(map, index) && self.passes(map, index) } else { self.shows(map, index) }
+    }
+
     pub fn shows(&self, map: &Map, index: usize) -> bool {
         !self.layers.hides(index)
-            && self.listed(map, index)
-            && (self.searching() || !self.saved.view().hides(&self.layers.group(map.pins[index].group).id))
+            && self.matches(map, index)
+            && self.passes(map, index)
+            && !self.saved.view().hides(&self.layers.group(map.pins[index].group).id)
     }
 
     /// What tells which of the user's pins are listed and shown.
@@ -139,23 +152,6 @@ impl Board {
         let matched =
             if query.is_empty() { FxHashSet::default() } else { self.saved.pins().filter(finds).map(|pin| pin.id.clone()).collect() };
         self.matched = Rc::new(matched);
-    }
-
-    /// The places the groups `within` takes count, by place: what a group's or a category's MARK ALL AS FOUND marks.
-    pub fn places_in(&self, map: &Map, within: impl Fn((usize, usize)) -> bool) -> Vec<Place> {
-        let mut places: Vec<Place> =
-            (0..map.pins.len()).filter(|&index| self.layers.counts(index) && within(map.pins[index].group)).map(Place::Map).collect();
-        let mine = self.saved.pins().filter(|pin| self.layers.group_of(pin).is_some_and(&within));
-        places.extend(mine.map(|pin| Place::Mine(pin.id.clone())));
-        places
-    }
-
-    /// How many places show: the map's and the user's in groups, or any a search finds.
-    pub fn shown_places(&self, map: &Map) -> usize {
-        let marks = self.marks(map);
-        let counts = |pin: &&UserPin| marks.matched.is_some() || self.layers.group_of(pin).is_some();
-        let mine = self.saved.pins().filter(counts).filter(|pin| marks.shows(pin)).count();
-        (0..map.pins.len()).filter(|&index| self.shows(map, index)).count() + mine
     }
 
     /// The filters; TELEPORTABLE ONLY counts where the trainer teleports.
@@ -198,26 +194,28 @@ pub struct Marks {
 }
 
 impl Marks {
-    /// In the sidebar's list as the map's are (`Board::listed`): by the filters, the search and the open group, whether
-    /// its group shows or not; one of no group only in a search; FROM PACKS a pack's only.
-    pub fn listed(&self, pin: &UserPin) -> bool {
-        let at = self.layers.group_of(pin);
-        let found = self.saved.found_mine(pin);
-        (at.is_some() || self.matched.is_some())
-            && (!self.packs_only || pack_of(&pin.id).is_some())
-            && !filtered(self.saved.view(), found, pin.position.is_some(), self.teleports)
-            && self.scope.is_none_or(|scope| Some(scope) == at)
+    fn matches(&self, pin: &UserPin) -> bool {
+        (!self.packs_only || pack_of(&pin.id).is_some())
+            && self.scope.is_none_or(|scope| Some(scope) == self.layers.group_of(pin))
             && self.matched.as_ref().is_none_or(|matched| matched.contains(&pin.id))
     }
 
-    /// On the map: what a search or an open group lists; else one of My map's of no group while MY PINS shows, a
-    /// pack's while its pack is on, one in a group as the map's (`Board::shows`).
+    fn enabled(&self, pin: &UserPin) -> bool {
+        self.saved.view().pins_shown() || pack_of(&pin.id).is_some() || self.layers.group_of(pin).is_some()
+    }
+
+    fn passes(&self, pin: &UserPin) -> bool {
+        self.matches(pin) && !filtered(self.saved.view(), self.saved.found_mine(pin), pin.position.is_some(), self.teleports)
+    }
+
+    pub fn listed(&self, pin: &UserPin) -> bool {
+        if self.scope.is_some() { self.passes(pin) } else { self.shows(pin) }
+    }
+
     pub fn shows(&self, pin: &UserPin) -> bool {
-        match self.layers.group_of(pin) {
-            _ if self.matched.is_some() => self.listed(pin),
-            None => self.scope.is_none() && (pack_of(&pin.id).is_some() || self.saved.view().pins_shown()),
-            Some(at) => self.listed(pin) && !self.saved.view().hides(&self.layers.group(at).id),
-        }
+        self.passes(pin)
+            && self.enabled(pin)
+            && self.layers.group_of(pin).is_none_or(|at| !self.saved.view().hides(&self.layers.group(at).id))
     }
 
     /// As drawn, bottom to top: the oldest first, the open one last, which shows whatever hides the rest.

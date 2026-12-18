@@ -8,9 +8,11 @@ use model::Ref;
 use super::{Maps, MapsEvent};
 
 impl Maps {
-    /// Whether a board shows map `id` now, or a live trainer's minimap does: its data is not deleted under it.
-    pub fn in_use(&self, id: &Ref, cx: &App) -> bool {
-        self.board.read(cx).on_screen(id) || self.live.is_some() && self.live_map.read(cx).board.read(cx).id() == Some(id)
+    /// Map data on screen or in a live minimap cannot be deleted.
+    pub fn in_use<'a>(&self, cx: &'a App) -> [Option<&'a Ref>; 2] {
+        let board = self.board.read(cx);
+        let live = self.live.as_ref().and_then(|_| self.live_map.read(cx).board.read(cx).id());
+        [board.id().filter(|_| board.is_open()), live]
     }
 
     /// DELETE: map `id`'s data goes from this PC, as tombstones a later sync carries. A board still holding the map
@@ -27,7 +29,7 @@ impl Maps {
             };
             // The worker starts in the update that checks the map, so no board takes it in between.
             let Ok(Some(work)) = maps.update(cx, |maps, cx| {
-                if maps.in_use(&id, cx) {
+                if maps.in_use(cx).contains(&Some(&id)) {
                     return None;
                 }
                 if maps.board.read(cx).id() == Some(&id) {

@@ -6,6 +6,7 @@ import type { Game } from '@/api';
 import { useT } from '@/i18n/texts';
 import type { Run } from '@/session/state';
 import { send } from '@/session/store';
+import WindowList from '@/shared/WindowList.vue';
 
 import { arranged } from '../model/games';
 import GameRow from './GameRow.vue';
@@ -18,14 +19,21 @@ const emit = defineEmits<{ opened: [] }>();
 const t = useT();
 const query = ref('');
 const trimmed = computed(() => query.value.trim());
-const groups = computed(() => {
+type Item = { key: string; game: Game } | { key: string; title: string };
+const items = computed(() => {
     const { playing, favorites, all } = arranged(props.games, trimmed.value);
-    return [
-        { name: t('panel-library-playing'), games: playing },
-        { name: t('panel-library-favorites'), games: favorites },
-        { name: t('panel-library-all'), games: all },
-    ].filter((group) => group.games.length > 0);
+    const rows: Item[] = [];
+    function group(id: string, title: string, games: Game[]) {
+        if (!games.length) return;
+        rows.push({ key: id, title });
+        for (const game of games) rows.push({ key: `${id}:${game.game}`, game });
+    }
+    group('playing', t('panel-library-playing'), playing);
+    group('favorites', t('panel-library-favorites'), favorites);
+    group('all', t('panel-library-all'), all);
+    return rows;
 });
+const canFocus = (item: Item) => props.online && 'game' in item;
 
 function open(game: Game): void {
     send({ type: 'open', game: game.game });
@@ -46,19 +54,17 @@ function open(game: Game): void {
         </TwInput>
     </div>
     <TwEmpty v-if="games.length === 0" :title="t('panel-library-empty')" />
-    <TwEmpty v-else-if="groups.length === 0" :title="t('panel-library-no-match', { query: trimmed })" />
-    <section v-for="group in groups" :key="group.name">
-        <TwEyebrow class="block px-u-4 pt-u-4 pb-u-1.5">{{ group.name }}</TwEyebrow>
-        <ul class="flex flex-col" :class="!compact && 'divide-y divide-stroke-1 border-t border-stroke-1'">
-            <GameRow
-                v-for="game in group.games"
-                :key="game.game"
-                :game
-                :run
-                :query="trimmed"
-                :online
-                :compact
-                @open="open(game)" />
-        </ul>
-    </section>
+    <TwEmpty v-else-if="items.length === 0" :title="t('panel-library-no-match', { query: trimmed })" />
+    <WindowList v-else v-slot="{ item }" :items :estimate="compact ? 44 : 66" :can-focus="canFocus" recycle>
+        <TwEyebrow v-if="'title' in item" class="block px-u-4 pt-u-4 pb-u-1.5">{{ item.title }}</TwEyebrow>
+        <GameRow
+            v-else
+            :game="item.game"
+            :run
+            :query="trimmed"
+            :online
+            :compact
+            :class="!compact && 'border-t border-stroke-1'"
+            @open="open(item.game)" />
+    </WindowList>
 </template>

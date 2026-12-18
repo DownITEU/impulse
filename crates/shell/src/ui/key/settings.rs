@@ -3,6 +3,8 @@
 use i18n::Key;
 
 pub const SETTINGS: Key = Key("settings");
+pub const SETTINGS_FIND: Key = Key("settings-find");
+pub const SETTINGS_FIND_NONE: Key = Key("settings-find-none");
 pub const SETTINGS_APPEARANCE: Key = Key("settings-appearance");
 pub const SETTINGS_SOURCES: Key = Key("settings-sources");
 pub const SOURCES_ENGINES: Key = Key("sources-engines");
@@ -25,6 +27,8 @@ pub const SOUNDS_BUTTON: Key = Key("sounds-button");
 pub const SOUNDS_BUTTON_HINT: Key = Key("sounds-button-hint");
 pub const SOUNDS_SELECTION: Key = Key("sounds-selection");
 pub const SOUNDS_SELECTION_HINT: Key = Key("sounds-selection-hint");
+pub const SOUNDS_REJECTED: Key = Key("sounds-rejected");
+pub const SOUNDS_REJECTED_HINT: Key = Key("sounds-rejected-hint");
 pub const SOUNDS_LISTEN: Key = Key("sounds-listen");
 pub const SOUNDS_CHOOSE: Key = Key("sounds-choose");
 pub const SOUNDS_RESET: Key = Key("sounds-reset");

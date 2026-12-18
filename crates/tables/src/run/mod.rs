@@ -25,7 +25,6 @@ use model::{Attach, Event, Failure, FailureKind, Live, Process};
 use crate::{
     cheat_engine::CheatEngine,
     engine::{Engine, Write},
-    failed,
     index::Index,
     mapping::Binding,
     table::{self, ForCe},
@@ -59,7 +58,7 @@ impl model::Runner for Runner {
                 let table = table::for_ce(&index.text(&revision)?).context(Failure::new(FailureKind::TrainerFailed))?;
                 anyhow::Ok((folder, table))
             });
-            let (folder, table) = prepared.await.map_err(|e| failed("table run", e))?;
+            let (folder, table) = prepared.await.context("table run")?;
             Ok(Box::new(Prepared { folder, table, bindings }) as Box<dyn Attach>)
         }
         .boxed()
@@ -75,7 +74,7 @@ struct Prepared {
 impl Attach for Prepared {
     fn attach(self: Box<Self>, process: Process, _: Option<u32>) -> BoxFuture<'static, Answer<Live>> {
         async move {
-            let (session, events) = self.run(process).await.map_err(|e| failed("table run", e))?;
+            let (session, events) = self.run(process).await.context("table run")?;
             Ok(Live { session: Box::new(session), events })
         }
         .boxed()
@@ -85,7 +84,7 @@ impl Attach for Prepared {
 impl Prepared {
     /// The events end with the game, or fail with CE.
     async fn run(self, game: Process) -> Result<(Session, BoxStream<'static, Event>)> {
-        let engine = Engine::start(&self.folder).await.context(Failure::new(FailureKind::LoadFailed))?;
+        let engine = Engine::start(&self.folder, Some(&game)).await.context(Failure::new(FailureKind::LoadFailed))?;
         engine.open(game.pid).await.context(Failure::new(FailureKind::LoadFailed))?;
         let found = game.clone();
         if !unblock(move || running(&found)).await {
@@ -96,10 +95,17 @@ impl Prepared {
         let (ce, watched) = (engine.pid(), game.clone());
         let exit = unblock(move || agent::exit(&[watched, agent::of(ce).context("Cheat Engine is gone")?])).await?;
         let ending = Arc::<AtomicBool>::default();
-        let session = Session { engine: Arc::new(engine), bindings: self.bindings, game: game.clone(), ending: ending.clone() };
+        let engine = Arc::new(engine);
+        // Weak: the events must not keep CE alive past the session.
+        let weak = Arc::downgrade(&engine);
+        let session = Session { engine, bindings: self.bindings, game: game.clone(), ending: ending.clone() };
         let events = stream::once(exit).filter_map(move |gone| {
             let failed = gone != game && !ending.load(Ordering::SeqCst);
-            future::ready(failed.then(|| Event::Failed(Failure::new(FailureKind::TrainerFailed).saying(text(CE_CLOSED)))))
+            future::ready(failed.then(|| {
+                let code = weak.upgrade().and_then(|engine| engine.exit_code());
+                let detail = code.map_or_else(|| "Cheat Engine exited".into(), |code| format!("Cheat Engine exited with code {code:#x}"));
+                Event::Failed(Failure { detail, ..Failure::new(FailureKind::TrainerFailed).saying(text(CE_CLOSED)) })
+            }))
         });
         Ok((session, events.boxed()))
     }

@@ -114,21 +114,35 @@ impl Catalog {
     /// the next), else its key.
     pub fn text(&self, domain: &str, key: &str, args: &[(&str, Arg)]) -> String {
         let args: Option<FluentArgs> = (!args.is_empty()).then(|| args.iter().map(|(name, arg)| (*name, value(arg))).collect());
-        let bundles = if self.core.iter().any(|core| core == domain) {
-            &self.stack[..]
-        } else {
-            self.domains.iter().find(|(name, _)| name == domain).map_or(&[][..], |(_, bundles)| bundles)
-        };
-        for bundle in bundles {
-            let Some(pattern) = bundle.get_message(key).and_then(|message| message.value()) else { continue };
-            let mut errors = Vec::new();
-            let text = bundle.format_pattern(pattern, args.as_ref(), &mut errors);
-            if errors.is_empty() {
-                return text.into_owned();
-            }
-        }
-        key.to_owned()
+        formatted(self.layers(domain), key, args.as_ref()).unwrap_or_else(|| key.to_owned())
     }
+
+    /// A domain's message as shipped in English, for a search to find it by in any language: `None` while English is the
+    /// language, and for a domain with no English (a plugin's may have none).
+    pub fn english(&self, domain: &str, key: &str) -> Option<String> {
+        let english = Language::english().tag;
+        let last = self.layers(domain).last().filter(|layer| layer.locales.first().is_some_and(|id| id.language.as_str() == english))?;
+        (self.language.tag != english).then(|| formatted(std::slice::from_ref(last), key, None))?
+    }
+
+    /// A domain's bundles, the language's first and English last.
+    fn layers(&self, domain: &str) -> &[Bundle] {
+        if self.core.iter().any(|core| core == domain) {
+            &self.stack
+        } else {
+            self.domains.iter().find(|(name, _)| name == domain).map_or(&[], |(_, bundles)| bundles)
+        }
+    }
+}
+
+/// The message from the first bundle that formats it whole.
+fn formatted(bundles: &[Bundle], key: &str, args: Option<&FluentArgs>) -> Option<String> {
+    bundles.iter().find_map(|bundle| {
+        let pattern = bundle.get_message(key)?.value()?;
+        let mut errors = Vec::new();
+        let text = bundle.format_pattern(pattern, args, &mut errors);
+        errors.is_empty().then(|| text.into_owned())
+    })
 }
 
 fn value<'a>(arg: &Arg<'a>) -> FluentValue<'a> {

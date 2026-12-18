@@ -20,25 +20,30 @@ use crate::{
 };
 
 impl Sidebar {
-    pub(super) fn tree(&mut self, map: &Map, board: &Board, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn tree(&self, map: &std::rc::Rc<Map>, board: &Board, sections: &super::Results, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut rows = Vec::new();
-        rows.extend(self.marks_section(board, window, cx));
-        rows.extend(self.packs_section(board, window, cx));
-        rows.extend(self.hidden_section(map, board, cx));
-        rows.extend(self.regions(map, board, cx));
-        // The map's and the packs', then MY MAP's under its heading.
+        rows.extend(self.marks_section(board, sections, cx));
+        rows.extend(self.packs_section(board, sections, cx));
+        if self.manage || !sections.filtered {
+            rows.extend(self.hidden_section(map, board, sections, cx));
+            rows.extend(self.regions(map, board, cx));
+        }
         let categories = &board.layers.categories;
         let mine = |index: &usize| categories[*index].id.mine().is_some();
-        for index in (0..categories.len()).filter(|index| !mine(index)) {
-            rows.extend(self.category(board, index, window, cx));
+        let visible = (0..categories.len()).filter(|&index| self.manage || !sections.categories[index].visible.is_empty());
+        for index in visible.clone().filter(|index| !mine(index)) {
+            rows.extend(self.category(board, index, sections, cx));
         }
-        let mut own = (0..categories.len()).filter(mine).peekable();
+        let mut own = visible.filter(mine).peekable();
         if own.peek().is_some() {
             let tk = tokens(cx);
             rows.push(eyebrow(t(cx, key::MAP_MY_MAP), cx).px(tk.u(3.5)).pt(tk.u(3.)).pb(tk.u(1.)).into_any_element());
         }
         for index in own {
-            rows.extend(self.category(board, index, window, cx));
+            rows.extend(self.category(board, index, sections, cx));
+        }
+        if rows.is_empty() {
+            rows.push(super::empty(board, cx));
         }
         rows
     }
@@ -99,18 +104,29 @@ impl Sidebar {
         rows
     }
 
-    fn category(&mut self, board: &Board, index: usize, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn category(&self, board: &Board, index: usize, results: &super::Results, cx: &Context<Self>) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let category = &board.layers.categories[index];
-        let ids: Vec<Link> = category.groups.iter().map(|group| group.id.clone()).collect();
-        let shown = ids.iter().filter(|id| !board.saved.view().hides(id)).count();
-        let check = tri(shown, ids.len());
+        let matched = &results.categories[index];
+        let check = matched.check;
         let fold = fold(index, &category.id);
         let open = !self.folded.contains(&fold);
+        let key = gpui_kit::hash(&fold);
+        let layers = board.layers.clone();
         let mark =
-            checkbox(("map-category-check", index), category.name.clone(), check, cx).on_press(cx.listener(move |sidebar, _, _, cx| {
-                let hide = |view: &mut View| ids.iter().for_each(|id| view.hide(id, check == Check::On));
-                sidebar.board.update(cx, |board, cx| board.filter(hide, cx));
+            checkbox(("map-category-check", key), category.name.clone(), check, cx).on_press(cx.listener(move |sidebar, _, _, cx| {
+                sidebar.board.update(cx, |board, cx| {
+                    if std::rc::Rc::ptr_eq(&board.layers, &layers) {
+                        board.filter(
+                            |view| {
+                                for group in &layers.categories[index].groups {
+                                    view.hide(&group.id, check == Check::On);
+                                }
+                            },
+                            cx,
+                        );
+                    }
+                });
             }));
         let folded = fold.clone();
         // A pack's own: its badge and NEW.
@@ -118,14 +134,13 @@ impl Sidebar {
             category.id.pack().and_then(|pack| board.saved.pack(pack)).map(|pack| {
                 h_flex().gap(tk.u(1.)).child(pack_badge(pack)).child(badge(t(cx, key::MAP_NEW), Role::Accent)).into_any_element()
             });
-        let diff = category.groups.iter().map(|group| &group.diff).sum();
-        let count = note(tally(category.groups.iter().map(|group| &group.tally).sum()), cx);
+        let count = note(tally(matched.count), cx);
         let header = section(
-            ("map-category", index),
+            ("map-category", key),
             open,
             badge,
             category.name.clone(),
-            h_flex().gap(tk.u(2.)).child(changed(diff, cx)).child(count),
+            h_flex().gap(tk.u(2.)).when(self.manage || !results.filtered, |row| row.child(changed(matched.diff, cx))).child(count),
             Some(mark),
             cx.listener(move |sidebar, _, _, cx| {
                 if !sidebar.folded.remove(&folded) {
@@ -138,18 +153,20 @@ impl Sidebar {
         .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Category(fold), cx));
         let mut rows = vec![header.into_any_element()];
         if open {
-            let cells: Vec<_> = (0..category.groups.len()).map(|group| self.group_cell(board, (index, group), window, cx)).collect();
-            rows.push(
-                div()
-                    .id(("map-groups", index))
-                    .grid()
-                    .grid_cols(2)
-                    .gap_x(tk.u(1.))
-                    .px(tk.u(2.5))
-                    .pb(tk.u(1.5))
-                    .children(cells)
-                    .into_any_element(),
-            );
+            let visible = (!self.manage).then(|| matched.visible.clone());
+            let count = visible.as_ref().map_or(category.groups.len(), |slots| slots.len());
+            let slot = move |i: usize| visible.as_ref().map_or(i, |slots| slots[i]);
+            let first = slot.clone();
+            let layers = board.layers.clone();
+            let pair = move |i: usize, _: &App| ("map-pair", gpui_kit::hash(&layers.group((index, first(2 * i))).id)).into();
+            let row = cx.processor(move |sidebar, i: usize, window, cx| {
+                let board = sidebar.board.clone();
+                let board = board.read(cx);
+                let cells = (2 * i..(2 * i + 2).min(count)).map(|i| sidebar.group_cell(board, (index, slot(i)), window, cx));
+                div().grid().grid_cols(2).gap_x(tokens(cx).u(1.)).children(cells)
+            });
+            let grid = tweak_ui::widgets::rows().flush().uniform(("map-groups", key), count.div_ceil(2), px(32.), pair, row);
+            rows.push(div().px(tk.u(2.5)).pb(tk.u(1.5)).child(grid).into_any_element());
         }
         rows
     }
@@ -159,25 +176,32 @@ impl Sidebar {
     fn group_cell(&mut self, board: &Board, at: (usize, usize), window: &Window, cx: &Context<Self>) -> AnyElement {
         let tk = tokens(cx);
         let group = board.layers.group(at);
+        let Some(results) = &self.results else { return div().into_any_element() };
         let shown = !board.saved.view().hides(&group.id);
         let color = if shown { legible(group.color, cx) } else { tk.color.text_4 };
         let glyph = self.images.glyph(board.icon(group.face.as_ref(), cx), color, ICON, window, cx);
         let dim = if shown { tk.color.text_3 } else { tk.color.text_4 };
-        let row = list_row(("map-group", at.1), false, cx)
+        let id = group.id.clone();
+        let key = gpui_kit::hash(&id);
+        let row = list_row(("map-group", key), false, cx)
             .h(px(32.))
             .px(tk.u(1.5))
             .gap(tk.u(1.5))
             .text_color(if shown { tk.color.text_2 } else { tk.color.text_4 })
             .child(glyph)
-            .child(clipped(("map-group-name", at.0 * 1000 + at.1), Text::Name, group.name.clone()).flex_1().min_w_0())
+            .child(clipped(("map-group-name", key), Text::Name, group.name.clone()).flex_1().min_w_0())
             .when(!shown, |row| row.child(icon(Icon::EyeOff.path(), 12., dim)))
             .when(group.mine, |row| row.child(mine_dot(cx)))
             .when_some(group.id.pack().and_then(|pack| board.saved.pack(pack)), |row, pack| row.child(pack_badge(pack)))
-            .child(changed(group.diff, cx))
-            .child(text(Text::Meta, tally(group.tally), cx).text_color(dim))
+            .when(self.manage || !results.filtered, |row| row.child(changed(group.diff, cx)))
+            .child(text(Text::Meta, tally(results.groups[at.0][at.1]), cx).text_color(dim))
             .child(icon(Icon::ChevronRight.path(), 9., dim));
         control(row, Aria::Button, group.name.clone(), cx)
-            .on_press(cx.listener(move |sidebar, _, window, cx| sidebar.open_group(Some(at), window, cx)))
+            .on_press(cx.listener(move |sidebar, _, window, cx| {
+                if let Some(at) = sidebar.board.read(cx).layers.at(&id) {
+                    sidebar.open_group(Some(at), window, cx);
+                }
+            }))
             .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Group(group.id.clone()), cx))
             .into_any_element()
     }

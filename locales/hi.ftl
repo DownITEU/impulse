@@ -336,7 +336,18 @@ drop-refused = एक फ़ाइल छोड़ें: { $types }
 cheats-failed-tag = [ डेटा नहीं ]
 cheats-failed = चीट सूची डाउनलोड नहीं हुई
 cheats-failed-body = यह डाउनलोड नहीं हो सकी: { $why }। जब आप गेम खोलेंगे, Impulse फिर कोशिश करेगा।
+# outdated, English now: Search mods, paths or hotkeys
 cheats-filter = मॉड खोजने के लिए टाइप करें
+# cheats-all = All
+# cheats-layout = Display
+# cheats-auto = Auto
+# cheats-list = List
+# cheats-grid = Table
+# cheats-collection = Collection
+# cheats-toggle = Toggle
+# cheats-reveal = Show in context
+# cheats-match = { $name } { $count }
+# cheats-state = Value / state
 cheats-filter-key = Ctrl F
 cheats-pinned = पिन किए गए
 cheats-kept = पहली बार डाउनलोड के बाद यह डिस्क पर सेव रहती है।
@@ -361,6 +372,8 @@ cheats-clashes = { $count ->
 cheats-all-hidden = सभी कैटेगरी छिपी हुई हैं
 cheats-no-visible-match = दिखने वाली कैटेगरी में कोई मिलान नहीं
 cheats-no-match = फ़िल्टर से कोई मॉड मेल नहीं खाता
+# cheats-no-pinned = No pinned mods match
+# cheats-no-active = No active mods match
 cheats-updated = गेम अपडेट हुआ
 cheats-updated-body = यह बिल्ड ट्रेनर के सपोर्ट वाले वर्शन से नया है। ट्रेनर अपडेट होने तक हो सकता है मॉड काम न करें।
 cheats-refused = { $count ->
@@ -371,6 +384,9 @@ cheats-refused-body = इस सेशन के लिए इन्हें �
 cheats-refused-show = उन्हें दिखाएँ
 cheats-refused-all = सभी दिखाएँ
 cheats-set = सेट करें
+# cheats-add = Add
+# cheats-apply = Apply
+# cheats-choose = Choose…
 cheats-set-done = ठीक
 cheats-send = भेजें
 cheats-sent = भेजा गया
@@ -437,6 +453,9 @@ hotkeys-works-in-hint = गेम में: केवल तभी जब ग�
 hotkeys-bind-hint = Esc रद्द · Bksp डिफ़ॉल्ट · Del हटाएँ
 hotkeys-bind-hint-required = Esc रद्द · Bksp डिफ़ॉल्ट
 hotkeys-clash-tip = इससे यह भी चलता है: { $names } · ठीक करने के लिए राइट-क्लिक करें
+# hotkeys-conflict = Hotkeys: conflict
+# hotkeys-special = Hotkeys: block or hold enabled
+# hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled
 hotkeys-menu = हॉटकी
 hotkeys-change = कुंजियाँ बदलें
 hotkeys-unset = हटाएँ
@@ -457,6 +476,13 @@ hotkeys-reset-app = ऐप हॉटकी रीसेट करें
 hotkeys-reset-app-ask = ऐप की हर हॉटकी अपने डिफ़ॉल्ट पर लौट जाएगी।
 hotkeys-unset-app = ऐप हॉटकी हटाएँ
 hotkeys-unset-app-ask = ओवरले की कुंजी के अलावा ऐप की कोई भी हॉटकी सेट नहीं रहेगी।
+# hotkeys-button = Hotkeys
+# hotkeys-set-to = Set to { $value }
+# hotkeys-toggle-values = Toggle { $first } ↔ { $second }
+# hotkeys-second-value = Second value
+# hotkeys-add-value = Add value key
+# hotkeys-remove = Remove
+# hotkeys-bind-hint-value = Esc cancel · Del unset
 
 ## Trainer
 
@@ -573,6 +599,12 @@ map-found-percent = · { $percent }%
 map-mark-found = मिला हुआ चिह्नित करें
 map-mark-all-found = सभी को मिला हुआ चिह्नित करें
 map-clear-found = मिले हुए हटाएँ
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = नहीं मिला
 map-back = सभी समूहों पर वापस
 map-on-map = मैप पर
@@ -623,16 +655,22 @@ map-my-icon = मेरा आइकन
 map-regions = क्षेत्र
 map-layer-regions = क्षेत्र
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $count ->
     [1] { $places } जगह
    *[other] { $places } जगहें
 }
 map-no-matches = कुछ मेल नहीं खाया। कोई समूह या छोटा शब्द आज़माएँ।
+# map-empty-view = No places match this view.
 map-show-more = { $count } और दिखाएँ
 map-nearby = आस-पास
 map-copy = कॉपी करें
 map-copied = कॉपी हो गया
 map-hide-group = मैप पर सभी { $group } छिपाएँ
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = इसकी सूची में 'मैप पर' से इसे वापस लाएँ
 map-this-pin = यह पिन
 map-pin-hide = यह पिन छिपाएँ
@@ -899,6 +937,8 @@ overlay-exclusive-ask-hint = एक्सक्लूसिव फ़ुलस�
 ## Settings
 
 settings = सेटिंग
+# settings-find = Search settings
+# settings-find-none = No setting matches
 settings-appearance = दिखावट
 settings-sources = सोर्स
 settings-overlay = ओवरले
@@ -966,6 +1006,8 @@ sounds-button = बटन
 sounds-button-hint = बटन मॉड लागू होने पर एक क्लिक
 sounds-selection = विकल्प
 sounds-selection-hint = दूसरा विकल्प चुनने पर एक धुन
+# sounds-rejected = Mod not applied
+# sounds-rejected-hint = a tone when the trainer refuses a change
 sounds-listen = सुनें
 sounds-choose = इसके बजाय चलाने के लिए कोई WAV फ़ाइल चुनें
 sounds-reset = पहले वाली बिल्ट-इन आवाज़ पर लौटें
@@ -1027,6 +1069,8 @@ look-motion-hint = इंटरफ़ेस का कितना हिस्�
 look-motion-none = कुछ नहीं
 look-motion-reduced = कम
 look-motion-full = पूरा
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = थीम
 look-layout = लेआउट
 look-color = रंग
@@ -1304,7 +1348,9 @@ tour-onboarding-search-own = यहाँ अपने गेम खोजें
 tour-onboarding-add = सूची में कोई गेम नहीं दिख रहा? उसकी .exe फ़ाइल से यहाँ जोड़ें।
 tour-onboarding-links = खबरों से जुड़े रहने के लिए हमारे Discord से जुड़ें, GitHub पर बग रिपोर्ट करें, या स्पॉन्सर बनकर Impulse को सपोर्ट करें।
 tour-onboarding-log = कुछ गड़बड़ हो गई? यहाँ मौजूद लॉग बताता है क्यों। समस्या दर्ज करते समय कृपया इसे साथ जोड़ें।
+# outdated, English now: Click a keycap to bind it. The keyboard icon opens more bindings.
 tour-onboarding-hotkey = कोई दूसरी कुंजी पसंद है? किसी मॉड की हॉटकी पर क्लिक करें, फिर अपनी मनचाही कुंजियाँ दबाएँ।
+# outdated, English now: Hotkeys work while a game runs. Right-click a keycap for options.
 tour-onboarding-hotkeys = गेम चलने के दौरान हॉटकी काम करती हैं। इसे बदलने के लिए, कोई गेम खोलें और मॉड की हॉटकी पर क्लिक करें।
 tour-onboarding-settings = ओवरले, हॉटकी, आवाज़ें, भाषा और Impulse का रूप सेट करने के लिए सेटिंग खोलें।
 tour-onboarding-remote = अपने फ़ोन से, या Steam ओवरले के वेब ब्राउज़र से अपने मॉड कंट्रोल करें।
@@ -1340,6 +1386,7 @@ wand-store-trainer-files-hint = CDN से ट्रेनर DLL
 wand-store-browser = ब्राउज़र
 wand-store-browser-hint = WebView2 कैश
 wand-engine = Wand ट्रेनर
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Wand के कैटलॉग के ट्रेनर, जो Wand के रनटाइम से चलते हैं। इसके लिए आपका Wand अकाउंट और इसके कॉम्पोनेंट चाहिए।
 wand-engine-tag = Wand
 wand-engine-about = हज़ारों गेम के लिए Wand कैटलॉग के ट्रेनर, जिनमें रिलीज़ नोट, आपके गेम बिल्ड की जाँच, आपकी लोकेशन वाले मैप और इन-गेम ओवरले शामिल हैं।
@@ -1368,9 +1415,13 @@ tables-folder = Cheat Engine फ़ोल्डर
 tables-folder-hint = जहाँ से चीट टेबल के लिए Cheat Engine कॉपी किया जाता है
 tables-folder-empty = इस फ़ोल्डर में कोई Cheat Engine नहीं है
 tables-folder-ours = यह Impulse की अपनी कॉपी है, मूल Cheat Engine इंस्टॉलेशन चुनें
+tables-folder-old = Cheat Engine { $version } बहुत पुराना है, टेबल के लिए { $oldest } या नया चाहिए
 tables-part-about = चीट टेबल चलाता है, लगभग 90 MB
 tables-part-site = इसे इसके निर्माता की साइट से डाउनलोड करें
 tables-read-failed = Cheat Engine इस टेबल को पढ़ नहीं सका
+tables-start-failed = Cheat Engine शुरू नहीं हुआ
+tables-get-changed = डाउनलोड किया गया इंस्टॉलर वह Cheat Engine इंस्टॉलर नहीं है जिसे Impulse जानता है
+tables-get-unfinished = Cheat Engine इंस्टॉलर पूरा नहीं हुआ
 tables-not-a-table = Cheat Engine टेबल नहीं है
 tables-step-checked = फ़ाइल जाँची गई
 tables-step-checked-detail = Cheat Engine टेबल, { $count } रिकॉर्ड
@@ -1507,6 +1558,7 @@ panel-cheat-waits = पहले { $name } चालू करें
 panel-cheat-unsupported = सपोर्ट नहीं है
 panel-cheat-refused = लागू नहीं हुआ
 panel-cheat-sent = { $value } भेजा गया
+# panel-cheat-game = Game { $value }
 panel-actions-reset = रीसेट करें
 panel-actions-collect = कलेक्शन
 panel-actions-forget = कलेक्शन { $name } हटाएँ
@@ -1524,6 +1576,8 @@ panel-collect-name = नाम
 panel-collect-save = सेव करें
 panel-control-press = चलाएँ
 panel-control-apply = लागू करें
+# panel-control-add = Add
+# panel-control-choose = Choose…
 panel-control-send = भेजें
 panel-control-value-placeholder = मान
 panel-control-staged = लागू नहीं हुआ

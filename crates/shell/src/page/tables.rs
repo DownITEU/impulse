@@ -1,7 +1,7 @@
 //! An importing engine's line under the game's name: its tables as a select (the one in use checked, each removable,
 //! then the import and the list of all), what the one in use counts and whose it is.
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 use client::library::{Choice, Game};
 use gpui_kit::{
@@ -32,7 +32,7 @@ pub struct TableSelect {
     trainers: Entity<Trainers>,
     runs: Entity<Runs>,
     open_sources: OpenSources,
-    open: bool,
+    open: Option<(Arc<Game>, Rc<[SharedString]>)>,
 }
 
 impl TableSelect {
@@ -46,33 +46,45 @@ impl TableSelect {
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
-        Self { library, trainers, runs, open_sources, open: false }
+        Self { library, trainers, runs, open_sources, open: None }
     }
 
-    /// The select of `game`'s `tables`, the first in use when `current`, with the import and the list of all after them.
-    fn select(&self, game: &Game, tables: Vec<Choice>, current: bool, cx: &Context<Self>) -> Option<AnyElement> {
+    fn available(&self, game: &Arc<Game>, cx: &App) -> bool {
+        self.library.read(cx).opened().is_some_and(|open| Arc::ptr_eq(open, game)) && !self.runs.read(cx).holds(&game.id)
+    }
+
+    fn select(&self, game: &Arc<Game>, current: Option<&Choice>, cx: &Context<Self>) -> Option<AnyElement> {
         let tk = tokens(cx);
         let source = game.engine.as_ref().and_then(|engine| self.library.read(cx).import_kind(engine)).map(|(source, _)| source.clone())?;
-        let count = tables.len();
-        let shown = match tables.first().filter(|_| current) {
+        let count = game.active_tab().map_or(0, |tab| tab.kept.len() + usize::from(current.is_some()));
+        let shown = match current {
             Some(table) => SharedString::from(table.name.as_ref()),
             None => t(cx, key::PAGE_TABLE_NONE),
         };
-        let face = h_flex().gap(tk.u(1.5)).child(icon(Icon::FileImport.path(), 13., tk.color.text_2)).child(shown);
+        let face = h_flex().gap(tk.u(1.5)).child(icon(Icon::FileImport.path(), 13., tk.color.text_2)).child(shown.clone());
         let trigger = select("table", face, cx).min_w(px(160.));
-        let mods = |choice: &Choice| tf(cx, key::PAGE_TABLE_MODS, &[("count", Arg::Num(choice.offer.cheats.into()))]);
-        let metas: Vec<SharedString> = tables.iter().map(mods).collect();
-        let mut options: Vec<SharedString> = tables.iter().map(|choice| SharedString::from(choice.name.as_ref())).collect();
-        options.extend([t(cx, key::PAGE_TABLE_IMPORT), t(cx, key::PAGE_TABLE_ALL)]);
         let (id, view, open_sources) = (game.id.clone(), cx.weak_entity(), self.open_sources.clone());
-        let picked = tables.clone();
+        let picked = game.clone();
         let on_event = move |event, window: &mut Window, cx: &mut App| {
             view.update(cx, |view, cx| {
+                if !view.available(&picked, cx) {
+                    return;
+                }
                 match event {
-                    MenuEvent::Open(open) => view.open = open,
+                    MenuEvent::Open(open) => {
+                        view.open = open.then(|| {
+                            let labels = picked
+                                .active_tab()
+                                .into_iter()
+                                .flat_map(|tab| tab.choices())
+                                .map(|choice| SharedString::from(choice.name.as_ref()));
+                            let footer = [t(cx, key::PAGE_TABLE_IMPORT), t(cx, key::PAGE_TABLE_ALL)];
+                            (picked.clone(), labels.chain(footer).collect())
+                        })
+                    }
                     MenuEvent::Pick(at) => {
-                        view.open = false;
-                        match picked.get(at) {
+                        view.open = None;
+                        match table(&picked, at) {
                             Some(choice) => {
                                 view.library.update(cx, |library, cx| library.set_trainer(&id, Some(choice.clone()), cx));
                             }
@@ -86,54 +98,66 @@ impl TableSelect {
             })
             .ok();
         };
-        let (id, view) = (game.id.clone(), cx.weak_entity());
+        let current = if current.is_some() { 0 } else { usize::MAX };
+        let name = t(cx, key::PAGE_TABLES);
+        let Some((_, labels)) = &self.open else {
+            let held = self.runs.read(cx).holds(&game.id);
+            let menu = Dropdown::new(move |_| trigger, name, [shown], current, on_event).disabled(held);
+            return Some(if held { menu.tip(tip(t(cx, key::SOURCES_HELD))).into_any_element() } else { menu.into_any_element() });
+        };
+        let (id, view, tables) = (game.id.clone(), cx.weak_entity(), game.clone());
         let on_act = move |at: usize, _action: usize, window: &mut Window, cx: &mut App| {
-            let Some(trainer) = tables.get(at).map(|choice| choice.offer.id.clone()) else { return };
-            let Some(library) = view
-                .update(cx, |view, cx| {
-                    view.open = false;
-                    cx.notify();
-                    view.library.clone()
-                })
-                .ok()
-            else {
+            let Some(trainer) = table(&tables, at).map(|choice| choice.offer.id.clone()) else { return };
+            let Ok(Some(library)) = view.update(cx, |view, cx| {
+                view.open = None;
+                cx.notify();
+                view.available(&tables, cx).then(|| view.library.clone())
+            }) else {
                 return;
             };
             remove_from_game(&library, &id, &trainer, window, cx);
         };
-        let (remove, held) = (t(cx, key::PAGE_TABLE_REMOVE), self.runs.read(cx).holds(&game.id));
-        let mut menu = Dropdown::new(move |_| trigger, t(cx, key::PAGE_TABLES), options, if current { 0 } else { usize::MAX }, on_event)
+        let remove = t(cx, key::PAGE_TABLE_REMOVE);
+        let tables = game.clone();
+        let menu = Dropdown::windowed(move |_| trigger, name, labels.clone(), current, px(360.), on_event)
             .group(0, t(cx, key::PAGE_TABLES_YOURS), None)
             .footer(count)
+            .details(move |at, cx| {
+                let choice = table(&tables, at).unwrap();
+                let meta = tf(cx, key::PAGE_TABLE_MODS, &[("count", Arg::Num(choice.offer.cheats.into()))]);
+                (meta, vec![(Icon::Close.path(), remove.clone())])
+            })
             .icon(count, Icon::FileImport.path())
             .icon(count + 1, Icon::Settings.path())
             .meta(count + 1, t(cx, key::PAGE_TABLE_SETTINGS))
             .on_act(on_act)
             .align(Align::Start)
-            .disabled(held)
-            .open(self.open);
-        for (at, meta) in metas.into_iter().enumerate() {
-            menu = menu.meta(at, meta).actions(at, [(Icon::Close.path(), remove.clone())]);
-        }
-        Some(match held {
-            true => menu.tip(tip(t(cx, key::SOURCES_HELD))).into_any_element(),
-            false => menu.into_any_element(),
-        })
+            .open(true);
+        Some(menu.into_any_element())
     }
+}
+
+fn table(game: &Game, at: usize) -> Option<&Choice> {
+    game.active_tab()?.choices().nth(at)
 }
 
 impl Render for TableSelect {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let row = h_flex().flex_wrap().items_center().gap_x(tk.u(2.5)).gap_y(tk.u(1.)).text_color(tk.color.text_3);
-        let Some(game) = self.library.read(cx).opened().cloned() else { return row };
+        let Some(game) = self.library.read(cx).opened() else {
+            self.open = None;
+            return row;
+        };
+        if self.open.as_ref().is_some_and(|(from, _)| !self.available(from, cx)) {
+            self.open = None;
+        }
         let tab = game.active_tab();
-        let current = tab.and_then(|tab| tab.current.clone());
-        let tables: Vec<Choice> = tab.into_iter().flat_map(|tab| tab.choices().cloned()).collect();
+        let current = tab.and_then(|tab| tab.current.as_ref());
         let slash = || text(Text::Meta, "/", cx).text_color(tk.color.text_4);
-        let counts = current.as_ref().map(|current| self.counts(&game.id, current, cx));
-        let mine = !tables.is_empty();
-        row.children(self.select(&game, tables, current.is_some(), cx))
+        let counts = current.map(|current| self.counts(&game.id, current, cx));
+        let mine = current.is_some() || tab.is_some_and(|tab| !tab.kept.is_empty());
+        row.children(self.select(game, current, cx))
             .when_some(counts, |row, counts| row.child(slash()).child(counts))
             .when(mine, |row| row.child(slash()).child(text(Text::Meta, t(cx, key::PAGE_TABLE_YOURS), cx)))
     }

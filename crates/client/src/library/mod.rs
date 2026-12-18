@@ -22,7 +22,7 @@ use launchers::Found;
 use model::{EngineId, Image, Imported, Install, MapOffer, Match, Offer, Origin, Ref, SourceId, StoreId};
 
 pub use choice::{Choice, Tab};
-pub use find::{Find, rank};
+pub use find::Find;
 pub use holds::{Hold, Holds};
 pub use id::GameId;
 pub use land::Landing;
@@ -152,6 +152,15 @@ impl Game {
         Some(&self.install.as_ref()?.install)
     }
 
+    fn launcher_install(&self) -> Option<&Found> {
+        [&self.install, &self.other].into_iter().flatten().find(|found| !found.install.origin.is_picked())
+    }
+
+    fn launcher_ids(&self) -> impl Iterator<Item = (&model::Game, &StoreId)> + Clone {
+        let pair = self.record.as_deref().zip(self.launcher_install());
+        pair.into_iter().flat_map(|(record, found)| store_ids(found).map(move |id| (record, id)))
+    }
+
     /// The records its installs are.
     fn matches(&self) -> impl Iterator<Item = &Match> {
         [&self.install, &self.other].into_iter().flatten().flat_map(|found| &found.matches)
@@ -230,10 +239,11 @@ impl Game {
 }
 
 pub struct Library {
-    /// Shared, so a view holds one while it draws.
-    pub games: Vec<Arc<Game>>,
+    games: Vec<Arc<Game>>,
     /// The source's games the list was made of: where a game may take another record's trainer from.
     pub catalog: Arc<Vec<model::Game>>,
+    /// Row order is fixed for the life of a list; removing an install makes a new list.
+    by_id: HashMap<GameId, usize>,
     /// Each record its rows hold, to the row it shows in (`row_of`).
     by_record: HashMap<Ref, GameId>,
     /// Picks kept by an older key, with the row each went to: `Picked::moved` follows.
@@ -264,7 +274,11 @@ pub enum Forgotten {
 
 impl Library {
     fn new(games: Vec<Arc<Game>>, catalog: Arc<Vec<model::Game>>) -> Self {
-        let mut list = Self { games, catalog, by_record: HashMap::new(), picks_moved: HashMap::new(), installs_moved: Vec::new() };
+        let mut by_id = HashMap::with_capacity(games.len());
+        for (at, game) in games.iter().enumerate() {
+            by_id.entry(game.id.clone()).or_insert(at);
+        }
+        let mut list = Self { games, catalog, by_id, by_record: HashMap::new(), picks_moved: HashMap::new(), installs_moved: Vec::new() };
         list.index();
         list
     }
@@ -295,8 +309,16 @@ impl Library {
         self.installs_moved.iter().find(|(from, _)| from == id).map(|(_, to)| to).or_else(|| self.by_record.get(&id.as_record()?))
     }
 
+    pub fn games(&self) -> &[Arc<Game>] {
+        &self.games
+    }
+
+    pub fn game(&self, id: &GameId) -> Option<&Arc<Game>> {
+        self.games.get(*self.by_id.get(id)?)
+    }
+
     fn game_mut(&mut self, id: &GameId) -> Option<&mut Game> {
-        self.games.iter_mut().find(|game| game.id == *id).map(Arc::make_mut)
+        self.games.get_mut(*self.by_id.get(id)?).map(Arc::make_mut)
     }
 
     /// Uses the game's other install and keeps the choice in `picked`.
@@ -332,16 +354,18 @@ impl Library {
     /// Gives each game the engine and trainer `selections` chose of the engines `on`, an older build's link taking its
     /// engine once its trainer is listed. The games whose trainer copy changed (`Stamp`).
     pub fn select(&mut self, selections: &mut Selections, imports: &[Imported], on: &[EngineId]) -> Vec<GameId> {
-        selections.resolve(|link| choice::choice(&self.catalog, imports, link));
+        selections.resolve(&self.catalog, imports);
         self.relink(|game| selections.chosen(game), imports, on)
     }
 
     /// Gives each game what `chosen` names (`choice::resolve`).
     fn relink(&mut self, chosen: impl Fn(&GameId) -> Chosen, imports: &[Imported], on: &[EngineId]) -> Vec<GameId> {
-        let catalog = &self.catalog;
+        let selections: Vec<_> = self.games.iter().map(|game| chosen(&game.id)).collect();
+        let ids = selections.iter().flat_map(|selection| &selection.engines).flat_map(|(_, current, kept)| current.iter().chain(kept));
+        let find = choice::lookup(&self.catalog, imports, ids);
         let mut changed = Vec::new();
-        for game in &mut self.games {
-            let (engine, tabs) = choice::resolve(game, chosen(&game.id), on, catalog, imports);
+        for (game, selection) in self.games.iter_mut().zip(selections) {
+            let (engine, tabs) = choice::resolve(game, selection, on, &find);
             if (&engine, &tabs) != (&game.engine, &game.tabs) {
                 let game = Arc::make_mut(game);
                 let was = game.stamp.clone();
@@ -357,7 +381,22 @@ impl Library {
 
     /// The games that keep `trainer` (`Choice::names`), in use or not.
     pub fn keeping<'a>(&'a self, trainer: &'a Ref) -> impl Iterator<Item = &'a Arc<Game>> {
-        self.games.iter().filter(move |game| game.tabs.iter().any(|tab| tab.holds(trainer)))
+        self.games.iter().filter(move |game| game.trainer_ids().any(|id| id == trainer))
+    }
+
+    /// `keeping` for many trainers in one pass, in library order.
+    pub fn keeping_many<'a>(&'a self, trainers: impl IntoIterator<Item = &'a Ref>) -> HashMap<&'a Ref, Vec<&'a Game>> {
+        let mut groups: HashMap<_, Vec<&Game>> = trainers.into_iter().map(|id| (id, Vec::new())).collect();
+        for game in &self.games {
+            for id in game.trainer_ids() {
+                if let Some(group) = groups.get_mut(id)
+                    && group.last().is_none_or(|last| !std::ptr::eq(*last, game.as_ref()))
+                {
+                    group.push(game);
+                }
+            }
+        }
+        groups
     }
 
     /// The catalog's records with a trainer, by index, in the trainer picker's order: `game`'s title first, then the
@@ -366,7 +405,8 @@ impl Library {
         let with: Vec<usize> = (0..self.catalog.len()).filter(|&at| self.catalog[at].trainer.is_some()).collect();
         let mut order: Vec<usize> =
             titles::likeness(&game.name, with.iter().map(|&at| self.catalog[at].name.as_str())).into_iter().map(|at| with[at]).collect();
-        let same = one_install(game);
+        let ids = game.launcher_ids();
+        let same = |record: &model::Game| ids.clone().any(|(own, id)| launchers::same_install(record, own, id));
         let group = |record: &model::Game| {
             if game.record.as_deref().is_some_and(|own| title(own) == title(record)) {
                 0
@@ -378,15 +418,6 @@ impl Library {
         };
         order.sort_by_key(|&at| group(&self.catalog[at]));
         order
-    }
-}
-
-/// Whether a record is one install with `game`'s launcher install: the scan listed `game` for it.
-fn one_install(game: &Game) -> impl Fn(&model::Game) -> bool + '_ {
-    let launcher = [&game.install, &game.other].into_iter().flatten().find(|found| !found.install.origin.is_picked());
-    move |record| {
-        let own = game.record.as_deref().zip(launcher);
-        own.is_some_and(|(own, found)| store_ids(found).any(|id| launchers::same_install(record, own, id)))
     }
 }
 

@@ -1,13 +1,14 @@
 //! Settings, Sources: the tables the user imported.
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, Render, SharedString, Window,
+    AnyElement, App, Context, Entity, IntoElement, Pixels, Render, SharedString, Window,
     component::{h_flex, v_flex},
-    div,
+    div, hash,
     prelude::*,
+    px,
 };
 use i18n::Arg;
-use model::{Imported, Trust};
+use model::{Imported, Ref, Trust};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
@@ -20,34 +21,57 @@ use crate::ui::{
     assets::Icon,
     dialog::{Kept, card, message, show},
     key, section_head,
-    text::{day, t, tf},
+    text::{Texts, day, t, tf},
 };
+
+const ICON_SIDE: f32 = 28.;
+const CODE_SIZE: Size = Size::Sm;
 
 /// The imported tables, newest first, each with what it serves and its actions.
 pub struct TablesList {
     library: Entity<Library>,
     dialog: Option<DialogHandle>,
+    revision: u64,
 }
 
 impl TablesList {
     pub fn new(library: Entity<Library>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
-        Self { library, dialog: None }
+        cx.subscribe(&library, |view, _, _: &super::TablesChanged, cx| {
+            view.revision += 1;
+            cx.notify();
+        })
+        .detach();
+        Self { library, dialog: None, revision: 0 }
     }
 
-    /// How many games keep `imported`, and their names joined.
-    fn games(&self, imported: &Imported, cx: &App) -> (usize, String) {
-        let Some(list) = self.library.read(cx).list() else { return (0, String::new()) };
-        let names: Vec<&str> = list.keeping(&imported.offer.id).map(|game| &*game.name).collect();
-        (names.len(), names.join(", "))
+    fn height(cx: &App) -> Pixels {
+        let tk = tokens(cx);
+        let line = |role| {
+            let face = tk.character.of_text(role);
+            (tk.text(face.size) * face.leading).round()
+        };
+        let info = line(Text::Name).max(line(Text::Meta)) + tk.u(1.) + line(Text::Hint);
+        let actions = px(tk.character.controls[CODE_SIZE as usize].height.max(ICON_SIDE));
+        info.max(actions) + tk.u(3.) * 2.
     }
 
-    /// A row's hint: what it serves, when it came and from which file; absent parts are left out.
-    fn about(&self, imported: &Imported, cx: &App) -> SharedString {
-        let (count, games) = self.games(imported, cx);
-        let serves = match count {
-            0 => t(cx, key::SOURCES_TABLE_SERVES_NONE),
-            _ => tf(cx, key::SOURCES_TABLE_SERVES, &[("games", Arg::Str(&games))]),
+    fn games(library: &Library) -> Vec<Option<String>> {
+        let Some(list) = library.list() else { return Vec::new() };
+        let imports = library.imports();
+        let groups = list.keeping_many(imports.iter().map(|table| &table.offer.id));
+        imports
+            .iter()
+            .map(|table| {
+                let games = &groups[&table.offer.id];
+                (!games.is_empty()).then(|| games.iter().map(|game| &*game.name).collect::<Vec<_>>().join(", "))
+            })
+            .collect()
+    }
+
+    fn about(imported: &Imported, games: Option<&str>, cx: &App) -> SharedString {
+        let serves = match games {
+            None => t(cx, key::SOURCES_TABLE_SERVES_NONE),
+            Some(names) => tf(cx, key::SOURCES_TABLE_SERVES, &[("games", Arg::Str(names))]),
         };
         let when =
             imported.imported.and_then(|secs| day(cx, secs)).map(|day| tf(cx, key::CHEATS_TABLE_IMPORTED, &[("day", Arg::Str(&day))]));
@@ -57,34 +81,33 @@ impl TablesList {
         parts.join(" · ").into()
     }
 
-    fn row(&self, index: usize, imported: &Imported, cx: &Context<Self>) -> gpui_kit::Div {
+    fn row(&self, imported: &Imported, name: SharedString, about: SharedString, cx: &Context<Self>) -> gpui_kit::Div {
         let tk = tokens(cx);
         let code = imported.code.as_ref().map(|code| {
             let (label, ink) = match code.trust {
                 Trust::Trusted => (key::SOURCES_TABLE_CODE_TRUSTED, tk.color.success.ink),
                 Trust::Unasked | Trust::KeptOff => (key::SOURCES_TABLE_CODE_OFF, tk.color.text_3),
             };
-            clipped(("table-code", index), Text::Meta, t(cx, label)).text_color(ink).flex_none().max_w(gpui_kit::relative(0.5))
+            clipped("table-code", Text::Meta, t(cx, label)).text_color(ink).flex_none().max_w(gpui_kit::relative(0.5))
         });
-        let name = clipped(("table-name", index), Text::Name, imported.name.clone()).text_color(tk.color.text_1).min_w_0();
+        let name = clipped("table-name", Text::Name, name).text_color(tk.color.text_1).min_w_0();
         let info = v_flex()
             .flex_1()
             .min_w_0()
             .gap(tk.u(1.))
             .child(h_flex().gap(tk.u(2.)).child(name).children(code))
-            .child(clipped(("table-info", index), Text::Hint, self.about(imported, cx)).text_color(tk.color.text_3));
+            .child(clipped("table-info", Text::Hint, about).text_color(tk.color.text_3));
         h_flex()
             .gap(tk.u(3.))
-            .py(tk.u(3.))
             .child(icon("icons/file-text.svg", 17., tk.color.text_3))
             .child(info)
-            .child(h_flex().flex_none().gap(tk.u(1.)).children(self.actions(index, imported, cx)))
+            .child(h_flex().flex_none().gap(tk.u(1.)).children(self.actions(imported, cx)))
     }
 
-    fn actions(&self, index: usize, imported: &Imported, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn actions(&self, imported: &Imported, cx: &Context<Self>) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let square = |id: &'static str, label: &SharedString, glyph: Icon| {
-            icon_button((id, index), label.clone(), icon(glyph.path(), 14., tk.color.text_3), 28., cx).tip(tip(label.clone()))
+            icon_button(id, label.clone(), icon(glyph.path(), 14., tk.color.text_3), ICON_SIDE, cx).tip(tip(label.clone()))
         };
         let trainer = imported.offer.id.clone();
         let mut actions = Vec::new();
@@ -93,13 +116,18 @@ impl TablesList {
         if let (Some(code), Some(revision)) = (&imported.code, imported.offer.revision.clone()) {
             let trusted = code.trust == Trust::Trusted;
             let caption = t(cx, if trusted { key::SOURCES_TABLE_CODE_KEEP_OFF } else { key::SOURCES_TABLE_CODE_TRUST });
-            let (library, imported, trainer) = (self.library.clone(), imported.clone(), trainer.clone());
+            let trainer = trainer.clone();
             actions.push(
-                button(("sources-table-code", index), caption, Variant::Outline, Role::Neutral, Size::Sm, cx)
-                    .on_press(cx.listener(move |view, _, window, cx| match trusted {
-                        true => save_trust(&library, &trainer, &revision, false, window, cx),
-                        false if !view.dialog.is_open(cx) => view.dialog = ask_trust(&library, &imported, window, cx),
-                        false => {}
+                button("sources-table-code", caption, Variant::Outline, Role::Neutral, CODE_SIZE, cx)
+                    .on_press(cx.listener(move |view, _, window, cx| {
+                        if trusted {
+                            save_trust(&view.library, &trainer, &revision, false, window, cx);
+                        } else if !view.dialog.is_open(cx)
+                            && let Some(table) = view.library.read(cx).imported(&trainer)
+                            && table.offer.revision.as_ref() == Some(&revision)
+                        {
+                            view.dialog = ask_trust(&view.library, &table.clone(), window, cx);
+                        }
                     }))
                     .into_any_element(),
             );
@@ -121,53 +149,59 @@ impl TablesList {
         }
 
         let label = t(cx, key::SOURCES_TABLE_DELETE);
-        let imported = imported.clone();
+        let trainer = imported.offer.id.clone();
         actions.push(
             square("sources-table-delete", &label, Icon::Trash)
-                .on_press(cx.listener(move |view, _, window, cx| view.confirm(&imported, window, cx)))
+                .on_press(cx.listener(move |view, _, window, cx| view.confirm(&trainer, window, cx)))
                 .into_any_element(),
         );
         actions
     }
 
-    /// Asks before `imported` and what the user kept of it go.
-    fn confirm(&mut self, imported: &Imported, window: &mut Window, cx: &mut Context<Self>) {
+    fn confirm(&mut self, trainer: &Ref, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialog.is_open(cx) {
             return;
         }
-        let (count, games) = self.games(imported, cx);
+        let library = self.library.read(cx);
+        let Some(imported) = library.imported(trainer) else { return };
+        let offer = imported.offer.clone();
+        let names: Vec<_> = library.list().into_iter().flat_map(|list| list.keeping(trainer)).map(|game| &*game.name).collect();
         let title = tf(cx, key::SOURCES_TABLE_DELETE_TITLE, &[("name", Arg::Str(&imported.name))]);
-        let serves = match count {
+        let serves = match names.len() {
             0 => t(cx, key::SOURCES_TABLE_DELETE_SERVES_NONE),
-            _ => tf(cx, key::SOURCES_TABLE_DELETE_SERVES, &[("count", Arg::Num(count as f64)), ("games", Arg::Str(&games))]),
+            count => tf(cx, key::SOURCES_TABLE_DELETE_SERVES, &[("count", Arg::Num(count as f64)), ("games", Arg::Str(&names.join(", ")))]),
         };
         let (goes, yes, no) = (t(cx, key::SOURCES_TABLE_DELETE_GOES), t(cx, key::SOURCES_TABLE_DELETE), t(cx, key::CANCEL));
-        let (library, trainer, name) = (self.library.clone(), imported.offer.id.clone(), title.clone());
+        let library = self.library.clone();
         let asked = dialog(title.clone(), move |handle, _, cx| {
             let (cancel, sure) = (handle.clone(), handle.clone());
-            let (library, trainer) = (library.clone(), trainer.clone());
+            let (library, offer) = (library.clone(), offer.clone());
             let buttons = [
                 button("sources-table-delete-no", no.clone(), Variant::Outline, Role::Neutral, Size::Md, cx)
                     .on_press(move |_, window, cx| cancel.close(window, cx)),
                 button("sources-table-delete-yes", yes.clone(), Variant::Solid, Role::Danger, Size::Md, cx).on_press(
                     move |_, window, cx| {
+                        if !sure.is_open(cx) {
+                            return;
+                        }
                         sure.close(window, cx);
-                        let deleted = library.update(cx, |library, cx| library.delete(trainer.clone(), cx));
+                        let deleted = library.update(cx, |library, cx| library.delete(&offer, cx));
                         toast_failure(deleted, key::SOURCES_TABLE_NOT_DELETED, window, cx);
                     },
                 ),
             ];
             let body = v_flex().gap(tokens(cx).u(2.)).child(serves.clone()).child(goes.clone());
-            card(name.clone(), Some(handle), message(body, buttons, cx), cx).tile(Icon::Trash.path(), Role::Danger)
+            card(title.clone(), Some(handle), message(body, buttons, cx), cx).tile(Icon::Trash.path(), Role::Danger)
         });
         self.dialog = show(asked, window, cx);
     }
 }
 
 impl Render for TablesList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let library = self.library.clone();
-        let Some((source, _)) = library.read(cx).import_kinds().first().cloned() else { return div().into_any_element() };
+        let Some((source, _)) = library.read(cx).import_kinds().first() else { return div().into_any_element() };
+        let source = source.clone();
         let tk = tokens(cx);
         let imports = self.library.read(cx).imports();
 
@@ -197,7 +231,21 @@ impl Render for TablesList {
                 )
                 .into_any_element()
         } else {
-            rows().flush().rows(imports.iter().enumerate().map(|(at, table)| self.row(at, table, cx))).into_any_element()
+            let count = imports.len();
+            let names = window.use_keyed_state(("table-games", self.revision), cx, |_, cx| Self::games(self.library.read(cx)));
+            let library = self.library.clone();
+            let key = move |at: usize, cx: &App| hash(&library.read(cx).imports()[at].offer.id).into();
+            let version = hash(&(self.revision, cx.global::<Texts>().revision()));
+            let row = cx.processor(move |view, at: usize, window, cx| {
+                let labels = window.use_keyed_state(("table-text", version), cx, |_, cx| {
+                    let table = &view.library.read(cx).imports()[at];
+                    let games = names.read(cx).get(at).and_then(Option::as_deref);
+                    (SharedString::from(table.name.clone()), Self::about(table, games, cx))
+                });
+                let (name, about) = labels.read(cx);
+                view.row(&view.library.read(cx).imports()[at], name.clone(), about.clone(), cx)
+            });
+            rows().flush().uniform("tables", count, Self::height(cx), key, row).into_any_element()
         };
         v_flex().child(header).child(body).into_any_element()
     }

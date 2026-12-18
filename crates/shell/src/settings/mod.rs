@@ -7,12 +7,14 @@ mod engine_rows;
 mod folder_rows;
 mod folders;
 mod fonts;
+mod index;
 mod language;
 mod layout;
 mod look;
 mod look_fields;
 mod mods;
 mod proxy;
+mod search;
 mod toasts;
 mod view;
 
@@ -21,6 +23,7 @@ use std::{
     net::Ipv4Addr,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use blocking::unblock;
@@ -28,7 +31,7 @@ use gpui_kit::{App, Context, Entity, Task};
 use i18n::Language;
 use serde::{Deserialize, Serialize};
 use sound::Cue;
-use tweak_theme::{Knobs, Overrides, Patch};
+use tweak_theme::{Knobs, Motion, Overrides, Patch};
 use tweak_ui::{Words, set_words};
 
 use client::{
@@ -40,6 +43,7 @@ use client::{
 };
 use folders::Shown;
 pub(super) use folders::{FolderSet, Folders};
+pub(super) use index::{Listed, Setting, TabView, setting, setting_about};
 pub(super) use view::{Destination as SettingsLink, Looked, SettingsView, Tab as SettingsTab, Tabs, entry, entry_with, label, row};
 
 use super::{
@@ -55,28 +59,35 @@ use look::Look;
 pub use mods::ModsChoices;
 pub use toasts::{SHOW_FOR, ToastChoices};
 
-/// The cues that play, and the WAV the user chose for a cue in place of its tone. A slider and a number fire
-/// on every step of a drag, so they start off.
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Sounds {
     on: BTreeSet<Cue>,
     files: BTreeMap<Cue, PathBuf>,
+    /// Older preferences with every cue off stay silent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rejected: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rejected_file: Option<PathBuf>,
 }
 
 impl Default for Sounds {
     fn default() -> Self {
-        Self { on: BTreeSet::from([Cue::ToggleOn, Cue::ToggleOff, Cue::Button, Cue::Selection]), files: BTreeMap::new() }
+        let on = BTreeSet::from([Cue::ToggleOn, Cue::ToggleOff, Cue::Button, Cue::Selection]);
+        Self { on, files: BTreeMap::new(), rejected: None, rejected_file: None }
     }
 }
 
 impl Sounds {
     pub fn plays(&self, cue: Cue) -> bool {
-        self.on.contains(&cue)
+        if cue == Cue::Rejected { self.rejected.unwrap_or(!self.on.is_empty()) } else { self.on.contains(&cue) }
     }
 
     pub fn set(&mut self, cue: Cue, on: bool) {
-        if on {
+        self.rejected.get_or_insert(!self.on.is_empty());
+        if cue == Cue::Rejected {
+            self.rejected = Some(on);
+        } else if on {
             self.on.insert(cue);
         } else {
             self.on.remove(&cue);
@@ -84,10 +95,14 @@ impl Sounds {
     }
 
     pub fn file(&self, cue: Cue) -> Option<&Path> {
-        self.files.get(&cue).map(PathBuf::as_path)
+        if cue == Cue::Rejected { self.rejected_file.as_deref() } else { self.files.get(&cue).map(PathBuf::as_path) }
     }
 
     pub fn set_file(&mut self, cue: Cue, file: Option<PathBuf>) {
+        if cue == Cue::Rejected {
+            self.rejected_file = file;
+            return;
+        }
         match file {
             Some(file) => self.files.insert(cue, file),
             None => self.files.remove(&cue),
@@ -158,9 +173,18 @@ pub struct Prefs {
     /// changes it: it puts it in force.
     #[serde(skip_serializing_if = "String::is_empty")]
     proxy: String,
+    /// The wheel's glide, 0 to 100 at 2 ms a step; `None` the default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    smooth_scroll: Option<u32>,
 }
 
+const MAX_GLIDE: u32 = 100;
+
 impl Prefs {
+    fn smooth_scroll(&self) -> u32 {
+        self.smooth_scroll.unwrap_or(35).min(MAX_GLIDE)
+    }
+
     pub fn overlay_in_game(&self) -> bool {
         self.overlay_in_game.unwrap_or(true)
     }
@@ -208,6 +232,7 @@ pub struct Settings {
     overrides: Option<String>,
     request_id: u64,
     _load: Task<()>,
+    _smooth: Task<()>,
 }
 
 impl Settings {
@@ -229,9 +254,19 @@ impl Settings {
             overrides: None,
             request_id: 0,
             _load: Task::ready(()),
+            _smooth: Task::ready(()),
         };
         settings.take_older_acceptance();
         settings.commit(cx);
+        settings.apply_smooth(cx);
+        cx.observe_global::<Drawn>(|settings, cx| settings.apply_smooth(cx)).detach();
+        // Closing the last window can release Settings before the app quits. Tray quit skips drops.
+        cx.on_release(|settings, _| settings.prefs.flush()).detach();
+        cx.on_app_quit(|settings, _| {
+            settings.prefs.flush();
+            async {}
+        })
+        .detach();
         settings.reload(cx);
         settings
     }
@@ -314,6 +349,30 @@ impl Settings {
             }
         })
         .detach();
+    }
+
+    /// Apply each drag sample without publishing a new theme or writing on every tick.
+    fn set_smooth_scroll(&mut self, value: u32, cx: &mut Context<Self>) {
+        let value = value.min(MAX_GLIDE);
+        if value == self.prefs.smooth_scroll() {
+            return;
+        }
+        self.prefs.get_mut().smooth_scroll = Some(value);
+        self.apply_smooth(cx);
+        self._smooth = cx.spawn(async move |settings, cx| {
+            cx.background_executor().timer(look::SETTLE).await;
+            settings.update(cx, |settings, _| settings.prefs.flush()).ok();
+        });
+    }
+
+    /// The glide in force: none unless motion is full, the preference kept.
+    fn apply_smooth(&self, cx: &mut App) {
+        let glide = if tweak_ui::tokens(cx).motion == Motion::Full {
+            Duration::from_millis(u64::from(self.prefs.smooth_scroll()) * 2)
+        } else {
+            Duration::ZERO
+        };
+        cx.set_smooth_wheel(glide);
     }
 
     /// A knob changed: drawn at once, written once it settles.
@@ -429,64 +488,4 @@ fn fonts(language: Language) -> Patch {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn missing_fields_mean_the_defaults_and_a_moved_accent_is_no_longer_written() {
-        let mut prefs: Prefs = serde_json::from_str(r#"{"accent":"CYAN","lead":"number"}"#).unwrap();
-        assert!(prefs.accent == "CYAN" && prefs.lead == Lead::Number && prefs.panels == Panels::Top);
-        assert!(serde_json::to_string(&prefs).unwrap().contains("CYAN"), "kept until the theme holds it");
-        prefs.accent.clear();
-        assert!(!serde_json::to_string(&prefs).unwrap().contains("accent"));
-    }
-
-    #[test]
-    fn sounds_start_on_for_the_cues_that_do_not_repeat_and_use_their_own_tone() {
-        let prefs: Prefs = serde_json::from_str("{}").unwrap();
-        let plays = Cue::ALL.map(|cue| prefs.cues.plays(cue));
-        assert_eq!(plays, [true, true, false, false, true, true]);
-        assert!(Cue::ALL.iter().all(|&cue| prefs.cues.file(cue).is_none()));
-        assert!(!prefs.risk_agreed && prefs.accounts_agreed.is_none() && !prefs.skip_exclusive_warning);
-    }
-
-    #[test]
-    fn a_saved_choice_of_cues_replaces_the_defaults_and_keeps_its_files() {
-        let json = r#"{"cues":{"on":["slider"],"files":{"slider":"C:\\clicks\\tick.wav"}}}"#;
-        let mut prefs: Prefs = serde_json::from_str(json).unwrap();
-        assert!(prefs.cues.plays(Cue::Slider) && !prefs.cues.plays(Cue::ToggleOn));
-        assert_eq!(prefs.cues.file(Cue::Slider), Some(Path::new(r"C:\clicks\tick.wav")));
-        prefs.cues.set_file(Cue::Slider, None);
-        prefs.cues.set(Cue::Slider, false);
-        assert_eq!(serde_json::to_string(&prefs.cues).unwrap(), r#"{"on":[],"files":{}}"#);
-    }
-
-    #[test]
-    fn a_new_install_draws_the_overlay_in_the_game_and_a_saved_mode_stays() {
-        assert!(Prefs::default().overlay_in_game());
-        assert!(!serde_json::to_string(&Prefs::default()).unwrap().contains("overlay_in_game"));
-        let mut over: Prefs = serde_json::from_str(r#"{"overlay_in_game":false}"#).unwrap();
-        assert!(!over.overlay_in_game());
-        over.set_overlay_in_game(true);
-        assert!(serde_json::to_string(&over).unwrap().contains(r#""overlay_in_game":true"#));
-    }
-
-    #[test]
-    fn the_array_an_older_build_saved_as_sounds_is_ignored() {
-        let prefs: Prefs = serde_json::from_str(r#"{"sounds":["toggle"]}"#).unwrap();
-        assert!(prefs.cues.plays(Cue::Button));
-    }
-
-    #[test]
-    fn load_language_picks_only_the_active_shipped_override() {
-        let dir = std::env::temp_dir().join(format!("impulse-settings-locale-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("fr.ftl"), "off = Arrêt\n").unwrap();
-
-        assert_eq!(load_language(&dir, Language::find("fr").unwrap()).as_deref(), Some("off = Arrêt\n"));
-        assert!(load_language(&dir, Language::find("de").unwrap()).is_none());
-
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+mod tests;

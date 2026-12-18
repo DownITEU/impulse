@@ -103,7 +103,7 @@ fn a_table_sets_this_process_and_ends_switched_off() {
     let folder = PathBuf::from(env::var("IMPULSE_CE").expect("IMPULSE_CE: a CE folder of ours"));
     let float = || f32::from_bits(FLOAT.load(Ordering::SeqCst));
     async_io::block_on(async {
-        let engine = Engine::start(&folder).await.unwrap();
+        let engine = Engine::start(&folder, None).await.unwrap();
         engine.open(process::id()).await.unwrap();
         engine.load(own_table(&NUMBER, &FLOAT)).await.unwrap();
 
@@ -227,7 +227,7 @@ if syntaxcheck then return end
 fn a_table_loads_without_a_game_in_two_engines_at_once() {
     let folder = PathBuf::from(env::var("IMPULSE_CE").expect("IMPULSE_CE: a CE folder of ours"));
     async_io::block_on(async {
-        let (first, second) = future::join(Engine::start(&folder), Engine::start(&folder)).await;
+        let (first, second) = future::join(Engine::start(&folder, None), Engine::start(&folder, None)).await;
         let (first, second) = (first.unwrap(), second.unwrap());
         let records = first.load(for_ce(TABLE).unwrap()).await.unwrap();
         assert_eq!(second.load(for_ce(TABLE).unwrap()).await.unwrap().len(), records.len(), "a second CE runs beside the first");

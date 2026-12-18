@@ -236,7 +236,7 @@ impl Saved {
             groups: groups.cloned().collect(),
             icons: self.my_icons().filter(|icon| worn.contains(&*icon.id)).cloned().collect(),
             pins: self.my_pins().cloned().map(|pin| super::UserPin { account: None, ..pin }).collect(),
-            pack: None,
+            ..Preset::default()
         };
         let hidden = ids_on(&self.progress.hidden).cloned().collect();
         let views = if views { self.views().iter().map(SavedView::shared).collect() } else { Vec::new() };

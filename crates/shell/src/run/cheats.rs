@@ -34,7 +34,13 @@ pub(super) fn writer(session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (Unbo
     let (writes, mut queued) = mpsc::unbounded::<Write>();
     let task = cx.spawn(async move |runs, cx| {
         while let Some(Write { index, key, value, write }) = queued.next().await {
-            let Ok(sendable) = runs.update(cx, |runs, cx| runs.sendable(index, value, cx)) else { return };
+            // Another write ahead of this one may have produced a report since enqueue.
+            let Ok((sendable, revision)) = runs.update(cx, |runs, cx| {
+                let readout = runs.live().and_then(|game| runs.readout(game));
+                (runs.sendable(index, value, cx), readout.map_or(0, |r| r.read(cx).revision(&key)))
+            }) else {
+                return;
+            };
             let answer = match sendable {
                 false => Answer::Dropped,
                 true => session.set(&key, value).await.map_or_else(
@@ -45,7 +51,12 @@ pub(super) fn writer(session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (Unbo
                     |()| Answer::Taken,
                 ),
             };
-            if runs.update(cx, |runs, cx| runs.answered(index, value, write, answer, cx)).is_err() {
+            if runs
+                .update(cx, |runs, cx| {
+                    runs.answered(index, value, write, answer, Some((&key, revision)), cx);
+                })
+                .is_err()
+            {
                 return;
             }
         }
@@ -56,17 +67,26 @@ pub(super) fn writer(session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (Unbo
 impl Runs {
     /// Sets a live cheat and sends it, unless it waits for its parent. One that sets nothing (no `key`) takes it at once.
     pub fn set(&mut self, index: usize, value: f64, cx: &mut Context<Self>) {
-        let Some(game) = self.live().cloned() else { return };
-        let Some(write) = self.trainers.update(cx, |trainers, cx| trainers.set(&game, index, value, cx)) else { return };
+        let Some(game) = self.live() else { return };
+        let Some(write) = self.trainers.update(cx, |trainers, cx| trainers.set(game, index, value, cx)) else { return };
         if !self.send(index, value, Some(write), cx) {
-            self.answered(index, value, Some(write), Answer::Taken, cx);
+            self.answered(index, value, Some(write), Answer::Taken, None, cx);
+        }
+    }
+
+    pub fn value_key(&mut self, index: usize, id: u64, cx: &mut Context<Self>) {
+        let Some(game) = self.live() else { return };
+        let report = self.latest(game, index, cx);
+        if let Some(next) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.value_key(index, id, report)) {
+            self.set(index, next, cx);
         }
     }
 
     /// A hotkey slot of a live cheat.
     pub fn step(&mut self, index: usize, slot: usize, cx: &mut Context<Self>) {
         let Some(game) = self.live() else { return };
-        match self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.step(index, slot)) {
+        let report = self.latest(game, index, cx);
+        match self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.step(index, slot, report)) {
             Some(Step::Press) => self.press(index, cx),
             Some(Step::Set(next)) => self.set(index, next, cx),
             None => {}
@@ -77,7 +97,7 @@ impl Runs {
     pub fn press(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(game) = self.live() else { return };
         let sheet = self.trainers.read(cx).sheet(game).filter(|sheet| sheet.ready(index));
-        if let Some(pressed) = sheet.map(|sheet| sheet.cheats()[index].args.pressed) {
+        if let Some(pressed) = sheet.filter(|s| s.cheats()[index].kind == model::Kind::Button).map(|s| s.cheats()[index].args.pressed) {
             self.send(index, pressed, None, cx);
             cx.emit(RunEvent::Pressed(index));
         }
@@ -128,13 +148,24 @@ impl Runs {
     }
 
     /// The trainer's answer to a value of the live run.
-    fn answered(&mut self, index: usize, sent: f64, write: Option<u32>, answer: Answer, cx: &mut Context<Self>) {
+    fn answered(
+        &mut self,
+        index: usize,
+        sent: f64,
+        write: Option<u32>,
+        answer: Answer,
+        target: Option<(&str, u64)>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(game) = self.live().cloned() else { return };
+        let taken = matches!(answer, Answer::Taken);
         if let Some(write) = write {
-            let taken = matches!(answer, Answer::Taken);
             self.trainers.update(cx, |trainers, cx| trainers.answered(&game, index, write, sent, taken, cx));
         }
-        let Play::Live { refused, .. } = &mut self.play else { return };
+        let Play::Live { refused, readout, .. } = &mut self.play else { return };
+        if let (Some(readout), Some((key, revision))) = (readout, target) {
+            readout.update(cx, |readout, cx| readout.verdict(key, revision, taken, cx));
+        }
         let changed = match answer {
             Answer::Taken => refused.remove(&index).is_some(),
             Answer::Refused(failure) => {
@@ -144,7 +175,7 @@ impl Runs {
             Answer::Dropped => false,
         };
         if changed {
-            cx.emit(RunEvent::Refusals);
+            cx.emit(RunEvent::Refusals { rejected: !taken });
             cx.notify();
         }
     }

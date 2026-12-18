@@ -3,7 +3,7 @@ use std::{fs, sync::Arc, time::Duration};
 use futures::future::BoxFuture;
 use model::{Args, Attach, Cheat, Failure, FailureKind, Kind, Launch, Pick, Plan, Ref, Runner, Shown, Target, Trainer};
 
-use super::{PINNED, Sheet, Shelf, Span, Step, Values, changes, round_to, settle, step};
+use super::{PINNED, Sheet, Shelf, Span, Step, Values, round_to, settle, step};
 use crate::{
     Load,
     library::{GameId, Stamp},
@@ -41,7 +41,9 @@ fn kept_values_change_only_what_they_can() {
     let wanted: Values = [("on", 1.), ("same", 1.), ("far", 9.), ("pick", 2.), ("frac", 1.5), ("press", 1.), ("gone", 1.)]
         .map(|(id, value)| (id.to_owned(), value))
         .into();
-    assert_eq!(changes(&cheats, &[0., 1., 1., 0., 0., 0.], &wanted), [(0, 1.), (2, 5.)]);
+    let mut sheet = sheet_with(cheats.into(), 1, &Default::default());
+    sheet.set(1, 1.);
+    assert_eq!(sheet.changes(&wanted), [(0, 1.), (2, 5.)]);
 }
 
 #[test]
@@ -298,6 +300,36 @@ fn a_refused_value_goes_back_to_the_last_taken_unless_written_since() {
     assert_eq!(sheet.values[0], 1., "written since: kept");
     sheet.answered(0, on, 1., true);
     assert_eq!(sheet.left(), Values::from([("god".to_owned(), 1.)]), "a run leaves what was taken");
+}
+
+#[test]
+fn only_a_cheat_the_source_lets_come_back_is_left_or_restored() {
+    let (unkept, once) = (Args { unkept: true, ..Args::default() }, Args { once: true, ..Args::default() });
+    let cheats = vec![cheat("god", Kind::Toggle, Args::default()), cheat("speed", Kind::Slider, unkept), cheat("gold", Kind::Number, once)];
+    let mut sheet = sheet_with(cheats, 1, &TrainerProfile::default());
+    for (index, value) in [(0, 1.), (1, 5.)] {
+        let write = sheet.set(index, value).unwrap();
+        sheet.answered(index, write, value, true);
+    }
+    assert_eq!(sheet.live_values().len(), 2, "both are on");
+    assert_eq!(sheet.left(), Values::from([("god".to_owned(), 1.)]));
+    let kept = Values::from([("god".to_owned(), 1.), ("speed".to_owned(), 5.), ("gold".to_owned(), 1.), ("gone".to_owned(), 1.)]);
+    assert_eq!(sheet.restorable(&kept).collect::<Vec<_>>(), [(&"god".to_owned(), &1.)]);
+    assert!(sheet.restores(0) && !sheet.restores(1) && !sheet.restores(2));
+}
+
+#[test]
+fn legacy_collections_do_not_trigger_actions_but_explicit_presses_repeat() {
+    let args = Args { once: true, button: Some(model::Apply::Add), options: vec!["A".into(), "B".into()], ..Args::default() };
+    let mut sheet = sheet_with(vec![cheat("item", Kind::Selection, args)], 1, &TrainerProfile::default());
+    let saved = Values::from([("item".to_owned(), 1.)]);
+    assert!(!sheet.holds(&saved));
+    assert!(sheet.changes(&saved).is_empty());
+    for _ in 0..2 {
+        let write = sheet.set(0, 1.).unwrap();
+        assert!(sheet.answered(0, write, 1., true));
+    }
+    assert!(sheet.live_values().is_empty() && sheet.rest(&saved).is_empty());
 }
 
 #[test]

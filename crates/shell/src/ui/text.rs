@@ -177,6 +177,15 @@ pub fn day(cx: &App, secs: u64) -> Option<SharedString> {
     Some(tf(cx, key::DAY, &args))
 }
 
+/// `3`, `0.5`, `0.25`: the value's own decimals, four at most, so a field left as shown sends nothing.
+pub fn number(value: f64) -> String {
+    let text = format!("{value:.4}");
+    match text.trim_end_matches('0').trim_end_matches('.') {
+        "-0" => "0".to_owned(),
+        text => text.to_owned(),
+    }
+}
+
 /// A number as Rust prints it (`,` between thousands, `.` before decimals) with the language's marks.
 pub fn digits(cx: &App, printed: &str) -> String {
     cx.global::<Texts>().digits(printed)
@@ -199,6 +208,18 @@ fn size(bytes: u64) -> (String, usize) {
     }
     let number = if unit == 0 || value >= 10. { format!("{value:.0}") } else { format!("{value:.1}") };
     (number, unit)
+}
+
+/// `key`'s message as shipped in English, lower case, for a search to find it by in any language; empty in English.
+pub fn english(cx: &App, key: Key) -> String {
+    english_of(cx, &app_text(key))
+}
+
+/// `text` as shipped in English, as `english` gives it; empty for content as given or with arguments.
+pub fn english_of(cx: &App, text: &Text) -> String {
+    let Text::Key { domain, key, args } = text else { return String::new() };
+    let english = args.is_empty().then(|| cx.global::<Texts>().catalog.english(domain.as_str(), key)).flatten();
+    english.map(|english| english.to_lowercase()).unwrap_or_default()
 }
 
 /// The app's own message as a `Text`, for what a source would say.
@@ -272,10 +293,15 @@ fn kind(kind: FailureKind) -> Key {
 mod tests {
     use i18n::{Arg, Language};
 
-    use super::{APP, Texts, key};
+    use super::{APP, Texts, key, number};
 
     fn texts(tag: &str) -> Texts {
         Texts::new(Language::find(tag).unwrap(), &[], &[])
+    }
+
+    #[test]
+    fn a_value_prints_its_own_decimals_up_to_four() {
+        assert_eq!([3., 0.5, 0.25, -1.5, 100., 0.1 + 0.2, -0.].map(number), ["3", "0.5", "0.25", "-1.5", "100", "0.3", "0"]);
     }
 
     #[test]

@@ -45,7 +45,7 @@ fn the_panel_types_are_generated_from_these() {
 #[test]
 fn views_and_commands_are_tagged_by_type() {
     let hello = serde_json::to_value(View::Hello { version: VERSION }).unwrap();
-    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 5 }));
+    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 6 }));
     let theme = serde_json::to_value(View::Theme { vars: vec![("--unit".into(), "4px".into())] }).unwrap();
     assert_eq!(theme, serde_json::json!({ "type": "theme", "vars": [["--unit", "4px"]] }));
     let locale =
@@ -68,8 +68,16 @@ fn views_and_commands_are_tagged_by_type() {
 fn a_device_gets_the_window_s_controls_and_bounds() {
     let slider = Control::of(&cheat("a", Kind::Slider, Args { min: Some(5.), max: Some(1.), ..Args::default() }));
     assert_eq!(slider, Control::Slider { min: 5., max: 105., step: 1. });
-    let number = Control::of(&cheat("b", Kind::Number, Args { button: true, ..Args::default() }));
-    assert_eq!(number, Control::Number { min: None, max: None, step: 1., apply: true, once: false });
+    let number = Control::of(&cheat("b", Kind::Number, Args { button: Some(model::Apply::Set), ..Args::default() }));
+    assert_eq!(number, Control::Number { min: None, max: None, step: 1., apply: true, add: false, once: false });
+    let options = vec!["1x".to_string(), "0.1x".to_string()];
+    let args = Args { options: options.clone(), presets: vec![1., 0.1], ..Default::default() };
+    assert_eq!(
+        Control::of(&cheat("speed", Kind::Selection, args)),
+        Control::Selection { options: options.clone(), presets: vec![1., 0.1], apply: false, add: false }
+    );
+    let args = Args { options: options.clone(), ..Default::default() };
+    assert_eq!(Control::of(&cheat("info", Kind::Readout, args)), Control::Readout { options });
     let line =
         serde_json::to_value(Line::Unsupported { key: "s/unsupported".into(), level: 1, kinds: "Lua".into(), cheats: vec![3] }).unwrap();
     assert_eq!(line, serde_json::json!({ "line": "unsupported", "key": "s/unsupported", "level": 1, "kinds": "Lua", "cheats": [3] }));

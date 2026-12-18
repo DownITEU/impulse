@@ -73,11 +73,11 @@ pub struct Hook {
 }
 
 impl Hook {
-    /// `handler(stroke)` runs on the hook thread for every change, and for the repeats of a key whose first
-    /// down it did not hide (`repeat`, its answer ignored). The keys down as it starts come first (`held`),
-    /// then only at their release. Returning true on a down hides that key, and its repeats, from every other
-    /// app. It must return at once (Windows times it out): forward to a channel. With `mouse`, the buttons
-    /// and wheel notches come too, in `mouse`'s codes; see `set_mouse`.
+    /// `handler(stroke)` runs on the hook thread for every change and every repeat (`repeat`, its answer ignored).
+    /// The keys down as it starts come first (`held`), then only at their release. Returning true on a down hides
+    /// that key, its repeats and its release from every other app. It must return at once (Windows times it out):
+    /// forward to a channel. With `mouse`, the buttons and wheel notches come too, in `mouse`'s codes; see
+    /// `set_mouse`.
     pub fn start(mouse: bool, handler: impl FnMut(Stroke) -> bool + Send + 'static) -> io::Result<Self> {
         let (ready, started) = mpsc::sync_channel(1);
         let join = thread::Builder::new().name("keyhook".into()).spawn(move || {
@@ -274,8 +274,7 @@ enum State {
     Held,
 }
 
-/// The hook reports autorepeat as more downs: a repeat keeps its first down's verdict, and only a shown
-/// key's repeat reaches the handler.
+/// The hook reports autorepeat as more downs: a repeat and the release keep the first down's verdict.
 struct Keys {
     handler: Handler,
     state: [State; 256],
@@ -296,16 +295,16 @@ impl Keys {
                 *state = if hide { State::Hidden } else { State::Shown };
                 hide
             }
-            (true, State::Shown) => {
+            (true, shown @ (State::Shown | State::Hidden)) => {
                 (self.handler)(stroke(true));
-                false
+                shown == State::Hidden
             }
-            (true, State::Hidden) => true,
             (true, State::Held) | (false, State::Up) => false,
-            (false, _) => {
+            (false, was) => {
                 *state = State::Up;
                 (self.handler)(stroke(false));
-                false
+                // The system never saw its down.
+                was == State::Hidden
             }
         }
     }
@@ -345,7 +344,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn repeats_keep_the_first_verdict_and_stray_releases_are_dropped() {
+    fn a_hidden_key_hides_its_repeats_and_release_and_stray_releases_are_dropped() {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = seen.clone();
         let handler = move |stroke: Stroke| {
@@ -357,8 +356,9 @@ mod tests {
             .into_iter()
             .map(|(vk, down)| keys.key(vk, down, 0))
             .collect();
-        assert_eq!(verdicts, [false, true, true, false, false, false]);
-        assert_eq!(*seen.lock().unwrap(), [(0x70, true, false), (0x70, false, false), (0x41, true, false), (0x41, true, true)]);
+        assert_eq!(verdicts, [false, true, true, true, false, false]);
+        let strokes = [(0x70, true, false), (0x70, true, true), (0x70, false, false), (0x41, true, false), (0x41, true, true)];
+        assert_eq!(*seen.lock().unwrap(), strokes);
     }
 
     // Each stroke's key, down and held.

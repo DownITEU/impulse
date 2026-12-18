@@ -359,9 +359,9 @@ impl Registry {
         }
     }
 
-    pub fn delete(&self, id: &Ref) -> BoxFuture<'static, Result<(), Failure>> {
-        let routed = self.route(id.source(), |c| c.imports.as_ref());
-        routed.map_or_else(|| future::ready(Err(unserved(id))).boxed(), |(source, _)| source.delete(id))
+    pub fn delete(&self, offer: &Offer) -> BoxFuture<'static, Result<(), Failure>> {
+        let routed = self.route(offer.id.source(), |c| c.imports.as_ref());
+        routed.map_or_else(|| future::ready(Err(unserved(&offer.id))).boxed(), |(source, _)| source.delete(offer))
     }
 
     pub fn trust(&self, id: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {

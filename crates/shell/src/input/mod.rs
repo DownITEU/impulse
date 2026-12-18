@@ -247,6 +247,7 @@ impl Input {
             shared: self.shared.clone(),
             configs: received,
             holding: Vec::new(),
+            typed: [false; 256],
         };
         let task = cx.spawn(async move |input, cx| match unblock(move || Hook::start(mouse, move |stroke| judge.stroke(stroke))).await {
             Ok(hook) => {
@@ -299,6 +300,8 @@ struct Judge {
     configs: sync::Receiver<Config>,
     /// The releases owed, by the key whose up they wait for.
     holding: Vec<(u8, Action)>,
+    /// The keys whose down went to the HUD: their repeats follow it.
+    typed: [bool; 256],
 }
 
 impl Judge {
@@ -356,13 +359,18 @@ impl Judge {
             holding.extend(release.clone().map(|release| (vk, release)));
         };
         let hidden = !repeat && (matcher.key(vk, down, active, fire) || hide);
-        // What would reach a focused HUD over the game goes to the one inside it; never what is typed elsewhere.
-        if down && !hidden && hud == Hud::Inside && !mouse::is_mouse(vk) && in_front() {
-            let Modifiers { control, alt, shift, .. } = self.matcher.modifiers();
-            let held = Held { control, alt, shift, caps: keyhook::caps_lock() };
-            let _ = self.typing.unbounded_send(HudKey { vk, scan, held });
+        // What would reach a focused HUD over the game goes to the one inside it, hidden from the game whatever input
+        // it reads; never what is typed elsewhere.
+        let typed = &mut self.typed[usize::from(vk)];
+        *typed = down && hud == Hud::Inside && in_front() && if repeat { *typed } else { !hidden && !mouse::is_mouse(vk) };
+        if !*typed {
+            return hidden;
         }
-        hidden
+        let Modifiers { control, alt, shift, win } = self.matcher.modifiers();
+        let held = Held { control, alt, shift, caps: keyhook::caps_lock() };
+        let _ = self.typing.unbounded_send(HudKey { vk, scan, held });
+        // The system's own keys go on: Alt, Win and their shortcuts keep working.
+        !(keyhook::is_system_key(vk) || alt || win)
     }
 
     fn apply(&mut self, Config { bound, capture }: Config) {

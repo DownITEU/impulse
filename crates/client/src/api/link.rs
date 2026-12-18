@@ -184,12 +184,12 @@ impl Feed {
     }
 }
 
-/// A burst of asks, less each set that a later set of the same cheat replaces with no other command between.
-pub fn coalesce(mut burst: Vec<Ask>) -> Vec<Ask> {
+/// Only slider movement is replaceable. An action between moves must see the earlier position.
+pub fn coalesce(mut burst: Vec<Ask>, slider: impl Fn(u32, u32) -> bool) -> Vec<Ask> {
     let mut later = HashSet::new();
     burst.reverse();
     burst.retain(|ask| match ask {
-        Ask::Command { command: Command::Set { sheet, cheat, .. }, .. } => later.insert((*sheet, *cheat)),
+        Ask::Command { command: Command::Set { sheet, cheat, .. }, .. } if slider(*sheet, *cheat) => later.insert((*sheet, *cheat)),
         Ask::Command { .. } => {
             later.clear();
             true
@@ -265,7 +265,9 @@ mod tests {
     fn a_set_gives_way_to_a_later_set_of_its_cheat_unless_a_command_comes_between() {
         let set = |cheat, value| Ask::Command { device: 1, command: Command::Set { sheet: 1, cheat, value } };
         let burst = vec![set(0, 1.), set(1, 1.), set(0, 2.), Ask::Command { device: 1, command: Command::Reset { sheet: 1 } }, set(0, 3.)];
-        let kept: Vec<_> = coalesce(burst)
+        let repeated = vec![set(0, 1.), set(1, 5.), set(1, 5.), set(0, 2.)];
+        assert_eq!(coalesce(repeated, |_, at| at == 0).len(), 4);
+        let kept: Vec<_> = coalesce(burst, |_, _| true)
             .into_iter()
             .map(|ask| match ask {
                 Ask::Command { command: Command::Set { cheat, value, .. }, .. } => (cheat, value),

@@ -1,61 +1,80 @@
 <script setup lang="ts">
 import { TwCollapsible } from '@tweak/ui';
+import { computed } from 'vue';
 
 import { useT } from '@/i18n/texts';
 import type { Ready, Values } from '@/session/state';
+import WindowList from '@/shared/WindowList.vue';
 
-import type { GroupNode, Node, UnsupportedNode } from '../model/sections';
+import { countToggles, displayed, enabled, interactive, type LineItem, type Shown } from '../model/sections';
 import CheatItem from './CheatItem.vue';
+import CheatSection from './CheatSection.vue';
 
-/** The lines of a section or a group, in order: rows, deeper groups and unsupported folds, each fold by its key. */
 const props = defineProps<{
-    nodes: Node[];
+    column: Shown[];
     ready: Ready;
     sheet: number;
     values: Values | null;
     query: string;
     online: boolean;
     live: boolean;
-    /** The folds the user toggled, by key; a search keeps every one open. */
     folds: Record<string, boolean>;
+    drafts: ReadonlyMap<number, number>;
 }>();
-const emit = defineEmits<{ fold: [key: string, open: boolean] }>();
-
+const emit = defineEmits<{
+    fold: [key: string, open: boolean];
+    stage: [cheat: number, value: number | null | undefined];
+}>();
 const t = useT();
-const isOpen = (node: GroupNode | UnsupportedNode) =>
-    props.query !== '' || (props.folds[node.key] ?? node.kind === 'group');
-const title = (node: GroupNode | UnsupportedNode) =>
-    node.kind === 'group'
-        ? node.name
-        : props.query !== ''
-          ? t('panel-section-unsupported-found', { count: node.nodes.length })
-          : t('panel-section-unsupported', { count: node.nodes.length, kinds: node.kinds });
+const items = computed(() => displayed(props.column, props.folds, !!props.query));
+const reports = computed(() => ({
+    sent: new Map(props.values?.sent),
+    refused: new Map(props.values?.refused),
+    reported: new Map(props.values?.reported),
+}));
+const totals = computed(() => new Map(props.column.map((one) => [one.section.key, countToggles(props.ready, props.values, one.cheats, reports.value.reported)])));
+
+function canFocus(item: LineItem) {
+    if (item.kind !== 'row') return !props.query;
+    const row = props.ready.cheats[item.cheat]!;
+    if (row.pinnable && props.online) return true;
+    if (!enabled(row, item.cheat, props.live, props.values)) return false;
+    return row.actions.length > 0 || interactive(row.control);
+}
 </script>
 
 <template>
-    <ul class="flex flex-col divide-y divide-stroke-1">
-        <template v-for="node in nodes" :key="node.kind === 'row' ? node.cheat : node.key">
-            <CheatItem
-                v-if="node.kind === 'row'"
-                :cheats="ready.cheats"
-                :cheat="node.cheat"
-                :sheet
-                :level="node.level"
-                :values
-                :query
-                :online
-                :live />
-            <li v-else>
-                <TwCollapsible
-                    :inline="node.kind === 'unsupported'"
-                    :open="isOpen(node)"
-                    :disabled="query !== ''"
-                    :title="title(node)"
-                    :level="node.level"
-                    @update:open="emit('fold', node.key, $event)">
-                    <CheatLines v-bind="{ ready, sheet, values, query, online, live, folds }" :nodes="node.nodes" @fold="(key, open) => emit('fold', key, open)" />
-                </TwCollapsible>
-            </li>
-        </template>
-    </ul>
+    <WindowList v-slot="{ item, index }" :items :can-focus="canFocus" :estimate="64">
+        <CheatSection
+            v-if="item.kind === 'section'"
+            :class="index && 'border-t border-panel-stroke'"
+            :shown="item.shown"
+            :on="totals.get(item.shown.section.key)!"
+            :open="item.open"
+            :disabled="query !== ''"
+            @update:open="emit('fold', item.shown.section.key, $event)" />
+        <TwCollapsible
+            v-else-if="item.kind === 'fold'"
+            :inline="item.node.kind === 'unsupported'"
+            :open="item.open"
+            :disabled="query !== ''"
+            :title="item.node.kind === 'group' ? item.node.name : query ? t('panel-section-unsupported-found', { count: item.node.nodes.length }) : t('panel-section-unsupported', { count: item.node.nodes.length, kinds: item.node.kinds })"
+            :level="item.node.level"
+            @update:open="emit('fold', item.node.key, $event)" />
+        <CheatItem
+            v-else
+            :key="sheet"
+            :class="items[index + 1]?.kind !== 'section' && index + 1 < items.length && 'border-b border-stroke-1'"
+            :cheats="ready.cheats"
+            :cheat="item.cheat"
+            :sheet
+            :level="item.level"
+            :values
+            :reports
+            :query
+            :online
+            :live
+            :draft="drafts.get(item.cheat) ?? null"
+            @update:draft="emit('stage', item.cheat, $event)" />
+    </WindowList>
 </template>
