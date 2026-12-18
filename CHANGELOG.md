@@ -3,6 +3,67 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [Unreleased]
+
+### Appearance
+
+- Open the gear above the mods and choose List, Table or Auto under Display. Auto switches to the compact Table layout at 80 mods. Filtering won't change the layout. Impulse remembers your choice for each trainer or Cheat Engine table.
+- Show or hide row numbers, expand or collapse all groups, and follow nested mods with guide lines in Table view. The HUD uses the same layout as the game page.
+- Mouse wheel scrolling is now smooth with Full motion. Adjust the glide in Settings › Appearance › Motion, or set Smooth scrolling to 0 for instant scrolling.
+
+### Mods
+
+- Switch between All, Pinned and Active. Search by mod name, group path, instructions or hotkey. Use the arrow keys to move through results and Enter to show a match in its group.
+- Some item lists were missing their action button. Pick an item once, then press Apply or Add as many times as you need, including on the remote panel.
+- Multipliers offer the trainer's exact choices, including fractions like 0.1x. Lists with no starting choice no longer assume the first item is selected.
+- Trainers now group related controls together. You can still use them independently.
+- Reset restores defaults without repeating actions like adding money. Collections skip those actions too, and Save Mods only restores values the trainer allows.
+- The game page, HUD and remote panel show live game values, including readings from Cheat Engine tables. The trainer's readings never become saved mods.
+- Mods marked as broken by the trainer are disabled. If a trainer refuses a change, Impulse highlights the mod's instructions and plays a sound you can turn off in Settings.
+
+### Cheat Engine
+
+- Settings › Components can install Cheat Engine 7.7 for you. Impulse downloads Cheat Engine's own installer from its maker's servers, checks it, and runs it without the extra offers the website's download shows. Windows asks for administrator rights once.
+- Imported tables keep nested groups and notes. Repeated blocks between dividers get numbers, and decorative lines like `===` are trimmed from names.
+- Freeze a value with the snowflake next to its pin. You can now pin a nested mod on its own.
+
+### Search and library
+
+- Ctrl+K searches games, actions and settings together. English names work even when Impulse is in another language.
+- Press Ctrl+F in Settings to find a setting. Pick a result to open its page, expand its section and highlight the control.
+- Right-click empty space in the game list to open its menu. Right-click a game without a trainer to access the trainer filter.
+
+### Maps
+
+- Search and views now narrow the sidebar groups and their counts. Switch between Groups and Places without losing your search. Use the eye icon to manage hidden or empty groups.
+- Mark all matching places as found or clear their found marks from the sidebar. The confirmation shows how many will change.
+
+### Hotkeys
+
+- Click a single keycap to rebind it. When a mod has several actions, the keyboard icon opens them together. Dots flag conflicts and show when a key is blocked or set to Hold.
+- Bind a number, slider or list to a specific value. Each press sets that value. Check Toggle to switch between two values instead, like 1x and 3x speed. Both values sync with your hotkeys.
+- Increase and decrease keys step from the latest game value, even when the game changed it.
+
+### Performance
+
+- Scrolling through a large game library is smoother. In a test with 2,000 games and the trainer filter on, the same 30 scrolls took 95% less CPU time on the main thread (9.02 seconds down to 0.47).
+- Impulse now frees thumbnails as they scroll out of view. After scrolling through 2,000 different thumbnails in a separate test, Impulse used 55 MB of RAM instead of 131 MB and 53 MB of GPU memory instead of 130 MB.
+- Ctrl+K opens faster in large libraries. With 2,000 installed games and 10,000 titles in an alphabetical test catalog, preparing the game list took 4 ms instead of 108 ms.
+- Settings uses less memory and scrolls more smoothly with many imported `.CT` files. With 2,000 test tables, Impulse used 62 MB of RAM instead of 202 MB with Sources open. Ten scrolls took 0.34 seconds of main-thread CPU time instead of 2.53.
+- In a test library with 2,000 games and 2,000 imported tables, listing which games use each table took 0.41 ms instead of 66 ms.
+- Maps now build only the pin rows near the viewport and skip offscreen marker icons. With 5,000 custom pins, counting found pins took 0.18 ms and sorting by distance took 0.38 ms, down from 30 ms each.
+- The game page and HUD now build mod controls as you scroll. In a 440 px test viewport, a list of 2,000 numeric fields built at most 15 per frame. Preparing a trainer list with 2,000 separate sections took 0.40 ms instead of 5.3 ms.
+- The remote panel now draws game and mod rows as you scroll. In a phone browser simulation with 4x CPU slowdown, the library showed 2,000 games in 0.17 seconds instead of 5 seconds. With 2,000 mods also loaded, JavaScript memory use fell from 172 MB to 6.5 MB.
+- Settings now builds search results, plugin cards and map progress rows as you scroll. Long font, table and mod dropdowns build only the options in view and nearby keyboard targets.
+
+### Fixes
+
+- Phasmophobia's Ghost Type, Ghost Location and Player Location lists now display the trainer's readings instead of offering choices that do nothing. Editable numbers show the game's value beside your input (#87).
+- Keys you type in the in-game HUD no longer reach the game. Alt and Windows shortcuts still work. Blocking a hotkey now hides the key release too.
+- Missing artwork no longer fills the error log. The log now shows which mod changes a trainer accepted or refused and which controls it doesn't support.
+- Cheat Engine tables need Cheat Engine 7.7 or newer, and Impulse now says so. With an older version, importing a table waited 30 seconds and then said Cheat Engine could not read the table. Now Settings names your version, and an import opens Components, where you can update it. When Cheat Engine fails to start for another reason, Impulse says that instead of blaming the table.
+- You no longer need to restart Impulse to pick up trainer updates. When you return to its window, including from the tray, Impulse checks for updates at most once an hour.
+
 ## [0.11.1] - 2026-12-15
 
 ### Fixes
