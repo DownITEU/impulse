@@ -1068,6 +1068,8 @@ look-motion-hint = Wie viel sich auf der Oberfläche bewegt
 look-motion-none = Keine
 look-motion-reduced = Reduziert
 look-motion-full = Voll
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Theme
 look-layout = Layout
 look-color = Farbe

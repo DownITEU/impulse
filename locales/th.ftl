@@ -1008,6 +1008,8 @@ look-motion-hint = ระดับแอนิเมชันของหน้�
 look-motion-none = ไม่มี
 look-motion-reduced = ลดลง
 look-motion-full = เต็มที่
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = ธีม
 look-layout = เค้าโครง
 look-color = สี

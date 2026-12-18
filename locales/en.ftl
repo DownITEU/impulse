@@ -1042,6 +1042,8 @@ look-motion-hint = How much of the interface moves
 look-motion-none = None
 look-motion-reduced = Reduced
 look-motion-full = Full
+look-smooth = Smooth scrolling
+look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Theme
 look-layout = Layout
 look-color = Color

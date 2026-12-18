@@ -1095,6 +1095,8 @@ look-motion-hint = cuánto se anima la interfaz
 look-motion-none = Ninguno
 look-motion-reduced = Reducido
 look-motion-full = Completo
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Tema
 look-layout = Diseño
 look-color = Color

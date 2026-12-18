@@ -994,6 +994,8 @@ look-motion-hint = インターフェースの動きの程度
 look-motion-none = なし
 look-motion-reduced = 控えめ
 look-motion-full = すべて
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = テーマ
 look-layout = レイアウト
 look-color = 色

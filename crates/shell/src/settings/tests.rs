@@ -66,6 +66,16 @@ fn a_new_install_draws_the_overlay_in_the_game_and_a_saved_mode_stays() {
 }
 
 #[test]
+fn smooth_scrolling_defaults_to_35_and_respects_saved_values() {
+    assert_eq!(Prefs::default().smooth_scroll(), 35);
+    assert!(!serde_json::to_string(&Prefs::default()).unwrap().contains("smooth_scroll"));
+    let prefs: Prefs = serde_json::from_str(r#"{"smooth_scroll":400}"#).unwrap();
+    assert_eq!(prefs.smooth_scroll(), 100);
+    let off: Prefs = serde_json::from_str(r#"{"smooth_scroll":0}"#).unwrap();
+    assert_eq!(off.smooth_scroll(), 0);
+}
+
+#[test]
 fn the_array_an_older_build_saved_as_sounds_is_ignored() {
     let prefs: Prefs = serde_json::from_str(r#"{"sounds":["toggle"]}"#).unwrap();
     assert!(prefs.cues.plays(Cue::Button));

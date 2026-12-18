@@ -1005,6 +1005,8 @@ look-motion-hint = 인터페이스 애니메이션 정도
 look-motion-none = 없음
 look-motion-reduced = 줄임
 look-motion-full = 전체
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = 테마
 look-layout = 레이아웃
 look-color = 색상

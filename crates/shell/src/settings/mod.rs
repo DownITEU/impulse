@@ -23,6 +23,7 @@ use std::{
     net::Ipv4Addr,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use blocking::unblock;
@@ -30,7 +31,7 @@ use gpui_kit::{App, Context, Entity, Task};
 use i18n::Language;
 use serde::{Deserialize, Serialize};
 use sound::Cue;
-use tweak_theme::{Knobs, Overrides, Patch};
+use tweak_theme::{Knobs, Motion, Overrides, Patch};
 use tweak_ui::{Words, set_words};
 
 use client::{
@@ -172,9 +173,18 @@ pub struct Prefs {
     /// changes it: it puts it in force.
     #[serde(skip_serializing_if = "String::is_empty")]
     proxy: String,
+    /// The wheel's glide, 0 to 100 at 2 ms a step; `None` the default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    smooth_scroll: Option<u32>,
 }
 
+const MAX_GLIDE: u32 = 100;
+
 impl Prefs {
+    fn smooth_scroll(&self) -> u32 {
+        self.smooth_scroll.unwrap_or(35).min(MAX_GLIDE)
+    }
+
     pub fn overlay_in_game(&self) -> bool {
         self.overlay_in_game.unwrap_or(true)
     }
@@ -222,6 +232,7 @@ pub struct Settings {
     overrides: Option<String>,
     request_id: u64,
     _load: Task<()>,
+    _smooth: Task<()>,
 }
 
 impl Settings {
@@ -243,9 +254,19 @@ impl Settings {
             overrides: None,
             request_id: 0,
             _load: Task::ready(()),
+            _smooth: Task::ready(()),
         };
         settings.take_older_acceptance();
         settings.commit(cx);
+        settings.apply_smooth(cx);
+        cx.observe_global::<Drawn>(|settings, cx| settings.apply_smooth(cx)).detach();
+        // Closing the last window can release Settings before the app quits. Tray quit skips drops.
+        cx.on_release(|settings, _| settings.prefs.flush()).detach();
+        cx.on_app_quit(|settings, _| {
+            settings.prefs.flush();
+            async {}
+        })
+        .detach();
         settings.reload(cx);
         settings
     }
@@ -328,6 +349,30 @@ impl Settings {
             }
         })
         .detach();
+    }
+
+    /// Apply each drag sample without publishing a new theme or writing on every tick.
+    fn set_smooth_scroll(&mut self, value: u32, cx: &mut Context<Self>) {
+        let value = value.min(MAX_GLIDE);
+        if value == self.prefs.smooth_scroll() {
+            return;
+        }
+        self.prefs.get_mut().smooth_scroll = Some(value);
+        self.apply_smooth(cx);
+        self._smooth = cx.spawn(async move |settings, cx| {
+            cx.background_executor().timer(look::SETTLE).await;
+            settings.update(cx, |settings, _| settings.prefs.flush()).ok();
+        });
+    }
+
+    /// The glide in force: none unless motion is full, the preference kept.
+    fn apply_smooth(&self, cx: &mut App) {
+        let glide = if tweak_ui::tokens(cx).motion == Motion::Full {
+            Duration::from_millis(u64::from(self.prefs.smooth_scroll()) * 2)
+        } else {
+            Duration::ZERO
+        };
+        cx.set_smooth_wheel(glide);
     }
 
     /// A knob changed: drawn at once, written once it settles.

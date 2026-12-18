@@ -1102,6 +1102,8 @@ look-motion-hint = Скільки руху в інтерфейсі
 look-motion-none = Вимкнено
 look-motion-reduced = Зменшена
 look-motion-full = Повна
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Тема
 look-layout = Макет
 look-color = Колір

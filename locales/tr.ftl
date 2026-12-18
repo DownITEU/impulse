@@ -1044,6 +1044,8 @@ look-motion-hint = Arayüzün ne kadar hareketli olacağı
 look-motion-none = Yok
 look-motion-reduced = Azaltılmış
 look-motion-full = Tam
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Tema
 look-layout = Düzen
 look-color = Renk

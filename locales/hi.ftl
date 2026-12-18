@@ -1048,6 +1048,8 @@ look-motion-hint = इंटरफ़ेस का कितना हिस्�
 look-motion-none = कुछ नहीं
 look-motion-reduced = कम
 look-motion-full = पूरा
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = थीम
 look-layout = लेआउट
 look-color = रंग

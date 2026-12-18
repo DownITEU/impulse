@@ -1005,6 +1005,8 @@ look-motion-hint = Seberapa banyak animasi di antarmuka
 look-motion-none = Tidak ada
 look-motion-reduced = Dikurangi
 look-motion-full = Penuh
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = Tema
 look-layout = Tata letak
 look-color = Warna

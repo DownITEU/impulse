@@ -16,7 +16,7 @@ use tweak_ui::{
 };
 
 use super::{
-    Badges, Lead, Panels, Prefs, Setting,
+    Badges, Lead, MAX_GLIDE, Panels, Prefs, Setting,
     advanced::{LOOK_COLORS, LOOK_CONTRAST, LOOK_FILE, LOOK_GROUND, LOOK_LIFT, LOOK_NOSE, LOOK_POP_LIFT, LOOK_TINT},
     fonts::{LOOK_FONT, LOOK_MONO},
     index::Fold,
@@ -87,6 +87,7 @@ const BADGES: Setting = Setting::new(key::BADGES, key::BADGES_HINT).under(key::L
 const PANELS: Setting = Setting::new(key::PANELS, key::PANELS_HINT).under(key::LOOK_LAYOUT);
 const BANNER: Setting = Setting::new(key::BANNER, key::BANNER_HINT).under(key::LOOK_LAYOUT);
 const LOOK_MOTION: Setting = Setting::new(key::LOOK_MOTION, key::LOOK_MOTION_HINT).under(key::LOOK_MOTION);
+const LOOK_SMOOTH: Setting = Setting::new(key::LOOK_SMOOTH, key::LOOK_SMOOTH_HINT).under(key::LOOK_MOTION);
 
 /// What a look card loads: a built-in preset, or the saved look with this id.
 #[derive(Clone, Copy)]
@@ -130,6 +131,7 @@ impl SettingsView {
             PANELS,
             BANNER,
             LOOK_MOTION,
+            LOOK_SMOOTH,
             LOOK_NOSE,
             LOOK_FONT,
             LOOK_MONO,
@@ -179,7 +181,9 @@ impl SettingsView {
                         .on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| prefs.no_banner = banner, cx))),
                 ),
             );
-        let motion = section(key::LOOK_MOTION, cx).child(self.choice(&LOOK_MOTION, knobs.motion, |k, v| k.motion = v, cx));
+        let motion = section(key::LOOK_MOTION, cx)
+            .child(self.choice(&LOOK_MOTION, knobs.motion, |k, v| k.motion = v, cx))
+            .child(self.smooth(tweak_ui::motion::full(cx), cx));
         div()
             .flex()
             .flex_col()
@@ -394,6 +398,24 @@ impl SettingsView {
         .h(px(HEIGHT))
         .w(px(WIDTH));
         item(of, cx).child(bar)
+    }
+
+    fn smooth(&self, full: bool, cx: &mut Context<Self>) -> Anchored<Div> {
+        let view = cx.weak_entity();
+        let value = self.settings.read(cx).prefs().smooth_scroll() as f32;
+        let bar = Slider::new(LOOK_SMOOTH.title.0, t(cx, LOOK_SMOOTH.title), value, (0., MAX_GLIDE as f32), move |value, _, cx| {
+            _ = view.update(cx, |view, cx| {
+                view.settings.update(cx, |settings, cx| settings.set_smooth_scroll(value.round() as u32, cx));
+                cx.notify();
+            });
+        })
+        .look(SliderLook::Bar)
+        .label(|value| format!("{value:.0}"))
+        .muted(!full)
+        .disabled(!full)
+        .h(px(HEIGHT))
+        .w(px(WIDTH));
+        item(&LOOK_SMOOTH, cx).child(bar)
     }
 
     /// A press that sets knobs.

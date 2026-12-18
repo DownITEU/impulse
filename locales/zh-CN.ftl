@@ -994,6 +994,8 @@ look-motion-hint = 界面的动画幅度
 look-motion-none = 无
 look-motion-reduced = 减弱
 look-motion-full = 完整
+# look-smooth = Smooth scrolling
+# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
 look-theme = 主题
 look-layout = 布局
 look-color = 颜色
