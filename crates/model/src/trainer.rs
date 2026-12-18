@@ -79,6 +79,8 @@ pub struct Cheat {
 pub struct Shown {
     /// The groups it sits in, outer first: an id unique in the trainer and a name. The first is its section.
     pub groups: Vec<(String, String)>,
+    /// A run of sibling rows between dividers, never a section of its own.
+    pub block: Option<(String, String)>,
     /// An action of a value (its freeze, a set or a step), drawn on that value's row: the value's id and its label there.
     pub action: Option<(String, Text)>,
     /// What it is, in words, when it cannot be set (`Kind::Unknown`).
