@@ -107,25 +107,6 @@ fn a_typed_value_settles_as_its_control_sets_it() {
     assert_eq!(settle(&cheat("e", Kind::Toggle, Args::default()), f64::NAN), None);
 }
 
-#[test]
-fn a_value_key_sets_its_value_and_pressed_at_it_goes_back() {
-    let speed = cheat("speed", Kind::Slider, Args { min: Some(0.5), max: Some(5.), step: Some(0.5), ..Args::default() });
-    let gold = cheat("gold", Kind::Number, Args { once: true, ..Args::default() });
-    let pick = cheat("pick", Kind::Selection, Args { options: vec!["a".into(), "b".into()], ..Args::default() });
-    let mut sheet = sheet_with(vec![speed, gold, pick, cheat("god", Kind::Toggle, Args::default())], 1, &TrainerProfile::default());
-    sheet.values[0] = 1.;
-    assert_eq!(sheet.value_key(0, 3., None), Some((3., Some(1.))), "away from it: set, the value left kept");
-    sheet.values[0] = 3.;
-    assert_eq!(sheet.value_key(0, 3., Some(1.)), Some((1., None)), "at it: back");
-    assert_eq!(sheet.value_key(0, 3., None), Some((0.5, None)), "nothing kept: to rest");
-    assert_eq!(sheet.value_key(0, 9., None), Some((5., Some(3.))), "a value past the bounds settles");
-    sheet.values[1] = 100.;
-    assert_eq!(sheet.value_key(1, 100., Some(5.)), Some((100., None)), "a write writes again");
-    assert_eq!(sheet.value_key(2, 1., None), Some((1., Some(0.))));
-    assert_eq!(sheet.value_key(2, 7., None), None, "no such option");
-    assert_eq!(sheet.value_key(3, 1., None), None, "a toggle takes none");
-}
-
 struct Idle;
 
 impl Runner for Idle {

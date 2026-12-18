@@ -3,6 +3,7 @@
 
 mod outline;
 mod shelf;
+mod value_keys;
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,6 +11,7 @@ use model::{Args, Cheat, Chord, Kind, Plan, Ref, Trainer};
 use outline::Outline;
 pub use outline::{Line, Listing};
 pub use shelf::Shelf;
+pub use value_keys::settle_key;
 
 use crate::{
     bindings::ValueKey,
@@ -37,7 +39,7 @@ pub struct Sheet {
     cheats: Vec<Cheat>,
     /// By cheat, then slot: the source's bindings, with the user's choices once their owner lays them over (`lay`).
     pub hotkeys: Vec<Vec<Option<Chord>>>,
-    /// By cheat: the value keys the user added.
+    /// By cheat, in ascending creation stamp order for lookup by id.
     pub value_keys: Vec<Vec<ValueKey>>,
     /// What it was asked for; another stamp on the game means it is stale.
     pub stamp: Stamp,
@@ -49,7 +51,8 @@ pub struct Sheet {
     taken: Vec<f64>,
     /// Per cheat, the number of its last write: only the answer to it puts a value back.
     writes: Vec<u32>,
-    /// Per one-time cheat (`Args::once`): the run's session took a write of it, the value in `taken`.
+    pending: Vec<bool>,
+    /// One-time writes start without a current value, even if the input suggests zero.
     sent: Vec<bool>,
     /// Per cheat, its parent's index; `None` too for a parent not listed, which never turns on.
     parents: Vec<Option<usize>>,
@@ -92,6 +95,7 @@ impl Sheet {
             trainer: id,
             values: cheats.iter().map(initial).collect(),
             taken: cheats.iter().map(initial).collect(),
+            pending: vec![false; cheats.len()],
             writes: vec![0; cheats.len()],
             sent: vec![false; cheats.len()],
             parents,
@@ -173,14 +177,11 @@ impl Sheet {
         }
     }
 
-    pub fn lay(&mut self, (hotkeys, value_keys): Keys) {
-        (self.hotkeys, self.value_keys) = (hotkeys, value_keys);
-    }
-
     pub fn reset(&mut self) {
         self.values = self.cheats.iter().map(initial).collect();
         self.taken.clone_from(&self.values);
         self.sent.fill(false);
+        self.pending.fill(false);
     }
 
     /// Whether `index` can be set on: it has no parent, or its parent is on. Sent in order, a child's value reaches the
@@ -222,6 +223,7 @@ impl Sheet {
         if !resting(&self.cheats[index], value) && !self.ready(index) {
             return None;
         }
+        self.pending[index] = true;
         self.values[index] = value;
         self.writes[index] = self.writes[index].wrapping_add(1);
         Some(self.writes[index])
@@ -231,13 +233,19 @@ impl Sheet {
     /// last taken unless written since.
     /// Whether it was a one-time write taken (`sent`).
     pub fn answered(&mut self, index: usize, write: u32, sent: f64, taken: bool) -> bool {
+        if self.writes[index] == write {
+            self.pending[index] = false;
+        }
         if taken {
             self.taken[index] = sent;
-            self.sent[index] |= self.cheats[index].args.once;
+            if self.cheats[index].args.once {
+                self.sent[index] = true;
+                return true;
+            }
         } else if self.writes[index] == write {
             self.values[index] = self.taken[index];
         }
-        taken && self.cheats[index].args.once
+        false
     }
 
     /// The last value of a one-time cheat the run's session took: the game owns it from then on.
@@ -292,23 +300,20 @@ impl Sheet {
         self.cheats.iter().any(|cheat| wanted_value(cheat, values).is_some()) && self.changes(values).is_empty()
     }
 
-    pub fn step(&self, index: usize, slot: usize) -> Option<Step> {
-        step(&self.cheats[index], self.values[index], slot)
-    }
-
-    /// A value key's press: the value it sets now and the value to remember after. Away from `to` it sets `to` and
-    /// remembers the value it left; at `to` it goes back to `before`, else to rest. A write (`Args::once`) always sets.
-    pub fn value_key(&self, index: usize, to: f64, before: Option<f64>) -> Option<(f64, Option<f64>)> {
-        let cheat = &self.cheats[index];
-        if !takes_value_keys(cheat.kind) {
+    pub fn reported(&self, index: usize, value: f64) -> Option<f64> {
+        if self.pending[index] {
             return None;
         }
-        let (to, now) = (settle(cheat, to)?, self.values[index]);
-        match rest(cheat) {
-            Some(rest) if now == to => Some((before.unwrap_or(rest), None)),
-            Some(_) => Some((to, Some(now))),
-            None => Some((to, None)),
-        }
+        settle(&self.cheats[index], value)
+    }
+
+    pub fn current(&self, index: usize, reported: Option<f64>) -> f64 {
+        reported.and_then(|value| self.reported(index, value)).unwrap_or(self.values[index])
+    }
+
+    pub fn step(&self, index: usize, slot: usize, reported: Option<f64>) -> Option<Step> {
+        let cheat = self.cheats.get(index)?;
+        step(cheat, self.current(index, reported), slot)
     }
 }
 

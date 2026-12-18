@@ -47,11 +47,12 @@ impl Target {
     }
 }
 
-/// A key that sets its cheat to `value`; pressed again at it, back to the value before.
+/// Sets `value` on every press, or switches between `value` and `alternate`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ValueKey {
     pub id: u64,
     pub value: f64,
+    pub alternate: Option<f64>,
     pub chord: Option<Chord>,
     /// The press is hidden from the game.
     pub block: bool,
@@ -134,15 +135,15 @@ impl Store {
         let keys = layer.valued(cheat, self.saved.trainers_since);
         keys.filter_map(|(id, valued)| {
             let chord = valued.keys.as_deref().and_then(Chord::from_vks);
-            Some(ValueKey { id, value: valued.value?, chord, block: valued.block })
+            Some(ValueKey { id, value: valued.value?, alternate: valued.alternate, chord, block: valued.block })
         })
         .collect()
     }
 
     /// A new value key of the cheat, unbound.
-    pub fn add_value(&mut self, trainer: &Ref, cheat: &str, value: f64) -> Target {
+    pub fn add_value(&mut self, trainer: &Ref, cheat: &str, value: f64, alternate: Option<f64>) -> Target {
         let id = self.stamp();
-        let valued = Valued { value: Some(value), keys: None, block: false, at: id };
+        let valued = Valued { value: Some(value), alternate, keys: None, block: false, at: id };
         self.saved.edit(|saved| {
             let layer = saved.trainers.entry(trainer.clone()).or_default();
             layer.values.entry(cheat.to_owned()).or_default().insert(id, valued);

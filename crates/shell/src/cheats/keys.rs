@@ -80,7 +80,7 @@ impl CheatList {
         let Some((cheat, _)) = self.current(game, index, cx) else { return };
         let typed = || self.adding.as_ref().and_then(|(input, _)| typed_value(input, cheat, cx));
         let Some(value) = picked.or_else(typed) else { return };
-        self.hotkeys.update(cx, |hotkeys, cx| hotkeys.add_value_key(game, index, value, window, cx));
+        self.hotkeys.update(cx, |hotkeys, cx| hotkeys.add_value_key(game, index, value, None, window, cx));
     }
 
     /// The open popover's rows, for the game it was drawn for.

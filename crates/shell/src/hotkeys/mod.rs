@@ -17,7 +17,7 @@ use client::{
     bindings::{Choice, Flags, Global, Scope as Layer, Store, Target},
     library::GameId,
     storage::Paths,
-    trainer::{Keys, Sheet, settle, takes_value_keys},
+    trainer::{Keys, Sheet},
 };
 use futures::{StreamExt, channel::mpsc};
 use gpui_kit::{App, Context, Entity, EventEmitter, Task, Window};
@@ -66,6 +66,7 @@ pub struct Hotkeys {
     _presses: Task<()>,
     /// The live run's game, made anew per run: a press bound for an earlier run, of the same game too, is not taken.
     session: Option<Arc<GameId>>,
+    revision: u64,
     armed: bool,
     capture: Option<Capturing>,
     clashes: HashMap<Target, Clash>,
@@ -136,6 +137,7 @@ impl Hotkeys {
             presses,
             _presses,
             session: None,
+            revision: 0,
             armed: false,
             capture: None,
             clashes: HashMap::new(),
@@ -148,16 +150,12 @@ impl Hotkeys {
         hotkeys
     }
 
-    /// Each cheat's slots, with the user's choices laid over the source's, and its value keys. A key for a value the
-    /// trainer no longer takes (an option it dropped) stays in the store but is not laid: it would set nothing.
     fn laid(&self, sheet: &Sheet) -> Keys {
-        let cheats = sheet.cheats().iter();
-        let slots = cheats.clone().map(|cheat| self.store.slots(&sheet.trainer, cheat)).collect();
-        let values = cheats.map(|cheat| {
-            let keys = self.store.value_keys(&sheet.trainer, &cheat.id).into_iter();
-            keys.filter(|key| takes_value_keys(cheat.kind) && settle(cheat, key.value).is_some()).collect()
-        });
-        (slots, values.collect())
+        sheet
+            .cheats()
+            .iter()
+            .map(|cheat| (self.store.slots(&sheet.trainer, cheat), self.store.value_keys(&sheet.trainer, &cheat.id)))
+            .unzip()
     }
 
     /// `global`'s key; the overlay's own always has one.
@@ -383,7 +381,7 @@ impl Hotkeys {
             })
         });
         self.flags = flagged.chain(blocked).collect();
-        self.marks = values::marks(&self.clashes, &self.flags);
+        self.marks = values::marks(&self.clashes, &self.flags, &sheets);
         self.clash_counts.clear();
         for trainer in self.clashes.keys().filter_map(Target::trainer) {
             *self.clash_counts.entry(trainer.clone()).or_default() += 1;

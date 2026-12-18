@@ -49,4 +49,4 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - Every header control calls `occlude()`: GPUI picks the window control area by the first hitbox.
 - Quit drops the tray icon first (quitting skips drops), stops a live trainer, then quits on `Ended` or after 5 s.
 - A value the trainer sets by itself is shown only, never the sheet's: a number off its rest is live, so RESET would send it back to 0. The HUD shows it too; only the page asks a source to read.
-- Value keys latch, never hold: a held value would owe a release across rebinds and could be saved as the next run's start.
+- Value keys set one value or switch between two explicit values, never hold: a held value would owe a release across rebinds and could be saved as the next run's start.

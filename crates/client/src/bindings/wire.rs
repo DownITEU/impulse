@@ -11,8 +11,8 @@ use super::{
     layer::{Layer, Saved},
 };
 
-/// The wire's format: a document of a newer one is left as it is. 2: value keys.
-pub const VERSION: u32 = 2;
+/// The wire's format: a document of a newer one is left as it is. 2: value keys. 3: a value key's alternate.
+pub const VERSION: u32 = 3;
 
 /// Whether `document`, of this format or an older one, is one `Store::merge` takes.
 pub fn readable(document: &[u8]) -> serde_json::Result<()> {

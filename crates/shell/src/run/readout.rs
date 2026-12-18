@@ -1,5 +1,4 @@
-//! The game's own values of a live run's number and list rows: what the trainer reports by itself, and for one-time rows
-//! what its session reads, asked once a second only while a lease is held. Shown only: they never reach the sheet's values.
+//! A run's reports and leased reads drive the display and relative actions, never the sheet's stored values.
 
 use std::{
     collections::HashMap,
@@ -20,7 +19,13 @@ const EVERY: Duration = Duration::from_secs(1);
 const BURST: Duration = Duration::from_millis(150);
 
 impl Runs {
-    /// The game's values while `game`'s run is live and its trainer has number or list rows.
+    /// A relative input cannot wait for the display burst to end.
+    pub fn latest(&self, game: &GameId, index: usize, cx: &gpui_kit::App) -> Option<f64> {
+        let key = self.trainers.read(cx).sheet(game)?.cheats().get(index)?.key.as_deref()?;
+        self.readout(game)?.read(cx).latest(index, key)
+    }
+
+    /// The game's values while `game`'s run is live.
     pub fn readout(&self, game: &GameId) -> Option<&Entity<Readout>> {
         match &self.play {
             Play::Live { game: live, readout, .. } if live == game => readout.as_ref(),
@@ -46,18 +51,26 @@ impl Shown {
     }
 }
 
+#[derive(Default)]
+struct Target {
+    rows: Vec<usize>,
+    revision: u64,
+}
+
+#[derive(Default)]
+struct Readings {
+    targets: HashMap<String, Target>,
+    read: HashMap<usize, Shown>,
+    reported: HashMap<usize, Shown>,
+    pending: HashMap<String, f64>,
+}
+
 pub struct Readout {
     session: Arc<dyn Session>,
     /// The one-time rows read, by cheat index, and the keys asked, in the same order.
     rows: Vec<usize>,
     keys: Vec<String>,
-    /// The number and list rows a key's report shows on.
-    reported_on: HashMap<String, Vec<usize>>,
-    /// By cheat index; a report wins over a read.
-    read: HashMap<usize, Shown>,
-    reported: HashMap<usize, Shown>,
-    /// Reports of the burst under way, by key.
-    pending: HashMap<String, f64>,
+    values: Readings,
     /// Every holder shares one: asking stops once the last lets go.
     lease: Weak<()>,
     asking: bool,
@@ -67,33 +80,45 @@ pub struct Readout {
     burst: Option<Task<()>>,
 }
 
+pub struct ReadingsChanged;
+
+impl gpui_kit::EventEmitter<ReadingsChanged> for Readout {}
+
 impl Readout {
-    /// `None` for a sheet with no number or list row that sets a variable.
+    fn changed(cx: &mut Context<Self>) {
+        cx.emit(ReadingsChanged);
+        cx.notify();
+    }
+
+    /// Only one-time number rows need polling; other controls listen for reports.
     pub fn of(sheet: &Sheet, session: Arc<dyn Session>) -> Option<Self> {
-        let (mut rows, mut keys, mut reported_on) = (Vec::new(), Vec::new(), HashMap::<String, Vec<usize>>::new());
-        // A list the trainer fills by itself (Phasmophobia's ghost type) is reported too.
-        for (at, cheat) in sheet.cheats().iter().enumerate().filter(|(_, cheat)| matches!(cheat.kind, Kind::Number | Kind::Selection)) {
+        let (mut rows, mut keys, mut values) = (Vec::new(), Vec::new(), Readings::default());
+        for (at, cheat) in sheet.cheats().iter().enumerate() {
+            if matches!(cheat.kind, Kind::Button | Kind::Unknown) {
+                continue;
+            }
             let Some(key) = &cheat.key else { continue };
             if cheat.kind == Kind::Number && cheat.args.once {
                 rows.push(at);
                 keys.push(key.clone());
             }
-            reported_on.entry(key.clone()).or_default().push(at);
+            values.targets.entry(key.clone()).or_default().rows.push(at);
         }
-        (!reported_on.is_empty()).then(|| Self {
+        (!values.targets.is_empty()).then(|| Self {
             session,
             rows,
             keys,
-            reported_on,
-            read: HashMap::new(),
-            reported: HashMap::new(),
-            pending: HashMap::new(),
+            values,
             lease: Weak::new(),
             asking: false,
             unsupported: false,
             _asks: Task::ready(()),
             burst: None,
         })
+    }
+
+    fn latest(&self, index: usize, key: &str) -> Option<f64> {
+        self.values.pending.get(key).copied().or_else(|| self.value(index))
     }
 
     /// The game's value of the cheat at `index`, printed, as last reported or, while held, read.
@@ -107,8 +132,8 @@ impl Readout {
     }
 
     fn shown(&self, index: usize) -> Option<&Shown> {
-        let read = || self.read.get(&index).filter(|_| self.held());
-        self.reported.get(&index).or_else(read)
+        let read = || self.values.read.get(&index).filter(|_| self.held());
+        self.values.reported.get(&index).or_else(read)
     }
 
     pub fn lease(&mut self, cx: &mut Context<Self>) -> ReadLease {
@@ -125,42 +150,27 @@ impl Readout {
 
     /// The trainer set `key` by itself; drawn when its burst is over.
     pub fn reported(&mut self, key: String, value: f64, cx: &mut Context<Self>) {
-        if !self.reported_on.contains_key(&key) {
-            return;
-        }
-        self.pending.insert(key, value);
-        if self.burst.is_none() {
+        self.values.report(key, value);
+        if self.burst.is_none() && !self.values.pending.is_empty() {
             self.burst = Some(cx.spawn(async move |readout, cx| {
                 cx.background_executor().timer(BURST).await;
-                readout.update(cx, |readout, cx| readout.settle(cx)).ok();
+                _ = readout.update(cx, |readout, cx| {
+                    readout.burst = None;
+                    if readout.values.settle() {
+                        Self::changed(cx);
+                    }
+                });
             }));
         }
     }
 
-    /// The session took a write of `index`: what the trainer reported of it before is past.
-    pub fn taken(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some((key, rows)) = self.reported_on.iter().find(|(_, rows)| rows.contains(&index)) else { return };
-        self.pending.remove(key);
-        let before = self.reported.len();
-        self.reported.retain(|row, _| !rows.contains(row));
-        if self.reported.len() != before {
-            cx.notify();
-        }
+    pub(super) fn revision(&self, key: &str) -> u64 {
+        self.values.targets.get(key).map_or(0, |target| target.revision)
     }
 
-    fn settle(&mut self, cx: &mut Context<Self>) {
-        self.burst = None;
-        let mut changed = false;
-        for (key, value) in self.pending.drain() {
-            for &index in self.reported_on.get(&key).into_iter().flatten() {
-                if self.reported.get(&index).is_none_or(|shown| shown.value != value) {
-                    self.reported.insert(index, Shown::new(value));
-                    changed = true;
-                }
-            }
-        }
-        if changed {
-            cx.notify();
+    pub(super) fn verdict(&mut self, key: &str, revision: u64, taken: bool, cx: &mut Context<Self>) {
+        if self.values.verdict(key, revision, taken) {
+            Self::changed(cx);
         }
     }
 
@@ -186,9 +196,9 @@ impl Readout {
 
     fn stopped(&mut self, cx: &mut Context<Self>) {
         self.asking = false;
-        if !self.read.is_empty() {
-            self.read.clear();
-            cx.notify();
+        if !self.values.read.is_empty() {
+            self.values.read.clear();
+            Self::changed(cx);
         }
     }
 
@@ -204,12 +214,103 @@ impl Readout {
             }
             Err(e) => return log::debug!("the game's values: {e}"),
         };
-        let values: Vec<(usize, f64)> = self.rows.iter().zip(read).filter_map(|(&index, value)| Some((index, value?))).collect();
-        let same = values.len() == self.read.len()
-            && values.iter().all(|(index, value)| self.read.get(index).is_some_and(|shown| shown.value == *value));
+        let values: Vec<(usize, f64)> =
+            self.rows.iter().zip(read).filter_map(|(&index, value)| Some((index, value.filter(|v| v.is_finite())?))).collect();
+        let same = values.len() == self.values.read.len()
+            && values.iter().all(|(index, value)| self.values.read.get(index).is_some_and(|shown| shown.value == *value));
         if !same {
-            self.read = values.into_iter().map(|(index, value)| (index, Shown::new(value))).collect();
-            cx.notify();
+            self.values.read = values.into_iter().map(|(index, value)| (index, Shown::new(value))).collect();
+            Self::changed(cx);
         }
+    }
+}
+
+impl Readings {
+    fn report(&mut self, key: String, value: f64) {
+        let Some(target) = self.targets.get_mut(&key) else { return };
+        if value.is_finite() {
+            target.revision = target.revision.wrapping_add(1);
+            self.pending.insert(key, value);
+        }
+    }
+
+    fn settle(&mut self) -> bool {
+        let mut changed = false;
+        for (key, value) in self.pending.drain() {
+            for &index in &self.targets[&key].rows {
+                if self.reported.get(&index).is_none_or(|shown| shown.value != value) {
+                    self.reported.insert(index, Shown::new(value));
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    /// A report after dispatch may be waiting for its burst or already on screen.
+    fn verdict(&mut self, key: &str, revision: u64, taken: bool) -> bool {
+        let Some(target) = self.targets.get(key) else { return false };
+        if taken && target.revision == revision {
+            self.pending.remove(key);
+        }
+        let discard = taken && (target.revision == revision || self.pending.contains_key(key));
+        let mut redraw = false;
+        for row in &target.rows {
+            redraw |= self.reported.contains_key(row) || self.read.contains_key(row);
+            if discard {
+                self.reported.remove(row);
+            }
+            if taken {
+                self.read.remove(row);
+            }
+        }
+        redraw
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_write_supersedes_only_reports_from_before_its_dispatch() {
+        let mut values = Readings::default();
+        values.targets.insert("rate".into(), Target { rows: vec![1, 2], revision: 0 });
+        values.report("rate".into(), 1.);
+        assert!(values.settle());
+        let first = values.targets["rate"].revision;
+        values.report("rate".into(), 0.);
+        values.report("rate".into(), 0.1);
+        assert!(values.verdict("rate", first, true));
+        assert!(values.reported.is_empty());
+        assert_eq!(values.pending["rate"], 0.1);
+        assert!(values.settle());
+        assert_eq!(values.reported[&1].value, 0.1);
+        assert_eq!(values.reported[&2].value, 0.1);
+
+        let second = values.targets["rate"].revision;
+        assert!(values.verdict("rate", second, true));
+        assert!(values.reported.is_empty());
+        let third = values.targets["rate"].revision;
+        values.report("rate".into(), 2.);
+        assert!(values.settle());
+        assert!(values.verdict("rate", third, true));
+        assert_eq!(values.reported[&1].value, 2.);
+    }
+
+    #[test]
+    fn a_refusal_keeps_the_game_value_and_an_accepted_retry_clears_the_old_burst() {
+        let mut values = Readings::default();
+        values.targets.entry("coins".into()).or_default().rows.push(0);
+        values.read.insert(0, Shown::new(10.));
+        values.report("coins".into(), 15.);
+        values.report("coins".into(), f64::NAN);
+        let retry = values.targets["coins"].revision;
+        assert!(values.verdict("coins", retry, false));
+        assert_eq!(values.read[&0].value, 10.);
+        assert_eq!(values.pending["coins"], 15.);
+        assert!(values.verdict("coins", retry, true));
+        assert!(values.read.is_empty());
+        assert!(!values.settle());
     }
 }

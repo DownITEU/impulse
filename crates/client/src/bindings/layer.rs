@@ -52,6 +52,8 @@ pub(super) struct Valued {
     /// `None` once removed: a tombstone the merge carries.
     pub value: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternate: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<Vec<u16>>,
     #[serde(default, skip_serializing_if = "Not::not")]
     pub block: bool,
@@ -60,8 +62,8 @@ pub(super) struct Valued {
 
 impl Valued {
     /// A merge's order: the later, a removal at the same stamp, then any fixed order.
-    pub fn rank(&self) -> (u64, bool, Option<u64>, &Option<Vec<u16>>, bool) {
-        (self.at, self.value.is_none(), self.value.map(f64::to_bits), &self.keys, self.block)
+    pub fn rank(&self) -> impl Ord + '_ {
+        (self.at, self.value.is_none(), self.value.map(f64::to_bits), self.alternate.map(f64::to_bits), &self.keys, self.block)
     }
 }
 

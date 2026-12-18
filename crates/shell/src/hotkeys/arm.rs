@@ -18,7 +18,10 @@ pub(super) enum Act {
     Step(usize),
     /// A held toggle's down or up.
     Held(bool),
-    Value(f64),
+    Value {
+        revision: u64,
+        id: u64,
+    },
 }
 
 /// Where the bound chords send, and the task that takes their presses to the run they were bound for.
@@ -33,7 +36,8 @@ pub(super) fn presses(cx: &mut Context<Hotkeys>) -> (mpsc::UnboundedSender<Press
                 hotkeys.runs.update(cx, |runs, cx| match act {
                     Act::Step(slot) => runs.step(index, slot, cx),
                     Act::Held(on) => runs.set(index, f64::from(u8::from(on)), cx),
-                    Act::Value(to) => runs.value_key(index, to, cx),
+                    Act::Value { revision, id } if revision == hotkeys.revision => runs.value_key(index, id, cx),
+                    Act::Value { .. } => {}
                 });
             });
             if sent.is_err() {
@@ -48,6 +52,8 @@ impl Hotkeys {
     /// Binds the live run's hotkeys, or none when no run is live or they are off.
     pub(super) fn arm(&mut self, cx: &mut Context<Self>) {
         cx.notify();
+        // A queued value press belongs to its bindings and scope. Held releases belong to the whole run.
+        self.revision = self.revision.wrapping_add(1);
         let scope = if self.store.game_only() { Scope::Game } else { Scope::Anywhere };
         let live = self.runs.read(cx).live();
         if self.session.as_deref() != live {
@@ -77,7 +83,7 @@ impl Hotkeys {
                 }
                 for key in &sheet.value_keys[index] {
                     let Some(chord) = key.chord else { continue };
-                    let action = send(index, Act::Value(key.value));
+                    let action = send(index, Act::Value { revision: self.revision, id: key.id });
                     bound.push(Bound { trigger: Trigger::Chord(chord), scope, hide: key.block, action, release: None });
                 }
             }

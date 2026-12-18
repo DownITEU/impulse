@@ -21,7 +21,7 @@ use std::{collections::HashMap, mem, sync::Arc, time::Instant};
 pub use ask::{Ask, Closed as AskClosed};
 pub use blocked::Blocked;
 use blocking::unblock;
-use cheats::{Memory, Write};
+use cheats::Write;
 use client::{
     engines::{self, Engines},
     library::{self, Game, GameId, Holds},
@@ -80,7 +80,6 @@ pub enum State<'a> {
     Failed(&'a Failure),
 }
 
-#[expect(clippy::large_enum_variant, reason = "one per app: `Runs` holds a single play")]
 enum Play {
     Idle,
     /// Dropping the task abandons the run.
@@ -113,7 +112,6 @@ enum Play {
         /// By cheat: why its last write was refused, until one is taken.
         refused: HashMap<usize, Failure>,
         readout: Option<Entity<Readout>>,
-        memory: Memory,
     },
     /// The trainer is being taken down: a new run waits until it is gone.
     Stopping {
@@ -432,7 +430,6 @@ impl Runs {
             _writer: writer,
             refused: HashMap::new(),
             readout,
-            memory: Memory::default(),
         };
         if let Some(kept) = self.trainers.update(cx, |trainers, cx| trainers.run_opened(&game, cx)) {
             self.apply(&kept, cx);

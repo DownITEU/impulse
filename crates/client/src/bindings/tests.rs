@@ -133,7 +133,7 @@ fn clashes_name_both_holders_and_never_another_trainers() {
     let slots: Vec<_> = cheats.iter().map(|cheat| store.slots(&g, cheat)).collect();
     let other = [cheat("c", vec![Some(f1)])];
     let other_slots = [store.slots(&h, &other[0])];
-    let added = store.add_value(&g, "a", 3.);
+    let added = store.add_value(&g, "a", 3., None);
     store.choose(&added, Choice::Bound(f1));
     let values: Vec<_> = cheats.iter().map(|cheat| store.value_keys(&g, &cheat.id)).collect();
     let clashes = store.clashes([(&g, &cheats[..], &slots[..], &values[..]), (&h, &other[..], &other_slots[..], &[Vec::new()][..])]);
@@ -226,12 +226,12 @@ fn a_value_key_is_kept_bound_and_removed_as_one() {
     let mut store = Store::load(&paths);
     let (g, f5) = (Ref::parse("s:g").unwrap(), chord(&[116]));
     let trainer = Scope::Trainer(g.clone());
-    let added = store.add_value(&g, "a/b", 3.);
+    let added = store.add_value(&g, "a/b", 3., Some(1.));
     assert!(store.chose(&trainer), "an unbound one is a choice a reset clears");
     store.choose(&added, Choice::Bound(f5));
     store.set_blocks(&added, true);
     let Target::Value { id, .. } = added else { unreachable!() };
-    let kept = ValueKey { id, value: 3., chord: Some(f5), block: true };
+    let kept = ValueKey { id, value: 3., alternate: Some(1.), chord: Some(f5), block: true };
     assert_eq!(Store::load(&paths).value_keys(&g, "a/b"), [kept]);
     assert!(store.value_keys(&g, "a").is_empty(), "a cheat id's prefix is another cheat");
     store.choose(&added, Choice::Default);
@@ -239,7 +239,7 @@ fn a_value_key_is_kept_bound_and_removed_as_one() {
     store.remove_value(&added);
     assert!(store.value_keys(&g, "a/b").is_empty() && !store.chose(&trainer));
     assert!(!store.choose(&added, Choice::Bound(f5)), "a removed one takes no keys");
-    store.add_value(&g, "a/b", 1.);
+    store.add_value(&g, "a/b", 1., None);
     store.reset(&trainer);
     assert!(store.value_keys(&g, "a/b").is_empty());
     fs::remove_dir_all(&dir).unwrap();
@@ -250,10 +250,11 @@ fn a_value_key_travels_whole_and_so_does_its_removal() {
     let (da, db) = (dir("values-a"), dir("values-b"));
     let (mut a, mut b) = (Store::load(&Paths::new(da.clone())), Store::load(&Paths::new(db.clone())));
     let (g, f5, f6) = (Ref::parse("s:g").unwrap(), chord(&[116]), chord(&[117]));
-    let added = a.add_value(&g, "x", 3.);
+    let added = a.add_value(&g, "x", 3., Some(2.));
     a.choose(&added, Choice::Bound(f5));
     exchange(&mut a, &mut b);
     assert_eq!(b.value_keys(&g, "x"), a.value_keys(&g, "x"), "a layer of value keys only travels");
+    assert_eq!(b.value_keys(&g, "x")[0].alternate, Some(2.), "the pair travels with it");
     b.set_blocks(&added, true);
     a.choose(&added, Choice::Bound(f6));
     exchange(&mut a, &mut b);
@@ -262,6 +263,43 @@ fn a_value_key_travels_whole_and_so_does_its_removal() {
     assert_eq!(a.document(), b.document());
     b.remove_value(&added);
     exchange(&mut a, &mut b);
+    assert!(a.value_keys(&g, "x").is_empty());
+    assert_eq!(a.document(), b.document());
+    fs::remove_dir_all(&da).unwrap();
+    fs::remove_dir_all(&db).unwrap();
+}
+
+fn value_document(v: u32, key: serde_json::Value) -> Vec<u8> {
+    serde_json::json!({"v":v,"global":{},"trainers":{"s:g":{"values":{"x":{"1":key}}}},"trainers_since":0}).to_string().into_bytes()
+}
+
+#[test]
+fn a_value_key_of_an_older_document_reads_as_a_single_set() {
+    let dir = dir("values-old");
+    let mut store = Store::load(&Paths::new(dir.clone()));
+    let g = Ref::parse("s:g").unwrap();
+    let old = value_document(2, serde_json::json!({"value":3,"keys":[116],"block":true,"at":5}));
+    assert!(store.merge(&[old]).unwrap());
+    let key = ValueKey { id: 1, value: 3., alternate: None, chord: Some(chord(&[116])), block: true };
+    assert_eq!(store.value_keys(&g, "x"), [key]);
+    assert!(!String::from_utf8(store.document()).unwrap().contains("alternate"), "none is not written");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_value_keys_pair_wins_a_tie_and_a_removal_wins_over_it() {
+    let (da, db) = (dir("values-tie-a"), dir("values-tie-b"));
+    let (mut a, mut b) = (Store::load(&Paths::new(da.clone())), Store::load(&Paths::new(db.clone())));
+    let g = Ref::parse("s:g").unwrap();
+    let single = value_document(3, serde_json::json!({"value":3,"at":5}));
+    let paired = value_document(3, serde_json::json!({"value":3,"alternate":1,"at":5}));
+    let removed = value_document(3, serde_json::json!({"value":null,"at":5}));
+    a.merge(&[single.clone(), paired.clone()]).unwrap();
+    b.merge(&[paired.clone(), single]).unwrap();
+    assert_eq!(a.value_keys(&g, "x")[0].alternate, Some(1.), "the same stamp, the pair over the single");
+    assert_eq!(a.document(), b.document());
+    assert!(a.merge(std::slice::from_ref(&removed)).unwrap());
+    b.merge(&[removed, paired]).unwrap();
     assert!(a.value_keys(&g, "x").is_empty());
     assert_eq!(a.document(), b.document());
     fs::remove_dir_all(&da).unwrap();
