@@ -121,9 +121,14 @@ gpui-pre = { path = "../tweak-ui/vendor/gpui-pre" }
 gpui-pre-apple = { path = "../tweak-ui/vendor/gpui-pre-apple" }
 gpui-pre-windows = { path = "../tweak-ui/vendor/gpui-pre-windows" }
 
+# Full debug info made linking most of a rebuild; line tables keep backtraces.
+[profile.dev]
+debug = "line-tables-only"
+
 # Unoptimized GPUI and image decoding make debug builds too slow to judge the UI.
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 # Whole-program inlining across crates: faster and smaller, for a longer build.
 [profile.release]

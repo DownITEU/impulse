@@ -49,6 +49,8 @@ jobs:
       - name: Build
         env:
           IMPULSE_GOOGLE_CLIENT_SECRET: ${{ secrets.IMPULSE_GOOGLE_CLIENT_SECRET }}
+          # What users run stays linked as before; lld is for development (.cargo/config.toml).
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: link.exe
         run: |
           # A secret saved with a BOM or a space still builds, and Google refuses it (invalid_client).
           if ($env:IMPULSE_GOOGLE_CLIENT_SECRET -cnotmatch '^GOCSPX-[A-Za-z0-9_-]+\z') { throw 'IMPULSE_GOOGLE_CLIENT_SECRET is not a bare GOCSPX- secret' }

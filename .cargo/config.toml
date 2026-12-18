@@ -1,0 +1,3 @@
+# lld links faster than link.exe; the release build keeps link.exe (release.yml).
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
