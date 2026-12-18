@@ -9,9 +9,12 @@ import {
     countShown,
     countToggles,
     displayed,
+    interactive,
+    isStaged,
     type Node,
     nest,
     outline,
+    pickOf,
     type Shown,
     shownSections,
 } from './sections';
@@ -204,5 +207,49 @@ describe('countRefused', () => {
             ),
         ).toBe(2);
         expect(countRefused(sheet, null)).toBe(0);
+    });
+});
+
+describe('selection and readout controls', () => {
+    const list = (more: Record<string, unknown> = {}) =>
+        ({
+            kind: 'selection',
+            options: ['A', 'B', 'C'],
+            presets: [],
+            apply: false,
+            add: false,
+            ...more,
+        }) as Extract<CheatRow['control'], { kind: 'selection' }>;
+
+    it('picks an index, or the preset a value equals, and nothing for -1', () => {
+        expect(pickOf(list(), 2)).toBe(2);
+        expect(pickOf(list(), -1)).toBeUndefined();
+        expect(pickOf(list(), 3)).toBeUndefined();
+        expect(pickOf(list({ presets: [0.1, 0.5, 2] }), 0.1)).toBe(0);
+        expect(pickOf(list({ presets: [0.1, 0.5, 2] }), 0.3)).toBeUndefined();
+    });
+
+    it('is staged only while a Set draft differs from what is shown', () => {
+        expect(isStaged(list({ apply: true }), 1, 0)).toBe(true);
+        expect(isStaged(list({ apply: true }), 1, 1)).toBe(false);
+        expect(isStaged(list({ apply: true, add: true }), 1, 0)).toBe(false);
+        const number = {
+            kind: 'number',
+            min: null,
+            max: null,
+            step: 1,
+            apply: true,
+            add: false,
+            once: false,
+        } as const;
+        expect(isStaged(number, 5, 4)).toBe(true);
+        expect(isStaged({ ...number, add: true }, 5, 4)).toBe(false);
+        expect(isStaged(number, null, 4)).toBe(false);
+    });
+
+    it('leaves a readout and an empty list without a control', () => {
+        expect(interactive({ kind: 'readout', options: ['A'] })).toBe(false);
+        expect(interactive(list({ options: [] }))).toBe(false);
+        expect(interactive(list())).toBe(true);
     });
 });

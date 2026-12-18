@@ -30,8 +30,9 @@ const items = computed(() => displayed(props.column, props.folds, !!props.query)
 const reports = computed(() => ({
     sent: new Map(props.values?.sent),
     refused: new Map(props.values?.refused),
+    reported: new Map(props.values?.reported),
 }));
-const totals = computed(() => new Map(props.column.map((one) => [one.section.key, countToggles(props.ready, props.values, one.cheats)])));
+const totals = computed(() => new Map(props.column.map((one) => [one.section.key, countToggles(props.ready, props.values, one.cheats, reports.value.reported)])));
 
 function canFocus(item: LineItem) {
     if (item.kind !== 'row') return !props.query;

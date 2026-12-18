@@ -82,14 +82,30 @@ const cheats: CheatRow[] = [
     ),
     row(
         'Add Gold',
-        { kind: 'number', min: 0, max: 99999, step: 100, apply: true, once: false },
+        { kind: 'number', min: 0, max: 99999, step: 100, apply: true, add: true, once: false },
         { instructions: 'Open the inventory first.', keys: ['F6'] },
     ),
-    row('Item Weight', { kind: 'number', min: 0, max: 10, step: 1, apply: false, once: false }),
-    row('Ammo in Clip', { kind: 'number', min: 0, max: 999, step: 1, apply: false, once: true }),
+    row('Item Weight', {
+        kind: 'number',
+        min: 0,
+        max: 10,
+        step: 1,
+        apply: false,
+        add: false,
+        once: false,
+    }),
+    row('Ammo in Clip', {
+        kind: 'number',
+        min: 0,
+        max: 999,
+        step: 1,
+        apply: false,
+        add: false,
+        once: true,
+    }),
     row(
         'Money',
-        { kind: 'number', min: 0, max: 999999, step: 250, apply: false, once: true },
+        { kind: 'number', min: 0, max: 999999, step: 250, apply: false, add: false, once: true },
         { actions: [9, 10, 11] },
     ),
     action('Money Freeze', 'Freeze', { kind: 'toggle' }),
@@ -97,13 +113,31 @@ const cheats: CheatRow[] = [
     action('Money Add', '+ 10000', { kind: 'button' }),
     row(
         'Time of Day',
-        { kind: 'selection', options: ['Dawn', 'Noon', 'Dusk', 'Night'] },
+        {
+            kind: 'selection',
+            options: ['Dawn', 'Noon', 'Dusk', 'Night'],
+            presets: [],
+            apply: false,
+            add: false,
+        },
         { keys: ['← F7', '→ F8'] },
     ),
     row('Save Position', { kind: 'button' }, { keys: ['F9'] }),
     row('Fly Mode', { kind: 'none' }, { pinnable: false }),
     row('Weather Script', { kind: 'none' }, { pinnable: false }),
     row('Quest Notes', { kind: 'none' }, { pinnable: false }),
+    row(
+        'Game Speed',
+        {
+            kind: 'selection',
+            options: ['0.1x', '0.5x', '1x', '2x'],
+            presets: [0.1, 0.5, 1, 2],
+            apply: false,
+            add: false,
+        },
+        { pinnable: false },
+    ),
+    row('Weather', { kind: 'readout', options: ['Clear', 'Rain', 'Storm'] }, { pinnable: false }),
 ];
 
 const ready: Ready = {
@@ -115,7 +149,19 @@ const ready: Ready = {
         { name: 'Boss fights', icon: 'skull' },
     ],
 };
-let values = [1, 0, 1.5, 0, 2, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+let values = [1, 0, 1.5, 0, 2, 0, 2, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0];
+const defaults = new Map<number, number>([
+    [0, 0],
+    [1, 0],
+    [2, 1],
+    [3, 0],
+    [4, 1],
+    [6, 0],
+    [9, 0],
+    [17, 1],
+]);
+// What the game holds, where the app can read it: a sparse projection beside `values`.
+const reported = new Map<number, number>();
 // A once write is not a value: the run takes it and the app shows what it took.
 const sent = new Map<number, number>();
 const refused = new Map<number, string>();
@@ -184,7 +230,12 @@ function sectioned(): Ready {
                 },
             ],
         },
-        { key: 'world', name: 'World', pinned: false, lines: [line(12), line(13), line(14)] },
+        {
+            key: 'world',
+            name: 'World',
+            pinned: false,
+            lines: [line(12), line(13), line(14), line(17), line(18)],
+        },
     ];
     const rest = all.map((one) => ({ ...one, lines: without(one.lines, inPinned) }));
     return {
@@ -201,15 +252,20 @@ function sectioned(): Ready {
 const library = () => receive({ type: 'library', games: games.map((one) => ({ ...one })) });
 
 /** A child waits while its parent is off. */
-const sendValues = () =>
+function sendValues(): void {
+    const active = [...defaults].some(([index, rest]) => values[index] !== rest);
     receive({
         type: 'values',
         sheet,
         values,
+        reported: byIndex(reported),
+        can_reset: active,
+        can_collect: active,
         waits: cheats.map(({ parent }) => parent !== null && !values[parent]),
         sent: byIndex(sent),
         refused: byIndex(refused),
     });
+}
 
 function sendTrainer(): void {
     sheet += 1;
@@ -252,6 +308,7 @@ function answer(command: Command): void {
         case 'start':
             sent.clear();
             refused.clear();
+            reported.clear();
             // The app opens the game it starts.
             open(command.game);
             sendRun('starting', command.game);
@@ -260,6 +317,7 @@ function answer(command: Command): void {
         case 'stop':
             sent.clear();
             refused.clear();
+            reported.clear();
             sendValues();
             sendRun('stopping', command.game);
             setTimeout(() => sendRun('idle', null), 800);
@@ -267,10 +325,12 @@ function answer(command: Command): void {
         case 'set':
             refused.delete(command.cheat);
             if (isOnce(command.cheat)) sent.set(command.cheat, command.value);
-            else
+            else {
                 values = values.map((value, index) =>
                     index === command.cheat ? command.value : value,
                 );
+                if (reported.has(command.cheat)) reported.set(command.cheat, command.value);
+            }
             sendValues();
             break;
         case 'press':
@@ -287,9 +347,7 @@ function answer(command: Command): void {
             break;
         }
         case 'reset':
-            values = values.map((value, index) =>
-                cheats[index]?.control.kind === 'toggle' ? 0 : value,
-            );
+            values = values.map((value, index) => defaults.get(index) ?? value);
             sendValues();
             break;
         case 'collect':
@@ -324,6 +382,7 @@ export function play(): void {
     const live = query.get('run') === 'live';
     if (live) {
         sent.set(7, 30).set(8, 99999);
+        reported.set(5, 1200).set(18, 1);
         refused.set(3, 'The game did not take the write: its address moved.');
     }
     sendRun(live ? 'live' : 'idle', live ? 0 : null);

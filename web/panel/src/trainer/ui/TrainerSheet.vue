@@ -60,11 +60,12 @@ watch([() => props.trainer.sheet, () => props.values, () => props.live], ([sheet
     if (sheet !== old || !live) return drafts.clear();
     for (const cheat of drafts.keys()) {
         const row = ready.value?.cheats[cheat];
-        if (
-            row?.control.kind !== 'number' ||
-            !enabled(row, cheat, live, values) ||
-            (!row.control.once && values?.values[cheat] !== previous?.values[cheat])
-        ) drafts.delete(cheat);
+        const control = row?.control;
+        const kept =
+            control?.kind === 'number'
+                ? control.once || control.add || values?.values[cheat] === drafts.get(cheat) || values?.values[cheat] === previous?.values[cheat]
+                : control?.kind === 'selection' && control.apply;
+        if (!row || !kept || !enabled(row, cheat, live, values)) drafts.delete(cheat);
     }
 });
 const outlined = computed(() => (ready.value ? outline(ready.value) : []));
@@ -82,7 +83,7 @@ const collectButton = computed(() => ({
     variant: 'outline' as const,
     icon: 'icon-[lucide--plus]',
     label: t('panel-actions-collect'),
-    disabled: !props.online,
+    disabled: !props.online || !props.live || !props.values?.can_collect,
     'aria-haspopup': 'dialog' as const,
 }));
 </script>
@@ -140,7 +141,7 @@ const collectButton = computed(() => ({
                         size="lg"
                         icon="icon-[lucide--rotate-ccw]"
                         :label="t('panel-actions-reset')"
-                        :disabled="!live"
+                        :disabled="!online || !live || !values?.can_reset"
                         aria-haspopup="dialog"
                         @click="askReset" />
                 </template>
@@ -198,8 +199,9 @@ const collectButton = computed(() => ({
             :sheet="trainer.sheet"
             :online
             :live
+            :can-collect="!collectButton.disabled"
             @collect="dialog = 'collect'" />
-        <CollectDialog v-model:open="collect" :sheet="trainer.sheet" :online />
+        <CollectDialog v-model:open="collect" :sheet="trainer.sheet" :online="!collectButton.disabled" />
         <ConfirmDialog
             v-model:open="reset"
             :title="t('panel-reset-title')"

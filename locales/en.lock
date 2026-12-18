@@ -1399,6 +1399,7 @@ panel-cheat-waits 5737add696c15116
 panel-cheat-unsupported 944ec88334f64515
 panel-cheat-refused d35986931f7e8fad
 panel-cheat-sent 17f07e02fd5b3f9a
+panel-cheat-game 251062d7a6196c02
 panel-actions-reset da77a4acf41fe5d5
 panel-actions-collect 3c1b7c019a038cad
 panel-actions-forget f4834ac9bc6792ed
@@ -1416,6 +1417,8 @@ panel-collect-name 7830cbbfaa79885a
 panel-collect-save e2141acfaf82287e
 panel-control-press b309693eb4e98e89
 panel-control-apply 5e45579ad846e98f
+panel-control-add dc81d8d69bd27a4f
+panel-control-choose ffb96c65255883b9
 panel-control-send 5a45b12bc5b3e999
 panel-control-value-placeholder d15aee6df01268af
 panel-control-staged 1c4b418d0ed7ba2d

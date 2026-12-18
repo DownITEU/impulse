@@ -11,7 +11,7 @@ import { hapticTap } from '@/shared/haptics';
 import { useWide } from '@/shared/wide';
 
 import CheatControl from '../controls/CheatControl.vue';
-import { enabled, interactive } from '../model/sections';
+import { currentValue, enabled, interactive, isStaged } from '../model/sections';
 
 /** A cheat: its name, then its keys (wide only: a phone is not where they are pressed), pin and a toggle or a
  *  button; a wider control goes under it, then its actions as buttons. `cheat` indexes the sheet's rows `cheats`;
@@ -22,7 +22,11 @@ const props = defineProps<{
     sheet: number;
     level: number;
     values: Values | null;
-    reports: { sent: ReadonlyMap<number, number>; refused: ReadonlyMap<number, string> };
+    reports: {
+        sent: ReadonlyMap<number, number>;
+        refused: ReadonlyMap<number, string>;
+        reported: ReadonlyMap<number, number>;
+    };
     query: string;
     online: boolean;
     live: boolean;
@@ -44,7 +48,7 @@ const parent = computed(() =>
 );
 const trailing = computed(() => {
     const kind = row.value.control.kind;
-    return kind === 'toggle' || kind === 'button' || kind === 'none' || (wide.value && kind in WIDTHS);
+    return kind === 'toggle' || kind === 'button' || kind === 'none' || kind === 'readout' || (wide.value && kind in WIDTHS);
 });
 // Unknown until its values come: off meanwhile.
 const off = computed(() => !enabled(row.value, props.cheat, props.live, props.values));
@@ -53,13 +57,19 @@ const hint = computed(() => (parent.value !== null && waits.value === true ? par
 const muted = computed(() =>
     hint.value !== null || row.value.control.kind === 'none' ? 'text-fg-3' : !props.live && 'text-fg-2',
 );
+const reported = computed(() => props.reports.reported.get(props.cheat));
+const current = (cheat: number) => currentValue(props.values, props.reports.reported, cheat);
+const shown = computed(() => {
+    const kind = row.value.control.kind;
+    return kind === 'toggle' || kind === 'slider' || kind === 'selection' ? current(props.cheat) : value.value;
+});
 const draft = defineModel<number | null>('draft');
-const staged = computed(() => draft.value != null && row.value.control.kind === 'number' && !row.value.control.once);
+const staged = computed(() => isStaged(row.value.control, draft.value, shown.value));
 const set = (value: number, cheat = props.cheat) => send({ type: 'set', sheet: props.sheet, cheat, value });
 const press = (cheat = props.cheat) => send({ type: 'press', sheet: props.sheet, cheat });
 const act = (action: number) => {
     hapticTap();
-    if (props.cheats[action]?.control.kind === 'toggle') set(props.values?.values[action] ? 0 : 1, action);
+    if (props.cheats[action]?.control.kind === 'toggle') set(current(action) ? 0 : 1, action);
     else press(action);
 };
 const actions = computed(() =>
@@ -67,7 +77,7 @@ const actions = computed(() =>
         action,
         label: props.cheats[action]?.label ?? '',
         toggle: props.cheats[action]?.control.kind === 'toggle',
-        on: Boolean(props.values?.values[action]),
+        on: Boolean(current(action)),
     })),
 );
 // Its own refusal first, else its first refused action's.
@@ -76,10 +86,11 @@ const refusal = computed(() => {
     const action = row.value.actions.find((cheat) => refused.has(cheat));
     return refused.get(props.cheat) ?? (action == null ? null : refused.get(action));
 });
-const sent = computed(() => {
-    const found = props.reports.sent.get(props.cheat);
-    return found == null ? null : new Intl.NumberFormat(tag.value, { maximumFractionDigits: 20 }).format(found);
-});
+const format = (found: number | undefined) =>
+    found == null ? null : new Intl.NumberFormat(tag.value, { maximumFractionDigits: 20 }).format(found);
+const sent = computed(() => format(props.reports.sent.get(props.cheat)));
+// A number's own control shows what the app set; what the game holds is a second reading beside it.
+const game = computed(() => (row.value.control.kind === 'number' ? format(reported.value) : null));
 </script>
 
 <template>
@@ -89,6 +100,7 @@ const sent = computed(() => {
             <TwBadge tone="warning" :label="t('panel-cheat-refused')" />
         </template>
         <template #actions>
+            <span v-if="game !== null" class="type-meta whitespace-nowrap tabular-nums text-fg-3">{{ t('panel-cheat-game', { value: game }) }}</span>
             <span v-if="sent !== null" class="type-meta whitespace-nowrap tabular-nums text-fg-3">{{ t('panel-cheat-sent', { value: sent }) }}</span>
             <template v-if="wide && row.keys.length">
                 <span class="sr-only">{{ t('panel-cheat-keys', { keys: row.keys.join(', ') }) }}</span>
@@ -108,7 +120,8 @@ const sent = computed(() => {
             <CheatControl
                 v-if="trailing"
                 :row
-                :value
+                :value="shown"
+                :reported
                 :disabled="controlOff"
                 :class="WIDTHS[row.control.kind]"
                 @set="set"
@@ -121,11 +134,12 @@ const sent = computed(() => {
             </p>
             <p v-if="refusal !== null" class="type-hint text-warning-ink">{{ refusal }}</p>
             <p v-if="row.description" class="type-hint text-fg-3">{{ row.description }}</p>
-            <TwCallout v-if="row.instructions" tone="warning" icon="icon-[lucide--triangle-alert]" :description="row.instructions" />
+            <TwCallout v-if="row.instructions" :tone="refusal !== null ? 'danger' : 'warning'" icon="icon-[lucide--triangle-alert]" :description="row.instructions" />
             <CheatControl
                 v-if="!trailing"
                 :row
-                :value
+                :value="shown"
+                :reported
                 :disabled="controlOff"
                 @set="set"
                 @press="press"

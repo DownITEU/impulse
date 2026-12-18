@@ -10,7 +10,7 @@ import ConfirmDialog from '@/shared/ConfirmDialog.vue';
 import { glyphOf } from '../model/collections';
 
 /** The game's collections: apply one, delete it once confirmed, or ask for a new one (`collect`). */
-defineProps<{ collections: Collection[]; sheet: number; online: boolean; live: boolean }>();
+defineProps<{ collections: Collection[]; sheet: number; online: boolean; live: boolean; canCollect: boolean }>();
 defineEmits<{ collect: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 
@@ -62,7 +62,7 @@ function forget(): void {
                 variant="outline"
                 icon="icon-[lucide--plus]"
                 :label="t('panel-collect-title')"
-                :disabled="!online"
+                :disabled="!canCollect"
                 @click="$emit('collect')" />
         </template>
     </TwModal>

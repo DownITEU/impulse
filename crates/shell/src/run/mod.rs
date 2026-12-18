@@ -32,7 +32,7 @@ pub use elevation::{Elevation, Hosted, Pending};
 use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 use model::{Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
-pub use readout::{ReadLease, Readout};
+pub use readout::{ReadLease, ReadingsChanged, Readout};
 use resume::Resume;
 pub use tracker::{Fix, Lease, Tracked, Tracker};
 pub use view::{busy, ended_callout, run_button, run_note, session_panel};

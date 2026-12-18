@@ -6,6 +6,7 @@ import type { Control } from '@/api';
 import { useLanguage, useT } from '@/i18n/texts';
 import { hapticTap } from '@/shared/haptics';
 
+import { isStaged } from '../model/sections';
 import { useDraft } from './use-draft';
 
 const props = defineProps<{
@@ -27,19 +28,19 @@ const field = computed<number | undefined>({
         if (props.control.once) draft.value = next ?? null;
         else if (next === undefined) return;
         else if (props.control.apply) draft.value = next;
-        else {
+        else if (next !== shown.value) {
             show(next);
             emit('set', next);
         }
     },
 });
 
+// A write empties the field; Apply and Add keep their staged value so they can repeat it.
 function submit(): void {
     if (draft.value === null) return;
     hapticTap();
-    if (!props.control.once) show(draft.value);
     emit('set', draft.value);
-    draft.value = null;
+    if (props.control.once) draft.value = null;
 }
 </script>
 
@@ -54,7 +55,7 @@ function submit(): void {
             :aria-label="name"
             :decrement-label="t('panel-control-decrease', { name })"
             :increment-label="t('panel-control-increase', { name })"
-            :staged="!control.once && draft !== null"
+            :staged="isStaged(control, draft, shown)"
             :snap="!control.once"
             :format-options="control.once ? { maximumFractionDigits: 20 } : undefined"
             :locale="tag"
@@ -64,7 +65,7 @@ function submit(): void {
             v-if="control.once || control.apply"
             tone="accent"
             size="lg"
-            :label="control.once ? t('panel-control-send') : t('panel-control-apply')"
+            :label="control.once ? t('panel-control-send') : control.add ? t('panel-control-add') : t('panel-control-apply')"
             :disabled="disabled || draft === null"
             @click="submit" />
     </div>
