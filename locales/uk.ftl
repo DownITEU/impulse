@@ -621,6 +621,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Позначити як знайдену
 map-mark-all-found = Позначити всі як знайдені
 map-clear-found = Очистити знайдені
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = Незнайдені
 map-back = Назад до всіх груп
 map-on-map = На карті
@@ -671,6 +677,10 @@ map-my-icon = Мій значок
 map-regions = Регіони
 map-layer-regions = Регіони
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $count ->
     [one] { $places } місце
     [few] { $places } місця
@@ -678,11 +688,13 @@ map-places = { $count ->
    *[other] { $places } місця
 }
 map-no-matches = Нічого не знайдено. Спробуйте ввести назву групи або коротше слово.
+# map-empty-view = No places match this view.
 map-show-more = Показати ще { $count }
 map-nearby = Поруч
 map-copy = Копіювати
 map-copied = Скопійовано
 map-hide-group = Сховати всю групу «{ $group }» на карті
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = Повернути можна перемикачем «На карті» в списку групи
 map-this-pin = Ця мітка
 map-pin-hide = Сховати цю мітку

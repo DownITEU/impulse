@@ -5,8 +5,6 @@ use std::rc::Rc;
 use client::map::state::{UserPin, View};
 use gpui_kit::{AnyElement, App, Context, ElementId, IntoElement, MouseButton, SharedString, component::v_flex, div, hash, prelude::*, px};
 use i18n::Arg;
-use model::Map;
-use rustc_hash::FxHashMap;
 use tweak_ui::{
     Text, tokens,
     widgets::{ListBox, Press, checkbox, clipped, hint, list_option},
@@ -26,47 +24,14 @@ use crate::{
 
 type Ids = Rc<[Rc<str>]>;
 
-pub(super) struct Sections {
-    pub mine: Ids,
-    pub current: std::cell::OnceCell<Option<usize>>,
-    pub packs: FxHashMap<String, Ids>,
-    pub hidden: Rc<[usize]>,
-}
-
-impl Sections {
-    pub fn new(map: &Map, board: &Board) -> Self {
-        let loose = |pin: &&UserPin| board.layers.group_of(pin).is_none();
-        let mine = board.saved.my_pins().filter(loose).map(|pin| pin.id.clone()).collect();
-        let packs = board
-            .saved
-            .packs_on()
-            .map(|pack| {
-                let pins = pack.pins().iter().filter(loose).map(|pin| pin.id.clone()).collect();
-                (pack.about.id.clone(), pins)
-            })
-            .collect();
-        let hidden = (0..map.pins.len()).filter(|&i| board.layers.hides(i)).collect();
-        Self { mine, packs, hidden, current: Default::default() }
-    }
-
-    pub fn selected(&self, board: &Board, pins: &Ids) -> Option<usize> {
-        let open = board.mark.as_ref()?;
-        let at = (*self.current.get_or_init(|| {
-            let list = match client::map::state::pack_of(open) {
-                Some(pack) => self.packs.get(pack)?,
-                None => &self.mine,
-            };
-            list.iter().position(|id| id == open)
-        }))?;
-        (pins.get(at) == Some(open)).then_some(at)
-    }
-}
-
 impl Sidebar {
-    pub(super) fn marks_section(&self, board: &Board, sections: &Sections, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn marks_section(&self, board: &Board, sections: &super::Results, cx: &Context<Self>) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let loose = &sections.mine;
         let (count, shown) = (loose.len(), board.saved.view().pins_shown());
+        if count == 0 && !self.manage {
+            return Vec::new();
+        }
         let toggle = checkbox("marks-check", t(cx, key::MAP_MY_PINS), shown, cx).on_press(cx.listener(|sidebar, _, _, cx| {
             sidebar.board.update(cx, |board, cx| board.filter(View::toggle_pins, cx));
         }));

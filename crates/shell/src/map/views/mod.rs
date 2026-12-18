@@ -28,23 +28,32 @@ use crate::ui::{
 };
 
 /// What VIEW shows: the user's view by name, a built-in one or CUSTOM with how many places show.
-pub fn face(board: &Board, current: CurrentView, shown: impl FnOnce() -> usize, cx: &App) -> SharedString {
+pub fn face(board: &Board, current: CurrentView, shown: usize, cx: &App) -> SharedString {
     match current {
         CurrentView::Own { at, .. } => board.saved.views()[at].name.clone().into(),
         CurrentView::Pack { pack, at, .. } => board.saved.packs()[pack].views()[at].name.clone().into(),
-        CurrentView::Builtin(view) => builtin(view, board.tally(), cx),
-        CurrentView::Custom => counted(key::MAP_VIEW_CUSTOM, shown(), cx),
+        CurrentView::Builtin(view) => counted(builtin_name(view), shown, cx),
+        CurrentView::Custom => counted(key::MAP_VIEW_CUSTOM, shown, cx),
     }
 }
 
-/// A built-in view with how many places it shows of `tally`.
-fn builtin(view: Builtin, Tally { found, total }: Tally, cx: &App) -> SharedString {
+fn builtin_name(view: Builtin) -> Key {
     match view {
-        Builtin::Everything => counted(key::MAP_VIEW_EVERYTHING, total, cx),
-        Builtin::Unfound => counted(key::MAP_UNFOUND, total - found, cx),
-        Builtin::Found => counted(key::MAP_FOUND, found, cx),
-        Builtin::Nothing => t(cx, key::MAP_VIEW_NOTHING),
+        Builtin::Everything => key::MAP_VIEW_EVERYTHING,
+        Builtin::Unfound => key::MAP_UNFOUND,
+        Builtin::Found => key::MAP_FOUND,
+        Builtin::Nothing => key::MAP_VIEW_NOTHING,
     }
+}
+
+fn builtin(view: Builtin, Tally { found, total }: Tally, cx: &App) -> SharedString {
+    let count = match view {
+        Builtin::Everything => total,
+        Builtin::Unfound => total - found,
+        Builtin::Found => found,
+        Builtin::Nothing => return t(cx, key::MAP_VIEW_NOTHING),
+    };
+    counted(builtin_name(view), count, cx)
 }
 
 fn counted(view: Key, count: usize, cx: &App) -> SharedString {

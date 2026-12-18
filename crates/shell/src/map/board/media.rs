@@ -74,7 +74,7 @@ impl Board {
         self.saved.my_pins().find(|pin| pin.id == *id).filter(|_| self.holds_map(target))
     }
 
-    fn holds_map(&self, target: &Target) -> bool {
+    pub(in crate::map) fn holds_map(&self, target: &Target) -> bool {
         self.shown().is_some_and(|(_, id)| *id == target.map)
     }
 

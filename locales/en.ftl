@@ -578,6 +578,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Mark as found
 map-mark-all-found = Mark all as found
 map-clear-found = Clear found
+map-bulk-mark = Mark { $name } as found?
+map-bulk-clear = Clear found marks from { $name }?
+map-results-groups = Groups
+map-results-list = Places
+map-manage-groups = Show hidden and empty groups
+map-results-only = Show matching groups only
 map-unfound = Unfound
 map-back = Back to all groups
 map-on-map = On map
@@ -628,14 +634,18 @@ map-my-icon = My icon
 map-regions = Regions
 map-layer-regions = Regions
 # Optional selector: $count
-map-places = { $places } places
+map-places = { $places ->
+    [one] { $places } place
+   *[other] { $places } places
+}
 map-no-matches = Nothing matches. Try a group or a shorter word.
+map-empty-view = No places match this view.
 map-show-more = Show { $count } more
 map-nearby = Nearby
 map-copy = Copy
 map-copied = Copied
 map-hide-group = Hide all { $group } on the map
-map-hide-group-hint = Bring it back with On map in its list
+map-hide-group-hint = Use the eye in Groups to show hidden groups
 map-this-pin = This pin
 map-pin-hide = Hide this pin
 map-pin-hide-hint = Off the map and out of the counts

@@ -578,6 +578,12 @@ map-found-percent = · %{ $percent }
 map-mark-found = Bulundu işaretle
 map-mark-all-found = Tümünü bulundu işaretle
 map-clear-found = Bulunanları temizle
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = Bulunmayan
 map-back = Tüm gruplara dön
 map-on-map = Haritada
@@ -628,13 +634,19 @@ map-my-icon = Simgem
 map-regions = Bölgeler
 map-layer-regions = Bölgeler
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $places } yer
 map-no-matches = Sonuç yok. Bir grup adı veya daha kısa bir kelimeyle ara.
+# map-empty-view = No places match this view.
 map-show-more = { $count } tane daha göster
 map-nearby = Yakında
 map-copy = Kopyala
 map-copied = Kopyalandı
 map-hide-group = Haritada tümünü gizle: { $group }
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = Listesindeki Haritada seçeneğiyle geri getir
 map-this-pin = Bu işaret
 map-pin-hide = Bu işareti gizle

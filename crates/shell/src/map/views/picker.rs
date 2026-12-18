@@ -1,7 +1,7 @@
 //! VIEW's list: the built-in views with their counts, the user's with what each keeps, RENAME and DELETE under the one
 //! on, each pack's on under its name, and SAVE CURRENT AS VIEW….
 
-use client::map::state::{Builtin, CurrentView, SavedView};
+use client::map::state::{Builtin, CurrentView, SavedView, Tally};
 use gpui_kit::{
     App, Context, Div, ElementId, Entity, FocusHandle, IntoElement, Render, SharedString, Stateful, Window,
     component::{h_flex, v_flex},
@@ -17,7 +17,7 @@ use tweak_ui::{
 use super::{builtin, editor::ViewEditor, found, groups};
 use crate::{
     Load,
-    map::board::Board,
+    map::board::{Board, BoardEvent},
     ui::{
         key,
         menu::menu_add,
@@ -34,6 +34,7 @@ pub struct ViewPicker {
     editor: Option<Entity<ViewEditor>>,
     // Just opened: its current row takes the focus, for the arrows.
     entering: bool,
+    available: Option<Tally>,
 }
 
 #[derive(Clone, Copy)]
@@ -45,8 +46,14 @@ enum Pick {
 }
 
 impl ViewPicker {
-    pub fn new(board: Entity<Board>, back: FocusHandle) -> Self {
-        Self { board, back, handle: None, editor: None, entering: false }
+    pub fn new(board: Entity<Board>, back: FocusHandle, cx: &mut Context<Self>) -> Self {
+        cx.subscribe(&board, |picker, _, event: &BoardEvent, cx| {
+            if event.changes_places() && picker.available.take().is_some() && picker.handle.is_some() {
+                cx.notify();
+            }
+        })
+        .detach();
+        Self { board, back, handle: None, editor: None, entering: false, available: None }
     }
 
     /// VIEW's select, `shown` on its face.
@@ -128,7 +135,9 @@ impl Render for ViewPicker {
         let (tk, entering) = (tokens(cx), std::mem::take(&mut self.entering));
         let board = self.board.read(cx);
         let Load::Ready(map) = &board.map else { return div() };
-        let (current, tally, saved) = (board.saved.current(map, &board.layers, board.teleports(map)), board.tally(), &board.saved);
+        let saved = &board.saved;
+        let current = saved.current(map, &board.layers, board.teleports(map));
+        let tally = *self.available.get_or_insert_with(|| board.available(map));
         let views = saved.views();
         // The packs on with views, at their places in `packs`.
         let packs: Vec<_> =

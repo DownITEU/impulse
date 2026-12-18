@@ -639,6 +639,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Oznacz jako znalezioną
 map-mark-all-found = Oznacz wszystkie jako znalezione
 map-clear-found = Wyczyść znalezione
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = Nieznalezione
 map-back = Wróć do wszystkich grup
 map-on-map = Na mapie
@@ -689,6 +695,10 @@ map-my-icon = Moja ikona
 map-regions = Regiony
 map-layer-regions = Regiony
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $count ->
     [one] { $places } miejsce
     [few] { $places } miejsca
@@ -696,11 +706,13 @@ map-places = { $count ->
    *[other] { $places } miejsca
 }
 map-no-matches = Brak wyników. Spróbuj wpisać nazwę grupy lub krótsze słowo.
+# map-empty-view = No places match this view.
 map-show-more = Pokaż jeszcze { $count }
 map-nearby = W pobliżu
 map-copy = Kopiuj
 map-copied = Skopiowano
 map-hide-group = Ukryj całą grupę { $group } na mapie
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = Przywrócisz ją opcją „Na mapie” na jej liście
 map-this-pin = Ta pinezka
 map-pin-hide = Ukryj tę pinezkę

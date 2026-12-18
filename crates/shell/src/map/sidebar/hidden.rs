@@ -19,7 +19,7 @@ impl Sidebar {
         &self,
         map: &std::rc::Rc<Map>,
         board: &Board,
-        sections: &super::marks::Sections,
+        sections: &super::Results,
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let hidden = &sections.hidden;

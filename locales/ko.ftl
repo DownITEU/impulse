@@ -554,6 +554,12 @@ map-found-percent = · { $percent }%
 map-mark-found = 발견으로 표시
 map-mark-all-found = 모두 발견으로 표시
 map-clear-found = 발견 표시 지우기
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = 미발견
 map-back = 전체 그룹으로 돌아가기
 map-on-map = 맵에 표시됨
@@ -604,13 +610,19 @@ map-my-icon = 내 아이콘
 map-regions = 지역
 map-layer-regions = 지역
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = 장소 { $places }곳
 map-no-matches = 일치하는 항목이 없습니다. 다른 그룹이나 짧은 단어를 입력해 보세요.
+# map-empty-view = No places match this view.
 map-show-more = { $count }개 더 보기
 map-nearby = 근처
 map-copy = 복사
 map-copied = 복사됨
 map-hide-group = 맵에서 { $group } 모두 숨기기
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = 목록의 '맵에 표시됨'으로 다시 표시할 수 있습니다
 map-this-pin = 이 핀
 map-pin-hide = 이 핀 숨기기

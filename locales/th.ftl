@@ -557,6 +557,12 @@ map-found-percent = · { $percent }%
 map-mark-found = ทำเครื่องหมายว่าพบแล้ว
 map-mark-all-found = ทำเครื่องหมายว่าพบทั้งหมด
 map-clear-found = ล้างที่พบแล้ว
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = ยังไม่พบ
 map-back = กลับไปที่ทุกกลุ่ม
 map-on-map = บนแผนที่
@@ -607,13 +613,19 @@ map-my-icon = ไอคอนของฉัน
 map-regions = ภูมิภาค
 map-layer-regions = ภูมิภาค
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $places } สถานที่
 map-no-matches = ไม่พบ ลองกลุ่มหรือคำที่สั้นลง
+# map-empty-view = No places match this view.
 map-show-more = แสดงเพิ่มอีก { $count }
 map-nearby = ใกล้เคียง
 map-copy = คัดลอก
 map-copied = คัดลอกแล้ว
 map-hide-group = ซ่อน { $group } ทั้งหมดบนแผนที่
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = นำกลับมาแสดงได้ด้วย บนแผนที่ ในรายการของกลุ่ม
 map-this-pin = หมุดนี้
 map-pin-hide = ซ่อนหมุดนี้

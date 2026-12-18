@@ -1,5 +1,4 @@
-//! The sidebar's list: an open group's places, or what the search finds, each with its FOUND box, under MARK ALL AS
-//! FOUND for them all. A row brings its pin up close and opens its card.
+//! The filtered places in map order or by distance. A row brings its pin up close and opens its card.
 
 #[cfg(test)]
 mod tests;
@@ -19,10 +18,10 @@ use model::Map;
 use rustc_hash::FxHashMap;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Check, ListBox, Press, Size, Variant, button, checkbox, clipped, list_option, segmented, text},
+    widgets::{ListBox, Press, Size, Variant, button, checkbox, clipped, list_option, segmented, text},
 };
 
-use super::{ICON, Sidebar, hiding_pack, menu::MenuTarget, mine_dot, tri};
+use super::{ICON, Sidebar, hiding_pack, menu::MenuTarget, mine_dot};
 use crate::{
     map::{
         board::{Board, Place},
@@ -47,7 +46,6 @@ pub(super) struct Listed {
     places: Rc<[Place]>,
     original: Rc<[Place]>,
     current: std::cell::OnceCell<Option<usize>>,
-    found: usize,
     /// Number of descriptions before each row, in display order.
     descriptions: Rc<[usize]>,
     /// By place: a Nearest reorder keeps them.
@@ -74,23 +72,12 @@ struct Row {
 }
 
 impl Listed {
-    fn new(map: &Map, board: &Board) -> Self {
-        let marks = board.marks(map);
-        let mut places: Vec<Place> = (0..map.pins.len()).filter(|&index| board.listed(map, index)).map(Place::Map).collect();
-        places.extend(board.saved.pins().filter(|pin| marks.listed(pin)).map(|pin| Place::Mine(pin.id.clone())));
+    fn new(results: &super::Results, board: &Board) -> Self {
+        let mut places = results.places.clone();
         if board.searching() {
-            places.sort_by_cached_key(|place| !board.named(place));
+            Rc::make_mut(&mut places).sort_by_cached_key(|place| !board.named(place));
         }
-        let found = places.iter().filter(|place| board.is_found(map, place)).count();
-        let places = Rc::<[Place]>::from(places);
-        Self {
-            original: places.clone(),
-            places,
-            current: Default::default(),
-            found,
-            descriptions: Rc::default(),
-            words: FxHashMap::default(),
-        }
+        Self { original: places.clone(), places, current: Default::default(), descriptions: Rc::default(), words: FxHashMap::default() }
     }
 
     pub(super) fn selection_changed(&mut self) {
@@ -156,12 +143,19 @@ impl Sidebar {
         }
     }
 
-    pub(super) fn list(&mut self, map: &Rc<Map>, board: &Board, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn list(
+        &mut self,
+        map: &Rc<Map>,
+        board: &Board,
+        results: &super::Results,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let listed = self.listed.get_or_insert_with(|| {
             self.shown = SHOWN;
             self.resort = self.nearest;
-            Listed::new(map, board)
+            Listed::new(results, board)
         });
         if mem::take(&mut self.resort) {
             listed.order(board, self.nearest);
@@ -169,11 +163,9 @@ impl Sidebar {
         let places = listed.places.clone();
         let (count, drawn) = (places.len(), self.shown.min(places.len()));
         let offset = listed.offsets(drawn, map, board, window, cx);
-        let label = tf(cx, key::MAP_PLACES, &[("places", Arg::Num(count as f64)), ("count", Arg::Num(count as f64))]);
-        let header = header(listed, label.clone(), cx);
+        let label = super::places(count, cx);
         if count == 0 {
-            let empty = text(Text::Hint, t(cx, key::MAP_NO_MATCHES), cx).px(tk.u(3.5)).text_color(tk.color.text_4);
-            return vec![header.into_any_element(), empty.into_any_element()];
+            return vec![super::empty(board, cx)];
         }
         let current = listed.selected(board, drawn);
         let controls = board.can_track().then(|| self.sorting(&places, cx));
@@ -193,7 +185,7 @@ impl Sidebar {
                 sidebar.place_row(&places[i], &map, board.read(cx), window, cx).unwrap_or_else(|| div().id("gone"))
             }),
         );
-        let mut body = vec![header.into_any_element()];
+        let mut body = Vec::new();
         body.extend(controls.map(IntoElement::into_any_element));
         body.push(list.into_any_element());
         let more = SHOWN.min(count - drawn);
@@ -282,27 +274,6 @@ impl Sidebar {
             }));
         Some(option)
     }
-}
-
-/// MARK ALL AS FOUND (or CLEAR FOUND, once all are) for every place listed, and how many there are.
-fn header(listed: &Listed, label: SharedString, cx: &Context<Sidebar>) -> Div {
-    let tk = tokens(cx);
-    let count = listed.places.len();
-    let all = tri(listed.found, count);
-    let mark_label = t(cx, if all == Check::On { key::MAP_CLEAR_FOUND } else { key::MAP_MARK_ALL_FOUND });
-    let every = listed.places.clone();
-    let mark_all =
-        checkbox("map-found-all", mark_label.clone(), all, cx).disabled(count == 0).on_press(cx.listener(move |sidebar, _, _, cx| {
-            sidebar.board.update(cx, |board, cx| board.set_found(&every, all != Check::On, cx));
-        }));
-    h_flex()
-        .px(tk.u(3.5))
-        .pt(tk.u(2.))
-        .pb(tk.u(1.5))
-        .gap(tk.u(2.5))
-        .child(mark_all)
-        .child(clipped("map-found-all-name", Text::Label, mark_label).flex_1().min_w_0().text_color(tk.color.text_2))
-        .child(text(Text::Meta, label, cx).text_color(tk.color.text_3))
 }
 
 fn snippet<'a>(words: &'a mut FxHashMap<Place, Words>, map: &Map, board: &Board, place: &Place) -> &'a mut Words {

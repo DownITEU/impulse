@@ -543,6 +543,12 @@ map-found-percent = · { $percent }%
 map-mark-found = 標記為已找到
 map-mark-all-found = 全部標記為已找到
 map-clear-found = 清除已找到
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = 未找到
 map-back = 返回所有群組
 map-on-map = 顯示於地圖
@@ -593,13 +599,19 @@ map-my-icon = 我的圖示
 map-regions = 區域
 map-layer-regions = 區域
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $places } 個地點
 map-no-matches = 找不到相符項目，請改試群組名稱或更短的關鍵字。
+# map-empty-view = No places match this view.
 map-show-more = 再顯示 { $count } 筆
 map-nearby = 附近
 map-copy = 複製
 map-copied = 已複製
 map-hide-group = 在地圖上隱藏所有 { $group }
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = 可從清單中的「顯示於地圖」重新開啟
 map-this-pin = 此標記
 map-pin-hide = 隱藏此標記

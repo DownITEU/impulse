@@ -578,6 +578,12 @@ map-found-percent = · { $percent }%
 map-mark-found = मिला हुआ चिह्नित करें
 map-mark-all-found = सभी को मिला हुआ चिह्नित करें
 map-clear-found = मिले हुए हटाएँ
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = नहीं मिला
 map-back = सभी समूहों पर वापस
 map-on-map = मैप पर
@@ -628,16 +634,22 @@ map-my-icon = मेरा आइकन
 map-regions = क्षेत्र
 map-layer-regions = क्षेत्र
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $count ->
     [1] { $places } जगह
    *[other] { $places } जगहें
 }
 map-no-matches = कुछ मेल नहीं खाया। कोई समूह या छोटा शब्द आज़माएँ।
+# map-empty-view = No places match this view.
 map-show-more = { $count } और दिखाएँ
 map-nearby = आस-पास
 map-copy = कॉपी करें
 map-copied = कॉपी हो गया
 map-hide-group = मैप पर सभी { $group } छिपाएँ
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = इसकी सूची में 'मैप पर' से इसे वापस लाएँ
 map-this-pin = यह पिन
 map-pin-hide = यह पिन छिपाएँ

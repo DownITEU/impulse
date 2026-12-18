@@ -554,6 +554,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Tandai ditemukan
 map-mark-all-found = Tandai semua ditemukan
 map-clear-found = Hapus tanda ditemukan
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = Belum ditemukan
 map-back = Kembali ke semua grup
 map-on-map = Di peta
@@ -604,13 +610,19 @@ map-my-icon = Ikon saya
 map-regions = Wilayah
 map-layer-regions = Wilayah
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $places } tempat
 map-no-matches = Tidak ada hasil. Coba pilih grup atau kata yang lebih pendek.
+# map-empty-view = No places match this view.
 map-show-more = Tampilkan { $count } lagi
 map-nearby = Sekitar
 map-copy = Salin
 map-copied = Tersalin
 map-hide-group = Sembunyikan semua { $group } di peta
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = Tampilkan lagi lewat Di peta di daftarnya
 map-this-pin = Pin ini
 map-pin-hide = Sembunyikan pin ini

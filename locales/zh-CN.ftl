@@ -543,6 +543,12 @@ map-found-percent = · { $percent }%
 map-mark-found = 标记为已找到
 map-mark-all-found = 全部标记为已找到
 map-clear-found = 清除已找到
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = 未找到
 map-back = 返回所有分组
 map-on-map = 在地图上显示
@@ -593,13 +599,19 @@ map-my-icon = 我的图标
 map-regions = 区域
 map-layer-regions = 区域
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $places } 个地点
 map-no-matches = 没有匹配项。试试分组或更短的词。
+# map-empty-view = No places match this view.
 map-show-more = 再显示 { $count } 项
 map-nearby = 附近
 map-copy = 复制
 map-copied = 已复制
 map-hide-group = 在地图上隐藏所有 { $group }
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = 可在其列表的 在地图上显示 开关中恢复显示
 map-this-pin = 此标记
 map-pin-hide = 隐藏此标记

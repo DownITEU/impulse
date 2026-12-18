@@ -543,6 +543,12 @@ map-found-percent = · { $percent }%
 map-mark-found = 発見済みにする
 map-mark-all-found = すべて発見済みにする
 map-clear-found = 発見済みを解除
+# map-bulk-mark = Mark { $name } as found?
+# map-bulk-clear = Clear found marks from { $name }?
+# map-results-groups = Groups
+# map-results-list = Places
+# map-manage-groups = Show hidden and empty groups
+# map-results-only = Show matching groups only
 map-unfound = 未発見のみ
 map-back = すべてのグループに戻る
 map-on-map = マップに表示
@@ -593,13 +599,19 @@ map-my-icon = カスタムアイコン
 map-regions = エリア
 map-layer-regions = エリア
 # Optional selector: $count
+# outdated, English now: { $places ->
+#     [one] { $places } place
+#    *[other] { $places } places
+# }
 map-places = { $places } か所
 map-no-matches = 一致する項目がありません。グループ名や短いキーワードで検索してください。
+# map-empty-view = No places match this view.
 map-show-more = さらに { $count } 件を表示
 map-nearby = 周辺
 map-copy = コピー
 map-copied = コピー済み
 map-hide-group = マップ上の { $group } をすべて非表示
+# outdated, English now: Use the eye in Groups to show hidden groups
 map-hide-group-hint = 一覧の「マップに表示」から再表示できます
 map-this-pin = このピン
 map-pin-hide = このピンを非表示

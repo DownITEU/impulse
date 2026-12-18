@@ -174,7 +174,7 @@ pub struct Tally {
 }
 
 impl Tally {
-    fn add(&mut self, found: bool) {
+    pub fn add(&mut self, found: bool) {
         self.total += 1;
         self.found += usize::from(found);
     }
