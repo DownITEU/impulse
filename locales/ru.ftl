@@ -1448,6 +1448,7 @@ wand-store-trainer-files-hint = DLL трейнеров, скачанные с CD
 wand-store-browser = Браузер
 wand-store-browser-hint = кэш WebView2
 wand-engine = Трейнеры Wand
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Трейнеры из каталога Wand на базе среды выполнения Wand. Нужны аккаунт Wand и его компоненты.
 wand-engine-tag = Wand
 wand-engine-about = Трейнеры из каталога Wand для тысяч игр: описания версий, проверка сборки игры, карты с вашей позицией и внутриигровой оверлей.

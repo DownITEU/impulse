@@ -1433,6 +1433,7 @@ wand-store-trainer-files-hint = DLL des trainers téléchargées depuis le CDN
 wand-store-browser = Navigateur
 wand-store-browser-hint = cache WebView2
 wand-engine = Trainers Wand
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Trainers du catalogue Wand, lancés par le moteur Wand. Nécessite votre compte Wand et ses composants.
 wand-engine-tag = Wand
 wand-engine-about = Trainers du catalogue Wand pour des milliers de jeux, avec notes de version, vérification de la version du jeu, cartes avec votre position et overlay intégré.

@@ -1332,6 +1332,7 @@ wand-store-trainer-files-hint = CDNから取得したトレーナーのDLL
 wand-store-browser = ブラウザ
 wand-store-browser-hint = WebView2のキャッシュ
 wand-engine = Wandトレーナー
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Wandのカタログから取得し、Wandのランタイムで実行するトレーナー。Wandアカウントとコンポーネントが必要です。
 wand-engine-tag = Wand
 wand-engine-about = 数千タイトルに対応したWandカタログのトレーナー。リリースノート、ゲームビルドの確認、現在地付きマップ、ゲーム内オーバーレイに対応しています。

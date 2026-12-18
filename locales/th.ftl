@@ -1346,6 +1346,7 @@ wand-store-trainer-files-hint = DLL เทรนเนอร์จาก CDN
 wand-store-browser = เบราว์เซอร์
 wand-store-browser-hint = แคช WebView2
 wand-engine = เทรนเนอร์ Wand
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = เทรนเนอร์จากแคตตาล็อกของ Wand รันผ่านรันไทม์ของ Wand ต้องใช้บัญชี Wand และส่วนประกอบของระบบ
 wand-engine-tag = Wand
 wand-engine-about = เทรนเนอร์จากแคตตาล็อกของ Wand สำหรับเกมนับพันเกม พร้อมบันทึกรุ่น การตรวจบิลด์ของเกม แผนที่แสดงตำแหน่งผู้เล่น และโอเวอร์เลย์ในเกม

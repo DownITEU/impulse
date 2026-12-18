@@ -1,4 +1,6 @@
-use super::*;
+use super::{controls::cheat, *};
+use crate::texts;
+use model::Chord;
 
 const JSON: &str = r#"{
     "blueprint": {"cheats": [
@@ -8,8 +10,9 @@ const JSON: &str = r#"{
         {"uuid": "c", "name": "Time", "category": "world", "type": "selection",
          "args": {"options": ["Noon", 2, {"label": "Night", "value": 3}, {"value": "Dawn"}]}},
         {"uuid": "d", "name": "New", "category": "world", "type": "from-the-future", "args": {"value": 10}},
-        {"uuid": "e", "name": "Gold", "category": "world", "type": "incremental", "args": {"button": "add"}},
-        {"uuid": "f", "name": "Speed", "category": "world", "type": "scalar"}
+        {"uuid": "e", "name": "Gold", "category": "world", "type": "incremental", "args": {"options": [-10, 5]}},
+        {"uuid": "f", "name": "Speed", "category": "world", "type": "scalar", "parent":"a",
+         "args": {"options":[1,0.75,0.1],"default":"0.75","postfix":"x","button":"set"}}
     ]},
     "pinnedMods": ["b"],
     "loaderArgs": {"binaryHash": "kept"}
@@ -22,15 +25,74 @@ fn parses_every_control_shape() {
     let cheats: Vec<model::Cheat> = trainer.blueprint.cheats.into_iter().map(|c| cheat(c, &HashMap::new())).collect();
     assert!(cheats[0].kind == model::Kind::Toggle && cheats[0].args.button.is_none() && cheats[0].key.is_none());
     assert_eq!(cheats[1].hotkeys, [Chord::from_vks(&[18, 117]), Chord::from_vks(&[16, 117])]);
-    assert!(cheats[1].args.button.is_some() && cheats[1].args.step == Some(10.));
+    assert_eq!((cheats[1].args.button, cheats[1].args.step), (Some(model::Apply::Set), Some(10.)));
     assert_eq!(cheats[2].args.options, ["Noon", "2", "Night", "Dawn"]);
     assert_eq!((cheats[2].args.pressed, cheats[3].args.pressed), (1., 10.));
     assert!(cheats[3].kind == model::Kind::Unknown);
-    assert!(cheats[4].kind == model::Kind::Number && cheats[4].args.button.is_none());
-    assert!(cheats[5].kind == model::Kind::Slider);
+    assert!(cheats[4].kind == model::Kind::Selection && cheats[4].args.once);
+    assert_eq!(cheats[4].args.button, Some(model::Apply::Add));
+    assert_eq!(cheats[4].args.options, ["-10", "+5"]);
+    assert_eq!(cheats[5].kind, model::Kind::Selection);
+    assert_eq!(cheats[5].args.presets, [1., 0.75, 0.1]);
+    assert_eq!(cheats[5].args.options, ["1x", "0.75x", "0.1x"]);
+    assert_eq!((cheats[5].args.initial, cheats[5].args.button), (Some(0.75), None));
+    assert_eq!((cheats[5].shown.related.as_deref(), cheats[5].parent.as_deref()), (Some("a"), None));
     // Only a cheat flagged for it comes back at the next run.
     assert!(!cheats[0].args.unkept && cheats[1].args.unkept);
     assert_eq!(pinned, ["b"]);
+}
+
+#[test]
+fn outputs_use_original_instructions_and_broken_or_malformed_controls_cannot_fire() {
+    let raw = serde_json::json!({"blueprint":{"cheats":[
+        {"uuid":"r","type":"selection","category":"a","name":"Room","target":"room","hotkeys":[[112]],
+         "instructions":"Selecting an option does nothing.","args":{"options":["Unknown","Outside"]}},
+        {"uuid":"n","type":"number","category":"a","name":"Left","target":"left",
+         "instructions":"This mod is for information only. Changing it has no effect."},
+        {"uuid":"s","type":"slider","category":"a","name":"Speed","flags":1,
+         "instructions":"It has no effect while swimming.","args":{"min":0.1,"max":5,"step":0.1,"default":1}},
+        {"uuid":"b","type":"toggle","category":"a","name":"Broken","hotkeys":[[112]]},
+        {"uuid":"m","type":"number","category":"a","name":"Bad","args":{"button":{}}},
+        {"uuid":"p","type":"scalar","category":"a","name":"Bad","args":{"options":[1,"NaN"]}}
+    ]},"brokenCheatUuids":["b"]});
+    let mut trainer: Trainer = serde_json::from_value(raw.clone()).unwrap();
+    trainer.strings.insert("Selecting an option does nothing.".into(), "translated".into());
+    let rows = model_cheats(trainer);
+    assert!(rows[..2].iter().all(|r| r.kind == model::Kind::Readout && r.hotkeys.is_empty() && r.key.is_some()));
+    assert_eq!(rows[0].instructions.as_deref(), Some("translated"));
+    assert_eq!(rows[0].args.options, ["Unknown", "Outside"]);
+    assert_eq!((rows[2].kind, rows[2].args.initial, rows[2].args.unkept), (model::Kind::Slider, Some(1.), true));
+    assert!(rows[3..].iter().all(|r| r.kind == model::Kind::Unknown && r.hotkeys.is_empty()));
+    assert!(rows[3].shown.unsupported.is_some());
+    let mut allowed: Trainer = serde_json::from_value(raw).unwrap();
+    allowed.blueprint.flags = RESTORES;
+    assert!(!model_cheats(allowed)[2].args.unkept);
+}
+
+#[test]
+fn a_negative_start_needs_a_negative_lower_bound() {
+    let trainer: Trainer = serde_json::from_value(serde_json::json!({"blueprint":{"cheats":[
+        {"uuid":"a","name":"A","category":"a","type":"number","args":{"default":-5,"max":10}},
+        {"uuid":"b","name":"B","category":"a","type":"slider","args":{"default":-5,"min":-10,"max":10}}
+    ]}}))
+    .unwrap();
+    let rows = model_cheats(trainer);
+    assert_eq!((rows[0].args.initial, rows[1].args.initial), (Some(0.), Some(-5.)));
+}
+
+#[test]
+fn selections_only_wait_for_a_button_when_declared() {
+    let selection = |button: Value, flags| {
+        let raw = serde_json::json!({"uuid":"x", "name":"Choice", "category":"player", "type":"selection",
+            "flags":flags, "args":{"button":button, "options":["A", "B"]}});
+        let row = cheat(serde_json::from_value(raw).unwrap(), &HashMap::new());
+        (row.args.button, row.args.once)
+    };
+    assert_eq!(selection(Value::Null, 0), (None, false));
+    assert_eq!(selection(false.into(), 0), (None, false));
+    assert_eq!(selection(true.into(), 0), (Some(model::Apply::Set), true));
+    assert_eq!(selection("add".into(), 0), (Some(model::Apply::Add), true));
+    assert_eq!(selection("set".into(), RESTORES), (Some(model::Apply::Set), false));
 }
 
 /// Wand sends an empty object as `[]` (Spyro Reignited Trilogy's trainer has cheats with `"args": []`).
@@ -103,8 +165,7 @@ fn translated(i18n: Value) -> Value {
 }
 
 fn model_cheats(trainer: Trainer) -> Vec<model::Cheat> {
-    let strings = trainer.strings;
-    trainer.blueprint.cheats.into_iter().map(|c| cheat(c, &strings)).collect()
+    trainer.blueprint.controls(&trainer.strings, &trainer.broken_cheat_uuids)
 }
 
 #[test]

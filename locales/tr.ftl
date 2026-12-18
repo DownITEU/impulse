@@ -1382,6 +1382,7 @@ wand-store-trainer-files-hint = CDN'den trainer DLL'leri
 wand-store-browser = Tarayıcı
 wand-store-browser-hint = WebView2 önbelleği
 wand-engine = Wand trainerları
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Wand kataloğundaki trainerlar, Wand çalışma zamanıyla çalışır. Wand hesabını ve bileşenlerini gerektirir.
 wand-engine-tag = Wand
 wand-engine-about = Binlerce oyun için Wand kataloğundan trainerlar: sürüm notları, oyun sürümü kontrolü, konumunu gösteren haritalar ve oyun içi overlay.

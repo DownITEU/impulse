@@ -1343,6 +1343,7 @@ wand-store-trainer-files-hint = DLL trainer dari CDN
 wand-store-browser = Browser
 wand-store-browser-hint = cache WebView2
 wand-engine = Trainer Wand
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Trainer dari katalog Wand, dijalankan oleh runtime Wand. Memerlukan akun Wand Anda dan komponennya.
 wand-engine-tag = Wand
 wand-engine-about = Trainer dari katalog Wand untuk ribuan game, lengkap dengan catatan rilis, pemeriksaan build game Anda, peta dengan posisi Anda, dan overlay dalam game.

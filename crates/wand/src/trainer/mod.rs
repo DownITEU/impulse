@@ -10,15 +10,16 @@ use std::{
 
 use anyhow::{Context, Result};
 use blocking::unblock;
-use model::{Chord, Runner};
+use model::Runner;
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{DeserializeOwned, Error as _},
 };
 use serde_json::Value;
 
-use crate::{or_default, proxy::Proxy, safe_id, session::Session, texts, transport::Transport};
+use crate::{or_default, proxy::Proxy, safe_id, session::Session, transport::Transport};
 
+mod controls;
 mod history;
 mod plan;
 
@@ -34,6 +35,8 @@ pub struct Trainer {
     /// Cheat uuids the user pinned in Wand.
     #[serde(default, deserialize_with = "or_default")]
     pinned_mods: Vec<String>,
+    #[serde(default, deserialize_with = "or_default")]
+    broken_cheat_uuids: std::collections::HashSet<String>,
     // What running it takes: read by `plan`.
     loader: Option<String>,
     #[serde(default, deserialize_with = "object_or_default")]
@@ -90,6 +93,8 @@ struct Cheat {
     hotkeys: Vec<Vec<u16>>,
     #[serde(default, deserialize_with = "object_or_default")]
     args: Args,
+    #[serde(default, deserialize_with = "or_default")]
+    parent: Option<String>,
     instructions: Option<String>,
     description: Option<String>,
     #[serde(default, deserialize_with = "or_default")]
@@ -144,6 +149,10 @@ struct Args {
     min: Option<f64>,
     max: Option<f64>,
     step: Option<f64>,
+    #[serde(default)]
+    default: Value,
+    #[serde(default, deserialize_with = "or_default")]
+    postfix: String,
     /// Each is a string, a number or `{label, value}`.
     #[serde(default, deserialize_with = "or_default")]
     options: Vec<Value>,
@@ -164,7 +173,7 @@ impl Trainer {
         model::Trainer {
             version: text(&self.id).filter(|id| safe_id(id)),
             notes: notes(&self.blueprint.notes, &strings),
-            cheats: self.blueprint.cheats.into_iter().map(|c| cheat(c, &strings)).collect(),
+            cheats: self.blueprint.controls(&strings, &self.broken_cheat_uuids),
             pinned: self.pinned_mods,
             location: flags & LOCATES != 0,
             teleport: flags & TELEPORTS != 0,
@@ -188,52 +197,6 @@ fn notes(notes: &Value, strings: &HashMap<String, String>) -> Option<String> {
     let notes = notes.as_str()?;
     let notes = strings.get(notes).map_or(notes, String::as_str).trim();
     (!notes.is_empty()).then(|| notes.to_owned())
-}
-
-fn cheat(cheat: Cheat, strings: &HashMap<String, String>) -> model::Cheat {
-    let translate = |text: String| strings.get(&text).cloned().unwrap_or(text);
-    // A scalar is shown as a slider, an incremental as a number without a text field.
-    let typed = matches!(cheat.kind, Kind::Number);
-    let kind = match cheat.kind {
-        Kind::Toggle => model::Kind::Toggle,
-        Kind::Number | Kind::Incremental => model::Kind::Number,
-        Kind::Slider | Kind::Scalar => model::Kind::Slider,
-        Kind::Button => model::Kind::Button,
-        Kind::Selection => model::Kind::Selection,
-        Kind::Unknown => model::Kind::Unknown,
-    };
-    let args = cheat.args;
-    let text = |value: &Value| match value {
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
-    };
-    let options = args.options.iter().map(|option| match option.get("label").filter(|l| l.is_string()) {
-        Some(label) => text(label),
-        None => text(option.get("value").unwrap_or(option)),
-    });
-    model::Cheat {
-        id: cheat.uuid,
-        key: Some(cheat.target).filter(|target| !target.is_empty()),
-        name: translate(cheat.name),
-        category_name: texts::category(&cheat.category),
-        category: cheat.category,
-        kind,
-        args: model::Args {
-            min: args.min,
-            max: args.max,
-            step: args.step,
-            options: options.collect(),
-            button: (typed && !matches!(args.button, None | Some(Value::Null | Value::Bool(false)))).then_some(model::Apply::Set),
-            pressed: args.value.as_ref().and_then(Value::as_f64).unwrap_or(1.),
-            unkept: cheat.flags & RESTORES == 0,
-            ..Default::default()
-        },
-        hotkeys: cheat.hotkeys.iter().map(|vks| Chord::from_vks(vks)).collect(),
-        instructions: cheat.instructions.map(translate),
-        description: cheat.description.map(translate),
-        parent: None,
-        shown: model::Shown::default(),
-    }
 }
 
 /// What a stored copy was fetched for. A copy with another stamp is stale.

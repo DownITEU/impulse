@@ -1458,6 +1458,7 @@ wand-store-trainer-files-hint = pliki DLL trainerów z CDN
 wand-store-browser = Przeglądarka
 wand-store-browser-hint = cache WebView2
 wand-engine = Trainery Wand
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Trainery z katalogu Wand uruchamiane przez środowisko Wand. Wymaga konta Wand i jego składników.
 wand-engine-tag = Wand
 wand-engine-about = Trainery z katalogu Wand do tysięcy gier, z opisem zmian, sprawdzaniem wersji gry, mapami z twoją pozycją i nakładką w grze.

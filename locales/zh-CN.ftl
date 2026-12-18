@@ -1332,6 +1332,7 @@ wand-store-trainer-files-hint = 来自 CDN 的修改器 DLL
 wand-store-browser = 浏览器
 wand-store-browser-hint = WebView2 缓存
 wand-engine = Wand 修改器
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = 来自 Wand 目录的修改器，由 Wand 运行时驱动。需要你的 Wand 账号及对应组件。
 wand-engine-tag = Wand
 wand-engine-about = 涵盖数千款游戏的 Wand 目录修改器，支持版本说明、游戏版本校验、带实时定位的地图以及游戏内悬浮窗。

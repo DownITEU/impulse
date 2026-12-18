@@ -1343,6 +1343,7 @@ wand-store-trainer-files-hint = CDN의 트레이너 DLL
 wand-store-browser = 브라우저
 wand-store-browser-hint = WebView2 캐시
 wand-engine = Wand 트레이너
+# wand-mod-broken = This mod is marked as broken for this trainer.
 wand-engine-hint = Wand 런타임으로 실행되는 Wand 카탈로그의 트레이너입니다. Wand 계정과 구성 요소가 필요합니다.
 wand-engine-tag = Wand
 wand-engine-about = 수천 개 게임을 위한 Wand 카탈로그 트레이너로, 릴리스 노트, 게임 빌드 확인, 내 위치가 표시되는 맵, 인게임 오버레이를 지원합니다.
