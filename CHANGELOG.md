@@ -3,13 +3,13 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
-## [Unreleased]
+## [0.12.0] - 2026-12-18
 
 ### Appearance
 
 - Open the gear above the mods and choose List, Table or Auto under Display. Auto switches to the compact Table layout at 80 mods. Filtering won't change the layout. Impulse remembers your choice for each trainer or Cheat Engine table.
 - Show or hide row numbers, expand or collapse all groups, and follow nested mods with guide lines in Table view. The HUD uses the same layout as the game page.
-- Mouse wheel scrolling is now smooth with Full motion. Adjust the glide in Settings › Appearance › Motion, or set Smooth scrolling to 0 for instant scrolling.
+- Smooth scrolling is on by default at 35 with Full motion. Adjust it in Settings › Appearance › Motion, or set it to 0 for instant scrolling.
 
 ### Mods
 
