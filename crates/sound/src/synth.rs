@@ -16,6 +16,8 @@ const OVERTONE: f32 = 0.07;
 /// The lower note of a pair, -4 dB.
 const UNDER_LEVEL: f32 = 0.63;
 const FOURTH: f32 = 0.75;
+/// The error cue's second note: a tritone below, which sounds unresolved next to the confirming fourths.
+const TRITONE: f32 = 0.707;
 /// The click is high-passed noise that dies within a few milliseconds.
 const CLICK_LEVEL: f32 = 0.1;
 const CLICK_MS: f32 = 14.;
@@ -42,6 +44,7 @@ impl Cue {
             Cue::Number => Voice { hertz: 784., under: None, decay_ms: 20., length_ms: 60, gain: 0.7 },
             Cue::Button => Voice { hertz: 1047., under: Some(FOURTH), decay_ms: 30., length_ms: 90, gain: 0.9 },
             Cue::Selection => Voice { hertz: 740., under: None, decay_ms: 38., length_ms: 100, gain: 0.8 },
+            Cue::Rejected => Voice { hertz: 330., under: Some(TRITONE), decay_ms: 45., length_ms: 120, gain: 0.9 },
         }
     }
 }
@@ -168,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn the_six_cues_differ_from_each_other() {
+    fn the_cues_differ_from_each_other() {
         let all = all();
         for (i, first) in all.iter().enumerate() {
             for second in &all[i + 1..] {

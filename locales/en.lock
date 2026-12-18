@@ -876,6 +876,8 @@ sounds-button 5e37c276f9314bc8
 sounds-button-hint a5e1f7667a317bd6
 sounds-selection b90d41f111ec903d
 sounds-selection-hint e99d72f8681e2a0e
+sounds-rejected 899f509abb0c7959
+sounds-rejected-hint 1e4997885fa0b7f2
 sounds-listen 1952f982f72c1c8f
 sounds-choose 9da9ec5d6c80201b
 sounds-reset bba48cffbc2aa308

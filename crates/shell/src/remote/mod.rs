@@ -144,7 +144,7 @@ impl Remote {
                 _ if event.changes_state() => Dirty::LIBRARY | Dirty::RUN | Dirty::VALUES,
                 // Whether the panel may start the game.
                 RunEvent::Seen => Dirty::LIBRARY,
-                RunEvent::Refusals => Dirty::VALUES,
+                RunEvent::Refusals { .. } => Dirty::VALUES,
                 _ => return,
             };
             remote.touch(dirty, cx);

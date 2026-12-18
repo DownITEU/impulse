@@ -22,10 +22,12 @@ pub enum Cue {
     Number,
     Button,
     Selection,
+    /// The trainer refused a change to the game.
+    Rejected,
 }
 
 impl Cue {
-    pub const ALL: [Cue; 6] = [Cue::ToggleOn, Cue::ToggleOff, Cue::Slider, Cue::Number, Cue::Button, Cue::Selection];
+    pub const ALL: [Cue; 7] = [Cue::ToggleOn, Cue::ToggleOff, Cue::Slider, Cue::Number, Cue::Button, Cue::Selection, Cue::Rejected];
 }
 
 /// Starts `cue` without waiting for it, as the WAV `file` when that plays and else as its own tone; a cue
@@ -34,7 +36,7 @@ pub fn play(cue: Cue, file: Option<&Path>) {
     if file.is_some_and(play_file) {
         return;
     }
-    static CUES: OnceLock<[Vec<u8>; 6]> = OnceLock::new();
+    static CUES: OnceLock<[Vec<u8>; 7]> = OnceLock::new();
     let cues = CUES.get_or_init(|| Cue::ALL.map(synth::wav));
     let buffer = &cues[cue as usize];
     // SAFETY: the buffer lives in a static and never moves, so it outlives the async playback;
@@ -132,5 +134,6 @@ mod tests {
     fn a_cue_is_saved_by_name() {
         assert_eq!(serde_json::to_string(&Cue::ToggleOn).unwrap(), r#""toggle_on""#);
         assert_eq!(serde_json::from_str::<Cue>(r#""selection""#).unwrap(), Cue::Selection);
+        assert_eq!(serde_json::to_string(&Cue::Rejected).unwrap(), r#""rejected""#);
     }
 }

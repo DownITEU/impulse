@@ -53,6 +53,8 @@ impl Cues {
                 && let Some(game) = runs.read(cx).live().cloned()
             {
                 cues.cue(&game, *index, 1., cx);
+            } else if matches!(event, RunEvent::Refusals { rejected: true }) && cues.settings.read(cx).prefs().cues.plays(Cue::Rejected) {
+                cues.play(Cue::Rejected, cx);
             }
         })
         .detach();

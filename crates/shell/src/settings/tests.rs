@@ -1,0 +1,85 @@
+use super::*;
+
+#[test]
+fn missing_fields_mean_the_defaults_and_a_moved_accent_is_no_longer_written() {
+    let mut prefs: Prefs = serde_json::from_str(r#"{"accent":"CYAN","lead":"number"}"#).unwrap();
+    assert!(prefs.accent == "CYAN" && prefs.lead == Lead::Number && prefs.panels == Panels::Top);
+    assert!(serde_json::to_string(&prefs).unwrap().contains("CYAN"), "kept until the theme holds it");
+    prefs.accent.clear();
+    assert!(!serde_json::to_string(&prefs).unwrap().contains("accent"));
+}
+
+#[test]
+fn sounds_start_on_for_the_cues_that_do_not_repeat_and_use_their_own_tone() {
+    let prefs: Prefs = serde_json::from_str("{}").unwrap();
+    let plays = Cue::ALL.map(|cue| prefs.cues.plays(cue));
+    assert_eq!(plays, [true, true, false, false, true, true, true]);
+    assert!(Cue::ALL.iter().all(|&cue| prefs.cues.file(cue).is_none()));
+    assert!(!prefs.risk_agreed && prefs.accounts_agreed.is_none() && !prefs.skip_exclusive_warning);
+}
+
+#[test]
+fn a_saved_choice_of_cues_replaces_the_defaults_and_keeps_its_files() {
+    let json = r#"{"cues":{"on":["slider"],"files":{"slider":"C:\\clicks\\tick.wav"}}}"#;
+    let mut prefs: Prefs = serde_json::from_str(json).unwrap();
+    assert!(prefs.cues.plays(Cue::Slider) && !prefs.cues.plays(Cue::ToggleOn));
+    assert_eq!(prefs.cues.file(Cue::Slider), Some(Path::new(r"C:\clicks\tick.wav")));
+    prefs.cues.set_file(Cue::Slider, None);
+    prefs.cues.set(Cue::Slider, false);
+    assert_eq!(serde_json::to_string(&prefs.cues).unwrap(), r#"{"on":[],"files":{},"rejected":true}"#);
+}
+
+#[test]
+fn an_error_sound_keeps_the_legacy_file_map_readable() {
+    let mut prefs = Prefs::default();
+    prefs.cues.set_file(Cue::Rejected, Some("error.wav".into()));
+    let json = serde_json::to_value(prefs).unwrap();
+    assert_eq!(json["cues"]["files"], serde_json::json!({}));
+    let mut saved: Prefs = serde_json::from_value(json).unwrap();
+    assert_eq!(saved.cues.file(Cue::Rejected), Some(Path::new("error.wav")));
+    saved.cues.set_file(Cue::Rejected, None);
+    assert_eq!(saved.cues.file(Cue::Rejected), None);
+}
+
+#[test]
+fn the_error_cue_is_on_unless_a_saved_choice_has_every_cue_off() {
+    assert!(Prefs::default().cues.plays(Cue::Rejected));
+    let kept: Prefs = serde_json::from_str(r#"{"cues":{"on":["button"]}}"#).unwrap();
+    assert!(kept.cues.plays(Cue::Rejected));
+    let muted: Prefs = serde_json::from_str(r#"{"cues":{"on":[],"files":{}}}"#).unwrap();
+    assert!(!muted.cues.plays(Cue::Rejected) && !muted.cues.plays(Cue::Button));
+    let json = serde_json::to_string(&muted.cues).unwrap();
+    assert!(!serde_json::from_str::<Prefs>(&format!(r#"{{"cues":{json}}}"#)).unwrap().cues.plays(Cue::Rejected));
+    let mut chosen: Prefs = serde_json::from_str(r#"{"cues":{"on":[],"rejected":false}}"#).unwrap();
+    chosen.cues.set(Cue::Rejected, true);
+    assert!(chosen.cues.plays(Cue::Rejected) && !serde_json::to_string(&chosen.cues).unwrap().contains(r#""on":["rejected"#));
+}
+
+#[test]
+fn a_new_install_draws_the_overlay_in_the_game_and_a_saved_mode_stays() {
+    assert!(Prefs::default().overlay_in_game());
+    assert!(!serde_json::to_string(&Prefs::default()).unwrap().contains("overlay_in_game"));
+    let mut over: Prefs = serde_json::from_str(r#"{"overlay_in_game":false}"#).unwrap();
+    assert!(!over.overlay_in_game());
+    over.set_overlay_in_game(true);
+    assert!(serde_json::to_string(&over).unwrap().contains(r#""overlay_in_game":true"#));
+}
+
+#[test]
+fn the_array_an_older_build_saved_as_sounds_is_ignored() {
+    let prefs: Prefs = serde_json::from_str(r#"{"sounds":["toggle"]}"#).unwrap();
+    assert!(prefs.cues.plays(Cue::Button));
+}
+
+#[test]
+fn load_language_picks_only_the_active_shipped_override() {
+    let dir = std::env::temp_dir().join(format!("impulse-settings-locale-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("fr.ftl"), "off = Arrêt\n").unwrap();
+
+    assert_eq!(load_language(&dir, Language::find("fr").unwrap()).as_deref(), Some("off = Arrêt\n"));
+    assert!(load_language(&dir, Language::find("de").unwrap()).is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

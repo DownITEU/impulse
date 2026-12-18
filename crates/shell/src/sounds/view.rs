@@ -19,13 +19,14 @@ use crate::{
 };
 
 /// Each cue's id, title and hint.
-const ROWS: [(Cue, &str, Key, Key); 6] = [
+const ROWS: [(Cue, &str, Key, Key); 7] = [
     (Cue::ToggleOn, "toggle-on", key::SOUNDS_TOGGLE_ON, key::SOUNDS_TOGGLE_ON_HINT),
     (Cue::ToggleOff, "toggle-off", key::SOUNDS_TOGGLE_OFF, key::SOUNDS_TOGGLE_OFF_HINT),
     (Cue::Slider, "slider", key::SOUNDS_SLIDER, key::SOUNDS_SLIDER_HINT),
     (Cue::Number, "number", key::SOUNDS_NUMBER, key::SOUNDS_NUMBER_HINT),
     (Cue::Button, "button", key::SOUNDS_BUTTON, key::SOUNDS_BUTTON_HINT),
     (Cue::Selection, "selection", key::SOUNDS_SELECTION, key::SOUNDS_SELECTION_HINT),
+    (Cue::Rejected, "rejected", key::SOUNDS_REJECTED, key::SOUNDS_REJECTED_HINT),
 ];
 
 /// A cue's row, for the page and the search alike.
