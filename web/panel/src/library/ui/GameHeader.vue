@@ -38,9 +38,10 @@ const failed = computed(() => (props.run?.game === props.game.game && props.run.
                         class="text-fg-1"
                         @click="$emit('library')" />
                 </h1>
-                <div class="flex items-center gap-u-2">
+                <div class="flex flex-wrap items-center gap-u-2">
                     <RunBadge :game :run />
                     <span v-if="mods" class="type-meta text-fg-3">{{ t('panel-section-mods', { count: mods }) }}</span>
+                    <slot name="actions" />
                 </div>
             </div>
             <slot v-if="wide" name="session" />

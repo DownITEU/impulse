@@ -2,6 +2,7 @@
 import { TwBar, TwButton } from '@tweak/ui';
 
 import type { Link } from '@/session/state';
+import FullscreenButton from '@/shared/FullscreenButton.vue';
 
 import Brand from './Brand.vue';
 import LinkState from './LinkState.vue';
@@ -15,6 +16,7 @@ defineEmits<{ connection: [] }>();
         <div class="flex min-w-0 flex-1 items-center">
             <Brand />
         </div>
+        <FullscreenButton />
         <TwButton variant="outline" aria-haspopup="dialog" @click="$emit('connection')">
             <LinkState :link />
         </TwButton>

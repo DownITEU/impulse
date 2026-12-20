@@ -1486,6 +1486,8 @@ wand-trainer-file-missing = the trainer file was not found (404): open the game 
 ## Panel
 
 panel-drawer-close = Close
+panel-enter-fullscreen = Enter fullscreen
+panel-exit-fullscreen = Exit fullscreen
 panel-search-clear = Clear the search
 panel-link-open = Online
 panel-link-connecting = Linking
