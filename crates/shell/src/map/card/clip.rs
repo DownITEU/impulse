@@ -7,22 +7,32 @@ use std::{
 };
 
 use blocking::unblock;
-use gpui_kit::{Bounds, Context, IntoElement, Pixels, Render, Task, Window, canvas, div, prelude::*, px, size};
-use video::{Frame, ID3D11Device, Playback};
+use gpui_kit::{
+    AnyElement, App, Bounds, Context, IntoElement, Pixels, Render, Task, Window, canvas, component::v_flex, div, prelude::*, px, size,
+};
+use tweak_ui::{
+    Role, Text, tokens,
+    widgets::{Press, Size, Variant, button, text},
+};
+use video::{Frame, ID3D11Device, NoAv1Decoder, Playback};
 
 use client::media;
 
-use crate::ui::art::Router;
+use crate::ui::{art::Router, key, text::t};
 
 // A stall is not caught up: the clip goes on from where it stopped.
 const STEP: Duration = Duration::from_millis(100);
 // The shortest wait between frames, and the wait while the decoder has none ready.
 const POLL: Duration = Duration::from_millis(8);
+// Microsoft's AV1 Video Extension in the Store: it adds the decoder `NoAv1Decoder` misses.
+const AV1_EXTENSION: &str = "https://apps.microsoft.com/detail/9mvzqvxjbq9v";
 
 pub struct ClipView {
     // The frame drawn, and the one taken to draw next. A frame dropped gives its texture back to the decoder.
     shown: Option<Frame>,
     next: Option<Frame>,
+    // An AV1 clip Windows has no decoder for: it says which extension adds one.
+    no_av1: bool,
     _play: Task<()>,
 }
 
@@ -43,7 +53,16 @@ impl ClipView {
             };
             let mut playback = match unblock(move || Playback::start(&file()?, &device)).await {
                 Ok(playback) => playback,
-                Err(e) => return log::warn!("pin clip not played: {e:#}"),
+                Err(e) => {
+                    log::warn!("pin clip not played: {e:#}");
+                    if e.downcast_ref::<NoAv1Decoder>().is_some() {
+                        let _ = clip.update(cx, |clip, cx| {
+                            clip.no_av1 = true;
+                            cx.notify();
+                        });
+                    }
+                    return;
+                }
             };
             let (mut played, mut last) = (Duration::ZERO, Instant::now());
             loop {
@@ -57,7 +76,7 @@ impl ClipView {
                 cx.background_executor().timer(wait).await;
             }
         });
-        Self { shown: None, next: None, _play: play }
+        Self { shown: None, next: None, no_av1: false, _play: play }
     }
 
     /// Plays on by `elapsed` and takes the frame due then, unless the last one taken is still to be drawn (the window is hidden).
@@ -73,6 +92,25 @@ impl ClipView {
     }
 }
 
+/// In the clip's place, over its preview: the extension that adds Windows' AV1 decoder, a press away.
+fn no_av1(cx: &App) -> AnyElement {
+    let tk = tokens(cx);
+    // Occluded, the picture under it never takes a press begun here: it opens or closes the lightbox.
+    let get = button("clip-get-av1", t(cx, key::MAP_VIDEO_GET_AV1), Variant::Soft, Role::Accent, Size::Sm, cx)
+        .occlude()
+        .on_press(|_, _, cx| cx.open_url(AV1_EXTENSION));
+    v_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap(tk.u(2.))
+        .px(tk.u(6.))
+        .bg(tk.color.sunken)
+        .child(text(Text::Meta, t(cx, key::MAP_VIDEO_NO_AV1), cx).text_center().text_color(tk.color.text_2))
+        .child(get)
+        .into_any_element()
+}
+
 fn cover(bounds: Bounds<Pixels>, (width, height): (u32, u32)) -> Bounds<Pixels> {
     let (width, height) = (width as f32, height as f32);
     let scale = (f32::from(bounds.size.width) / width).max(f32::from(bounds.size.height) / height);
@@ -80,7 +118,10 @@ fn cover(bounds: Bounds<Pixels>, (width, height): (u32, u32)) -> Bounds<Pixels> 
 }
 
 impl Render for ClipView {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.no_av1 {
+            return no_av1(cx);
+        }
         if let Some(next) = self.next.take() {
             self.shown = Some(next);
         }
