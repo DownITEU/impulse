@@ -214,7 +214,7 @@ impl Render for More {
         });
         let download = self
             .item("map-pin-media", t(cx, key::MAP_DOWNLOAD_MEDIA), cx)
-            .on_press_unless(!up, cx.listener(|_, _, _, cx| cx.emit(MapEvent::Download)));
+            .on_press_unless(!up, cx.listener(|_, _, _, cx| cx.emit(MapEvent::Download(None))));
         let data = v_flex().child(title(key::MAP_DATA)).child(download).child(export).child(import).children(account);
         let tour = (!self.docked).then(|| {
             let row = self.item("map-tour", t(cx, key::MAP_TOUR), cx);

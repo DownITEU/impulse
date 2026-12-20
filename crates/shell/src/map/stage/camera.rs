@@ -101,6 +101,10 @@ impl Camera {
         Self::new(Point { x: (low.x + high.x) / 2., y: (low.y + high.y) / 2. }, span, 0.)
     }
 
+    pub fn zoom(self, tile: f64) -> f32 {
+        (self.span / tile).log2() as f32
+    }
+
     /// The tile level whose tiles are drawn closest to their own size; `tile` is a tile's side in view pixels.
     pub fn level(&self, tile: f64, levels: &RangeInclusive<u8>) -> u8 {
         let level = (self.span / tile).log2().round();
@@ -138,15 +142,6 @@ impl Camera {
         let ((left, top), (right, bottom)) = (corner(column, row), corner(column + 1, row + 1));
         [left.round(), top.round(), right.round(), bottom.round()]
     }
-}
-
-/// The smallest box holding `points`: its top left and bottom right.
-pub fn extent(points: impl IntoIterator<Item = Point>) -> Option<(Point, Point)> {
-    let mut points = points.into_iter();
-    let first = points.next()?;
-    Some(points.fold((first, first), |(low, high), at| {
-        (Point { x: low.x.min(at.x), y: low.y.min(at.y) }, Point { x: high.x.max(at.x), y: high.y.max(at.y) })
-    }))
 }
 
 /// A zoom on its way: the span it ends at, about the pixel that stays put; or, with `to`, the plane point that comes
@@ -298,9 +293,6 @@ mod tests {
     fn fit_shows_the_whole_box() {
         let camera = Camera::fit(Point { x: 0.25, y: 0.5 }, Point { x: 0.75, y: 0.75 }, SIZE, &SPANS);
         assert_eq!((camera.center, camera.span), (Point { x: 0.5, y: 0.625 }, 1600.));
-        let points = [Point { x: 0.75, y: 0.5 }, Point { x: 0.25, y: 0.75 }, Point { x: 0.5, y: 0.6 }];
-        assert_eq!(extent(points), Some((Point { x: 0.25, y: 0.5 }, Point { x: 0.75, y: 0.75 })));
-        assert_eq!(extent([]), None);
     }
 
     #[test]

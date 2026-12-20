@@ -1,8 +1,9 @@
-//! THIS SPOT, a right click's popover beside the spot: its coordinates, ADD MY PIN HERE, and TELEPORT HERE where the
-//! trainer teleports, off until the game runs.
+//! THIS SPOT, a right click's popover beside the spot.
+
+use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, Context, Div, ElementId, IntoElement, SharedString, Stateful,
+    AnyElement, Context, Div, ElementId, EventEmitter, IntoElement, SharedString, Stateful,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -17,12 +18,12 @@ use tweak_ui::{
 
 use super::Stage;
 use crate::{
-    map::{BUTTON, MARGIN, board::Board},
+    map::{BUTTON, MARGIN, MapEvent, board::Board},
     ui::{assets::Icon, key, text::t},
 };
 
 const WIDTH: f64 = 268.;
-// Its height with both actions, about: level with the spot while it fits.
+// Approximate height with the pin and teleport actions.
 const HEIGHT: f64 = 150.;
 // The corner's column, kept clear: its buttons are drawn over the map.
 const CORNER: f64 = (MARGIN * 2. + BUTTON) as f64;
@@ -30,9 +31,24 @@ const CORNER: f64 = (MARGIN * 2. + BUTTON) as f64;
 const GAP: f64 = 18.;
 const RING: f32 = 12.;
 
+pub(super) struct Target {
+    pub at: Point,
+    pub region: Option<Rc<str>>,
+}
+
+impl EventEmitter<MapEvent> for Stage {}
+
 impl Stage {
     pub(super) fn spot(&self, map: &Map, board: &Board, cx: &Context<Self>) -> Option<AnyElement> {
-        let (at, camera) = (self.shown.target?, self.camera?);
+        let (target, camera) = (self.shown.target.as_ref()?, self.camera?);
+        let at = target.at;
+        let download = target.region.clone().filter(|_| !self.download.as_ref().is_some_and(|job| job.running())).map(|region| {
+            action("map-spot-download", key::MAP_DOWNLOAD_REGION, Icon::Download, cx).on_press(cx.listener(move |stage, _, window, cx| {
+                stage.close_spot(window, cx);
+                cx.emit(MapEvent::Download(Some(region.clone())));
+            }))
+        });
+        let half = (HEIGHT + if download.is_some() { 44. } else { 0. }) / 2.;
         let tk = tokens(cx);
         let ((x, y), (width, height)) = (camera.to_view(at, self.size()), self.size());
         // Right of the spot, or left of it short of the corner; within the view.
@@ -40,7 +56,7 @@ impl Stage {
         let left = if x + GAP + WIDTH > room { x - GAP - WIDTH } else { x + GAP };
         let left = left.min(room - WIDTH).max(0.);
         // Level with the spot; near the bottom its bottom edge holds, however tall it came out.
-        let low = y + HEIGHT / 2. > height;
+        let low = y + half > height;
         let close = icon_button("map-spot-close", t(cx, key::CLOSE), icon(Icon::Close.path(), 10., tk.color.text_3), 24., cx)
             .keeps_focus()
             .on_press(cx.listener(|stage, _, window, cx| stage.close_spot(window, cx)));
@@ -85,7 +101,7 @@ impl Stage {
             .left(px(left as f32))
             .map(|popover| match low {
                 true => popover.bottom_0(),
-                false => popover.top(px((y - HEIGHT / 2.).max(0.) as f32)),
+                false => popover.top(px((y - half).max(0.) as f32)),
             })
             .w(px(WIDTH as f32))
             .p(tk.u(3.))
@@ -94,6 +110,7 @@ impl Stage {
             .gap(tk.u(1.5))
             .child(head)
             .child(add)
+            .children(download)
             .children(teleport);
         // Over the whole map, as the spot is placed on it; no hitbox of its own but the popover's.
         Some(div().absolute().top_0().left_0().size_full().child(ring).child(popover).into_any_element())

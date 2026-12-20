@@ -3,6 +3,7 @@
 use std::{ops::RangeInclusive, rc::Rc};
 
 use client::map::{
+    geometry::extent,
     heading::Bearing,
     player::Shape,
     state::{Face, Saved, View},
@@ -15,7 +16,7 @@ use model::{Map, Point, Tiles};
 
 use super::{
     PaintLook, Stage, Walk,
-    camera::{Camera, Pixel, extent},
+    camera::{Camera, Pixel},
     label::{LabelStyle, text},
     marks::drawn_at,
     pins,
@@ -113,10 +114,8 @@ impl Stage {
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             self.paint_tiles(pyramid, &camera, &end, window, cx);
-            let zoom = (camera.span / self.tile).log2() as f32;
-            if prefs.look.regions {
-                self.paint_regions(&map, prefs, &camera, zoom, window);
-            }
+            let zoom = camera.zoom(self.tile);
+            self.paint_regions(&map, prefs, &camera, zoom, window);
             // The minimap of a tracked pin shows it alone.
             if !(self.live.is_some() && shot.route.is_some()) {
                 let markers = self.markers(&map, &camera, cx);
@@ -194,9 +193,8 @@ impl Stage {
     /// The regions shown at `zoom` and not hidden: outlined, the hovered one filled too.
     fn paint_regions(&mut self, map: &Map, view: &View, camera: &Camera, zoom: f32, window: &mut Window) {
         let (origin, area) = (self.bounds.origin, self.size());
-        let regions = map.regions.iter().zip(&self.shown.regions).enumerate();
-        let shown = |region: &model::Region| shows(region.zoom, zoom) && !view.filters.hidden_regions.contains(&region.id);
-        for (index, (region, extents)) in regions.filter(|(_, (region, _))| shown(region)) {
+        for (index, region) in visible_regions(&map.regions, view, zoom) {
+            let Some(extents) = self.shown.regions.get(index) else { continue };
             // A miter (lyon's limit is 4) reaches up to twice the stroke's width past a corner.
             let (hovered, pad) = (self.shown.hovered_region == Some(index), f64::from(region.thickness) * 2.);
             // An outline is tessellated anew each frame: none for a ring off the view.
@@ -371,6 +369,15 @@ fn disc(center: gpui_kit::Point<Pixels>, side: f32) -> Bounds<Pixels> {
     Bounds::new(center - point(px(side / 2.), px(side / 2.)), size(px(side), px(side)))
 }
 
+pub(super) fn visible_regions<'a>(
+    regions: &'a [model::Region],
+    view: &'a View,
+    zoom: f32,
+) -> impl Iterator<Item = (usize, &'a model::Region)> {
+    let regions = if view.look.regions { regions } else { &[] };
+    regions.iter().enumerate().filter(move |(_, region)| shows(region.zoom, zoom) && !view.filters.hidden_regions.contains(&region.id))
+}
+
 /// Whether what shows between the zooms `low` and `high` shows at `zoom`.
 fn shows((low, high): (f32, f32), zoom: f32) -> bool {
     (low..=high).contains(&zoom)
@@ -382,4 +389,25 @@ fn path(corners: &[gpui_kit::Point<Pixels>], mut builder: PathBuilder) -> Option
     rest.iter().for_each(|corner| builder.line_to(*corner));
     builder.close();
     builder.build().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn region_hits_and_paint_share_zoom_limits_and_hidden_ids() {
+        let mut view = View::default();
+        let region = model::Region { id: "a".into(), name: "A".into(), color: 0, thickness: 1., outlines: vec![], zoom: (2., 4.) };
+        let visible = |view: &View, zoom| visible_regions(std::slice::from_ref(&region), view, zoom).next().is_some();
+        view.look.regions = false;
+        assert!(!visible(&view, 3.));
+        view.look.regions = true;
+        assert!(!visible(&view, 1.99));
+        assert!(visible(&view, 2.));
+        assert!(visible(&view, 4.));
+        assert!(!visible(&view, 4.01));
+        view.filters.hidden_regions.insert(region.id.clone());
+        assert!(!visible(&view, 3.));
+    }
 }

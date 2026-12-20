@@ -1,6 +1,7 @@
 //! What the app keeps and works out about a map: the user's state of it, the packs shared over it, the player's heading.
 
 mod content;
+pub mod geometry;
 pub mod heading;
 pub mod listing;
 pub mod media;

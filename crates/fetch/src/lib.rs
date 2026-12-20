@@ -22,7 +22,7 @@ use url::{Host, Url};
 mod guarded;
 mod proxy;
 
-pub use guarded::{Refused, guarded};
+pub use guarded::{Refused, guarded, guarded_chunks};
 pub use proxy::{Proxied, set_proxy};
 
 // Public CDNs send no CORS headers, so the null-origin bridge cannot read them.

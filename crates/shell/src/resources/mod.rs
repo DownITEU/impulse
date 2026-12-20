@@ -29,6 +29,7 @@ const SWEEP_EVERY: Duration = Duration::from_secs(600);
 pub enum ResourcesEvent {
     /// These sources' stores were emptied: what came from them is asked for again.
     Cleared(Vec<SourceId>),
+    MediaEvicted,
 }
 
 /// A map the user has data of.
@@ -196,11 +197,13 @@ impl Resources {
         let (registry, paths) = (self.registry.clone(), self.paths.clone());
         cx.spawn(async move |view, cx| {
             let mut provided = Vec::new();
+            let mut evicted = false;
             for id in ids {
                 match media_of(&id) {
                     Some(media) => {
-                        let dir = media.dir(&paths);
-                        unblock(move || std::fs::remove_dir_all(dir)).await.ok();
+                        let paths = paths.clone();
+                        unblock(move || limit::clear(media, &paths)).await;
+                        evicted = true;
                     }
                     None => {
                         registry.clear(&id).await;
@@ -211,6 +214,9 @@ impl Resources {
                 }
             }
             view.update(cx, |view, cx| {
+                if evicted {
+                    cx.emit(ResourcesEvent::MediaEvicted);
+                }
                 if !provided.is_empty() {
                     cx.emit(ResourcesEvent::Cleared(provided));
                 }
@@ -237,8 +243,16 @@ impl Resources {
         self._sweep = cx.spawn(async move |view, cx| {
             loop {
                 let dirs = dirs.clone();
-                unblock(move || limit::sweep(&dirs, limit)).await;
-                if view.update(cx, |view, cx| view.refresh(cx)).is_err() {
+                let evicted = unblock(move || limit::sweep(&dirs, limit)).await;
+                if view
+                    .update(cx, |view, cx| {
+                        if evicted {
+                            cx.emit(ResourcesEvent::MediaEvicted);
+                        }
+                        view.refresh(cx);
+                    })
+                    .is_err()
+                {
                     return;
                 }
                 cx.background_executor().timer(SWEEP_EVERY).await;

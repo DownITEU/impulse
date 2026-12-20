@@ -3,7 +3,7 @@
 use client::map::state::Layers;
 use gpui_kit::App;
 use model::{Group, Map, Pin, Region};
-use rustc_hash::FxHashSet;
+use rustc_hash::FxHashMap;
 
 use crate::ui::{key, text::t};
 
@@ -42,13 +42,16 @@ pub(super) fn kind(layers: &Layers, (category, group): (usize, usize)) -> String
 
 /// The map's named regions, one per name (a region in parts): its first part and the ids of all.
 pub(super) fn named_regions(map: &Map) -> Vec<(&Region, Vec<String>)> {
-    let mut seen = FxHashSet::default();
-    let parts = |name: &str| map.regions.iter().filter(|part| part.name == name).map(|part| part.id.clone()).collect();
-    map.regions
-        .iter()
-        .filter(|region| !region.name.is_empty() && seen.insert(region.name.as_str()))
-        .map(|region| (region, parts(&region.name)))
-        .collect()
+    let mut by_name = FxHashMap::default();
+    let mut regions = Vec::new();
+    for region in map.regions.iter().filter(|region| !region.name.is_empty()) {
+        let index = *by_name.entry(&region.name).or_insert_with(|| {
+            regions.push((region, Vec::new()));
+            regions.len() - 1
+        });
+        regions[index].1.push(region.id.clone());
+    }
+    regions
 }
 
 /// The first paragraph of markdown as plain text.

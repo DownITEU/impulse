@@ -286,7 +286,7 @@ fn download(file: &Path, url: &str, absent: &[u16], registry: &Registry, mode: D
     {
         return Ok(None);
     }
-    let bytes = cache_body(url, absent, status, body)?;
+    let bytes = if present(url, absent, status, body.is_empty())? { body } else { Vec::new() };
     match limit::store(file, &bytes) {
         Ok(()) => {}
         Err(e) if matches!(mode, Download::Persist) => return Err(e),
@@ -295,24 +295,27 @@ fn download(file: &Path, url: &str, absent: &[u16], registry: &Registry, mode: D
     Ok((!bytes.is_empty()).then_some(bytes))
 }
 
-fn cache_body(url: &str, absent: &[u16], status: u16, body: Vec<u8>) -> Result<Vec<u8>> {
+fn present(url: &str, absent: &[u16], status: u16, empty: bool) -> Result<bool> {
     if absent.contains(&status) {
-        return Ok(Vec::new());
+        return Ok(false);
     }
     if status != 200 {
         bail!("GET {}: HTTP {status}", safe_url(url));
     }
-    if body.is_empty() {
+    if empty {
         bail!("GET {}: empty body", safe_url(url));
     }
-    Ok(body)
+    Ok(true)
+}
+
+fn web(url: &str) -> bool {
+    ["http://", "https://"].iter().any(|scheme| url.get(..scheme.len()).is_some_and(|head| head.eq_ignore_ascii_case(scheme)))
 }
 
 /// A status and body: the CDN's, or a source's answer told as the status it stands for (`NotFound` 404, `Refused`
 /// 403); any other failure is an error, never a status.
 fn request(url: &str, registry: &Registry, mode: &Download) -> Result<(u16, Vec<u8>)> {
-    let web = ["http://", "https://"].iter().any(|scheme| url.get(..scheme.len()).is_some_and(|head| head.eq_ignore_ascii_case(scheme)));
-    if web {
+    if web(url) {
         // CDN URLs come from remote data: guarded rejects plain HTTP, proxies and private addresses on every hop.
         let (limit, timeout) = match mode {
             Download::Panel(bytes) => (fetch::MAX_BODY.min(*bytes as u64), Duration::from_secs(10)),

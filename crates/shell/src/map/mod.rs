@@ -77,13 +77,13 @@ const MARGIN: f32 = 12.;
 const BUTTON: f32 = 34.;
 const CONTROLS: f32 = BUTTON * 5. + 16.;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum MapEvent {
     Close,
     /// A map is up in the modal.
     Up,
     Tour,
-    Download,
+    Download(Option<std::rc::Rc<str>>),
 }
 
 impl EventEmitter<MapEvent> for MapView {}
@@ -155,9 +155,10 @@ impl MapView {
         .detach();
         let focus = cx.focus_handle();
         let more = cx.new(|cx| More::new(maps.clone(), pin_caps, focus.clone(), window, cx));
-        cx.subscribe(&more, |_, _, event: &MapEvent, cx| cx.emit(*event)).detach();
+        cx.subscribe(&more, |_, _, event: &MapEvent, cx| cx.emit(event.clone())).detach();
         let stage = cx.new(|cx| Stage::new(board.clone(), Media::Tiles.dir(paths), more.clone(), beside, cx));
-        let download = cx.new(|cx| stage::DownloadView::new(stage.clone(), cx));
+        cx.subscribe(&stage, |_, _, event: &MapEvent, cx| cx.emit(event.clone())).detach();
+        let download = cx.new(|cx| stage::DownloadView::new(stage.clone(), window, cx));
         cx.subscribe_in(&maps, window, |view, _, event: &MapsEvent, window, cx| match event {
             MapsEvent::Retile => view.stage.update(cx, |stage, cx| stage.retile(cx)),
             MapsEvent::PinWithShot | MapsEvent::Teleported { .. } | MapsEvent::Found(_) | MapsEvent::Pinned { .. } | MapsEvent::Edited => {}
@@ -240,8 +241,12 @@ impl MapView {
         cx.notify();
     }
 
-    pub fn pin_media(&self, limit: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
-        self.stage.update(cx, |stage, cx| stage.pin_media(limit, window, cx));
+    pub fn media_evicted(&self, cx: &mut Context<Self>) {
+        self.stage.update(cx, |stage, cx| stage.media_evicted(cx));
+    }
+
+    pub fn pin_media(&self, region: Option<&str>, limit: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.update(cx, |stage, cx| stage.pin_media(region, limit, window, cx));
     }
 
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {

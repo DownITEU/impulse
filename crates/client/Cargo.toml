@@ -16,6 +16,8 @@ model.workspace = true
 pe.workspace = true
 
 anyhow.workspace = true
+async-io.workspace = true
+async-lock.workspace = true
 # A phone's map list.
 base64.workspace = true
 blocking.workspace = true

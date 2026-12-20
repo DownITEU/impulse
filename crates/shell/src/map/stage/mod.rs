@@ -25,7 +25,7 @@ use crate::ui::{
 };
 use std::{ops::RangeInclusive, path::PathBuf, rc::Rc, sync::Arc, time::Instant};
 
-use client::map::player::Marker as PlayerLook;
+use client::map::{geometry::extent, player::Marker as PlayerLook};
 use gpui_kit::{
     AnyElement, AnyView, App, Bounds, Context, Entity, FocusHandle, Font, FontWeight, HitboxBehavior, Hsla, IntoElement, Pixels, Render,
     RenderImage, SharedString, Task, Window, canvas, div, prelude::*, px, rgb,
@@ -46,7 +46,7 @@ use super::{
     player::PlayerMarker,
 };
 use crate::{Load, ui::Look};
-use camera::{Camera, Glide, Pixel, extent};
+use camera::{Camera, Glide, Pixel};
 pub(super) use download::DownloadView;
 use input::Drag;
 use motion::Walk;
@@ -71,7 +71,7 @@ struct Shown {
     hovered_region: Option<usize>,
     hovered_mark: Option<Rc<str>>,
     // Where a right click opened its menu.
-    target: Option<Point>,
+    target: Option<spot::Target>,
     // The minimap's Nearby pin and its index, found once per pin.
     nearby: Option<(Rc<str>, Option<usize>)>,
     // The route's distance as worded, made when the whole number changes.
@@ -275,6 +275,8 @@ impl Stage {
     /// Lets go of what only an open map needs.
     pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_download(cx);
+        self.shown.target = None;
+        self.shown.hovered_region = None;
         // Markers are grouped again on the next frame.
         (self.drag, self.menu, self.shown.markers, self.player) = (None, Menu::Closed, None, None);
         self.drop_tiles();

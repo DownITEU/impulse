@@ -184,6 +184,7 @@ impl Page {
         cx.subscribe(&resources, move |page, _, event: &ResourcesEvent, cx| match event {
             ResourcesEvent::Cleared(sources) if sources.iter().any(|source| plays.plays(source)) => page.reload(cx),
             ResourcesEvent::Cleared(_) => {}
+            ResourcesEvent::MediaEvicted => page.map.update(cx, |map, cx| map.media_evicted(cx)),
         })
         .detach();
         let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
@@ -207,7 +208,9 @@ impl Page {
         cx.subscribe_in(&map, window, |page, map, event: &MapEvent, window, cx| match event {
             MapEvent::Up => page.help.update(cx, |help, cx| help.map_tour(false, window, cx)),
             MapEvent::Tour => page.help.update(cx, |help, cx| help.map_tour(true, window, cx)),
-            MapEvent::Download => map.update(cx, |map, cx| map.pin_media(page.resources.read(cx).limit(), window, cx)),
+            MapEvent::Download(region) => {
+                map.update(cx, |map, cx| map.pin_media(region.as_deref(), page.resources.read(cx).limit(), window, cx))
+            }
             // Over a game the map is a dock, and Escape's last step leaves the overlay.
             MapEvent::Close if page.layer.read(cx).is_over() => page.layer.read(cx).leave(),
             MapEvent::Close => map.update(cx, |map, cx| map.hide(window, cx)),
