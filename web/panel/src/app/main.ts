@@ -6,7 +6,7 @@ import App from './App.vue';
 import '../index.css';
 
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('demo')) {
-    import('@/session/demo').then(({ play }) => play());
+    import('../../demo').then(({ play }) => play());
 } else {
     void connect();
 }

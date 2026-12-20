@@ -1,9 +1,8 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, expect, it } from 'vitest';
 import { nextTick } from 'vue';
-
-import { play } from '@/session/demo';
 import { receive } from '@/session/store';
+import { play } from '../../demo';
 
 import App from './App.vue';
 

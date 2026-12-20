@@ -25,7 +25,4 @@ const themes = Object.fromEntries(
         ]),
     ]),
 );
-writeFileSync(
-    new URL('../src/session/demo-theme.json', import.meta.url),
-    `${JSON.stringify(themes, null, 4)}\n`,
-);
+writeFileSync(new URL('./themes.json', import.meta.url), `${JSON.stringify(themes, null, 4)}\n`);
