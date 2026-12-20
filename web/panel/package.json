@@ -19,6 +19,7 @@
     "dependencies": {
         "@fluent/bundle": "^0.19.1",
         "@tweak/ui": "file:../../../tweak-ui/web/ui",
+        "maplibre-gl": "6.22.0",
         "vue": "^3.5.44"
     },
     "devDependencies": {
