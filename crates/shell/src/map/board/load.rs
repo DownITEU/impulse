@@ -3,10 +3,10 @@
 use std::rc::Rc;
 
 use anyhow::Result;
-use client::map::state::Saved;
+use client::map::{Content, listing::Haystacks, state::Saved};
 use futures::{StreamExt, stream::BoxStream};
 use gpui_kit::{AppContext as _, AsyncApp, Context, Entity, WeakEntity};
-use model::{Failure, Locale, Map, Ref, Snapshot};
+use model::{Failure, Locale, Map, MapOffer, Snapshot};
 
 use super::{Board, BoardEvent};
 use crate::{Load, map::icons::Icons};
@@ -15,13 +15,29 @@ use crate::{Load, map::icons::Icons};
 pub struct Shared {
     pub map: Rc<Map>,
     icons: Entity<Icons>,
+    haystacks: Rc<Haystacks>,
     settled: bool,
 }
 
 impl Board {
-    pub fn loaded(&self, id: &Ref, locale: &Locale) -> Option<Shared> {
+    pub fn requested(&self, offer: &MapOffer, locale: &Locale) -> bool {
+        self.asked() == Some((&offer.id, locale, offer.revision.as_deref()))
+    }
+
+    pub fn loaded(&self, offer: &MapOffer, locale: &Locale) -> Option<Shared> {
+        if !self.requested(offer, locale) {
+            return None;
+        }
+        self.shared()
+    }
+
+    pub fn shared(&self) -> Option<Shared> {
         let (Load::Ready(map), Some((icons, _))) = (&self.map, &self.icons) else { return None };
-        (self.asked() == Some((id, locale))).then(|| Shared { map: map.clone(), icons: icons.clone(), settled: self.settled })
+        Some(Shared { map: map.clone(), icons: icons.clone(), haystacks: self.search.haystacks().clone(), settled: self.settled })
+    }
+
+    pub(in crate::map) fn content(&self, map: &Rc<Map>) -> Content {
+        Content::with(map.clone(), self.saved.clone(), self.search.haystacks().clone())
     }
 
     /// Shows another board's copy, if any; true when it is settled and needs no load of its own.
@@ -35,19 +51,21 @@ impl Board {
 
     /// Shows another board's copy while this board's own load may still be on its way.
     pub fn share(&mut self, shared: Shared, cx: &mut Context<Self>) {
-        self.install(shared.map, Some(shared.icons), cx);
+        self.install(shared.map, Some((shared.icons, shared.haystacks)), cx);
     }
 
     /// Waits for the map `id` in `locale`; the one shown keeps its state on disk first.
-    pub fn pending(&mut self, id: Ref, title: &str, locale: Locale, cx: &mut Context<Self>) {
+    pub fn pending(&mut self, offer: &MapOffer, locale: Locale, cx: &mut Context<Self>) {
         self.save(cx);
         // The same map again (a revision, a language) keeps its open group.
-        if self.id.as_ref() != Some(&id) {
-            self.scope = None;
+        if self.id.as_ref() != Some(&offer.id) {
+            self.search.set_scope(None, &self.layers);
         }
         self.unload();
-        (self.id, self.locale, self.compare) = (Some(id), Some(locale), None);
-        title.clone_into(&mut self.title);
+        (self.id, self.locale, self.compare) = (Some(offer.id.clone()), Some(locale), None);
+        self.revision = offer.revision.clone();
+        self.title.clone_from(&offer.name);
+        cx.emit(super::MapChange::Content);
         if self.saved.original() {
             self.saved_mut().set_original(false);
         }
@@ -56,9 +74,8 @@ impl Board {
     }
 
     /// A fresh copy of the map on screen keeps the user's state and the open card, its pin found by id.
-    /// `icons`: those of another board's copy; `None` cuts this copy's own.
-    fn install(&mut self, map: Rc<Map>, icons: Option<Entity<Icons>>, cx: &mut Context<Self>) {
-        let icons = icons.unwrap_or_else(|| cx.new(|cx| Icons::new(&map, self.art.clone(), cx)));
+    fn install(&mut self, map: Rc<Map>, shared: Option<(Entity<Icons>, Rc<Haystacks>)>, cx: &mut Context<Self>) {
+        let (icons, haystacks) = shared.unwrap_or_else(|| (cx.new(|cx| Icons::new(&map, self.art.clone(), cx)), Rc::default()));
         self.icons = Some((icons.clone(), cx.observe(&icons, |_, _, cx| cx.notify())));
         // A copy shared after this board's own load failed is a first one too.
         let first = !matches!(self.map, Load::Ready(_));
@@ -75,15 +92,16 @@ impl Board {
             self.saved_mut().view_mut().resolve(&map.regions);
         }
         let selected = match (&self.map, self.selected) {
-            (Load::Ready(shown), Some(at)) => shown.pins.get(at).and_then(|pin| map.pins.iter().position(|again| again.id == pin.id)),
+            (Load::Ready(shown), Some(at)) => shown.pins.get(at).and_then(|pin| super::Pinned::source_index(&map, &pin.id)),
             _ => None,
         };
-        (self.map, self.selected, self.haystacks) = (Load::Ready(map), selected, Vec::new());
-        self.index();
+        self.search.install(haystacks);
+        (self.map, self.selected) = (Load::Ready(map), selected);
         self.index_route();
         self.recount();
         self.want_icons(cx);
         self.watch(cx);
+        cx.emit(super::MapChange::Content);
         cx.emit(BoardEvent::Installed { first, retiled });
         self.waited(cx);
         cx.notify();
@@ -93,6 +111,7 @@ impl Board {
     pub fn fail(&mut self, why: Failure, cx: &mut Context<Self>) {
         if matches!(self.map, Load::Pending) {
             self.map = Load::Failed(why);
+            cx.emit(super::MapChange::Content);
             cx.notify();
         }
     }
@@ -105,12 +124,13 @@ impl Board {
     /// Lets go of the map, closed for a while; the user's state of it was saved when it closed.
     pub fn forget(&mut self) {
         self.unload();
-        (self.id, self.locale, self.saved, self.layers) = (None, None, Rc::default(), Rc::default());
+        (self.id, self.locale, self.revision, self.saved, self.layers) = (None, None, None, Rc::default(), Rc::default());
     }
 
     /// Lets go of the copy shown and of what points into it.
     fn unload(&mut self) {
-        (self.map, self.icons, self.settled, self.haystacks) = (Load::Pending, None, false, Vec::new());
+        self.search.unload();
+        (self.map, self.icons, self.settled) = (Load::Pending, None, false);
         (self.selected, self.mark, self.waiting) = (None, None, None);
     }
 }
@@ -128,4 +148,31 @@ pub async fn show(board: &WeakEntity<Board>, mut snapshots: BoxStream<'static, S
         })?;
     }
     board.update(cx, |board, _| board.settled = true)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use client::storage::Paths;
+
+    use super::*;
+
+    #[test]
+    fn even_a_settled_board_needs_the_same_map_revision_and_locale() {
+        let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+        let mut offer =
+            MapOffer { id: model::Ref::parse("test:bay").unwrap(), name: "Bay".into(), revision: Some("a".into()), thumbnail: None };
+        let locale = Locale::new("en");
+        board.id = Some(offer.id.clone());
+        board.locale = Some(locale.clone());
+        board.revision = offer.revision.clone();
+        board.settled = true;
+        assert!(board.requested(&offer, &locale));
+        assert!(!board.requested(&offer, &Locale::new("fr")));
+        offer.revision = Some("b".into());
+        assert!(!board.requested(&offer, &locale));
+        board.forget();
+        assert!(board.asked().is_none());
+    }
 }

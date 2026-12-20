@@ -107,7 +107,7 @@ fn search_intersects_the_view_across_groups_loose_pins_and_bulk_actions() {
     saved.add_pin(map.pins[0].at, None, "My key".into(), Some(Link::Map("h".into())));
     saved.add_pin(map.pins[0].at, None, "Spare key".into(), None);
     board.layers = Rc::new(Layers::new(&map, saved));
-    board.search("key".into());
+    board.search("key");
     let all = Results::new(&map, &board);
     assert_eq!(all.progress, Tally { found: 1, total: 4 });
     assert_eq!(all.categories[0].count, Tally { found: 1, total: 3 });
@@ -123,14 +123,14 @@ fn search_intersects_the_view_across_groups_loose_pins_and_bulk_actions() {
     assert_eq!(&*found.categories[0].visible, &[0]);
     assert_eq!(found.progress, Tally { found: 1, total: 1 });
     assert!(found.mine.is_empty());
-    assert_eq!(board.available(&map), all.progress);
+    assert_eq!(board.listing(&map).available(), all.progress);
     let view = Rc::make_mut(&mut board.saved).view_mut();
     view.apply(Builtin::Unfound, &board.layers);
     view.hide(&Link::Map("h".into()), true);
     let loose = Results::new(&map, &board);
     assert!(loose.categories.iter().all(|category| category.visible.is_empty()));
     assert_eq!(loose.changes(&map, &board, None, true).len(), 1);
-    assert!(!board.shows(&map, 1));
+    assert!(!board.listing(&map).shows(1));
     Rc::make_mut(&mut board.saved).view_mut().toggle_pins();
     assert!(Results::new(&map, &board).places.is_empty());
 }

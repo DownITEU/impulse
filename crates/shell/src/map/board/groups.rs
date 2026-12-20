@@ -29,7 +29,7 @@ impl Board {
         if group.as_ref().is_some_and(|group| group.pack().is_some()) {
             return;
         }
-        let saved = self.saved_mut();
+        let saved = self.content_mut(cx);
         saved.edit_pin(&id, PinEdit::Group(group.clone()));
         saved.view_mut().last_group = group;
         self.changed(cx);
@@ -40,7 +40,7 @@ impl Board {
         if !self.holds(target) {
             return;
         }
-        let saved = self.saved_mut();
+        let saved = self.content_mut(cx);
         let (category, color) = home(saved, edit.home, edit.color);
         let id = saved.add_group(edit.name, category, color, edit.icon);
         match target.id() {
@@ -54,7 +54,7 @@ impl Board {
         if !self.holds(target) || pack_of(id).is_some() {
             return;
         }
-        let saved = self.saved_mut();
+        let saved = self.content_mut(cx);
         let (category, color) = home(saved, edit.home, edit.color);
         saved.edit_group(id, edit.name, category, color, edit.icon);
         self.changed(cx);
@@ -63,21 +63,21 @@ impl Board {
     /// Its pins stay, of no group.
     pub fn delete_group(&mut self, target: &Target, id: &str, cx: &mut Context<Self>) {
         if self.holds(target) && pack_of(id).is_none() {
-            self.saved_mut().delete_group(id);
+            self.content_mut(cx).delete_group(id);
             self.changed(cx);
         }
     }
 
     pub fn add_category(&mut self, target: &Target, name: String, color: u32, cx: &mut Context<Self>) {
         if self.holds(target) {
-            self.saved_mut().add_category(name, color);
+            self.content_mut(cx).add_category(name, color);
             self.changed(cx);
         }
     }
 
     pub fn edit_category(&mut self, target: &Target, id: &str, name: String, color: u32, cx: &mut Context<Self>) {
         if self.holds(target) && pack_of(id).is_none() {
-            self.saved_mut().edit_category(id, name, color);
+            self.content_mut(cx).edit_category(id, name, color);
             self.changed(cx);
         }
     }
@@ -85,7 +85,7 @@ impl Board {
     /// With its groups; their pins stay, of no group.
     pub fn delete_category(&mut self, target: &Target, id: &str, cx: &mut Context<Self>) {
         if self.holds(target) && pack_of(id).is_none() {
-            self.saved_mut().delete_category(id);
+            self.content_mut(cx).delete_category(id);
             self.changed(cx);
         }
     }

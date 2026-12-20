@@ -113,6 +113,12 @@ impl Replica {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Merge {
+    Progress,
+    Content,
+}
+
 /// A map as this PC holds it once merged, as crosses threads: its document's bytes and the files it names.
 pub struct Merged {
     pub bytes: Vec<u8>,
@@ -124,7 +130,7 @@ pub struct Merged {
 pub(crate) fn merge_files(paths: &Paths, id: &Ref, documents: &[Vec<u8>]) -> Result<Merged> {
     let mut saved = Saved::open(paths, id).context("the map's older state is not taken over")?;
     ensure!(saved.progress.saves() && saved.mine.saves(), "the map's state is of another version");
-    if saved.merge_documents(documents)? {
+    if saved.merge_documents(documents)?.is_some() {
         saved.commit()?;
     }
     Ok(saved.merged(id))
@@ -158,35 +164,29 @@ impl Saved {
 
     /// Takes in documents other PCs wrote, as bytes (a `Replica` holds `Rc`s and does not cross threads): all read before
     /// any is merged. Whether anything changed.
-    pub fn merge_documents(&mut self, documents: &[Vec<u8>]) -> Result<bool> {
+    pub fn merge_documents(&mut self, documents: &[Vec<u8>]) -> Result<Option<Merge>> {
         let replicas = documents.iter().map(|bytes| Replica::parse(bytes)).collect::<Result<Vec<_>, _>>()?;
-        let mut changed = false;
-        for replica in &replicas {
-            changed |= self.merge(replica);
-        }
-        Ok(changed)
+        Ok(replicas.iter().filter_map(|replica| self.merge(replica)).max())
     }
 
-    /// Takes in what `replica` has newer or lacks; nothing here is removed. Whether anything changed.
-    fn merge(&mut self, replica: &Replica) -> bool {
+    fn merge(&mut self, replica: &Replica) -> Option<Merge> {
         let (mut progress, mut mine) = ((*self.progress).clone(), (*self.mine).clone());
-        let mut marks = false;
-        for (ours, theirs) in progress.marks_mut().into_iter().zip(replica.progress.marks()) {
-            marks |= merge_flags(ours, theirs);
-        }
+        let flags = &replica.progress;
+        let visibility = merge_flags(&mut progress.hidden, &flags.hidden) | merge_flags(&mut progress.shown, &flags.shown);
+        let marks = merge_flags(&mut progress.found, &flags.found) | merge_flags(&mut progress.mine, &flags.mine);
         let theirs = &replica.mine;
         let mut records = merge_records(&mut mine.categories, &theirs.categories);
         records |= merge_records(&mut mine.groups, &theirs.groups);
         records |= merge_records(&mut mine.icons, &theirs.icons);
         records |= merge_records(&mut mine.pins, &theirs.pins);
-        if marks {
+        if marks || visibility {
             *self.progress.get_mut() = progress;
         }
         if records {
             mine.slots.take();
             *self.mine.get_mut() = mine;
         }
-        marks || records
+        if records || visibility { Some(Merge::Content) } else { marks.then_some(Merge::Progress) }
     }
 }
 
@@ -225,6 +225,17 @@ mod tests {
     }
 
     #[test]
+    fn a_sync_of_marks_only_does_not_replace_the_scene() {
+        let (mut a, mut b, m) = (Saved::default(), Saved::default(), id("m"));
+        b.toggle_found("p");
+        let found = b.replica(&m).bytes();
+        assert_eq!(a.merge_documents(std::slice::from_ref(&found)).unwrap(), Some(Merge::Progress));
+        assert_eq!(a.merge_documents(&[found]).unwrap(), None);
+        b.toggle_hidden("q");
+        assert_eq!(a.merge_documents(&[b.replica(&m).bytes()]).unwrap(), Some(Merge::Content));
+    }
+
+    #[test]
     fn two_devices_that_exchange_documents_end_alike_and_the_later_change_wins() {
         let ((a_dir, a_paths), (b_dir, b_paths), m) = (device("a"), device("b"), id("m"));
         let (mut a, mut b) = (Saved::load(&a_paths, &m, &map()), Saved::load(&b_paths, &m, &map()));
@@ -238,7 +249,7 @@ mod tests {
         assert_eq!(b.pin(&spring).unwrap().name, "Spring");
         assert!(a.found("p") && a.found("q") && b.found("p") && b.found("q"));
         assert_eq!(names(&a), ["Camp", "Spring"]);
-        assert!(!a.merge(&b.replica(&m)), "a second time brings nothing");
+        assert_eq!(a.merge(&b.replica(&m)), None, "a second time brings nothing");
 
         // One deletes a pin, the other renames it afterwards: the later change is the one that stays.
         a.delete_pin(&spring);

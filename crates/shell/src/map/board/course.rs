@@ -2,13 +2,14 @@
 //! unfound pins to take next. `Maps` owns what is tracked; each board holds it to draw.
 
 use client::map::{
+    Located,
     route::{self, Course},
     state::Link,
 };
 use gpui_kit::Context;
 use model::{Point, Ref};
 
-use super::{Board, BoardEvent, Pinned, Place, Spot, plane};
+use super::{Board, BoardEvent, Pinned, Place, Spot};
 use crate::Load;
 
 /// The tracked pin on a board: its place in the map's list, found once per copy.
@@ -17,23 +18,14 @@ pub(super) struct Route {
     index: Option<usize>,
 }
 
-/// A pin as a board has it.
-pub struct Located<'a> {
-    pub name: &'a str,
-    pub at: Point,
-    position: Option<[f64; 3]>,
-    pub found: bool,
-    /// Its group's place in the layers.
-    pub group: Option<(usize, usize)>,
-    pub place: Place,
-}
-
 impl Board {
     /// What `Maps` tracks, drawn here while this board shows its map.
-    pub(in crate::map) fn set_route(&mut self, spot: Option<Spot>, cx: &mut Context<Self>) {
-        if self.route.as_ref().map(|route| &route.spot) != spot.as_ref() {
-            self.route = spot.map(|spot| Route { spot, index: None });
-            self.index_route();
+    pub(in crate::map) fn set_route(&mut self, spot: Option<Spot>, occurrence: Option<usize>, cx: &mut Context<Self>) {
+        let index = occurrence.or_else(|| spot.as_ref()?.pin.index(self.map.ready()?));
+        if self.route.as_ref().map(|route| &route.spot) != spot.as_ref() || self.route.as_ref().and_then(|r| r.index) != index {
+            self.route = spot.map(|spot| Route { spot, index });
+            self.route_id += 1;
+            cx.emit(super::MapChange::Player);
             cx.notify();
         }
     }
@@ -54,17 +46,22 @@ impl Board {
         self.player.filter(|_| self.fixed)
     }
 
-    /// `located`'s group by id, which outlives a copy of the layers.
-    pub fn group_id(&self, located: &Located) -> Option<Link> {
-        located.group.map(|at| self.layers.group(at).id.clone())
-    }
-
     /// The tracked pin, while this board shows its map.
     pub fn route(&self) -> Option<&Pinned> {
         self.routed_by().map(|route| &route.spot.pin)
     }
 
     pub fn routed(&self) -> Option<Located<'_>> {
+        if self.saved.original()
+            && let Pinned::Mine(id) = self.route()?
+        {
+            self.saved.pin(id)?;
+        }
+        self.routed_enabled()
+    }
+
+    /// The tracked pin as screens that follow the enabled packs have it, whatever the desktop compares.
+    pub(in crate::map) fn routed_enabled(&self) -> Option<Located<'_>> {
         let route = self.routed_by()?;
         self.locate_at(&route.spot.pin, route.index)
     }
@@ -73,27 +70,11 @@ impl Board {
         self.route.as_ref().filter(|route| self.id.as_ref() == Some(&route.spot.map))
     }
 
-    /// `pin` on this board's map; `None` while another map shows or the pin is gone.
-    pub fn locate(&self, pin: &Pinned) -> Option<Located<'_>> {
-        self.locate_at(pin, None)
-    }
-
-    fn locate_at(&self, pin: &Pinned, index: Option<usize>) -> Option<Located<'_>> {
-        let Load::Ready(map) = &self.map else { return None };
-        match pin {
-            Pinned::Map(id) => {
-                let index = index.filter(|index| map.pins.get(*index).is_some_and(|pin| *pin.id == **id));
-                let index = index.or_else(|| pin.index(map))?;
-                let pin = &map.pins[index];
-                let (found, group) = (self.saved.found(&pin.id), Some(pin.group));
-                Some(Located { name: &pin.name, at: pin.at, position: pin.position, found, group, place: Place::Map(index) })
-            }
-            Pinned::Mine(id) => {
-                let pin = self.saved.pin(id)?;
-                let (at, found, group) = (plane(pin.at), self.saved.found_mine(pin), self.layers.group_of(pin));
-                Some(Located { name: &pin.name, at, position: pin.position, found, group, place: Place::Mine(pin.id.clone()) })
-            }
-        }
+    /// What `Maps` tracks outlives the desktop's comparison, so it is read as the enabled packs have it.
+    pub(in crate::map) fn locate_at(&self, pin: &Pinned, index: Option<usize>) -> Option<Located<'_>> {
+        let map = self.map.ready()?;
+        let cached = index.map(Place::Map).filter(|place| pin.is(map, place));
+        cached.or_else(|| pin.place(map))?.locate(map, &self.saved, &self.layers)
     }
 
     /// The way from the player to `to`, while the trainer places the player now.
@@ -109,42 +90,14 @@ impl Board {
     /// The way from the player to a listed place.
     pub fn course_to_place(&self, place: &Place) -> Option<Course> {
         let Load::Ready(map) = &self.map else { return None };
-        let (at, position) = match place {
-            Place::Map(index) => (map.pins[*index].at, map.pins[*index].position),
-            Place::Mine(id) => {
-                let pin = self.saved.pin(id)?;
-                (plane(pin.at), pin.position)
-            }
-        };
+        let (at, position) = place.geometry(map, &self.saved)?;
         self.course_by(at, position)
     }
 
     /// The pin to track after `current`, by distance from `player` around the unfound ones: those in `group` that no
     /// filter hides, or all on show when none (or it is gone).
-    pub fn next_unfound(&self, player: [f64; 3], group: Option<&Link>, current: Option<&Pinned>) -> Option<Pinned> {
-        let Load::Ready(map) = &self.map else { return None };
-        let group = group.and_then(|link| self.layers.at(link));
-        let frame = map.frame.as_ref()?;
-        let marks = self.marks(map);
-        let away = |at: Point| route::course(frame, player, false, at, None).distance;
-        let pins = map.pins.iter().enumerate().filter(|(index, pin)| {
-            !self.saved.found(&pin.id)
-                && match group {
-                    Some(group) => pin.group == group && !self.layers.hides(*index),
-                    None => self.shows(map, *index),
-                }
-        });
-        let pins = pins.map(|(index, pin)| (away(pin.at), Place::Map(index)));
-        let mine = self.saved.pins().filter(|pin| {
-            !self.saved.found_mine(pin)
-                && match group {
-                    Some(group) => self.layers.group_of(pin) == Some(group),
-                    None => marks.shows(pin),
-                }
-        });
-        let mine = mine.map(|pin| (away(plane(pin.at)), Place::Mine(pin.id.clone())));
-        let current = current.and_then(|pin| pin.place(map));
-        Some(route::next(pins.chain(mine).collect(), current.as_ref())?.pinned(map))
+    pub fn next_unfound(&self, player: [f64; 3], group: Option<&Link>, current: Option<&Place>) -> Option<Place> {
+        self.listing(self.map.ready()?).next_unfound(player, group, current)
     }
 
     /// Whether a pin can be tracked here: the trainer places the player on this map, and the game runs.
@@ -171,8 +124,8 @@ impl Board {
         if !self.can_track() {
             return;
         }
-        let unfound = among.iter().filter(|place| !self.is_found(map, place));
-        let near = unfound.filter_map(|place| Some((self.course_to_place(place)?.distance, place)));
+        let pins = among.iter().filter_map(|place| place.locate(map, &self.saved, &self.layers));
+        let near = pins.filter(|pin| !pin.found).filter_map(|pin| Some((self.course(&pin)?.distance, pin.place)));
         let Some((_, place)) = near.min_by(|a, b| a.0.total_cmp(&b.0)) else { return };
         self.track(place.pinned(map), cx);
     }

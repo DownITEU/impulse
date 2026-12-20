@@ -34,9 +34,9 @@ pub use self::{
     layers::{Category, Face, Group, GroupDiff, Hide, Layers},
     own::{IconRef, Link, OwnCategory, OwnGroup, OwnIcon},
     packs::{Export, Pack, PackCounts, PackFile, PackFit, PackFound, PackInfo, PackShare},
-    replica::Merged,
+    replica::{Merge, Merged},
     stack::pack_of,
-    view::{Builtin, Filters, Look, View},
+    view::{Builtin, Filters, LayerChange, Look, View},
     views::{CurrentView, SavedView},
 };
 // The sync's tests merge without a claim; the app goes through `Claim::merge`.

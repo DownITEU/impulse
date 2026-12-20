@@ -105,8 +105,9 @@ impl Board {
 
     fn attached(&mut self, target: &Target, names: Vec<String>, cx: &mut Context<Self>) {
         let Some(id) = target.id().filter(|_| !names.is_empty() && self.holds(target)) else { return };
+        let saved = self.content_mut(cx);
         for name in names {
-            self.saved_mut().edit_pin(&id, PinEdit::AddMedia(name));
+            saved.edit_pin(&id, PinEdit::AddMedia(name));
         }
         self.save(cx);
         cx.notify();
@@ -114,7 +115,7 @@ impl Board {
 
     /// The file stays: another pin or a later sync may hold it.
     pub fn detach(&mut self, id: &str, name: &str, cx: &mut Context<Self>) {
-        self.saved_mut().edit_pin(id, PinEdit::RemoveMedia(name.to_owned()));
+        self.content_mut(cx).edit_pin(id, PinEdit::RemoveMedia(name.to_owned()));
         self.save(cx);
         cx.notify();
     }

@@ -48,8 +48,8 @@ use crate::{
         text::{failed, t, tf},
     },
 };
-pub use board::Spot;
 use board::{Board, BoardEvent};
+pub use board::{MapChange, Spot};
 use card::Card;
 pub use kept::KeptPictures;
 pub use keys::bind_keys;

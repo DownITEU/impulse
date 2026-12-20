@@ -127,6 +127,14 @@ impl Saved {
         self.original
     }
 
+    /// Other views follow the enabled packs even during a desktop comparison.
+    pub fn effective(mut self: Rc<Self>) -> Rc<Self> {
+        if self.original {
+            Rc::make_mut(&mut self).original = false;
+        }
+        self
+    }
+
     /// On this device.
     pub fn pack_on(&self, id: &str) -> bool {
         !self.view.hidden_presets.contains(id)
@@ -149,9 +157,14 @@ impl Saved {
     }
 
     pub fn pin(&self, id: &str) -> Option<&UserPin> {
+        if self.original { self.mine.pin(id) } else { self.enabled_pin(id) }
+    }
+
+    /// A comparison changes what the desktop shows, not the places other screens can act on.
+    pub(in crate::map) fn enabled_pin(&self, id: &str) -> Option<&UserPin> {
         match pack_of(id) {
             None => self.mine.pin(id),
-            Some(pack) if !self.original && self.pack_on(pack) => self.pack(pack)?.layer.pin(id),
+            Some(pack) if self.pack_on(pack) => self.pack(pack)?.layer.pin(id),
             Some(_) => None,
         }
     }

@@ -30,7 +30,7 @@ pub struct OwnCategory {
 }
 
 /// What a group or a pin of the user's wears: a built-in group's icon by the group's id, or one of My icons.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IconRef {
     Group(String),
@@ -133,7 +133,7 @@ impl Saved {
 
     /// Marks the user's pin `id` found or not; one already so keeps its stamp. Whether it changed.
     pub fn set_found_mine(&mut self, id: &str, on: bool) -> bool {
-        let Some(pin) = self.pin(id) else { return false };
+        let Some(pin) = self.enabled_pin(id) else { return false };
         if self.found_mine(pin) == on {
             return false;
         }

@@ -34,9 +34,9 @@ impl Stage {
             if super::paint::off_stage(tip, area) {
                 continue;
             }
-            let (look, found) = (self.mark_look(&mark.id, open), marks.saved.found_mine(mark));
-            let marker = Marker { fill: marks.layers.color_of(mark), look, found, level: None };
-            self.paint_grouped(marker, marks.layers.face_of(mark), tip, palette, window, cx);
+            let (fill, face, found) = marks.appearance(mark);
+            let marker = Marker { fill, look: self.mark_look(&mark.id, open), found, level: None };
+            self.paint_grouped(marker, face, tip, palette, window, cx);
         }
     }
 

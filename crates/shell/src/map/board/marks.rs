@@ -71,7 +71,7 @@ impl Board {
     pub fn add_mark(&mut self, at: Point, position: Option<[f64; 3]>, bring: bool, cx: &mut Context<Self>) -> Rc<str> {
         let name = tf(cx, key::MAP_PIN_NAME_NEW, &[("number", Arg::Num((self.saved.my_pins().count() + 1) as f64))]);
         let group = self.new_pin_group();
-        let saved = self.saved_mut();
+        let saved = self.content_mut(cx);
         if let Some(group) = &group {
             saved.view_mut().hide(group, false);
         }
@@ -92,7 +92,7 @@ impl Board {
         if self.saved.pin(id).is_none() {
             return;
         }
-        self.saved_mut().delete_pin(id);
+        self.content_mut(cx).delete_pin(id);
         // Another pin's card, the sidebar's menu deleting this one, stays.
         if self.mark.as_deref() == Some(id) {
             self.mark = None;
@@ -108,7 +108,7 @@ impl Board {
     pub fn toggle_hidden(&mut self, pin: usize, cx: &mut Context<Self>) {
         let Load::Ready(map) = &self.map else { return };
         let id = map.pins[pin].id.clone();
-        self.saved_mut().toggle_hidden(&id);
+        self.content_mut(cx).toggle_hidden(&id);
         self.recount();
         if self.layers.hides(pin) && self.selected == Some(pin) {
             self.deselect(cx);
@@ -120,7 +120,7 @@ impl Board {
     pub fn show_anyway(&mut self, pin: usize, cx: &mut Context<Self>) {
         let Load::Ready(map) = &self.map else { return };
         let id = map.pins[pin].id.clone();
-        self.saved_mut().show_anyway(&id);
+        self.content_mut(cx).show_anyway(&id);
         self.recount();
         self.filtered(cx);
     }
@@ -129,7 +129,7 @@ impl Board {
     pub fn adopt_mark(&mut self, id: &str, cx: &mut Context<Self>) {
         let Load::Ready(map) = &self.map else { return };
         let (map, layers) = (map.clone(), self.layers.clone());
-        let Some(copy) = self.saved_mut().adopt(&map, &layers, id) else { return };
+        let Some(copy) = self.content_mut(cx).adopt(&map, &layers, id) else { return };
         self.recount();
         self.select_mark(copy, false, cx);
         self.filtered(cx);
@@ -140,7 +140,7 @@ impl Board {
         let Load::Ready(map) = &self.map else { return };
         let map = map.clone();
         let pin = &map.pins[pin];
-        let id = self.saved_mut().clone_pin(&map, pin);
+        let id = self.content_mut(cx).clone_pin(&map, pin);
         self.recount();
         if let Some(target) = self.target(id.clone()) {
             self.attach(target, Attach::of(pin, self), cx);
@@ -159,6 +159,11 @@ impl Board {
         let stamp = |board: &Self| board.open_mark().map(|mark| mark.updated);
         let open = stamp(self);
         let imported = self.saved_mut().import(&map, account);
+        if imported.added != 0 || imported.updated != 0 {
+            cx.emit(super::MapChange::Content);
+        } else if imported.found != 0 {
+            cx.emit(super::MapChange::Progress);
+        }
         self.recount();
         self.filtered(cx);
         // The open card shows what the account changed of its pin.
@@ -173,7 +178,7 @@ impl Board {
         // A pack's stays where its pack has it.
         let (Load::Ready(map), None) = (&self.map, pack_of(id)) else { return };
         let map = map.clone();
-        self.saved_mut().move_pin(id, at, map.frame.as_ref());
+        self.content_mut(cx).move_pin(id, at, map.frame.as_ref());
         self.save(cx);
         cx.emit(BoardEvent::MarkMoved);
         cx.notify();
@@ -184,7 +189,7 @@ impl Board {
         let (Load::Ready(map), Some(pin)) = (&self.map, self.target_pin(target)) else { return };
         let (map, id) = (map.clone(), pin.id.clone());
         let Some(frame) = &map.frame else { return };
-        self.saved_mut().place_pin(&id, position, frame);
+        self.content_mut(cx).place_pin(&id, position, frame);
         self.save(cx);
         cx.emit(BoardEvent::MarkMoved);
         cx.notify();
@@ -193,6 +198,7 @@ impl Board {
     /// A copy's FOUND marks the map's pin it stands in for.
     pub fn toggle_mark_found(&mut self, id: &str, cx: &mut Context<Self>) {
         self.saved_mut().toggle_found_mine(id);
+        cx.emit(super::MapChange::Progress);
         self.recount();
         self.filtered(cx);
     }
@@ -213,15 +219,63 @@ impl Board {
         }
     }
 
-    /// Changes the open mark; the caller saves once the edit is done.
-    pub fn edit_mark(&mut self, edit: PinEdit, cx: &mut Context<Self>) {
-        let Some(id) = self.mark.clone() else { return };
-        let worded = matches!(edit, PinEdit::Name(_) | PinEdit::Description(_));
-        self.saved_mut().edit_pin(&id, edit);
-        if worded {
-            self.match_marks();
-            cx.emit(BoardEvent::Relisted);
+    pub fn draft_text(&mut self, edit: PinEdit) {
+        let Some(id) = &self.mark else { return };
+        self.draft = Some((id.clone(), edit));
+    }
+
+    pub fn finish_text(&mut self, cx: &mut Context<Self>) {
+        if self.draft.is_some() {
+            self.save(cx);
         }
+    }
+
+    pub fn recolor_mark(&mut self, color: u32, cx: &mut Context<Self>) {
+        let Some(id) = self.mark.clone() else { return };
+        self.content_mut(cx).edit_pin(&id, PinEdit::Color(color));
+        self.save(cx);
         cx.notify();
+    }
+
+    pub(super) fn commit_text(&mut self) -> Option<super::MapChange> {
+        let (id, edit) = self.draft.take()?;
+        let pin = self.saved.pin(&id)?;
+        let change = match &edit {
+            PinEdit::Name(text) if text != &pin.name => super::MapChange::Content,
+            PinEdit::Description(text) if text != &pin.description => super::MapChange::Note(id.clone()),
+            _ => return None,
+        };
+        self.saved_mut().edit_pin(&id, edit);
+        self.search.match_marks(&self.saved, &self.layers);
+        Some(change)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::MapChange;
+    use client::storage::Paths;
+
+    #[test]
+    fn typed_text_changes_only_its_own_pin_once_at_commit() {
+        let mut board = Board::new(Paths::new(Default::default()), Default::default());
+        let point = Point { x: 0.1, y: 0.2 };
+        let id = board.saved_mut().add_pin(point, None, "Camp".into(), None);
+        let other = board.saved_mut().add_pin(point, None, "Gate".into(), None);
+        board.mark = Some(id.clone());
+        for text in ["C", "Ca", "Cave"] {
+            board.draft_text(PinEdit::Name(text.into()));
+            assert_eq!(board.saved.pin(&id).unwrap().name, "Camp");
+        }
+        board.mark = Some(other.clone());
+        assert_eq!(board.commit_text(), Some(MapChange::Content));
+        assert_eq!(board.saved.pin(&id).unwrap().name, "Cave");
+        assert_eq!(board.open_mark().unwrap().name, "Gate");
+        assert_eq!(board.commit_text(), None);
+        board.draft_text(PinEdit::Description("South".into()));
+        assert_eq!(board.commit_text(), Some(MapChange::Note(other)));
+        board.draft_text(PinEdit::Description("South".into()));
+        assert_eq!(board.commit_text(), None);
     }
 }

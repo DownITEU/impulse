@@ -137,7 +137,7 @@ impl Render for ViewPicker {
         let Load::Ready(map) = &board.map else { return div() };
         let saved = &board.saved;
         let current = saved.current(map, &board.layers, board.teleports(map));
-        let tally = *self.available.get_or_insert_with(|| board.available(map));
+        let tally = *self.available.get_or_insert_with(|| board.listing(map).available());
         let views = saved.views();
         // The packs on with views, at their places in `packs`.
         let packs: Vec<_> =
