@@ -3,6 +3,17 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [Unreleased]
+
+### Fixes
+
+- Wand's files download again on a PC without Wand. WeMod's server kept handing out an old list of releases that pointed to a file it had already deleted. (#80, #81, #92)
+- When a server refuses a download, Settings › Components says so instead of "no connection". This covers Wand's files, WebView2 and Cheat Engine. (#92)
+- On Linux, Impulse no longer closes when you press Sign in under Proton 11. (#92)
+- Steam games in a library Windows no longer points to show up in the list, and games you uninstalled leave it. (#94)
+- More Epic Games installs are found, like Mafia III: Definitive Edition. (#98)
+- A map clip in AV1, like Final Fantasy Resonance's, now says when Windows can't play it and links to Microsoft's free AV1 Video Extension. Windows 10 and Windows 11 before 24H2 don't have it. (#97)
+
 ## [0.12.0] - 2026-12-18
 
 ### Appearance

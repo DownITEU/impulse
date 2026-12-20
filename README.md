@@ -34,7 +34,19 @@
 > [!TIP]
 > **Overlay:** press **Ctrl+Shift+O** while your game is in front.
 >
-> **Phone:** click the phone icon in the title bar, turn on **Phone access**, and scan the QR code. Use the same trusted network for your phone and PC.
+> **Phone:** click the phone icon in the title bar, turn on **Phone access**, and scan the QR code. Use a trusted network. The connection uses plain HTTP, so traffic isn't encrypted.
+
+On the PC, open a map and choose **⋯ > Data > Download pin media…** to cache missing previews and full photos. Videos are optional. Click the percentage in the corner to see details or cancel. Closing the map stops the queue. Run it again to download only what’s still missing. The shared media cache defaults to 10 GB.
+
+Tap **Map** in the game header to search places, filter them or read a pin's notes. In supported browsers, the fullscreen button next to **Layers** hides the address bar. Your phone has its own camera and filters. The PC remembers the **Layers** switches across games for each paired device and the style for each map.
+
+Switching to another map of the game, marking a place as found or tracking it updates the PC too. On supported maps with a live trainer, you can follow your position or confirm a teleport to a pin.
+
+A paired device can request the selected game's map even when the map window is closed. This includes tiles, icons, visible places, your pin names and notes, coordinates, Found progress and the map's built-in photos. Desktop display filters don't limit what the device can read. Close the map on all devices before deleting its data on the PC.
+
+Photos attached to personal and pack pins stay private unless you turn on **Share map photos** in **Remote panel** on the PC. This lets all paired devices see photo previews. The remote panel never serves videos.
+
+Paired devices can also request the current theme's fonts. Impulse serves its bundled fonts and eligible `.ttf` and `.otf` files you add to `locales/fonts`, not fonts from the Windows system folder. Restart Impulse after adding a font. Only use fonts you can share.
 
 ### Linux (Proton, experimental)
 
