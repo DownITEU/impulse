@@ -16,12 +16,15 @@ model.workspace = true
 pe.workspace = true
 
 anyhow.workspace = true
+# A phone's map list.
+base64.workspace = true
 blocking.workspace = true
+comrak.workspace = true
 # Sync's bundle of maps.
 flate2.workspace = true
 futures.workspace = true
 getrandom.workspace = true
-image = { workspace = true, features = ["ico", "jpeg", "png"] }
+image = { workspace = true, features = ["ico", "jpeg", "png", "webp"] }
 log.workspace = true
 rustc-hash.workspace = true
 serde = { workspace = true, features = ["derive", "rc"] }

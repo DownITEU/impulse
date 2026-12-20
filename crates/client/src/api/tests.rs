@@ -11,6 +11,7 @@ fn typescript() -> String {
     let decls = [
         View::decl(&cfg),
         PanelScript::decl(&cfg),
+        FontFace::decl(&cfg),
         Game::decl(&cfg),
         Sheet::decl(&cfg),
         Section::decl(&cfg),
@@ -20,12 +21,42 @@ fn typescript() -> String {
         Collection::decl(&cfg),
         RunState::decl(&cfg),
         Command::decl(&cfg),
+        map::MapStatus::decl(&cfg),
+        map::MapScene::decl(&cfg),
+        map::MapSet::decl(&cfg),
+        map::MapCategory::decl(&cfg),
+        map::MapGroup::decl(&cfg),
+        map::MapPin::decl(&cfg),
+        map::MapLabel::decl(&cfg),
+        map::MapRegion::decl(&cfg),
+        map::MapIcon::decl(&cfg),
+        map::MapPlayer::decl(&cfg),
+        map::MapAction::decl(&cfg),
+        map::MapTeleport::decl(&cfg),
+        map::MapCard::decl(&cfg),
+        map::MapList::decl(&cfg),
+        map::MapViewName::decl(&cfg),
+        map::MapPick::decl(&cfg),
+        map::MapBuiltin::decl(&cfg),
+        map::MapLook::decl(&cfg),
+        map::MapCommand::decl(&cfg),
     ];
     let mut out = format!(
         "// Generated from crates/client/src/api.rs by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.\n\nexport const VERSION = {VERSION};\n"
     );
+    let mut limits = serde_json::json!({
+        "page": map::PAGE_BYTES, "scene": map::SCENE_BYTES, "tile": map::TILE_BYTES, "card": map::CARD_BYTES,
+        "reads": map::PER_DEVICE, "bulk": map::BULK_PER_DEVICE,
+    });
+    // The full workspace enables serde_json's preserve_order, client alone does not.
+    limits.sort_all_objects();
+    out += &format!("\nexport const MAP_LIMITS = {limits} as const;\n");
     for decl in decls {
-        out += &format!("\nexport {decl}\n");
+        out += "\nexport ";
+        for line in decl.lines() {
+            out += line.trim_end();
+            out.push('\n');
+        }
     }
     out
 }
@@ -45,9 +76,31 @@ fn the_panel_types_are_generated_from_these() {
 #[test]
 fn views_and_commands_are_tagged_by_type() {
     let hello = serde_json::to_value(View::Hello { version: VERSION }).unwrap();
-    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": 6 }));
-    let theme = serde_json::to_value(View::Theme { vars: vec![("--unit".into(), "4px".into())] }).unwrap();
-    assert_eq!(theme, serde_json::json!({ "type": "theme", "vars": [["--unit", "4px"]] }));
+    assert_eq!(hello, serde_json::json!({ "type": "hello", "version": VERSION }));
+    let watch: Command = serde_json::from_str(r#"{"type":"watch_map","game":0}"#).unwrap();
+    assert_eq!(watch, Command::WatchMap { game: Some(0) });
+    let pick: Command =
+        serde_json::from_str(r#"{"type":"map","scene":2,"command":{"type":"view","view":{"kind":"saved","id":"a1"}}}"#).unwrap();
+    let view = map::MapPick::Saved { id: "a1".into() };
+    assert_eq!(pick, Command::Map { scene: 2, command: map::MapCommand::View { view } });
+    let status = map::MapStatus::Ready { base: 1, scene: 2, progress: 3, found: "AQ==".into(), notes: 4, files: 5 };
+    assert_eq!(
+        serde_json::to_value(View::MapState { game: 0, map: status }).unwrap(),
+        serde_json::json!({
+            "type":"map_state", "game":0,
+            "map":{"status":"ready", "base":1, "scene":2, "progress":3, "found":"AQ==", "notes":4, "files":5}
+        })
+    );
+    assert!(serde_json::from_str::<Command>(r#"{"type":"prepare_clip","scene":2,"clip":null}"#).is_err());
+    let font = FontFace { id: 3, family: "Exo 2".into(), weight: "700".into(), italic: false };
+    let theme = serde_json::to_value(View::Theme { vars: vec![("--unit".into(), "4px".into())], fonts: vec![font] }).unwrap();
+    assert_eq!(
+        theme,
+        serde_json::json!({
+            "type": "theme", "vars": [["--unit", "4px"]],
+            "fonts": [{ "id": 3, "family": "Exo 2", "weight": "700", "italic": false }]
+        })
+    );
     let locale =
         serde_json::to_value(View::Locale { tag: "zh-CN".into(), layers: vec!["panel-brand = X\n".into()], script: PanelScript::CjkSc })
             .unwrap();
