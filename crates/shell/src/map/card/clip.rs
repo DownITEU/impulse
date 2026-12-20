@@ -79,7 +79,7 @@ impl ClipView {
         Self { shown: None, next: None, no_av1: false, _play: play }
     }
 
-    /// Plays on by `elapsed` and takes the frame due then, unless the last one taken is still to be drawn (the window is hidden).
+    /// Plays on by `elapsed` and takes the frame due then, unless the last one taken is still to be drawn.
     fn advance(&mut self, playback: &mut Playback, played: &mut Duration, elapsed: Duration, cx: &mut Context<Self>) {
         if self.next.is_some() {
             return;

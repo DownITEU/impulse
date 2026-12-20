@@ -11,7 +11,7 @@ use std::{mem, path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, Hsla, IntoElement, Pixels, Render, RenderImage, SharedString, Subscription,
-    Task, Window, canvas,
+    Task, Window, WindowVisibility, canvas,
     component::input::{InputState, TextareaState},
     div, img,
     prelude::*,
@@ -121,6 +121,12 @@ impl Card {
         });
         cx.observe(&board, |_, _, cx| cx.notify()).detach();
         cx.observe(&pictures, |_, _, cx| cx.notify()).detach();
+        // Hidden, the clip would keep the GPU and wake for frames nothing draws; shown, `render` starts it again.
+        cx.observe_window_visibility(window, |card, visibility, _, cx| match visibility {
+            WindowVisibility::Hidden => card.clip = None,
+            WindowVisibility::Visible => cx.notify(),
+        })
+        .detach();
         let view = cx.entity_id();
         cx.on_release(move |card: &mut Self, cx| card.pictures.update(cx, |pictures, cx| pictures.release(view, cx))).detach();
         cx.observe_global::<Look>(|card, _| card.stale.extend(card.images.clear())).detach();
