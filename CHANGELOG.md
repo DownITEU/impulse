@@ -3,6 +3,14 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [Unreleased]
+
+### Fixes
+
+- On Linux, the sign-in's security check runs again in Proton prefixes that lost the Tahoma font. WebView2 never finished starting there, under Proton 11.0 too. (#92)
+- On Linux, the sign-in's security check also starts when Impulse runs beside a running game in its Proton prefix, started from a second Steam Linux Runtime. WebView2 restarted its helpers over and over there and never showed a page. (#92)
+- On Linux with a newer Wine, such as Wine 11.23, WebView2 no longer crashes as the sign-in's security check starts. (#92)
+
 ## [0.13.0] - 2026-12-20
 
 ### Maps on your phone

@@ -27,6 +27,18 @@ pub fn found() -> Option<String> {
     wry::webview_version().ok()
 }
 
+/// Under Wine, lends Tahoma, the UI font, a stand-in where the prefix lacks it: Valve's Wine drops it from some
+/// prefixes, and then WebView2's browser overflows its main thread's stack and never starts. Blocking.
+pub fn lend_ui_font() {
+    // Wine maps a replacement only for a family it lacks; Proton ships Arial.
+    const STAND_INS: &[&str] = &["Arial", "Liberation Sans", "DejaVu Sans"];
+    let key = windows_registry::CURRENT_USER.create(r"Software\Wine\Fonts\Replacements");
+    let lent = key.and_then(|key| if key.get_type("Tahoma").is_ok() { Ok(()) } else { key.set_multi_string("Tahoma", STAND_INS) });
+    if let Err(e) = lent {
+        log::warn!("Tahoma's stand-in not set, WebView2 may not start: {e}");
+    }
+}
+
 fn installer(data_dir: &Path) -> PathBuf {
     data_dir.join(DIR).join(INSTALLER)
 }

@@ -45,9 +45,13 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(150);
 // Long enough for a person to click Cloudflare's box.
 const CHALLENGE_TIMEOUT: Duration = Duration::from_secs(120);
 // wry's defaults, then no GPU process and the network service inside the browser process.
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-    --enable-features=NetworkServiceInProcess2 \
-    --disable-gpu --disable-software-rasterizer --in-process-gpu";
+const BROWSER_ARGS: &str = "--enable-features=NetworkServiceInProcess2 --disable-gpu --disable-software-rasterizer --in-process-gpu";
+const FEATURES_OFF: &str = "msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+// Wine's DirectComposition is a stub, and WebView2's software compositing through it crashes the browser (159).
+const WINE_FEATURES_OFF: &str = ",ForceSWDCompWhenDCompFallbackRequired";
+// Wine enforces none of the sandbox's limits, and started beside a game in a second Steam Linux Runtime container the
+// broker cannot set its sandboxed children up: each dies at once and no page loads.
+const WINE_ARGS: &str = " --no-sandbox";
 
 #[derive(Serialize)]
 struct Call<'a> {
@@ -294,7 +298,7 @@ fn build(data_dir: &Path, target: &EventLoopWindowTarget<Cmd>, proxy: EventLoopP
             HttpResponse::builder().status(204).body(Cow::Borrowed(&[][..])).unwrap()
         })
         .with_initialization_script(TURNSTILE_FRAME)
-        .with_additional_browser_args(BROWSER_ARGS)
+        .with_additional_browser_args(browser_args())
         .build(&window)?;
     if let Err(e) = name_wand(&webview) {
         log::warn!("bridge User-Agent not set, signing in may fail: {e}");
@@ -317,6 +321,12 @@ fn bridge_file(data_dir: &Path) -> Result<PathBuf> {
         }
     }
     Ok(file)
+}
+
+// One `--disable-features`: Chromium keeps only the last.
+fn browser_args() -> String {
+    let (off, args) = if agent::wine() { (WINE_FEATURES_OFF, WINE_ARGS) } else { ("", "") };
+    format!("--disable-features={FEATURES_OFF}{off} {BROWSER_ARGS}{args}")
 }
 
 fn same_page(uri: &str, page: &Url) -> bool {
