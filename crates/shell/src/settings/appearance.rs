@@ -66,6 +66,7 @@ impl Named for Stage {
         key::LOOK_STAGE_GRID,
         key::LOOK_STAGE_IMAGE,
         key::LOOK_STAGE_VIDEO,
+        key::BANNER,
     ];
 }
 
@@ -159,9 +160,8 @@ impl SettingsView {
             .child(self.choice(&LOOK_SURFACE, knobs.surface, |k, v| k.surface = v, cx))
             .children(self.details(&knobs, cx))
             .child(item(&LOOK_STAGE, cx).child(self.stage_menu(knobs.stage, cx)))
-            .when(matches!(knobs.stage, Stage::Image | Stage::Video), |group| {
-                group.child(self.file(&knobs, cx)).children(self.backdrop(&knobs, cx))
-            });
+            .when(matches!(knobs.stage, Stage::Image | Stage::Video), |group| group.child(self.file(&knobs, cx)))
+            .when(matches!(knobs.stage, Stage::Image | Stage::Video | Stage::Artwork), |group| group.children(self.backdrop(&knobs, cx)));
         let layout = section(key::LOOK_LAYOUT, cx)
             .child(self.choice(&LOOK_DENSITY, knobs.density, |k, v| k.density = v, cx))
             .child(self.slider(&LOOK_TEXT, knobs.text, TEXT, 1, |k, v| k.text = v, cx))
@@ -177,7 +177,8 @@ impl SettingsView {
             .child(self.pref(&PANELS, [(key::PANELS_TOP, Panels::Top), (key::PANELS_SIDE, Panels::Side)], panels, |p, v| p.panels = v, cx))
             .child(
                 item(&BANNER, cx).child(
-                    switch("banner", t(cx, key::BANNER), banner, cx)
+                    switch("banner", t(cx, key::BANNER), banner && knobs.stage != Stage::Artwork, cx)
+                        .disabled(knobs.stage == Stage::Artwork)
                         .on_press(cx.listener(move |view, _, _, cx| view.edit_prefs(|prefs| prefs.no_banner = banner, cx))),
                 ),
             );
@@ -331,7 +332,6 @@ impl SettingsView {
         item(of, cx).child(pick)
     }
 
-    /// Six options: a menu, not a row of them.
     fn stage_menu(&self, current: Stage, cx: &mut Context<Self>) -> Dropdown {
         let at = Stage::ALL.iter().position(|&stage| stage == current).unwrap_or(0);
         let labels: Vec<SharedString> = Stage::KEYS.iter().map(|&label| t(cx, label)).collect();
@@ -373,9 +373,14 @@ impl SettingsView {
         let pace = match knobs.stage {
             // Whole frames: the knob takes the rounded value, so the stick snaps to it.
             Stage::Video => self.slider(&LOOK_FPS, knobs.fps, FPS, 0, |k, v| k.fps = v.round(), cx),
+            Stage::Artwork => self.slider(&LOOK_BLUR, knobs.art_blur, BLUR, 0, |k, v| k.art_blur = v, cx),
             _ => self.slider(&LOOK_BLUR, knobs.blur, BLUR, 0, |k, v| k.blur = v, cx),
         };
-        vec![pace, self.slider(&LOOK_DIM, knobs.dim, (0., 1.), 2, |k, v| k.dim = v, cx)]
+        let dim = match knobs.stage {
+            Stage::Artwork => self.slider(&LOOK_DIM, knobs.art_dim, (0., 1.), 2, |k, v| k.art_dim = v, cx),
+            _ => self.slider(&LOOK_DIM, knobs.dim, (0., 1.), 2, |k, v| k.dim = v, cx),
+        };
+        vec![pace, dim]
     }
 
     /// A knob as a bar on the row's line, its value in the bubble; its message id is its element id.

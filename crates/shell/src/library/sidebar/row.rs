@@ -229,7 +229,7 @@ fn thumb(image: Option<&Image>, faint: bool, side: f32, cx: &App) -> Div {
     div().size(px(side)).flex_none().rounded(radius).bg(tk.color.hover).when_some(image, |lead, image| {
         // The global cache would keep every thumbnail ever scrolled past.
         lead.image_cache(gpui_kit::retain_all("thumbnail"))
-            .child(img(art::source(image)).size_full().rounded(radius).object_fit(ObjectFit::Cover).grayscale(faint))
+            .child(img(art::source(image.clone())).size_full().rounded(radius).object_fit(ObjectFit::Cover).grayscale(faint))
     })
 }
 

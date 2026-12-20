@@ -43,7 +43,8 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - `keycap` and `clipped` cut text only inside a parent with `min_w_0`.
 - A key no element binds reaches only the window root, when nothing has the focus.
 - Ctrl+K, Ctrl+F and F1 come through `Page`'s keystroke observer, not bindings; Ctrl+F is Settings' search while its dialog is on top; over the game the HUD binds Ctrl+F itself.
-- Art of the open game sits under `image_cache(retain_all(id))`: `img`'s own cache keeps every picture decoded until quit.
+- Header art sits under `image_cache(retain_all(id))`: `img`'s own cache keeps every picture decoded until quit. When the banner is the background, only the stage draws it. A library refresh can change the art without an `Opened` event.
+- The mod table's column headings share the list's surface. A `sunken` fill paints a dark strip across translucent panels.
 - `on_file_drop_exit` reaches only a hovered hitbox, never one under a dialog's scrim: `Drops` lets its target go in `render`, once `has_active_drag` is false.
 
 ## Decisions

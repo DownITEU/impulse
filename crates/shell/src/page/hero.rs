@@ -3,12 +3,12 @@
 
 use client::library::sources::Entry;
 use client::{
-    library::{Game, GameId, Support},
+    library::{Game, GameId},
     profile::OverlayMode,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, Hsla, IntoElement, ObjectFit, Render, ScrollHandle, SharedString, Stateful, Window, base::Align,
-    component::h_flex, div, image_cache, img, linear_color_stop, linear_gradient, prelude::*, px, retain_all,
+    AnyElement, App, Context, Div, Entity, Hsla, IntoElement, Render, ScrollHandle, SharedString, Stateful, Window, base::Align,
+    component::h_flex, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 use i18n::{Arg, Key};
 use tweak_ui::{
@@ -25,13 +25,11 @@ use crate::{
     settings::Settings,
     trainer::{Trainers, title},
     ui::{
-        art,
         assets::Icon,
         key,
         text::{t, text as said, tf},
     },
 };
-use model::Image;
 
 /// The bar over the banner: the run's button and the game's actions.
 pub struct Hero {
@@ -136,7 +134,7 @@ impl Hero {
 
     /// The art lies behind the actions: an outline needs the page under it.
     fn covered(&self, game: &Game, cx: &App) -> bool {
-        game.hero.is_some() && !self.settings.read(cx).prefs().no_banner
+        game.hero.is_some() && (backdrop(cx) || !self.settings.read(cx).prefs().no_banner)
     }
 
     /// A catalog game has ADD GAME and the star only: no run, folder or source.
@@ -392,15 +390,17 @@ impl Hero {
     }
 }
 
-/// The open game's art (with the `no_banner` pref on, the stage under an accent glow instead) and title, with room at
-/// the top for the bar the page pins over it.
+fn backdrop(cx: &App) -> bool {
+    tweak_ui::look::knobs(cx).stage == tweak_theme::Stage::Artwork
+}
+
+/// The title leaves room at the top for the pinned bar.
 /// `meta`: the line under the title, instead of the trainer's own.
 pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, meta: Option<AnyElement>, cx: &App) -> Div {
     let tk = tokens(cx);
     let base = tk.stage.base;
-    let has_trainer = game.support != Support::NoTrainer;
+    let background = backdrop(cx);
     let cover = || div().absolute().top_0().left_0().size_full();
-    let art = move |image: &Image| img(art::source(image)).size_full().object_fit(ObjectFit::Cover).grayscale(!has_trainer);
     div()
         .relative()
         .min_h(px(230.))
@@ -413,32 +413,18 @@ pub fn banner(game: &Game, trainers: &Trainers, art_shown: bool, meta: Option<An
         .pt(tk.u(4.))
         .pb(tk.u(5.5))
         .overflow_hidden()
-        .border_b_1()
-        .border_color(tk.color.stroke_1)
-        .when(art_shown, |hero| {
-            hero.when_some(game.hero.as_ref(), |hero, image| {
-                // The first load of a hero the server lacks; later lists leave it out.
-                let spare = game.spare.clone();
-                // A cache per game: `img`'s global one keeps every banner decoded until quit.
-                let cache = image_cache(retain_all(SharedString::from(game.id.to_string()))).size_full();
-                hero.child(cover().child(cache.child(art(image).with_fallback(move || match &spare {
-                    Some(image) => art(image).into_any_element(),
-                    None => div().into_any_element(),
-                }))))
-            })
-            .child(cover().bg(linear_gradient(
-                90.,
-                linear_color_stop(Hsla { a: 0.94, ..base }, 0.),
-                linear_color_stop(Hsla { a: 0.15, ..base }, 0.8),
-            )))
-            .child(cover().bg(linear_gradient(
-                180.,
-                linear_color_stop(Hsla { a: 0., ..base }, 0.4),
-                linear_color_stop(base, 1.),
-            )))
+        .when(!background, |hero| hero.border_b_1().border_color(tk.color.stroke_1))
+        .when(art_shown && !background, |hero| {
+            hero.when_some(super::artwork::header(game), |hero, image| hero.child(cover().child(image)))
+                .child(cover().bg(linear_gradient(
+                    90.,
+                    linear_color_stop(Hsla { a: 0.94, ..base }, 0.),
+                    linear_color_stop(Hsla { a: 0.15, ..base }, 0.8),
+                )))
+                .child(cover().bg(linear_gradient(180., linear_color_stop(Hsla { a: 0., ..base }, 0.4), linear_color_stop(base, 1.))))
         })
         // No art: the stage shows through the accent's glow.
-        .when(!art_shown, |hero| {
+        .when(!art_shown && !background, |hero| {
             hero.child(cover().bg(linear_gradient(
                 120.,
                 linear_color_stop(Hsla { a: 0., ..base }, 0.35),

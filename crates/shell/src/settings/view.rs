@@ -10,7 +10,9 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Anchor, DialogHandle, Shade, Spotted, anchor, badge, clipped, dialog, hint, rows, spot, switch, tabs, text},
+    widgets::{
+        Anchor, DialogHandle, Shade, Spotted, anchor, badge, clipped, dialog, hint, pop_inner_radius, rows, spot, switch, tabs, text,
+    },
 };
 
 use super::{
@@ -322,6 +324,7 @@ impl SettingsView {
             .gap(tk.u(3.))
             .px(tk.u(3.))
             .py(tk.u(4.))
+            .rounded_bl(pop_inner_radius(cx))
             .bg(tk.color.sunken)
             .border_r_1()
             .border_color(tk.color.stroke_1)

@@ -18,7 +18,7 @@ use model::{FailureKind, Image};
 use sha2::{Digest, Sha256};
 
 use square::is_square;
-pub use square::{Squares, thumbnail};
+pub use square::{Squares, local_picture, thumbnail};
 
 use crate::{
     Registry,

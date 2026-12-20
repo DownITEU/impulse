@@ -57,7 +57,7 @@ impl Root {
         let (toasts, tips) = (Toasts::new(window, cx), TipLayer::new(window, cx));
         // One look for a note, in the window as over the game.
         toasts.look(ToastLook::Edge, cx);
-        let stage = cx.new(|cx| Stage::new(window, cx));
+        let stage = page.read(cx).stage().clone();
         placement::show(&stage, window, cx);
         let (map, layer, help) = (page.read(cx).map().clone(), page.read(cx).layer().clone(), page.read(cx).help().clone());
         let drops = page.read(cx).drops().clone();

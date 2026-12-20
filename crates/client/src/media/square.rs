@@ -24,6 +24,11 @@ const CUT: &str = "square-v2";
 const LARGEST_FILE: u64 = 16 << 20;
 const LARGEST_SIDE: u32 = 8192;
 
+/// Local launcher art can change between the scan and the read.
+pub fn local_picture(path: &Path) -> Option<Vec<u8>> {
+    super::bounded(path, LARGEST_FILE as usize).ok().filter(|bytes| bytes.len() as u64 <= LARGEST_FILE)
+}
+
 /// Whether a square not there yet is made now (the scan) or left to the scan (the kept list, a browsed game).
 #[derive(Clone, Copy, PartialEq)]
 pub enum Squares {
@@ -63,7 +68,7 @@ fn square(cache: &Path, source: &Path, squares: Squares) -> Option<PathBuf> {
     let bytes = if executable {
         pe::icon(source).inspect_err(|e| log::debug!("icon of {}: {e}", source.display())).ok()?
     } else {
-        Some(fs::read(source).ok()?)
+        Some(local_picture(source)?)
     };
     let square = bytes
         .ok_or_else(|| anyhow!("no icon"))
@@ -129,6 +134,15 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn oversized_launcher_art_is_rejected_instead_of_truncated() {
+        let dir = folder("oversized");
+        let path = dir.join("large.jpg");
+        fs::File::create(&path).unwrap().set_len(LARGEST_FILE + 1).unwrap();
+        assert!(local_picture(&path).is_none());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
