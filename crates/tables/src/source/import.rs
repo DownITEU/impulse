@@ -20,9 +20,8 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     cheat_engine::CheatEngine,
-    engine::Record,
     index::{Entry, Index, missing, now},
-    mapping::map,
+    mapping::{Records, map},
     sheet,
     table::{self, ForCe},
     texts::{
@@ -69,7 +68,7 @@ fn read_file(file: &PathBuf) -> Result<Read> {
     let revision = format!("{:x}", Sha256::digest(&bytes));
     let not_a_table = || Failure::new(FailureKind::Unsupported).saying(text(NOT_A_TABLE));
     let xml = String::from_utf8(bytes).with_context(not_a_table)?;
-    let table = table::for_ce(&xml).with_context(not_a_table)?;
+    let table = table::for_ce(&xml, false).with_context(not_a_table)?;
     Ok(Read { revision, xml, table })
 }
 
@@ -88,7 +87,7 @@ struct Reader<T> {
 }
 
 impl<T> Reader<T> {
-    async fn read(&mut self, table: ForCe) -> Result<Vec<Record>> {
+    async fn read(&mut self, table: ForCe) -> Result<Records> {
         let copy = match &self.copy {
             Some(copy) => copy.clone(),
             None => {
@@ -140,15 +139,16 @@ pub fn import(index: Arc<Index>, ce: Arc<CheatEngine>, path: PathBuf) -> BoxStre
         let records = Reader { steps, ce, copy: None }.read(table).await?;
         let name = path.file_stem().map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
         let mapped = map(&records, false);
-        let (cheats, lua) = (mapped.count(), mapped.lua);
-        let entry = Entry { id: crate::random(), name, revision, cheats, lua, trusted: None, file: Some(path), imported: Some(now()) };
+        let (cheats, lua, script) = (mapped.count(), mapped.lua, mapped.script);
+        let entry =
+            Entry { id: crate::random(), name, revision, cheats, lua, script, trusted: None, file: Some(path), imported: Some(now()) };
         let entry = unblock(move || index.add(entry, xml.as_bytes(), records)).await?;
         Ok(super::imported(&entry))
     })
 }
 
 /// The cheats that set something, by id and name, as mapped with or without the table's Lua trusted.
-fn listed(records: &[Record], trusted: bool) -> Vec<(String, String)> {
+fn listed(records: &Records, trusted: bool) -> Vec<(String, String)> {
     map(records, trusted).setting().map(|cheat| (cheat.id.clone(), cheat.name.clone())).collect()
 }
 
@@ -189,7 +189,7 @@ pub fn check(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, path: PathBuf)
                 Some(records) => records,
                 None => {
                     let (index, base) = (index.clone(), base.clone());
-                    let table = unblock(move || table::for_ce(&index.text(&base)?).with_context(sheet::unread)).await?;
+                    let table = unblock(move || table::for_ce(&index.text(&base)?, false).with_context(sheet::unread)).await?;
                     reader.read(table).await?
                 }
             };

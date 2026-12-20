@@ -364,7 +364,11 @@ cheats-set-done = OK
 cheats-send = 送信
 cheats-sent = 送信済み
 cheats-game = ゲーム
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = 値
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = 未適用
 cheats-execute = 適用
 cheats-execute-done = 適用済み
@@ -1398,13 +1402,25 @@ tables-changed = ファイルを確認した後にこのテーブルが変更さ
 tables-ce-closed = Cheat Engineが終了しました
 tables-set-refused = このゲームバージョンには対応していない可能性があります
 tables-unreached = まだ条件を満たしていません：ゲームを進めてからもう一度お試しください
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = 一般
 tables-freeze = フリーズ
 tables-unsupported-lua = Lua
-tables-unsupported-text = テキスト
-tables-unsupported-bytes = バイト配列
 tables-unsupported-other = その他の種類
 tables-lua-about = { $name } の { $count } 件のレコードがLuaを実行します。LuaはこのPC上でユーザーと同じ権限であらゆる操作を実行できます。入手元を信頼できる場合のみこのテーブルを信頼してください。
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = このテーブルはその間に変更されました
 wand-files-unsigned = ダウンロードされたファイルにWeModの署名がありません
 wand-browser-unfinished = WebView2インストーラーが完了しませんでした
@@ -1537,6 +1553,8 @@ panel-control-apply = 適用
 # panel-control-choose = Choose…
 panel-control-send = 送信
 panel-control-value-placeholder = 値
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = 未適用
 panel-control-value = { $name }：値
 panel-control-decrease = { $name } の値を減らす

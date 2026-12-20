@@ -126,6 +126,21 @@ local function hook(m)
   return m.Type == vtAutoAssembler or m.IsGroupHeader and switches(m)
 end
 
+-- A string's characters, a byte array's bytes, a binary's bits.
+local function size(m)
+  local kind = m.VarType
+  if kind == "vtString" then return m.String.Size end
+  if kind == "vtByteArray" then return m.Aob.Size end
+  if kind == "vtBinary" then return m.Binary.Size end
+end
+
+-- A custom type CE knows: what its values are.
+local function custom(m)
+  local made = m.VarType == "vtCustom" and m.CustomType
+  if not made then return nil end
+  return made.scriptUsesString and "text" or made.scriptUsesFloat and "float" or "integer"
+end
+
 local function record(m)
   local parent, script = m.Parent, (m.Script or ""):lower()
   return {
@@ -133,7 +148,12 @@ local function record(m)
     hook = hook(m), switches = switches(m), hides = m.Options:find("moAlwaysHideChildren", 1, true) ~= nil,
     -- `{$lua` also finds `{$luacode`.
     lua = script:find("{$lua", 1, true) ~= nil or script:find("luacall", 1, true) ~= nil,
+    -- A timer that switches the script off again: a press, not a state.
+    once = script:find("createtimer", 1, true) ~= nil
+      and (script:find("memrec.setactive", 1, true) or script:find("memrec%.active%s*=%s*false")) ~= nil,
     hex = m.ShowAsHex, signed = m.ShowAsSigned, choices = choices(m), hotkeys = hotkeys(m),
+    size = size(m), unicode = m.VarType == "vtString" and m.String.Unicode or nil, custom = custom(m),
+    recursive = m.Count > 0 and m.Options:find("moRecursiveSetValue", 1, true) ~= nil or nil,
   }
 end
 
@@ -161,7 +181,15 @@ local function load(request)
   return { records = list(records) }
 end
 
+-- The game `open` checked: a trusted start script may open another process.
+local opened
+
+local function check_target()
+  if opened and getOpenedProcessID() ~= opened then error("Cheat Engine opened another process", 0) end
+end
+
 local function memrec(id)
+  check_target()
   return getAddressList().getMemoryRecordByID(id) or error("no record " .. tostring(id), 0)
 end
 
@@ -211,11 +239,18 @@ local ops = {
   open = function(request)
     openProcess(request.pid)
     if getOpenedProcessID() ~= request.pid then error("the game did not open", 0) end
+    opened = request.pid
     return {}
   end,
   active = function(request)
     local m = memrec(request.id)
     if request.on then on(m) else off(m) end
+    return {}
+  end,
+  press = function(request)
+    local m = memrec(request.id)
+    off(m)
+    on(m)
     return {}
   end,
   -- A float as a number, not text CE reads in the user's locale; an integer or a list's value as text, since
@@ -229,6 +264,7 @@ local ops = {
   -- which CE shows in hex for a hex record.
   values = function(request)
     local wanted, out = {}, {}
+    check_target()
     for _, id in ipairs(request.ids or {}) do wanted[id] = true end
     -- One walk: getMemoryRecordByID scans the list from its start each time.
     local al = getAddressList()
@@ -236,7 +272,7 @@ local ops = {
       local m = al.getMemoryRecord(i)
       local text = wanted[m.ID] and m.Value
       if text and text ~= "??" then
-        local float = m.VarType == "vtSingle" or m.VarType == "vtDouble"
+        local float = m.VarType == "vtSingle" or m.VarType == "vtDouble" or custom(m) == "float"
         local n = float and m.NumericalValue or tonumber(text, m.ShowAsHex and 16 or 10)
         -- CE prints a hex record's bits unsigned, signed or not; Lua reads past 2^63 as negative.
         local bits = m.ShowAsHex and m.ShowAsSigned and ({ vtByte = 8, vtWord = 16, vtDword = 32 })[m.VarType]
@@ -256,6 +292,8 @@ local ops = {
   end,
   -- Every active record off, children before their parents; the ones left on are named.
   stop = function()
+    -- Off in the game they were switched on in.
+    if opened and getOpenedProcessID() ~= opened then openProcess(opened) end
     local al, left = getAddressList(), {}
     for i = al.Count - 1, 0, -1 do
       local m = al.getMemoryRecord(i)

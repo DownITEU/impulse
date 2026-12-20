@@ -425,7 +425,11 @@ cheats-set-done = OK
 cheats-send = Envoyer
 cheats-sent = Envoyé
 cheats-game = Jeu
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = valeur
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = Non appliqué
 cheats-execute = Lancer
 cheats-execute-done = Fait
@@ -1502,16 +1506,28 @@ tables-changed = Cette table a changé depuis la vérification du fichier
 tables-ce-closed = Cheat Engine s'est fermé
 tables-set-refused = La table ne correspond peut-être pas à cette version du jeu
 tables-unreached = Pas encore atteint : continuez à jouer et réessayez
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = Général
 tables-freeze = Figer
 tables-unsupported-lua = Lua
-tables-unsupported-text = texte
-tables-unsupported-bytes = tableau d'octets
 tables-unsupported-other = autre type
 tables-lua-about = { $count ->
     [one] Une entrée de { $name } exécute du code Lua
    *[other] { $count } entrées de { $name } exécutent du code Lua
 }. Lua peut faire sur ce PC tout ce que vous pouvez faire. N'approuvez cette table que si vous avez confiance en sa source.
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = Cette table a changé entre-temps
 wand-files-unsigned = un fichier téléchargé n'est pas signé par WeMod
 wand-browser-unfinished = l'installateur de WebView2 ne s'est pas terminé
@@ -1653,6 +1669,8 @@ panel-control-apply = Appliquer
 # panel-control-choose = Choose…
 panel-control-send = Envoyer
 panel-control-value-placeholder = valeur
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = Non appliqué
 panel-control-value = { $name } : valeur
 panel-control-decrease = Diminuer { $name }

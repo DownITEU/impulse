@@ -1,5 +1,7 @@
 //! The control at the right of a cheat row, one per cheat kind, and the saved bar over the rows.
 
+use std::sync::Arc;
+
 use client::{
     library::GameId,
     trainer::{Sheet, Span, settle},
@@ -18,7 +20,10 @@ use i18n::Key;
 use model::{Cheat, Kind};
 use tweak_ui::{
     Role, Tokens, tokens,
-    widgets::{Press, Size, Slider, SliderLook, TextField, Variant, button, icon, pressable, readout, switch, switch_pair, text_field},
+    widgets::{
+        Press, Size, Slider, SliderLook, TextField, Variant, WithTip, badge, button, icon, pressable, readout, switch, switch_pair,
+        text_field, tip,
+    },
 };
 
 mod saved;
@@ -26,13 +31,13 @@ mod selection;
 
 use super::{
     CheatList, Printed,
-    printed::{Field, number_input},
+    printed::{Field, number_input, text_input},
     row::Draw,
 };
 use crate::ui::{
     assets::Icon,
     key,
-    text::{number, t},
+    text::{number, t, tf},
 };
 
 // Ticks have an intrinsic width, even in a compact row.
@@ -85,6 +90,7 @@ pub(super) fn column(printed: &Printed, tk: &Tokens, size: Size) -> f32 {
             }
         }
         Kind::Selection if typed => widths.select + gap + widths.apply,
+        Kind::Text => widths.select + gap + widths.apply,
         Kind::Selection | Kind::Readout => widths.select,
     };
     printed.shapes.iter().map(width).fold(0., f32::max)
@@ -130,9 +136,11 @@ impl CheatList {
         let Some(printed) = &mut self.printed else { return };
         let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return };
         let cheat = &sheet.cheats()[index];
-        if sheet.unsupported(index) || !matches!(cheat.kind, Kind::Number | Kind::Slider) {
+        if sheet.unsupported(index) || !matches!(cheat.kind, Kind::Number | Kind::Slider | Kind::Text) {
             return;
         }
+        let (text, args) =
+            (cheat.kind == Kind::Text, model::Args { size: cheat.args.size, bytes: cheat.args.bytes, ..model::Args::default() });
         let value = if cheat.kind == Kind::Slider {
             let report = self.runs.read(cx).readout(&printed.game).and_then(|r| r.read(cx).value(index));
             sheet.current(index, report)
@@ -150,8 +158,13 @@ impl CheatList {
         let draft = printed.drafts.remove(&index);
         let staged = once && draft.as_ref().is_some_and(|draft| !draft.text.trim().is_empty());
         let input = cx.new(|cx| {
-            let input = number_input(window, cx);
-            let input = if once { input.placeholder(t(cx, key::CHEATS_VALUE)) } else { input };
+            let input = if text { text_input(&args, window, cx) } else { number_input(window, cx) };
+            let hint = match (text, args.bytes) {
+                (true, true) => key::CHEATS_BYTES,
+                (true, false) => key::CHEATS_TEXT,
+                _ => key::CHEATS_VALUE,
+            };
+            let input = if once { input.placeholder(t(cx, hint)) } else { input };
             match draft {
                 Some(draft) => input.default_value(draft.text),
                 None if !once => input.default_value(number(value)),
@@ -189,16 +202,41 @@ impl CheatList {
     }
 
     fn send(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
-        if let Some(value) = self.draft(game, index, cx) {
+        if self.current(game, index, cx).is_some_and(|(cheat, _)| cheat.kind == Kind::Text) {
+            if let Some(text) = self.typed_text(game, index, cx) {
+                self.runs.update(cx, |runs, cx| runs.write_text(index, text, cx));
+            }
+        } else if let Some(value) = self.draft(game, index, cx) {
             self.set_value(index, value, cx);
+        }
+    }
+
+    /// A text cheat's text as typed: its field's, or the draft kept while its row is away.
+    fn typed_text(&self, game: &GameId, index: usize, cx: &App) -> Option<Arc<str>> {
+        let printed = self.printed.as_ref().filter(|printed| printed.game == *game)?;
+        let text = match printed.input(index) {
+            Some(input) => input.read(cx).value(),
+            None => printed.drafts.get(&index)?.text.clone(),
+        };
+        (!text.is_empty()).then(|| text.as_ref().into())
+    }
+
+    /// The live run took a text: its field empties, unless the user typed another since.
+    pub(super) fn written(&mut self, index: usize, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(game) = self.runs.read(cx).live().cloned() else { return };
+        if self.typed_text(&game, index, cx).as_deref() == Some(text) {
+            self.clear_draft(index, window, cx);
         }
     }
 
     /// The acknowledgement may arrive offscreen or after the user typed another value.
     pub(super) fn sent(&mut self, game: &GameId, index: usize, value: f64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.draft(game, index, cx) != Some(value) {
-            return;
+        if self.draft(game, index, cx) == Some(value) {
+            self.clear_draft(index, window, cx);
         }
+    }
+
+    fn clear_draft(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(printed) = &mut self.printed else { return };
         printed.drafts.remove(&index);
         if let Some(field) = printed.fields.get_mut(&index) {
@@ -263,6 +301,7 @@ impl CheatList {
                 })
                 .into_any_element(),
             Kind::Number if cheat.args.once => self.write(draw, index, running, cx),
+            Kind::Text => self.write(draw, index, running, cx),
             Kind::Number if cheat.args.button.is_some() => {
                 let label = if cheat.args.button == Some(model::Apply::Add) { key::CHEATS_ADD } else { key::CHEATS_SET };
                 h_flex()
@@ -305,31 +344,36 @@ impl CheatList {
         }
     }
 
-    /// A report must not widen the control column or move its hotkeys.
-    pub(super) fn report(&self, draw: &Draw, index: usize, cx: &App) -> Option<gpui_kit::Div> {
+    /// A report must not widen the control column or move its hotkeys; a table's is a badge, its word in a tip.
+    pub(super) fn report(&self, draw: &Draw, index: usize, cx: &App) -> Option<AnyElement> {
         let cheat = &draw.sheet.cheats()[index];
         if cheat.kind != Kind::Number || draw.sheet.unsupported(index) {
             return None;
         }
-        if let Some(game) = draw.game.and_then(|game| game.text(index)) {
-            return Some(readout(t(cx, key::CHEATS_GAME), game, Role::Accent, cx));
+        let (word, said, value, role) = match draw.game.and_then(|game| game.text(index)) {
+            Some(game) => (key::CHEATS_GAME, key::CHEATS_GAME_TIP, game, Role::Accent),
+            None => (key::CHEATS_SENT, key::CHEATS_SENT_TIP, draw.sheet.sent(index)?.to_string().into(), Role::Neutral),
+        };
+        if draw.list() {
+            return Some(readout(t(cx, word), value, role, cx).into_any_element());
         }
-        let sent = draw.sheet.sent(index)?;
-        Some(readout(t(cx, key::CHEATS_SENT), sent.to_string(), Role::Neutral, cx))
+        let said = tf(cx, said, &[("value", i18n::Arg::Str(&value))]);
+        Some(div().id(("report", index)).flex_none().child(badge(value, role).small()).tip(tip(said)).into_any_element())
     }
 
-    /// A one-time write takes an explicit Send.
+    /// A one-time write takes an explicit Send; a text has the room of a list.
     fn write(&self, draw: &Draw, index: usize, running: bool, cx: &Context<Self>) -> AnyElement {
         let tk = tokens(cx);
         let (printed, size) = (draw.printed, draw.size());
         let widths = Widths::of(draw.list());
+        let width = if draw.sheet.cheats()[index].kind == Kind::Text { widths.select } else { widths.field };
         let staged = running && printed.fields.get(&index).is_some_and(|field| field.staged);
         let (variant, role) = if staged { (Variant::Solid, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
         let game = printed.game.clone();
         h_flex()
             .gap(gap(tk, size))
             .when_some(printed.input(index), |control, input| {
-                let field = sized_field(input, printed.rows[index].name.clone(), widths.field, size, running, None, cx);
+                let field = sized_field(input, printed.rows[index].name.clone(), width, size, running, None, cx);
                 control.child(field.when(staged, |field| field.border_color(tk.color.accent.edge)))
             })
             .child(

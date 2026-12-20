@@ -1,6 +1,6 @@
 // Generated from crates/client/src/api.rs by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.
 
-export const VERSION = 11;
+export const VERSION = 12;
 
 export const MAP_LIMITS = {"bulk":3,"card":262144,"page":1048576,"reads":4,"scene":16777216,"tile":16777216} as const;
 
@@ -60,13 +60,13 @@ actions: Array<number>,
  */
 label: string | null, };
 
-export type Control = { "kind": "toggle" } | { "kind": "button" } | { "kind": "number", min: number | null, max: number | null, step: number, apply: boolean, add: boolean, once: boolean, } | { "kind": "slider", min: number, max: number, step: number, } | { "kind": "selection", options: Array<string>, presets: Array<number>, apply: boolean, add: boolean, } | { "kind": "readout", options: Array<string>, } | { "kind": "none" };
+export type Control = { "kind": "toggle" } | { "kind": "button" } | { "kind": "number", min: number | null, max: number | null, step: number, apply: boolean, add: boolean, once: boolean, } | { "kind": "slider", min: number, max: number, step: number, } | { "kind": "selection", options: Array<string>, presets: Array<number>, apply: boolean, add: boolean, } | { "kind": "readout", options: Array<string>, } | { "kind": "text", size: number | null, bytes: boolean, } | { "kind": "none" };
 
 export type Collection = { name: string, icon: string, };
 
 export type RunState = "idle" | "starting" | "live" | "stopping" | "failed";
 
-export type Command = { "type": "watch_map", game: number | null, } | { "type": "choose_map", game: number, map: number, name: string, } | { "type": "map_active", scene: number, on: boolean, } | { "type": "map_action", scene: number, request: number, pin: number, action: MapAction, } | { "type": "map", scene: number, command: MapCommand, } | { "type": "open", game: number, } | { "type": "favorite", game: number, } | { "type": "start", game: number, } | { "type": "stop", game: number, } | { "type": "set", sheet: number, cheat: number, value: number, } | { "type": "press", sheet: number, cheat: number, } | { "type": "pin", sheet: number, cheat: number, } | { "type": "reset", sheet: number, } | { "type": "collect", sheet: number, name: string, } | { "type": "apply", sheet: number, collection: number, } | { "type": "forget", sheet: number, collection: number, };
+export type Command = { "type": "watch_map", game: number | null, } | { "type": "choose_map", game: number, map: number, name: string, } | { "type": "map_active", scene: number, on: boolean, } | { "type": "map_action", scene: number, request: number, pin: number, action: MapAction, } | { "type": "map", scene: number, command: MapCommand, } | { "type": "open", game: number, } | { "type": "favorite", game: number, } | { "type": "start", game: number, } | { "type": "stop", game: number, } | { "type": "set", sheet: number, cheat: number, value: number, } | { "type": "press", sheet: number, cheat: number, } | { "type": "write", sheet: number, cheat: number, text: string, } | { "type": "pin", sheet: number, cheat: number, } | { "type": "reset", sheet: number, } | { "type": "collect", sheet: number, name: string, } | { "type": "apply", sheet: number, collection: number, } | { "type": "forget", sheet: number, collection: number, };
 
 export type MapStatus = { "status": "loading" } | { "status": "failed", why: string, } | { "status": "ready", base: number, scene: number, progress: number,
 /**

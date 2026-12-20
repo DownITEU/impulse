@@ -84,6 +84,14 @@ impl Remote {
                 self.live(&game, cx)?;
                 self.runs.update(cx, |runs, cx| runs.press(index, cx));
             }
+            Command::Write { sheet, cheat, text } => {
+                let (game, index, cheat) = self.cheat(sheet, cheat, cx)?;
+                if cheat.kind != Kind::Text {
+                    return Err(CHANGED);
+                }
+                self.live(&game, cx)?;
+                self.runs.update(cx, |runs, cx| runs.write_text(index, text.into(), cx));
+            }
             Command::Pin { sheet, cheat } => {
                 let (game, sheet) = self.sheet(sheet, cx)?;
                 let index = cheat as usize;

@@ -407,7 +407,11 @@ cheats-set-done = OK
 cheats-send = Invia
 cheats-sent = Inviato
 cheats-game = Gioco
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = valore
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = Non applicata
 cheats-execute = Esegui
 cheats-execute-done = Fatto
@@ -1487,16 +1491,28 @@ tables-changed = Questa tabella è cambiata dopo la verifica del file
 tables-ce-closed = Cheat Engine si è chiuso
 tables-set-refused = La tabella potrebbe non essere adatta a questa versione del gioco
 tables-unreached = Non ancora raggiunto: continua a giocare e riprova
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = Generale
 tables-freeze = Blocca
 tables-unsupported-lua = Lua
-tables-unsupported-text = testo
-tables-unsupported-bytes = array di byte
 tables-unsupported-other = altro tipo
 tables-lua-about = { $count ->
     [one] Una voce di { $name } esegue codice Lua
    *[other] { $count } voci di { $name } eseguono codice Lua
 }. Lua può fare su questo PC tutto ciò che puoi fare tu. Autorizza questa tabella solo se ti fidi della sua provenienza.
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = Nel frattempo questa tabella è cambiata
 wand-files-unsigned = un file scaricato non è firmato da WeMod
 wand-browser-unfinished = il programma di installazione di WebView2 non è stato completato
@@ -1641,6 +1657,8 @@ panel-control-apply = Usa
 # panel-control-choose = Choose…
 panel-control-send = Invia
 panel-control-value-placeholder = valore
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = Non applicato
 panel-control-value = { $name }: valore
 panel-control-decrease = Diminuisci { $name }

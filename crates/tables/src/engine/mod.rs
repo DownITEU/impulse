@@ -36,7 +36,7 @@ use crate::{Temporary, table::ForCe};
 
 const RPC: &str = include_str!("rpc.lua");
 /// What `rpc.lua` answers: records kept from another are read again.
-pub const ANSWERS: u32 = 3;
+pub const ANSWERS: u32 = 4;
 pub const EXE: &str = "cheatengine-x86_64.exe";
 const EXE_X86: &str = "cheatengine-i386.exe";
 /// CE's start up to its call; a cold one from a slow disk takes seconds.
@@ -104,12 +104,35 @@ pub struct Record {
     pub hides: bool,
     /// An Auto Assembler script that runs Lua in CE: `{$lua}`, `{$luacode}`, `luacall`.
     pub lua: bool,
+    /// A script that schedules its own switch-off: a press, not a state.
+    #[serde(default)]
+    pub once: bool,
     pub hex: bool,
     pub signed: bool,
     #[serde(default)]
     pub choices: Vec<Choice>,
     #[serde(default)]
     pub hotkeys: Vec<Hotkey>,
+    /// A string's characters, a byte array's bytes, a binary's bits.
+    #[serde(default)]
+    pub size: Option<u32>,
+    /// A string of UTF-16 characters.
+    #[serde(default)]
+    pub unicode: bool,
+    /// A custom type CE knows: what its values are.
+    #[serde(default)]
+    pub custom: Option<Custom>,
+    /// CE sets its children to its value too.
+    #[serde(default)]
+    pub recursive: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Custom {
+    Integer,
+    Float,
+    Text,
 }
 
 /// A drop-down list's entry.
@@ -191,6 +214,11 @@ impl Engine {
     /// Waited for; a script's failure says why.
     pub(crate) async fn switch(&self, record: i64, on: bool) -> Result<()> {
         self.call::<IgnoredAny>(json!({ "op": "active", "id": record, "on": on })).await.map(drop)
+    }
+
+    /// A script that switches itself off again, on once more: off first if it is still on.
+    pub(crate) async fn press(&self, record: i64) -> Result<()> {
+        self.call::<IgnoredAny>(json!({ "op": "press", "id": record })).await.map(drop)
     }
 
     /// `false`: CE cannot reach the value yet, as a hook's before the game ran the hooked code.

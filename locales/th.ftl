@@ -377,7 +377,11 @@ cheats-set-done = OK
 cheats-send = ส่ง
 cheats-sent = ส่งแล้ว
 cheats-game = เกม
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = ค่า
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = ไม่ทำงาน
 cheats-execute = ใช้งาน
 cheats-execute-done = ใช้แล้ว
@@ -1412,13 +1416,25 @@ tables-changed = ตารางนี้เปลี่ยนไปหลัง
 tables-ce-closed = Cheat Engine ปิดตัวลง
 tables-set-refused = ตารางนี้อาจไม่ตรงกับเวอร์ชันเกมนี้
 tables-unreached = เกมยังไม่ถึงจุดนี้: เล่นต่อไปก่อนแล้วลองใหม่
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = ทั่วไป
 tables-freeze = ล็อกค่า
 tables-unsupported-lua = Lua
-tables-unsupported-text = ข้อความ
-tables-unsupported-bytes = อาเรย์ไบต์
 tables-unsupported-other = ชนิดอื่น
 tables-lua-about = { $count } รายการของ { $name } รันโค้ด Lua ซึ่งทำทุกอย่างบนพีซีเครื่องนี้ได้เหมือนคุณ ควรเชื่อถือตารางนี้เฉพาะเมื่อไว้ใจแหล่งที่มาเท่านั้น
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = ตารางนี้เปลี่ยนไประหว่างรอการยืนยัน
 wand-files-unsigned = ไฟล์ที่ดาวน์โหลดไม่ได้ลงนามโดย WeMod
 wand-browser-unfinished = ตัวติดตั้ง WebView2 ทำงานไม่เสร็จ
@@ -1554,6 +1570,8 @@ panel-control-apply = ใช้
 # panel-control-choose = Choose…
 panel-control-send = ส่ง
 panel-control-value-placeholder = ค่า
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = ยังไม่ส่ง
 panel-control-value = { $name }: ค่า
 panel-control-decrease = ลด { $name }

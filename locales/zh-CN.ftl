@@ -364,7 +364,11 @@ cheats-set-done = 确定
 cheats-send = 发送
 cheats-sent = 已发送
 cheats-game = 游戏内
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = 数值
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = 未生效
 cheats-execute = 执行
 cheats-execute-done = 已生效
@@ -1398,13 +1402,25 @@ tables-changed = 检查文件后，此修改表已发生变化
 tables-ce-closed = Cheat Engine 已关闭
 tables-set-refused = 此修改表可能不适用于当前游戏版本
 tables-unreached = 尚未触发：继续游玩后再试
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = 常规
 tables-freeze = 锁定
 tables-unsupported-lua = Lua
-tables-unsupported-text = 文本
-tables-unsupported-bytes = 字节数组
 tables-unsupported-other = 其他类型
 tables-lua-about = { $name } 中有 { $count } 个条目会运行 Lua。Lua 在这台电脑上拥有与你相同的权限，请仅信任来源可靠的修改表。
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = 此修改表在此期间发生了变化
 wand-files-unsigned = 下载的文件没有 WeMod 签名
 wand-browser-unfinished = WebView2 安装程序未能完成
@@ -1537,6 +1553,8 @@ panel-control-apply = 应用
 # panel-control-choose = Choose…
 panel-control-send = 发送
 panel-control-value-placeholder = 数值
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = 未应用
 panel-control-value = { $name }：值
 panel-control-decrease = 减小 { $name }

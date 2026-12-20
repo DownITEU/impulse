@@ -377,7 +377,11 @@ cheats-set-done = 적용됨
 cheats-send = 전송
 cheats-sent = 전송됨
 cheats-game = 게임
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = 값
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = 적용 안 됨
 cheats-execute = 실행
 cheats-execute-done = 적용됨
@@ -1409,13 +1413,25 @@ tables-changed = 파일을 확인한 이후 이 테이블이 변경되었습니�
 tables-ce-closed = Cheat Engine이 종료되었습니다
 tables-set-refused = 테이블이 현재 게임 버전에 맞지 않을 수 있습니다
 tables-unreached = 아직 도달하지 않음: 게임을 더 진행한 뒤 다시 시도하세요
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = 일반
 tables-freeze = 값 고정
 tables-unsupported-lua = Lua
-tables-unsupported-text = 텍스트
-tables-unsupported-bytes = 바이트 배열
 tables-unsupported-other = 기타 형식
 tables-lua-about = { $name } 테이블의 항목 { $count }개에서 Lua 코드를 실행합니다. Lua는 사용자가 이 PC에서 할 수 있는 모든 작업을 수행할 수 있습니다. 출처를 신뢰할 수 있는 테이블만 신뢰하세요.
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = 그사이 이 테이블이 변경되었습니다
 wand-files-unsigned = 다운로드한 파일에 WeMod 서명이 없습니다
 wand-browser-unfinished = WebView2 설치 프로그램이 완료되지 않았습니다
@@ -1542,6 +1558,8 @@ panel-control-apply = 적용
 # panel-control-choose = Choose…
 panel-control-send = 전송
 panel-control-value-placeholder = 값
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = 적용 안 됨
 panel-control-value = { $name }: 값
 panel-control-decrease = { $name } 감소

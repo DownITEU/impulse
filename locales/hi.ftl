@@ -392,7 +392,11 @@ cheats-set-done = ठीक
 cheats-send = भेजें
 cheats-sent = भेजा गया
 cheats-game = गेम
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = मान
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = लागू नहीं हुआ
 cheats-execute = लागू करें
 cheats-execute-done = लागू हुआ
@@ -1452,16 +1456,28 @@ tables-changed = फ़ाइल जाँचने के बाद से य�
 tables-ce-closed = Cheat Engine बंद हो गया
 tables-set-refused = हो सकता है यह टेबल इस गेम वर्शन के लिए न हो
 tables-unreached = अभी यहाँ तक नहीं पहुँचे: खेलते रहें और फिर कोशिश करें
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = सामान्य
 tables-freeze = फ़्रीज़
 tables-unsupported-lua = Lua
-tables-unsupported-text = टेक्स्ट
-tables-unsupported-bytes = बाइट ऐरे
 tables-unsupported-other = दूसरा प्रकार
 tables-lua-about = { $count ->
     [one] { $name } का एक रिकॉर्ड Lua चलाता है
    *[other] { $count } के { $name } रिकॉर्ड Lua चलाते हैं
 }। Lua इस PC पर वह सब कुछ कर सकता है जो आप कर सकते हैं। इस टेबल पर तभी भरोसा करें जब आपको इसके सोर्स पर भरोसा हो।
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = इस बीच यह टेबल बदल गई
 wand-files-unsigned = डाउनलोड की गई कोई फ़ाइल WeMod द्वारा हस्ताक्षरित नहीं है
 wand-browser-unfinished = WebView2 इंस्टॉलर पूरा नहीं हुआ
@@ -1600,6 +1616,8 @@ panel-control-apply = लागू करें
 # panel-control-choose = Choose…
 panel-control-send = भेजें
 panel-control-value-placeholder = मान
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = लागू नहीं हुआ
 panel-control-value = { $name }: मान
 panel-control-decrease = { $name } घटाएँ

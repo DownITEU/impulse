@@ -392,7 +392,11 @@ cheats-set-done = OK
 cheats-send = Gönder
 cheats-sent = Gönderildi
 cheats-game = Oyun
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = değer
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = Uygulanmadı
 cheats-execute = Uygula
 cheats-execute-done = Tamam
@@ -1448,16 +1452,28 @@ tables-changed = Dosya kontrol edildikten sonra bu tablo değişti
 tables-ce-closed = Cheat Engine kapandı
 tables-set-refused = Tablo bu oyun sürümüne uymuyor olabilir
 tables-unreached = Henüz ulaşılmadı: oynamaya devam edip tekrar dene
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = Genel
 tables-freeze = Dondur
 tables-unsupported-lua = Lua
-tables-unsupported-text = metin
-tables-unsupported-bytes = bayt dizisi
 tables-unsupported-other = başka bir tür
 tables-lua-about = { $count ->
     [one] { $name } tablosunda 1 kayıt Lua çalıştırıyor
    *[other] { $name } tablosunda { $count } kayıt Lua çalıştırıyor
 }. Lua bu bilgisayarda senin yapabileceğin her şeyi yapabilir. Bu tabloya yalnızca geldiği yere güveniyorsan güven.
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = Bu tablo bu arada değişti
 wand-files-unsigned = indirilen bir dosya WeMod tarafından imzalanmamış
 wand-browser-unfinished = WebView2 yükleyicisi tamamlanmadı
@@ -1596,6 +1612,8 @@ panel-control-apply = Uygula
 # panel-control-choose = Choose…
 panel-control-send = Gönder
 panel-control-value-placeholder = değer
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = Uygulanmadı
 panel-control-value = { $name }: değer
 panel-control-decrease = { $name } değerini azalt

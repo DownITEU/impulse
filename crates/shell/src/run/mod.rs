@@ -54,6 +54,8 @@ pub enum RunEvent {
     Ended,
     /// A hotkey pressed a button cheat.
     Pressed(usize),
+    /// A text cheat's text was taken.
+    Written(usize, Arc<str>),
     /// The open game's program came or went, for a trainer the user starts (`Runs::seen`).
     Seen,
     /// The live run's refusals changed (`Runs::refusals`).
@@ -154,7 +156,7 @@ pub struct Runs {
 impl RunEvent {
     /// The run's state changed: not a press, the program seen or a refusal.
     pub fn changes_state(&self) -> bool {
-        !matches!(self, Self::Pressed(_) | Self::Seen | Self::Refusals { .. })
+        !matches!(self, Self::Pressed(_) | Self::Written(..) | Self::Seen | Self::Refusals { .. })
     }
 }
 

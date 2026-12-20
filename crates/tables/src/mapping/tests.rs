@@ -2,15 +2,17 @@ use serde_json::{Value, json};
 
 use super::*;
 
+mod values;
+
 /// Records as `rpc.lua` reports them, the fields a test leaves out at CE's defaults; a script says `hook` itself.
-fn records(list: Value) -> Vec<Record> {
+fn records(list: Value) -> Records {
     let full = list.as_array().unwrap().iter().map(|record| {
         let mut full = json!({ "name": "", "kind": "vtByte", "group": false, "hook": false, "switches": false, "hides": false,
                                "lua": false, "hex": false, "signed": false });
         full.as_object_mut().unwrap().extend(record.as_object().unwrap().clone());
         full
     });
-    full.map(|record| serde_json::from_value(record).unwrap()).collect()
+    Records { list: full.map(|record| serde_json::from_value(record).unwrap()).collect(), script: false }
 }
 
 fn mapped(list: Value) -> Mapped {
@@ -161,11 +163,11 @@ fn a_list_is_a_selection_of_its_names() {
 }
 
 #[test]
-fn what_needs_lua_or_holds_no_number_is_listed_and_never_set() {
+fn what_needs_lua_or_holds_no_value_is_listed_and_never_set() {
     let mapped = mapped(json!([
         { "id": 1, "name": "Compact view", "kind": "vtAutoAssembler", "hook": true, "lua": true },
         { "id": 2, "name": "Its value", "parent": 1, "kind": "vtDword" },
-        { "id": 3, "name": "Player name", "kind": "vtString" },
+        { "id": 3, "name": "Player stats", "kind": "vtCustom" },
     ]));
     for id in ["1", "3"] {
         let unknown = cheat(&mapped, id);
@@ -307,18 +309,14 @@ fn actions_name_their_value_with_the_tables_label_or_a_default() {
 fn an_unsupported_cheat_says_what_it_is() {
     let mapped = mapped(json!([
         { "id": 1, "kind": "vtAutoAssembler", "hook": true, "lua": true },
-        { "id": 2, "kind": "vtString" },
-        { "id": 3, "kind": "vtUnicodeString" },
-        { "id": 4, "kind": "vtByteArray" },
         { "id": 5, "kind": "vtSingle", "hex": true },
         { "id": 6, "kind": "vtDword", "choices": [{ "value": "[1]", "name": "One" }] },
+        { "id": 8, "kind": "vtCustom" },
         { "id": 7, "kind": "vtByte" },
     ]));
     let word = |id| cheat(&mapped, id).shown.unsupported.clone();
-    assert_eq!(word("1"), Some(text(UNSUPPORTED_LUA)));
-    assert_eq!([word("2"), word("3")], [Some(text(UNSUPPORTED_TEXT)), Some(text(UNSUPPORTED_TEXT))]);
-    assert_eq!(word("4"), Some(text(UNSUPPORTED_BYTES)));
-    assert_eq!([word("5"), word("6")], [Some(text(UNSUPPORTED_OTHER)), Some(text(UNSUPPORTED_OTHER))]);
+    assert_eq!([word("1"), word("6")], [Some(text(UNSUPPORTED_LUA)), Some(text(UNSUPPORTED_LUA))], "a value CE would run as Lua too");
+    assert_eq!([word("5"), word("8")], [Some(text(UNSUPPORTED_OTHER)), Some(text(UNSUPPORTED_OTHER))]);
     assert_eq!(word("7"), None, "a number is set");
 }
 
@@ -328,7 +326,7 @@ fn a_trusted_tables_lua_records_map_as_the_rest_and_are_named_either_way() {
         { "id": 1, "name": "Compact view", "kind": "vtAutoAssembler", "hook": true, "lua": true,
           "hotkeys": [{ "id": 0, "action": "mrhToggleActivation", "keys": [16, 49] }] },
         { "id": 2, "name": "Its value", "parent": 1, "kind": "vtDword" },
-        { "id": 3, "name": "Player name", "kind": "vtString" },
+        { "id": 3, "name": "Player stats", "kind": "vtCustom" },
     ]);
     let kept = mapped(list.clone());
     assert_eq!((cheat(&kept, "1").kind, kept.lua.clone()), (Kind::Unknown, vec!["Compact view".to_owned()]));

@@ -422,7 +422,11 @@ cheats-set-done = OK
 cheats-send = Задать
 cheats-sent = Задано
 cheats-game = В игре
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = значение
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = Не применён
 cheats-execute = Применить
 cheats-execute-done = Готово
@@ -1519,11 +1523,18 @@ tables-changed = Эта таблица изменилась с момента п
 tables-ce-closed = Cheat Engine закрылся
 tables-set-refused = Возможно, таблица не подходит к этой версии игры
 tables-unreached = Игра ещё не дошла до этого места: поиграйте дальше и попробуйте снова
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = Общие
 tables-freeze = Заморозить
 tables-unsupported-lua = Lua
-tables-unsupported-text = текст
-tables-unsupported-bytes = массив байтов
 tables-unsupported-other = другой тип
 tables-lua-about = { $count ->
     [one] Одна запись в { $name } запускает Lua
@@ -1531,6 +1542,11 @@ tables-lua-about = { $count ->
     [many] { $count } записей в { $name } запускают Lua
    *[other] { $count } записи в { $name } запускают Lua
 }. Lua может делать на этом ПК всё то же, что и вы. Доверяйте этой таблице, только если доверяете её источнику.
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = Тем временем эта таблица изменилась
 wand-files-unsigned = скачанный файл не подписан WeMod
 wand-browser-unfinished = установщик WebView2 не завершил работу
@@ -1677,6 +1693,8 @@ panel-control-apply = Применить
 # panel-control-choose = Choose…
 panel-control-send = Задать
 panel-control-value-placeholder = значение
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = Не применено
 panel-control-value = { $name }: значение
 panel-control-decrease = Уменьшить { $name }

@@ -12,14 +12,14 @@ fn the_index_commits_tables_tells_its_watchers_and_sweeps_what_none_names_at_loa
     let ids = |tables: Vec<Entry>| tables.into_iter().map(|entry| entry.id).collect::<Vec<_>>();
     let mut told = block_on_stream(index.watch().map(ids));
     let entry = plain;
-    index.add(entry("a", "r1"), b"one", Vec::new()).unwrap();
-    index.add(entry("b", "r2"), b"two", Vec::new()).unwrap();
-    assert_eq!(index.add(entry("c", "r2"), b"two", Vec::new()).unwrap().id, "b", "one revision is one table");
+    index.add(entry("a", "r1"), b"one", Records::default()).unwrap();
+    index.add(entry("b", "r2"), b"two", Records::default()).unwrap();
+    assert_eq!(index.add(entry("c", "r2"), b"two", Records::default()).unwrap().id, "b", "one revision is one table");
     let lists: Vec<Vec<String>> = told.by_ref().take(3).collect();
     assert_eq!(lists, [vec![], vec!["a".to_owned()], vec!["a".into(), "b".into()]]);
 
     fs::write(index.file("r9"), b"").unwrap();
-    keep(&index.records_file("r9"), Vec::new()).unwrap();
+    keep(&index.records_file("r9"), Records::default()).unwrap();
     fs::write(root.join(FILES).join(format!("{}x", disk::TEMP)), b"").unwrap();
     let again = Index::load(&root);
     let left = |dir: &str| -> BTreeSet<String> {
@@ -32,7 +32,7 @@ fn the_index_commits_tables_tells_its_watchers_and_sweeps_what_none_names_at_loa
         ("two", vec!["a".to_owned(), "b".into()])
     );
 
-    disk::write_json(&index.records_file("r2"), &Kept { answers: ANSWERS + 1, records: Vec::new() }).unwrap();
+    disk::write_json(&index.records_file("r2"), &Kept { answers: ANSWERS + 1, records: Records::default() }).unwrap();
     assert!(index.records("r2").is_none(), "read again under another rpc.lua");
 
     fs::write(root.join(FILE), r#"{"version":999}"#).unwrap();
@@ -48,6 +48,7 @@ fn plain(id: &str, revision: &str) -> Entry {
         revision: revision.into(),
         cheats: 1,
         lua: Vec::new(),
+        script: false,
         trusted: None,
         file: None,
         imported: None,
@@ -64,9 +65,9 @@ fn temp(name: &str) -> PathBuf {
 fn staged(name: &str) -> (Index, PathBuf) {
     let root = temp(name);
     let index = Index::load(&root);
-    index.add(plain("a", "r1"), b"one", Vec::new()).unwrap();
-    index.add(plain("b", "r2"), b"two", Vec::new()).unwrap();
-    index.stage("r3", b"three", Vec::new()).unwrap();
+    index.add(plain("a", "r1"), b"one", Records::default()).unwrap();
+    index.add(plain("b", "r2"), b"two", Records::default()).unwrap();
+    index.stage("r3", b"three", Records::default()).unwrap();
     (index, root)
 }
 
@@ -91,7 +92,7 @@ fn a_commit_of_the_same_revision_does_nothing() {
     told.next().unwrap();
     let entry = index.commit("a", "r1", "r1", Some("three.CT".into())).unwrap();
     assert_eq!((entry.revision.as_str(), entry.imported), ("r1", None));
-    index.set_mapped("a", "r1", false, 5, &[]);
+    index.set_mapped("a", "r1", false, 5, &[], false);
     assert_eq!(told.next().unwrap()[0].cheats, 5, "no list came for the commit");
     fs::remove_dir_all(root).unwrap();
 }
@@ -145,7 +146,7 @@ fn deletion_confirms_the_file_not_its_trust_setting() {
 fn removing_a_table_drops_its_files_only_when_no_other_has_the_revision() {
     let root = temp("index-remove");
     let index = Index::load(&root);
-    index.add(plain("a", "r1"), b"one", Vec::new()).unwrap();
+    index.add(plain("a", "r1"), b"one", Records::default()).unwrap();
     // The same revision under two entries: possible in an index written before a revision was one table.
     index.state().saved.get_mut().tables.push(plain("c", "r1"));
     let mut told = block_on_stream(index.watch());
@@ -163,7 +164,7 @@ fn removing_a_table_drops_its_files_only_when_no_other_has_the_revision() {
 fn a_draft_never_touches_live_files_and_a_restart_clears_it() {
     let (index, root) = staged("index-drafts");
     // The same revision as a live one: the draft still lands apart.
-    index.stage("r1", b"other", Vec::new()).unwrap();
+    index.stage("r1", b"other", Records::default()).unwrap();
     assert_eq!(index.text("r1").unwrap(), "one");
     assert!(index.records("r1").is_some());
     assert!(root.join(DRAFTS).join("r3.CT").is_file());
@@ -182,7 +183,7 @@ fn an_index_written_before_the_file_time_and_lua_were_kept_still_loads() {
     let entry = index.get("a").unwrap();
     assert_eq!((entry.cheats, entry.file.clone(), entry.imported), (3, None, None));
     assert_eq!((entry.lua.len(), entry.trusted, entry.offered()), (0, None, "r1".to_owned()));
-    index.set_mapped("a", "r1", false, 4, &[]);
+    index.set_mapped("a", "r1", false, 4, &[], false);
     let saved = fs::read_to_string(root.join(FILE)).unwrap();
     for absent in ["file", "imported", "lua", "trusted"] {
         assert!(!saved.contains(absent), "{saved}");
@@ -193,7 +194,7 @@ fn an_index_written_before_the_file_time_and_lua_were_kept_still_loads() {
 #[test]
 fn a_count_is_set_only_while_the_entry_has_the_revision_read() {
     let (index, root) = staged("index-count");
-    index.set_mapped("a", "r0", false, 9, &[]);
+    index.set_mapped("a", "r0", false, 9, &[], false);
     assert_eq!(index.get("a").unwrap().cheats, 1);
     fs::remove_dir_all(root).unwrap();
 }
@@ -227,10 +228,10 @@ fn a_commit_of_another_revision_asks_again() {
 fn a_mapping_under_a_trust_the_entry_no_longer_has_changes_nothing() {
     let (index, root) = staged("index-mapped-trust");
     assert_eq!(index.trust("a", "r1", true).unwrap().cheats, 0, "the count follows its records mapped anew");
-    index.set_mapped("a", "r1", false, 9, &["Script".into()]);
+    index.set_mapped("a", "r1", false, 9, &["Script".into()], false);
     let entry = index.get("a").unwrap();
     assert_eq!((entry.cheats, entry.lua), (0, Vec::<String>::new()));
-    index.set_mapped("a", "r1", true, 9, &["Script".into()]);
+    index.set_mapped("a", "r1", true, 9, &["Script".into()], false);
     let entry = index.get("a").unwrap();
     assert_eq!((entry.cheats, entry.lua), (9, vec!["Script".to_owned()]));
     fs::remove_dir_all(root).unwrap();

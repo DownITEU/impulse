@@ -123,3 +123,22 @@ fn a_checked_file_replaces_a_table_only_when_committed_and_a_deleted_one_goes() 
     drop(tables);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_start_script_alone_is_offered_for_trust() {
+    let entry = Entry {
+        id: "a".into(),
+        name: "Table".into(),
+        revision: "r1".into(),
+        cheats: 1,
+        lua: Vec::new(),
+        script: true,
+        trusted: None,
+        file: None,
+        imported: None,
+    };
+    let code = super::imported(&entry).code.expect("its start script runs Lua");
+    assert_eq!((code.cheats.len(), code.trust), (0, model::Trust::Unasked));
+    assert_eq!(code.about, text(crate::texts::LUA_ABOUT_START).arg("count", 0.).arg("name", "Table".to_owned()));
+    assert!(super::imported(&Entry { script: false, ..entry }).code.is_none());
+}

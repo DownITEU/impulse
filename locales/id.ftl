@@ -377,7 +377,11 @@ cheats-set-done = OK
 cheats-send = Kirim
 cheats-sent = Terkirim
 cheats-game = Game
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = nilai
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = Tidak diterapkan
 cheats-execute = Jalankan
 cheats-execute-done = Diterapkan
@@ -1409,13 +1413,25 @@ tables-changed = Tabel ini berubah sejak file diperiksa
 tables-ce-closed = Cheat Engine ditutup
 tables-set-refused = Tabel mungkin tidak cocok dengan versi game ini
 tables-unreached = Belum tercapai: lanjutkan bermain lalu coba lagi
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = Umum
 tables-freeze = Bekukan
 tables-unsupported-lua = Lua
-tables-unsupported-text = teks
-tables-unsupported-bytes = array byte
 tables-unsupported-other = jenis lain
 tables-lua-about = { $count } entri di { $name } menjalankan Lua. Lua dapat melakukan apa saja di PC ini seperti yang Anda lakukan. Percayai tabel ini hanya jika Anda memercayai sumbernya.
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = Tabel ini berubah sementara itu
 wand-files-unsigned = file yang diunduh tidak ditandatangani oleh WeMod
 wand-browser-unfinished = penginstal WebView2 tidak selesai
@@ -1542,6 +1558,8 @@ panel-control-apply = Terapkan
 # panel-control-choose = Choose…
 panel-control-send = Kirim
 panel-control-value-placeholder = nilai
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = Belum diterapkan
 panel-control-value = { $name }: nilai
 panel-control-decrease = Kurangi { $name }

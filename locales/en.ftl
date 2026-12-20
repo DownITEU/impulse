@@ -391,7 +391,11 @@ cheats-set-done = OK
 cheats-send = Send
 cheats-sent = Sent
 cheats-game = Game
+cheats-game-tip = In the game: { $value }
+cheats-sent-tip = Sent: { $value }
 cheats-value = value
+cheats-text = text
+cheats-bytes = hex bytes
 cheats-not-applied = Not applied
 cheats-execute = Execute
 cheats-execute-done = Applied
@@ -1443,15 +1447,27 @@ tables-changed = This table changed since the file was checked
 tables-ce-closed = Cheat Engine closed
 tables-set-refused = The table may not fit this game version
 tables-unreached = Not reached yet: play on and try again
+tables-text-long = { $count ->
+    [one] At most 1 character
+   *[other] At most { $count } characters
+}
+tables-bytes-long = { $count ->
+    [one] At most 1 byte
+   *[other] At most { $count } bytes
+}
+tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = General
 tables-freeze = Freeze
 tables-unsupported-lua = Lua
-tables-unsupported-text = text
-tables-unsupported-bytes = byte array
 tables-unsupported-other = another kind
 tables-lua-about = { $count ->
     [one] One record of { $name } runs Lua
    *[other] { $count } records of { $name } run Lua
+}. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
+tables-lua-about-start = { $count ->
+    [0] { $name } runs Lua as it starts
+    [one] { $name } runs Lua as it starts, and so does one record
+   *[other] { $name } runs Lua as it starts, and so do { $count } records
 }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = This table changed meanwhile
 wand-files-unsigned = a downloaded file is not signed by WeMod
@@ -1591,6 +1607,8 @@ panel-control-add = Add
 panel-control-choose = Choose…
 panel-control-send = Send
 panel-control-value-placeholder = value
+panel-control-text-placeholder = text
+panel-control-bytes-placeholder = hex bytes
 panel-control-staged = Not applied
 panel-control-value = { $name }: value
 panel-control-decrease = Decrease { $name }

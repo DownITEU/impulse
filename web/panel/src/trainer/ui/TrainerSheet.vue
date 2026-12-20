@@ -50,8 +50,8 @@ watch(
 
 const ready = computed(() => (props.trainer.trainer.state === 'ready' ? props.trainer.trainer : null));
 const mods = computed(() => (ready.value ? countMods(ready.value) : 0));
-const drafts = reactive(new Map<number, number>());
-function stage(cheat: number, value: number | null | undefined) {
+const drafts = reactive(new Map<number, number | string>());
+function stage(cheat: number, value: number | string | null | undefined) {
     if (value == null) drafts.delete(cheat);
     else drafts.set(cheat, value);
 }
@@ -64,7 +64,7 @@ watch([() => props.trainer.sheet, () => props.values, () => props.live], ([sheet
         const kept =
             control?.kind === 'number'
                 ? control.once || control.add || values?.values[cheat] === drafts.get(cheat) || values?.values[cheat] === previous?.values[cheat]
-                : control?.kind === 'selection' && control.apply;
+                : control?.kind === 'text' || (control?.kind === 'selection' && control.apply);
         if (!row || !kept || !enabled(row, cheat, live, values)) drafts.delete(cheat);
     }
 });

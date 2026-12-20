@@ -41,6 +41,10 @@ pub trait Session: Send + Sync {
     fn read<'a>(&'a self, _keys: &'a [String]) -> BoxFuture<'a, Result<Vec<Option<f64>>>> {
         async { Err(Failure::new(crate::FailureKind::Unsupported)) }.boxed()
     }
+    /// Writes a `Kind::Text` cheat's text, as `set` a number.
+    fn write_text<'a>(&'a self, _key: &'a str, _text: &'a str) -> BoxFuture<'a, Result<()>> {
+        async { Err(Failure::new(crate::FailureKind::Unsupported)) }.boxed()
+    }
 }
 
 pub struct Live {

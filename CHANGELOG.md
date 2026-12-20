@@ -5,6 +5,18 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ## [Unreleased]
 
+### Cheat Engine tables
+
+- Trust a table and all of its Lua runs, including its start script and values with math or Lua in them.
+- Text and byte array values work. Type a text or hex bytes like `90 90 ??` and press Send, on the PC, in the HUD or on your phone.
+- Binary and custom type values, and scripts that switch themselves off, work as numbers and buttons.
+
+### Appearance
+
+- A mod that did not apply shows a Not applied badge beside its name. Hover it to see why.
+- In Table view, the game's value and the sent one are small badges on the same line. Hover them for what they are.
+- A notice's title wraps to two lines before it is cut.
+
 ### Fixes
 
 - Wand's files download again on a PC without Wand. WeMod's server kept handing out an old list of releases that pointed to a file it had already deleted. (#80, #81, #92)

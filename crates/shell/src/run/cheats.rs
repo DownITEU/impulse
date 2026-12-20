@@ -13,12 +13,18 @@ use model::{Failure, Session};
 
 use super::{Play, RunEvent, Runs};
 
-/// A value on its way to the trainer; `write`: its number on the sheet, none for a press.
+/// A value on its way to the trainer; `write`: its number on the sheet, none for a press or a text.
 pub(super) struct Write {
     index: usize,
     key: String,
-    value: f64,
+    value: Value,
     write: Option<u32>,
+}
+
+/// A number, or a text cheat's text: one queue keeps both behind their parents.
+pub(super) enum Value {
+    Number(f64),
+    Text(Arc<str>),
 }
 
 enum Answer {
@@ -37,15 +43,24 @@ pub(super) fn writer(session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (Unbo
             // Another write ahead of this one may have produced a report since enqueue.
             let Ok((sendable, revision)) = runs.update(cx, |runs, cx| {
                 let readout = runs.live().and_then(|game| runs.readout(game));
-                (runs.sendable(index, value, cx), readout.map_or(0, |r| r.read(cx).revision(&key)))
+                (runs.sendable(index, &value, cx), readout.map_or(0, |r| r.read(cx).revision(&key)))
             }) else {
                 return;
             };
-            let answer = match sendable {
-                false => Answer::Dropped,
-                true => session.set(&key, value).await.map_or_else(
+            let sent = match &value {
+                _ if !sendable => None,
+                Value::Number(number) => Some(session.set(&key, *number).await),
+                Value::Text(text) => Some(session.write_text(&key, text).await),
+            };
+            let answer = match sent {
+                None => Answer::Dropped,
+                Some(sent) => sent.map_or_else(
                     |e| {
-                        log::warn!("{key} = {value}: {e:#}");
+                        // The user's text stays out of the log.
+                        match &value {
+                            Value::Number(number) => log::warn!("{key} = {number}: {e:#}"),
+                            Value::Text(text) => log::warn!("{key} = a text of {} bytes: {e:#}", text.len()),
+                        }
                         Answer::Refused(e)
                     },
                     |()| Answer::Taken,
@@ -53,7 +68,7 @@ pub(super) fn writer(session: Arc<dyn Session>, cx: &mut Context<Runs>) -> (Unbo
             };
             if runs
                 .update(cx, |runs, cx| {
-                    runs.answered(index, value, write, answer, Some((&key, revision)), cx);
+                    runs.answered(index, &value, write, answer, Some((&key, revision)), cx);
                 })
                 .is_err()
             {
@@ -69,8 +84,17 @@ impl Runs {
     pub fn set(&mut self, index: usize, value: f64, cx: &mut Context<Self>) {
         let Some(game) = self.live() else { return };
         let Some(write) = self.trainers.update(cx, |trainers, cx| trainers.set(game, index, value, cx)) else { return };
-        if !self.send(index, value, Some(write), cx) {
-            self.answered(index, value, Some(write), Answer::Taken, None, cx);
+        if !self.send(index, Value::Number(value), Some(write), cx) {
+            self.answered(index, &Value::Number(value), Some(write), Answer::Taken, None, cx);
+        }
+    }
+
+    /// Sends a live text cheat's text, unless it waits for its parent; `RunEvent::Written` once taken.
+    pub fn write_text(&mut self, index: usize, text: Arc<str>, cx: &mut Context<Self>) {
+        let Some(game) = self.live() else { return };
+        let sheet = self.trainers.read(cx).sheet(game).filter(|sheet| sheet.ready(index));
+        if sheet.is_some_and(|sheet| sheet.cheats()[index].kind == model::Kind::Text) {
+            self.send(index, Value::Text(text), None, cx);
         }
     }
 
@@ -98,7 +122,7 @@ impl Runs {
         let Some(game) = self.live() else { return };
         let sheet = self.trainers.read(cx).sheet(game).filter(|sheet| sheet.ready(index));
         if let Some(pressed) = sheet.filter(|s| s.cheats()[index].kind == model::Kind::Button).map(|s| s.cheats()[index].args.pressed) {
-            self.send(index, pressed, None, cx);
+            self.send(index, Value::Number(pressed), None, cx);
             cx.emit(RunEvent::Pressed(index));
         }
     }
@@ -134,7 +158,7 @@ impl Runs {
     }
 
     /// Queues the value for the trainer; `false` for a cheat that sets nothing.
-    fn send(&self, index: usize, value: f64, write: Option<u32>, cx: &mut Context<Self>) -> bool {
+    fn send(&self, index: usize, value: Value, write: Option<u32>, cx: &mut Context<Self>) -> bool {
         let Play::Live { game, writes, .. } = &self.play else { return false };
         let Some(key) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats()[index].key.clone()) else { return false };
         // Gone only with the run.
@@ -142,16 +166,19 @@ impl Runs {
         true
     }
 
-    fn sendable(&self, index: usize, value: f64, cx: &Context<Self>) -> bool {
+    fn sendable(&self, index: usize, value: &Value, cx: &Context<Self>) -> bool {
         let sheet = self.live().and_then(|game| self.trainers.read(cx).sheet(game));
-        sheet.is_some_and(|sheet| sheet.sendable(index, value))
+        sheet.is_some_and(|sheet| match value {
+            Value::Number(value) => sheet.sendable(index, *value),
+            Value::Text(_) => sheet.takes_text(index),
+        })
     }
 
     /// The trainer's answer to a value of the live run.
     fn answered(
         &mut self,
         index: usize,
-        sent: f64,
+        sent: &Value,
         write: Option<u32>,
         answer: Answer,
         target: Option<(&str, u64)>,
@@ -159,8 +186,12 @@ impl Runs {
     ) {
         let Some(game) = self.live().cloned() else { return };
         let taken = matches!(answer, Answer::Taken);
-        if let Some(write) = write {
-            self.trainers.update(cx, |trainers, cx| trainers.answered(&game, index, write, sent, taken, cx));
+        match (write, sent) {
+            (Some(write), &Value::Number(sent)) => {
+                self.trainers.update(cx, |trainers, cx| trainers.answered(&game, index, write, sent, taken, cx));
+            }
+            (_, Value::Text(text)) if taken => cx.emit(RunEvent::Written(index, text.clone())),
+            _ => {}
         }
         let Play::Live { refused, readout, .. } = &mut self.play else { return };
         if let (Some(readout), Some((key, revision))) = (readout, target) {

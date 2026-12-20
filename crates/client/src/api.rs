@@ -12,7 +12,7 @@ pub mod map;
 pub use link::{Ask, Feed, MapDemand, Seen, ServerSide, Views, Watch, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 
 /// A face from this app's theme, identified only within the running app.
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
@@ -232,6 +232,11 @@ pub enum Control {
     Readout {
         options: Vec<String>,
     },
+    /// Typed, then sent: at most `size` characters, or bytes when `bytes` (hex, `??` for one kept).
+    Text {
+        size: Option<u32>,
+        bytes: bool,
+    },
     None,
 }
 
@@ -250,6 +255,7 @@ impl Control {
             }
             Kind::Selection => Self::Selection { options: args.options.clone(), presets: args.presets.clone(), apply, add },
             Kind::Readout => Self::Readout { options: args.options.clone() },
+            Kind::Text => Self::Text { size: args.size, bytes: args.bytes },
             Kind::Unknown => Self::None,
         }
     }
@@ -326,6 +332,12 @@ pub enum Command {
     Press {
         sheet: u32,
         cheat: u32,
+    },
+    /// A `Control::Text` cheat's text.
+    Write {
+        sheet: u32,
+        cheat: u32,
+        text: String,
     },
     Pin {
         sheet: u32,
