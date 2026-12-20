@@ -136,6 +136,8 @@ pub struct Prefs {
     pub language: Option<String>,
     /// The remote panel's server listens; off by default.
     pub remote: bool,
+    /// Include user and pack attachments in paired devices' map cards.
+    pub remote_map_media: bool,
     /// The address it listens on, of the user's choice; `None` the one the route picks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote_address: Option<Ipv4Addr>,

@@ -2,7 +2,10 @@
 //! the owners' state and the commands it applies through them.
 
 mod access;
+mod actions;
 mod command;
+mod map;
+mod screen;
 mod view;
 mod views;
 
@@ -28,6 +31,7 @@ use qrcodegen::{QrCode, QrCodeEcc};
 
 use crate::{
     library::Library,
+    map::{MapChange, Maps},
     run::{RunEvent, Runs},
     settings::{Prefs, Settings},
     trainer::{TrainerEvent, Trainers},
@@ -61,6 +65,9 @@ pub struct Remote {
     library: Entity<Library>,
     trainers: Entity<Trainers>,
     runs: Entity<Runs>,
+    maps: Entity<Maps>,
+    map_work: map::Work,
+    local_media: bool,
     pictures: PathBuf,
     devices: Stored<Devices>,
     handles: Handles,
@@ -89,6 +96,7 @@ struct On {
     invite: SharedString,
     qr: Option<Arc<QrCode>>,
     shown: Shown,
+    map: map::Sharing,
     dirty: Dirty,
     _serving: Task<()>,
     _asks: Task<()>,
@@ -99,14 +107,18 @@ impl Remote {
     pub fn new(
         serve: Serve,
         settings: Entity<Settings>,
-        (library, trainers, runs): (Entity<Library>, Entity<Trainers>, Entity<Runs>),
+        (library, trainers, runs, maps): (Entity<Library>, Entity<Trainers>, Entity<Runs>, Entity<Maps>),
         paths: &Paths,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&settings, |remote, settings, cx| {
             let prefs = settings.read(cx).prefs();
+            let enabled = serves(prefs);
             let changed = mem::replace(&mut remote.chosen, prefs.remote_address) != prefs.remote_address;
-            match (serves(prefs), matches!(remote.state, State::Off)) {
+            if mem::replace(&mut remote.local_media, prefs.remote_map_media) != prefs.remote_map_media {
+                remote.map_changed(MapChange::Content, cx);
+            }
+            match (enabled, matches!(remote.state, State::Off)) {
                 (true, true) => remote.start(cx),
                 (true, false) if changed => remote.follow(cx),
                 (false, false) => remote.stop(cx),
@@ -117,6 +129,7 @@ impl Remote {
         // A language, an override or a source's catalogs: the views' words and the panel's captions follow.
         cx.observe_global::<Texts>(|remote, cx| remote.touch(Dirty::ALL, cx)).detach();
         cx.observe(&library, |remote, _, cx| remote.touch(Dirty::LIBRARY | Dirty::TRAINER, cx)).detach();
+        cx.subscribe(&maps, |remote, _, change: &MapChange, cx| remote.map_changed(change.clone(), cx)).detach();
         cx.subscribe(&trainers, |remote, _, event: &TrainerEvent, cx| {
             let open = |game| remote.library.read(cx).open_id() == Some(game);
             let dirty = match event {
@@ -157,6 +170,9 @@ impl Remote {
             library,
             trainers,
             runs,
+            maps,
+            map_work: map::Work::new(paths.clone()),
+            local_media: prefs.remote_map_media,
             pictures: Media::Pictures.dir(paths),
             devices: Stored::load(paths.remote_devices()),
             handles: Handles::default(),
@@ -274,6 +290,7 @@ impl Remote {
                     invite: SharedString::default(),
                     qr: None,
                     shown: Shown::default(),
+                    map: map::Sharing::default(),
                     dirty: Dirty::default(),
                     _serving: cx.background_executor().spawn(serving),
                     _asks: answers,
@@ -293,6 +310,10 @@ impl Remote {
 
     /// Dropping the server closes every connection.
     fn stop(&mut self, cx: &mut Context<Self>) {
+        if let State::On(on) = &self.state {
+            on.views.shutdown();
+            self.release_map(cx);
+        }
         self.state = State::Off;
         cx.notify();
     }
@@ -323,6 +344,28 @@ impl Remote {
             }
             Ask::Device { token, reply } => drop(reply.send(self.devices.find(&token))),
             Ask::Command { device, command } => self.command(device, command, cx),
+            Ask::MapDemand => self.touch(Dirty::MAP, cx),
+            Ask::MapRead { device, scene, resource, reply } => self.map_read(device, scene, resource, reply, cx),
+            Ask::Screen { watch, scene, command } => self.screen_command(watch, scene, command, cx),
+            Ask::MapAction { watch, scene, request, pin, action } => self.map_action(watch, scene, request, pin, action, cx),
+            Ask::Font { device, id, reply } => {
+                use crate::ui::fonts::{Fonts, Source};
+                use std::borrow::Cow;
+                let offered =
+                    move |remote: &Self| remote.devices.has(device) && matches!(&remote.state, State::On(on) if on.shown.offers_font(id));
+                let Some(source) = cx.global::<Fonts>().source(id).filter(|_| offered(self)) else {
+                    return drop(reply.send(None));
+                };
+                match source {
+                    Source::Bundled(bytes) => drop(reply.send(Some(Cow::Borrowed(bytes)))),
+                    Source::Local(file) => cx
+                        .spawn(async move |remote, cx| {
+                            let bytes = blocking::unblock(move || file.read()).await;
+                            let _ = remote.update(cx, |remote, _| drop(reply.send(bytes.filter(|_| offered(remote)).map(Cow::Owned))));
+                        })
+                        .detach(),
+                }
+            }
             Ask::Art { game, reply } => {
                 let (pictures, url) = (self.pictures.clone(), self.art(game, cx));
                 // From the cache only: the panel shows no art rather than download it.

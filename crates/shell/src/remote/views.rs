@@ -30,7 +30,7 @@ use crate::{
 
 /// Which views may have changed.
 #[derive(Clone, Copy, Default, PartialEq)]
-pub struct Dirty(u8);
+pub struct Dirty(u16);
 
 impl Dirty {
     pub const LIBRARY: Self = Self(1);
@@ -39,7 +39,11 @@ impl Dirty {
     pub const VALUES: Self = Self(8);
     pub const LOCALE: Self = Self(16);
     pub const THEME: Self = Self(32);
-    pub const ALL: Self = Self(63);
+    pub const MAP: Self = Self(64);
+    /// The watches' own lists.
+    pub const LISTS: Self = Self(128);
+    pub const PLAYER: Self = Self(256);
+    pub const ALL: Self = Self(511);
 
     fn has(self, other: Self) -> bool {
         self.0 & other.0 != 0
@@ -71,6 +75,10 @@ pub struct Shown {
 }
 
 impl Shown {
+    pub(super) fn offers_font(&self, id: u32) -> bool {
+        matches!(&self.theme, Some(View::Theme { fonts, .. }) if fonts.iter().any(|face| face.id == id))
+    }
+
     /// Another sheet came: its view takes a new generation even if it looks the same, as an index may name another
     /// cheat now.
     pub(super) fn renew(&mut self) {
@@ -91,6 +99,21 @@ impl Remote {
     }
 
     fn publish(&mut self, cx: &mut Context<Self>) {
+        if let State::On(on) = &self.state
+            && on.dirty.has(Dirty::MAP | Dirty::LIBRARY)
+        {
+            self.publish_map(cx);
+        }
+        if let State::On(on) = &self.state
+            && on.dirty.has(Dirty::MAP | Dirty::LISTS)
+        {
+            self.publish_lists(cx);
+        }
+        if let State::On(on) = &self.state
+            && on.dirty.has(Dirty::PLAYER | Dirty::LISTS | Dirty::MAP | Dirty::RUN)
+        {
+            self.publish_player(cx);
+        }
         let Self { state: State::On(on), handles, library, trainers, runs, .. } = self else { return };
         let (dirty, views, shown) = (mem::take(&mut on.dirty), &on.views, &mut on.shown);
         let send = |kept: &mut Option<View>, view: View| {
@@ -143,7 +166,8 @@ fn theme(cx: &App) -> View {
     for face in [&mut material.panel, &mut material.pop, &mut material.bar] {
         face.backdrop = None;
     }
-    View::Theme { vars: tweak_theme::css(&theme) }
+    let fonts = cx.global::<crate::ui::fonts::Fonts>().for_theme(&theme);
+    View::Theme { vars: tweak_theme::css(&theme), fonts }
 }
 
 fn locale(cx: &App) -> View {

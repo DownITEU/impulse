@@ -36,6 +36,14 @@ impl Remote {
 
     fn apply(&mut self, command: Command, cx: &mut Context<Self>) -> Result<(), Key> {
         match command {
+            // Only the socket can register a watch or name its screen.
+            Command::WatchMap { .. } | Command::Map { .. } | Command::MapActive { .. } | Command::MapAction { .. } => return Err(CHANGED),
+            Command::ChooseMap { game, map, name } => {
+                let game = self.game(game, cx)?;
+                if !self.maps.update(cx, |maps, cx| maps.choose_shared(&game, map as usize, &name, cx)) {
+                    return Err(CHANGED);
+                }
+            }
             Command::Open { game } => {
                 let game = self.game(game, cx)?;
                 self.library.update(cx, |library, cx| library.open(game, cx));
