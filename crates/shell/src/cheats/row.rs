@@ -86,19 +86,11 @@ impl CheatList {
         let runs = self.runs.read(cx);
         let refused =
             draw.live.then(|| std::iter::once(index).chain(sheet.actions(index)).find_map(|i| runs.refusal(&printed.game, i))).flatten();
-        let mut name = v_flex().flex_1().min_w_0().child(self.name_line(draw, index, ink, refused.is_some(), cx));
+        let mut name = v_flex().flex_1().min_w_0().child(self.name_line(draw, index, ink, refused.map(|failure| why(cx, failure)), cx));
         if let Some(trail) = &draw.trail
             && view.narrow_depth.is_some()
         {
             name = name.child(clipped(("trail", index), Text::Hint, trail.clone()).min_w_0().text_color(tk.color.text_3));
-        }
-        if let Some(failure) = refused {
-            name = name.child(
-                h_flex()
-                    .gap(tk.u(2.))
-                    .child(badge(t(cx, key::CHEATS_NOT_APPLIED), Role::Warning).small())
-                    .child(text(Text::Meta, why(cx, failure), cx).text_color(tk.color.warning.ink)),
-            );
         }
         let buttons = sheet.actions(index).filter(|&at| Some(at) != row.freeze).map(|at| {
             let label = printed.rows[at].action_label();
@@ -147,10 +139,10 @@ impl CheatList {
                 face.child(text(Text::Meta, number, cx).w(view.gutter(cx)).flex_none().text_color(ink))
             })
             .when(!draw.list(), |face| face.children(Rows::guides(depth, cx)));
-        let mut body =
-            h_flex().flex_1().min_w_0().gap(px(view.gap())).map(|body| {
-                if view.narrow_depth.is_some() { body.child(name.children(report)) } else { body.child(name).children(report) }
-            });
+        let mut body = h_flex().flex_1().min_w_0().gap(px(view.gap())).map(|body| {
+            // A table keeps one line: its badge clips the name instead.
+            if view.narrow_depth.is_some() && draw.list() { body.child(name.children(report)) } else { body.child(name).children(report) }
+        });
         if draw.caps && row.bindings != Bindings::None {
             let trigger = self.keys_button(draw, index, cx);
             let trigger = if draw.first_cap { anchor(anchor::CAP, trigger).into_any_element() } else { trigger };
@@ -169,7 +161,8 @@ impl CheatList {
         self.trainers.update(cx, |trainers, cx| trainers.toggle_pin(&game, index, cx));
     }
 
-    fn name_line(&self, draw: &Draw, index: usize, color: Hsla, refused: bool, cx: &Context<Self>) -> Div {
+    /// `refused`: why its last write was not applied, said in its badge's tip.
+    fn name_line(&self, draw: &Draw, index: usize, color: Hsla, refused: Option<SharedString>, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let (row, sheet) = (&draw.printed.rows[index], draw.sheet);
         let mut line = h_flex().relative().min_w_0().gap(tk.u(1.));
@@ -205,6 +198,12 @@ impl CheatList {
             .child(title)
             .on_press(cx.listener(move |list, _, window, cx| list.pick_row(index, window, cx)));
         line = line.child(name).children(after);
+        // Beside the name and never shrunk, so the name is cut before it.
+        let note = if refused.is_some() { tk.color.warning.ink } else { tk.color.text_3 };
+        if let Some(why) = refused {
+            let badge = badge(t(cx, key::CHEATS_NOT_APPLIED), Role::Warning).small();
+            line = line.child(div().id(("refused", index)).flex_none().child(badge).tip(tip(why)));
+        }
         if !sheet.unsupported(index)
             && sheet.waits(index)
             && let Some(parent) = sheet.parent(index)
@@ -216,7 +215,6 @@ impl CheatList {
                     .tip(tip(said)),
             );
         }
-        let note = if refused { tk.color.warning.ink } else { tk.color.text_3 };
         for (id, said, ink) in [("note", &row.tip, note), ("reason", &row.unsupported, tk.color.warning.ink)] {
             if let Some(said) = said {
                 line = line.child(div().id((id, index)).flex_none().child(icon(Icon::Info.path(), 13., ink)).tip(tip(said.clone())));
