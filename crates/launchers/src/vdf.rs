@@ -27,7 +27,7 @@ impl Node {
 }
 
 pub fn parse(text: &str) -> Option<Node> {
-    let mut lexer = Lexer { s: text, i: 0 };
+    let mut lexer = Lexer { s: text.trim_start_matches('\u{feff}'), i: 0 };
     map(&mut lexer, false).map(Node::Map)
 }
 

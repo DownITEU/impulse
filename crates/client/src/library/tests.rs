@@ -453,6 +453,20 @@ fn the_scan_makes_the_square_of_each_install_it_lists_a_tool_a_record_names_incl
     let _ = fs::remove_dir_all(cache);
 }
 
+/// Needs installed games with local artwork. Uses a fresh thumbnail cache and no catalog.
+#[test]
+#[ignore]
+fn installed_previews_without_a_catalog() {
+    let paths = temp_paths("local-previews");
+    let (library, _) = scan(&Arc::default(), &Picked::load(&paths).snapshot(), &paths);
+    let games = library.games();
+    let local = games.iter().filter(|game| matches!(&game.thumbnail, Some(Image::File(file)) if file.is_file())).count();
+    let available = games.iter().filter(|game| game.thumbnail.is_some()).count();
+    println!("{} games, {local} local previews, {available} with a thumbnail source", games.len());
+    assert!(local > 0);
+    fs::remove_dir_all(paths.root()).unwrap();
+}
+
 fn searched(finds: &[Find], query: &str) -> Vec<usize> {
     crate::search::rank(finds, query, |find| (&find.search, "", u8::from(find.row.is_none())))
 }

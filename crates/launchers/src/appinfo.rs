@@ -1,4 +1,6 @@
-//! Steam's binary `appcache\appinfo.vdf`: what an app is and its launch options.
+//! Steam's binary app cache: what an app is and its launch options.
+
+mod shards;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -11,7 +13,7 @@ use model::{AntiCheat, AppKind};
 
 use crate::{inside, steam_art, vdf::Node};
 
-// The two layouts; 29 keeps key names in a table at the file's end.
+// Single-file layouts; 0x29 keeps key names in a table at the end.
 const V28: u32 = 0x0756_4428;
 const V29: u32 = 0x0756_4429;
 // An entry's state, times, token, hashes and change number come before its key values.
@@ -34,9 +36,9 @@ pub struct About {
     pub anti_cheat: Vec<AntiCheat>,
 }
 
-/// What Steam's app cache says of each of `apps` (blocking): one walk of the file.
+/// One read per cache file holding a requested app (blocking).
 pub fn describe(steam: &Path, apps: &HashSet<u32>) -> HashMap<u32, About> {
-    let found = read(&steam.join(r"appcache\appinfo.vdf"), apps);
+    let found = read(steam, apps);
     found.into_iter().filter_map(|(app, file)| Some((app, about(file.get("appinfo")?)))).collect()
 }
 
@@ -68,7 +70,7 @@ fn plain_start(option: &Node) -> bool {
 /// The launch type of `app`'s option that starts it without its anti-cheat (blocking): its `type`,
 /// else `dialog` (Steam's chooser). `None` without one.
 pub fn anti_cheat_off(steam: &Path, app: u32) -> Option<String> {
-    let file = read(&steam.join(r"appcache\appinfo.vdf"), &HashSet::from([app])).remove(&app)?;
+    let file = read(steam, &HashSet::from([app])).remove(&app)?;
     let info = file.get("appinfo").filter(|info| info.get("common").is_some())?;
     let (_, option) = launches(info).into_iter().find(|(_, option)| option.str("description").is_some_and(disables))?;
     let kind = option.str("type").filter(|kind| !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_alphanumeric()));
@@ -106,11 +108,12 @@ fn js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
-/// The key values of each of `apps`, found in one walk of the entries; a damaged entry is left out.
-fn read(path: &Path, apps: &HashSet<u32>) -> HashMap<u32, Node> {
+fn read(steam: &Path, apps: &HashSet<u32>) -> HashMap<u32, Node> {
+    let cache = steam.join("appcache");
     let mut found = HashMap::new();
-    if !apps.is_empty() {
-        walk(path, apps, &mut found);
+    shards::read(&cache.join("appinfo"), apps, &mut found);
+    if found.len() < apps.len() {
+        walk(&cache.join("appinfo.vdf"), apps, &mut found);
     }
     found
 }
@@ -137,7 +140,7 @@ fn walk(path: &Path, apps: &HashSet<u32>, found: &mut HashMap<u32, Node>) -> Opt
         if id == 0 {
             return Some(());
         }
-        if !apps.contains(&id) {
+        if !apps.contains(&id) || found.contains_key(&id) {
             file.seek_relative(i64::from(size)).ok()?;
             continue;
         }
@@ -148,8 +151,7 @@ fn walk(path: &Path, apps: &HashSet<u32>, found: &mut HashMap<u32, Node>) -> Opt
             return None;
         }
         let Some(data) = entry.get(ENTRY_HEAD..) else { continue };
-        let mut cursor = Cursor { data, at: 0, strings: strings.as_deref(), key_bytes: KEY_BYTES };
-        if let Some(node) = map(&mut cursor, 0) {
+        if let Some(node) = decode(data, strings.as_deref()) {
             found.insert(id, node);
         }
     }
@@ -164,8 +166,17 @@ fn take<const N: usize>(file: &mut impl Read) -> Option<[u8; N]> {
 /// The v29 key names: their count, then each ending in NUL.
 fn strings(table: &[u8]) -> Option<Vec<String>> {
     let count = u32::from_le_bytes(table.get(..4)?.try_into().ok()?);
-    let mut cursor = Cursor { data: table, at: 4, strings: None, key_bytes: 0 };
+    keys(&table[4..], count)
+}
+
+fn keys(table: &[u8], count: u32) -> Option<Vec<String>> {
+    let mut cursor = Cursor { data: table, at: 0, strings: None, key_bytes: 0 };
     (0..count).map(|_| cursor.text()).collect()
+}
+
+fn decode(data: &[u8], strings: Option<&[String]>) -> Option<Node> {
+    let node = map(&mut Cursor { data, at: 0, strings, key_bytes: KEY_BYTES }, 0)?;
+    matches!(node.get("appinfo"), Some(Node::Map(_))).then_some(node)
 }
 
 struct Cursor<'a> {
@@ -378,15 +389,13 @@ pub(crate) mod tests {
         assert_eq!(strings(&[2, 0, 0, 0, b'a', 0, b'b']), None);
     }
 
-    /// Needs Steam with an app cache: its first app reads.
+    /// Needs a Steam game installed with its library art cached.
     #[test]
     #[ignore]
     fn steams_own_file_reads() {
-        let path = crate::steam::install_dir().expect("Steam").join(r"appcache\appinfo.vdf");
-        let bytes = fs::read(&path).expect("Steam's app cache");
-        let first = if bytes.get(..4) == Some(&V29.to_le_bytes()) { 16 } else { 8 };
-        let app = u32::from_le_bytes(bytes.get(first..first + 4).expect("an entry").try_into().unwrap());
-        let info = read(&path, &HashSet::from([app])).remove(&app).expect("the first app reads");
-        assert!(info.get("appinfo").is_some_and(|info| info.str("appid").is_some()), "app {app}");
+        let installs = crate::discover().installs;
+        let steam = installs.iter().filter(|install| install.origin.store_id().and_then(model::StoreId::steam_app).is_some());
+        assert!(steam.clone().any(|install| matches!(install.art.cover, Some(model::Image::File(_)))));
+        assert!(steam.clone().any(|install| install.exe.is_some()));
     }
 }

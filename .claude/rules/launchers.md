@@ -23,11 +23,12 @@ The installed games, from each launcher's own records, and the start of a game.
 - A GDK stub run directly exits: a picked executable under a package the user has starts through the package.
 - A start returns once the shell has it, not when the game runs: the wait after it is needed. `ShellExecuteW` succeeds above 32.
 - Wand reads the disk and registry as the user, not SYSTEM: its path resolves and file times are the user's, as ours.
+- Steam replaces `appinfo.vdf` with 256 shards in `appcache/appinfo` at format 0x2a. Losing that cache hides art and makes runtimes look like games.
 - Newer Steam apps keep library art under a hashed folder (`appinfo` `library_assets_full`): the plain CDN path 404s; `shared.steamstatic.com/store_item_assets` serves both.
 
 ## Decisions
 - Installs match Wand's: one launcher install per game, of the store id its record lists first; Wand's installed gate (no build from the version file, not one), but a package's file that is there and refuses reading (a protected Xbox folder) is one, its build unknown. Unlike Wand, a record naming no version file is one, since another release's trainer may serve it.
-- Steam starts with the launch option `appinfo.vdf` describes as without anti-cheat, when there is one.
+- Steam starts with the launch option its app record describes as without anti-cheat, when there is one.
 - A new launcher is one module with `apps()`, added to `discover` (to `probe` when it needs a catalog) through `timed`: a slow scan shows in the debug log.
 - An `Install`'s label is only what the launcher records (Rockstar records none); a folder's name is a fallback of whoever shows it.
 - Installs at one location are one `Found`, the first launcher's in `discover`'s order: its id anchors every title there. Its missing art and its folders come from the others there (Epic's Ubisoft games); a record found through another one there that starts games starts through it (`Match::via`), as Wand's install of it would: the trainer's start arguments are for it.

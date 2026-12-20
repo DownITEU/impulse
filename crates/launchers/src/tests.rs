@@ -107,6 +107,20 @@ fn an_app_is_the_record_its_launcher_names_a_title_one_game_and_a_collections_ow
 }
 
 #[test]
+fn a_stale_launcher_record_needs_a_folder_even_when_no_catalog_version_is_required() {
+    let root = std::env::temp_dir().join(format!("impulse-stale-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("file"), []).unwrap();
+    let mut app = found("steam:1", root.join("gone")).unwrap();
+    assert!(!installed(&app));
+    app.location = root.join("file");
+    assert!(!installed(&app));
+    app.location = root.clone();
+    assert!(installed(&app));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_location_behind_a_junction_also_counts_as_its_final_path() {
     let base = std::env::temp_dir().join(format!("impulse-junction-{}", std::process::id()));
     let (real, link) = (base.join("real"), base.join("link"));

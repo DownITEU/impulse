@@ -2,26 +2,17 @@ use std::path::PathBuf;
 
 use model::{Game, Install};
 
-use super::{
-    found,
-    registry::{self, INSTALL_LOCATION, LOCAL_MACHINE, UNINSTALL, View},
-};
+use super::found;
 
 // EA's installer leaves `__Installer\installerdata.xml` in every game it installs.
-pub(crate) fn install_folders() -> Vec<PathBuf> {
-    let mut folders: Vec<PathBuf> = Vec::new();
-    for view in [View::Wow64, View::Wow32] {
-        for (_, entry) in registry::children(LOCAL_MACHINE, UNINSTALL, view) {
-            let Some(dir) = registry::string(&entry, INSTALL_LOCATION) else {
-                continue;
-            };
-            let dir = PathBuf::from(dir.trim_matches('"'));
-            if dir.join(r"__Installer\installerdata.xml").is_file() && !folders.iter().any(|f| super::same_path(f, &dir)) {
-                folders.push(dir);
-            }
-        }
-    }
-    folders
+pub(crate) fn install_folders(locations: &[(String, PathBuf)]) -> Vec<PathBuf> {
+    let mut seen = std::collections::HashSet::new();
+    locations
+        .iter()
+        .map(|(_, dir)| dir)
+        .filter(|dir| dir.join(r"__Installer\installerdata.xml").is_file() && seen.insert(model::normalize_folder(dir)))
+        .cloned()
+        .collect()
 }
 
 /// EA app games in `folders`. Its local records carry no offer ids the catalog knows,
