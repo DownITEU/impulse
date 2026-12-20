@@ -39,6 +39,7 @@ tray-quit = Quit
 ## Failures: a kind's words fit after "It could not be loaded:"
 
 failure-offline = no connection
+failure-server = the server did not send the file: try again later
 failure-no-browser = Microsoft Edge WebView2 Runtime is not installed
 failure-signed-out = signed out
 failure-full = no room left

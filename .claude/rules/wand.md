@@ -25,7 +25,7 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, 
 - Overlay messages go from the host thread, never inside the DLL's own send, built with serde: a malformed one kills the DLL's thread. The DLL rebuilds its graphics on every disconnect, so a closed canvas only closes its layers.
 - A last session's teardown in the service's process (the game, or the trainer host) is waited for (`Local\TophatService_TeardownComplete_<pid>`, 30 s); only if one was still there does ours failing to dial in mean another trainer holds the game.
 - The proxy stand-in is never held locked: it moves itself aside and puts the launcher back once the game starts.
-- The Squirrel feed's list is asked with a query: the CDN keeps the bare one stale.
+- The Squirrel feed's list is asked with a new query each time: the CDN keeps a repeated one (bare or `?id=Wand`) for days, naming a package already removed.
 - The bridge (WebView2) starting with no runtime is `FailureKind::NoBrowser`; Turnstile answers go to `'*'`, since a `file://` origin is null.
 - `platforms.uwp.ignore` is not read: it filters Wand's own package scan.
 
