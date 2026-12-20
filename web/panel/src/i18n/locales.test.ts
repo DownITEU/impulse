@@ -1,8 +1,17 @@
+import { readFileSync } from 'node:fs';
+import projected from 'virtual:panel-locales';
 import { describe, expect, it } from 'vitest';
 
 import { project } from '../../locales.ts';
 
 describe('the panel projection', () => {
+    it('restores shared message ids in every shipped language', () => {
+        for (const [tag, text] of Object.entries(projected)) {
+            const source = readFileSync(`../../locales/${tag}.ftl`, 'utf8');
+            expect(text).toBe(project(source));
+        }
+    });
+
     it('keeps only panel messages, a select whole', () => {
         const source = [
             '## Page',
