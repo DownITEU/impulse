@@ -1,9 +1,9 @@
-<script setup lang="ts" generic="T extends { key: string }">
+<script setup lang="ts" generic="T extends { key: string } | number">
 import { computed, type Directive, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, useTemplateRef, watch } from 'vue';
 
 import { Heights } from './heights';
 
-/** Measured rows in the existing page scroll. Only stateless content can reuse a slot. */
+/** Measured rows in the existing page scroll. Only stateless content can reuse a slot. A number is its own key. */
 const props = defineProps<{
     items: T[];
     estimate: number;
@@ -12,24 +12,30 @@ const props = defineProps<{
 }>();
 
 const list = useTemplateRef('list');
-const focused = ref<string>();
+type Key = string | number;
+const keyOf = (item: { key: string } | number): Key =>
+    typeof item === 'number' ? item : item.key;
+
+const focused = ref<Key>();
 const start = ref(0);
 const end = ref(4);
 const revision = ref(0);
 let host: HTMLElement | null = null;
-let sizes = new Map<string, number>();
+let sizes = new Map<Key, number>();
 const layout = computed(() => {
     const result = new Heights(props.items.length, props.estimate);
-    const kept = new Map<string, number>();
-    const byKey = new Map<string, number>();
-    props.items.forEach(({ key }, index) => {
+    const kept = new Map<Key, number>();
+    const byKey = new Map<Key, number>();
+    const { items } = props;
+    for (let index = 0; index < items.length; index++) {
+        const key = keyOf(items[index]!);
         byKey.set(key, index);
         const height = sizes.get(key);
         if (height) {
             kept.set(key, height);
             result.measure(index, height);
         }
-    });
+    }
     sizes = kept;
     return { heights: result, byKey };
 });
@@ -67,15 +73,15 @@ const observer = new ResizeObserver((entries) => {
         const index = Number((entry.target as HTMLElement).dataset.row);
         const item = props.items[index];
         const height = entry.borderBoxSize[0]?.blockSize;
-        if (item && height && heights.value.measure(index, height)) {
-            sizes.set(item.key, height);
+        if (item !== undefined && height && heights.value.measure(index, height)) {
+            sizes.set(keyOf(item), height);
             changed = true;
         }
     }
     if (changed) revision.value++;
     read();
 });
-const vMeasure: Directive<HTMLElement, string> = {
+const vMeasure: Directive<HTMLElement, Key> = {
     mounted: (el) => observer.observe(el, { box: 'border-box' }),
     updated(el, { value, oldValue }) {
         if (value !== oldValue) {
@@ -110,7 +116,7 @@ const stops = computed(() => {
     const { items, canFocus } = props;
     const at = focused.value === undefined ? -1 : (layout.value.byKey.get(focused.value) ?? -1);
     const next = (from: number, step: number) => {
-        for (let i = from; items[i]; i += step) if (canFocus(items[i]!)) return i;
+        for (let i = from; i >= 0 && i < items.length; i += step) if (canFocus(items[i]!)) return i;
         return -1;
     };
     const pinned = [next(0, 1), next(items.length - 1, -1)];
@@ -120,7 +126,7 @@ const stops = computed(() => {
 
 // Moving a recycled DOM node can blur a control even when its record stays mounted.
 let active: HTMLElement | null = null;
-let activeKey: string | undefined;
+let activeKey: Key | undefined;
 onBeforeUpdate(() => {
     activeKey = focused.value;
     const node = document.activeElement;
@@ -128,13 +134,13 @@ onBeforeUpdate(() => {
 });
 onUpdated(() => {
     if (active?.isConnected) {
-        if (active.closest('li')?.dataset.key !== activeKey) active.blur();
+        if (active.closest('li')?.dataset.key !== String(activeKey)) active.blur();
         else if (document.activeElement === document.body) active.focus({ preventScroll: true });
     }
     active = null;
 });
 
-let slots = new Map<string, number>();
+let slots = new Map<Key, number>();
 const visible = computed(() => {
     const { items } = props;
     const indices = new Set(stops.value);
@@ -142,10 +148,10 @@ const visible = computed(() => {
     const last = small ? items.length : Math.min(end.value, items.length);
     for (let i = small ? 0 : start.value; i < last; i++) indices.add(i);
     const ordered = [...indices].sort((a, b) => a - b);
-    const next = new Map<string, number>();
+    const next = new Map<Key, number>();
     if (props.recycle) {
         for (const i of ordered) {
-            const key = items[i]!.key;
+            const key = keyOf(items[i]!);
             const slot = slots.get(key);
             if (slot !== undefined) next.set(key, slot);
         }
@@ -153,7 +159,7 @@ const visible = computed(() => {
         const used = new Set(focused.value === undefined ? next.values() : slots.values());
         let slot = 0;
         for (const i of ordered) {
-            const key = items[i]!.key;
+            const key = keyOf(items[i]!);
             if (next.has(key)) continue;
             while (used.has(slot)) slot++;
             next.set(key, slot++);
@@ -166,7 +172,8 @@ const visible = computed(() => {
         const item = items[index]!;
         const gap = heights.value.top(index) - heights.value.top(edge);
         edge = index + 1;
-        return { item, index, gap, slot: next.get(item.key) ?? item.key };
+        const key = keyOf(item);
+        return { item, key, index, gap, slot: next.get(key) ?? key };
     });
     return { rows, after: heights.value.top(items.length) - heights.value.top(edge) };
 });
@@ -175,15 +182,15 @@ const visible = computed(() => {
 <template>
     <ul ref="list" class="flex flex-none flex-col" :style="{ paddingBottom: `${visible.after}px` }" @focusout="focused = undefined">
         <li
-            v-for="{ item, index, gap, slot } in visible.rows"
+            v-for="{ item, key, index, gap, slot } in visible.rows"
             :key="slot"
-            v-measure="item.key"
+            v-measure="key"
             :data-row="index"
-            :data-key="item.key"
+            :data-key="key"
             :aria-posinset="index + 1"
             :aria-setsize="items.length"
             :style="{ marginTop: `${gap}px` }"
-            @focusin="focused = item.key">
+            @focusin="focused = key">
             <slot :item :index />
         </li>
     </ul>
