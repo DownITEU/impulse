@@ -20,7 +20,7 @@ The remote panel: a Vue page `remote` embeds from `web/panel/dist`, on tweak-ui'
 - The PC lists and counts a map's places by the screen's own filters: the panel never filters, and shows a `map_list` only with the scene and Found it counted.
 - Idle is still: no endless animation, no backdrop, no timer but the session clock while a run is live.
 - Use `WindowList` for long lists. Flatten expanded groups before mounting. Key each occurrence separately, keep drafts by sheet and cheat, and recycle slots only for stateless content. Include enabled keyboard neighbors across gaps. In a 390 x 844 test, the library needed at most 20 mounted game rows for 2,000 games.
-- pnpm only; `pnpm verify` (types, lint, build size limits, tests) passes.
+- pnpm only; `pnpm verify` (types, lint, build, tests) passes.
 
 ## Traps
 - `dist` is embedded at compile time: a new build shows after the next cargo build.

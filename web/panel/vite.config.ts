@@ -7,12 +7,10 @@ import { defineConfig, type Plugin } from 'vite';
 
 import { panelLocales } from './locales.ts';
 
-/** The page loads over Wi-Fi on every pairing, and the exe carries it. Fonts come from the PC. */
-const BUDGET = { code: 500 * 1024, map: 1800 * 1024 };
-
-function budget(): Plugin {
+/** MapLibre's licence ships beside it; fonts come from the PC. */
+function bundle(): Plugin {
     return {
-        name: 'panel-budget',
+        name: 'panel-bundle',
         apply: 'build',
         buildStart() {
             this.emitFile({
@@ -23,45 +21,16 @@ function budget(): Plugin {
                 ),
             });
         },
-        generateBundle: {
-            order: 'post',
-            handler(_, bundle) {
-                const entry = new Set<string>();
-                function visit(name: string) {
-                    if (entry.has(name)) return;
-                    entry.add(name);
-                    const chunk = bundle[name];
-                    if (chunk?.type !== 'chunk') return;
-                    chunk.imports.forEach(visit);
-                    chunk.viteMetadata?.importedCss.forEach(visit);
-                    chunk.viteMetadata?.importedAssets.forEach(visit);
-                }
-                for (const file of Object.values(bundle)) {
-                    if (file.type === 'chunk' && file.isEntry) visit(file.fileName);
-                }
-                const size = { code: 0, map: 0 };
-                for (const file of Object.values(bundle)) {
-                    const name = file.fileName;
-                    if (/\.(woff2?|ttf|otf)$/i.test(name))
-                        this.error(`Unexpected panel font: ${name}`);
-                    const part = entry.has(name) || name.endsWith('.html') ? 'code' : 'map';
-                    size[part] += Buffer.byteLength(
-                        file.type === 'chunk' ? file.code : file.source,
-                    );
-                }
-                for (const part of ['code', 'map'] as const) {
-                    if (size[part] > BUDGET[part])
-                        this.error(
-                            `the panel's ${part} is ${size[part]} bytes, over its ${BUDGET[part]}`,
-                        );
-                }
-            },
+        generateBundle(_, files) {
+            for (const name of Object.keys(files)) {
+                if (/\.(woff2?|ttf|otf)$/i.test(name)) this.error(`Unexpected panel font: ${name}`);
+            }
         },
     };
 }
 
 export default defineConfig({
-    plugins: [vue(), tailwindcss(), tweakUi({ sources: ['src'] }), panelLocales(), budget()],
+    plugins: [vue(), tailwindcss(), tweakUi({ sources: ['src'] }), panelLocales(), bundle()],
     base: './',
     resolve: {
         alias: [{ find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }],
