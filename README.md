@@ -34,7 +34,21 @@
 > [!TIP]
 > **Overlay:** press **Ctrl+Shift+O** while your game is in front.
 >
-> **Phone:** click the phone icon in the title bar, turn on **Phone access**, and scan the QR code. Use the same trusted network for your phone and PC.
+> **Phone:** click the phone icon in the title bar, turn on **Phone access**, and scan the QR code. Use a trusted network. The connection uses plain HTTP, so traffic isn't encrypted.
+
+On the PC, choose **⋯ > Data > Download pin media…** to cache photos, videos or both. Pick regions or leave the field empty for the entire map. Right-click inside a highlighted region and choose **Download this region…** to start with it selected. Photo previews download before originals.
+
+Click the percentage in the corner to see the speed, adjust parallel downloads or cancel. Size and time estimates use files already downloaded for the selected area. Closing the map stops the queue. Run it again to download only what’s still missing. The shared media cache defaults to 10 GB.
+
+Tap **Map** in the game header to search places, filter them or read a pin's notes. In supported browsers, the fullscreen button next to **Layers** hides the address bar. Your phone has its own camera and filters. The PC remembers the **Layers** switches across games for each paired device and the style for each map.
+
+Switching to another map of the game, marking a place as found or tracking it updates the PC too. On supported maps with a live trainer, you can follow your position or confirm a teleport to a pin.
+
+A paired device can request the selected game's map even when the map window is closed. This includes tiles, icons, visible places, your pin names and notes, coordinates, Found progress and the map's built-in photos. Desktop display filters don't limit what the device can read. Close the map on all devices before deleting its data on the PC.
+
+Photos attached to personal and pack pins stay private unless you turn on **Share map photos** in **Remote panel** on the PC. This lets all paired devices see photo previews. The remote panel never serves videos.
+
+Paired devices can also request the current theme's fonts. Impulse serves its bundled fonts and eligible `.ttf` and `.otf` files you add to `locales/fonts`, not fonts from the Windows system folder. Restart Impulse after adding a font. Only use fonts you can share.
 
 ### Linux (Proton, experimental)
 
@@ -71,7 +85,7 @@ The overlay works inside the game's own picture only. In some Vulkan games, such
 
 - **Keep your usual controls.** Import your hotkeys, set your own, or limit them to the active game. Pin favorite mods and save sets of values as collections.
 - **Stay in the game.** Put your mods, map, minimap, and session in movable overlay panels, or control the trainer from your phone. On supported maps you can see your live position and heading, mark places, and teleport.
-- **Bring your own cheat tables.** Import a Cheat Engine table (`.CT`) as a game's trainer and use it like any other: hotkeys, overlay, phone. It runs through your own Cheat Engine install, hidden in the background. Tables are for single-player games only.
+- **Bring your own cheat tables.** Import a Cheat Engine table (`.CT`) as a game's trainer and use it like any other: hotkeys, overlay, phone. It runs through your own Cheat Engine install, hidden in the background. A table's Lua runs only once you trust that file. Tables are for single-player games only.
 - **Keep the footprint small.** The native app is built for low memory use. Previously opened content is cached locally, trainer files download on first use, and closing the window can send it to the tray.
 
 ## Screenshots

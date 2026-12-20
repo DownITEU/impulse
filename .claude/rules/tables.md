@@ -9,12 +9,13 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 
 ## Invariants
 - CE is never shipped or hosted by us (its licence allows it only through its own installer): on the user's click its installer comes from CE's CDN, pinned by digest and publisher, and installs CE itself. CE runs only from our copy (`ce/<version-size-mtime-folder>`) of the user's install, without its `autorun`. A folder inside our copies is never an install.
-- A table reaches CE only through `Engine::load`, which takes it only stripped of its root `<LuaScript>` (`table::for_ce`): `loadTable` runs it without asking.
+- A table reaches CE only through `Engine::load`, stripped of its root `<LuaScript>` (`table::for_ce`) unless the user trusted that revision, and then only for a run: `loadTable` runs it without asking. The sheet's read keeps it stripped.
+- CE's target is the pid it opened: a request after CE opened another process is refused, and `stop` opens ours again before switching off. A run whose load fails stops CE before it answers.
 - We own the listener (127.0.0.1); CE dials it and says the token from its environment; another caller is dropped. The hello is read bounded in time and bytes: anyone on this PC may call.
 - A request given up leaves its answer owed, read before the next request goes: a STOP during a write still reaches CE. After `stop`, nothing is sent.
 - CE opens the game only while it is still the process found. A stop or a drop switches every record off, children first, before CE ends.
 - Cheats and bindings come from one `mapping::map` call: a run sets exactly what the sheet shows.
-- A value CE would run as Lua (math, brackets) is never sent: a list or set-value hotkey's value must be a plain number of the record's type. A record whose activation runs Lua in CE (its own or a child's), unless the user trusted that file, and a type we cannot set are `Unknown`, with no key. A trust is one revision's: a commit of another clears it; the root `<LuaScript>` is stripped all the same.
+- A value CE would run as Lua (math, brackets) is sent only when trusted: untrusted, a list or set-value hotkey's value must be a plain number of the record's type. A record whose activation runs Lua in CE (its own or a child's), or whose value CE would run as Lua, unless the user trusted that file, and a type we cannot set are `Unknown`, with no key. A file's start script alone asks for the trust too. A trust is one revision's: a commit of another clears it.
 - `imports.json` commits a table; its file and CE's records of it are kept by revision (SHA-256), so a crash never pairs another's. A file is refused before CE starts unless UTF-8 and a `CheatTable`.
 - The CE part is optional: listed while the tables engine is on, its absence opens no notice by itself.
 
@@ -36,6 +37,9 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - `NumericalValue` writes 0 to an integer record (7.7): integers and list values go as text, floats as a number (text is read in the user's locale).
 - A script switches async unless `Async = false`, even switched along by a group: the load sets it off for every script. Its failure text comes only through `OnActivationFailure`.
 - A hotkey with `Active = false` still runs by `doHotkey()`. CE runs only the first hotkey of an id.
+- CE writes a string or byte array past its record's `Size` (a string's NUL too) and drops junk in bytes silently: `run::text` checks the size (a string's less its NUL) and parses the hex itself; `??` keeps a byte.
+- A binary record shown as binary reads and writes its value in base 2: `for_ce` drops `ShowAsBinary`, so it goes in decimal.
+- `moRecursiveSetValue` hands a record's value to its children too, where a number's setter runs math as Lua: a text record with it needs the trust.
 - A trusted script that never returns holds CE's one Lua thread: every later request times out and a stop stays unconfirmed. `rpc.lua`'s stubs of CE's dialogs only spare the common case.
 
 ## Decisions
@@ -43,4 +47,6 @@ Cheat tables run by the user's own Cheat Engine (CE). Impulse never runs a table
 - The user starts a table's game (`Launch::User`): its scripts expect a loaded game, and mods switched on during the load would fail.
 - A hook that switches others along is one toggle; what it switches has no toggle of its own. A number or a list is `Args::once`: each value a write the game then owns.
 - Records outside any group are one category, `General`.
+- Strings and byte arrays are `Kind::Text`, typed and sent once: a hotkey cannot carry a text. Binary is a number below `2^bits`; a custom type is what its script reads.
+- A script that switches itself off (a timer or `memrec.Active = false`) is a button, pressed off then on, unless a record has it as its parent.
 - The trust is in the offer's revision (`+lua`): the sheet reloads by its stamp, and a late load of the other mapping is dropped.

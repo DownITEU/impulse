@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 mod tests;
+mod text;
 
 use std::{
     collections::HashMap,
@@ -39,12 +40,14 @@ pub struct Runner {
     index: Arc<Index>,
     ce: Arc<CheatEngine>,
     revision: String,
+    /// The user trusts its Lua: its start script runs too.
+    trusted: bool,
     bindings: Bindings,
 }
 
 impl Runner {
-    pub fn new(index: Arc<Index>, ce: Arc<CheatEngine>, revision: String, bindings: HashMap<String, Binding>) -> Self {
-        Self { index, ce, revision, bindings: Arc::new(bindings) }
+    pub fn new(index: Arc<Index>, ce: Arc<CheatEngine>, revision: String, trusted: bool, bindings: HashMap<String, Binding>) -> Self {
+        Self { index, ce, revision, trusted, bindings: Arc::new(bindings) }
     }
 }
 
@@ -52,10 +55,11 @@ impl model::Runner for Runner {
     /// Our copy of CE and the table's text: no CE fails before the game is looked for.
     fn prepare(&self) -> BoxFuture<'_, Answer<Box<dyn Attach>>> {
         let (index, ce, revision, bindings) = (self.index.clone(), self.ce.clone(), self.revision.clone(), self.bindings.clone());
+        let trusted = self.trusted;
         async move {
             let prepared = unblock(move || {
                 let folder = ce.copy()?;
-                let table = table::for_ce(&index.text(&revision)?).context(Failure::new(FailureKind::TrainerFailed))?;
+                let table = table::for_ce(&index.text(&revision)?, trusted).context(Failure::new(FailureKind::TrainerFailed))?;
                 anyhow::Ok((folder, table))
             });
             let (folder, table) = prepared.await.context("table run")?;
@@ -90,10 +94,16 @@ impl Prepared {
         if !unblock(move || running(&found)).await {
             return Err(anyhow::anyhow!("the game exited as Cheat Engine opened it").context(Failure::new(FailureKind::GameExited)));
         }
-        engine.load(self.table).await.context(Failure::new(FailureKind::TrainerFailed))?;
-
         let (ce, watched) = (engine.pid(), game.clone());
-        let exit = unblock(move || agent::exit(&[watched, agent::of(ce).context("Cheat Engine is gone")?])).await?;
+        // A start script may switch records on before the load fails or the start is given up.
+        let mut loading = Loading(Some(engine));
+        let engine = loading.0.as_ref().expect("held until the load ends");
+        let loaded = async {
+            engine.load(self.table).await.context(Failure::new(FailureKind::TrainerFailed))?;
+            unblock(move || agent::exit(&[watched, agent::of(ce).context("Cheat Engine is gone")?])).await
+        };
+        let exit = loaded.await?;
+        let engine = loading.0.take().expect("held until the load ends");
         let ending = Arc::<AtomicBool>::default();
         let engine = Arc::new(engine);
         // Weak: the events must not keep CE alive past the session.
@@ -111,6 +121,21 @@ impl Prepared {
     }
 }
 
+/// CE while a table loads: dropped, it switches every record off.
+struct Loading(Option<Engine>);
+
+impl Drop for Loading {
+    fn drop(&mut self) {
+        let Some(engine) = self.0.take() else { return };
+        unblock(move || {
+            if let Err(e) = async_io::block_on(engine.stop()) {
+                log::warn!("Cheat Engine let go during a load, its records maybe on: {e:#}");
+            }
+        })
+        .detach();
+    }
+}
+
 struct Session {
     engine: Arc<Engine>,
     bindings: Bindings,
@@ -125,28 +150,42 @@ impl Session {
         let engine = &self.engine;
         match binding {
             Binding::Active(id) => engine.switch(*id, value != 0.).await.map(|()| true),
+            Binding::Press(id) => engine.press(*id).await.map(|()| true),
             Binding::Value { record, float: true, .. } => engine.write(*record, Write::Number(value)).await,
             Binding::Value { record, hex, .. } => engine.write(*record, Write::Text(&integer(value, *hex))).await,
             Binding::Choice { record, values } => {
                 engine.write(*record, Write::Text(values.get(value as usize).context("no such entry")?)).await
             }
             Binding::Hotkey { record, hotkey } => engine.hotkey(*record, *hotkey).await,
+            Binding::Text { .. } => anyhow::bail!("a text is written as text"),
+        }
+    }
+
+    /// As `set`: what CE answered in the user's words.
+    fn answered(reached: Result<bool>) -> Answer<()> {
+        let refused = |detail, message| Err(Failure { detail, ..Failure::new(FailureKind::Refused).saying(text(message)) });
+        match reached {
+            Ok(true) => Ok(()),
+            Ok(false) => refused("no address yet".into(), UNREACHED),
+            Err(e) => refused(format!("{e:#}"), SET_REFUSED),
         }
     }
 }
 
 impl model::Session for Session {
     fn set<'a>(&'a self, key: &'a str, value: f64) -> BoxFuture<'a, Answer<()>> {
-        async move { self.write(self.bindings.get(key).context("no such cheat")?, value).await }
-            .map(|reached| {
-                let refused = |detail, message| Err(Failure { detail, ..Failure::new(FailureKind::Refused).saying(text(message)) });
-                match reached {
-                    Ok(true) => Ok(()),
-                    Ok(false) => refused("no address yet".into(), UNREACHED),
-                    Err(e) => refused(format!("{e:#}"), SET_REFUSED),
-                }
-            })
-            .boxed()
+        async move { self.write(self.bindings.get(key).context("no such cheat")?, value).await }.map(Self::answered).boxed()
+    }
+
+    fn write_text<'a>(&'a self, key: &'a str, typed: &'a str) -> BoxFuture<'a, Answer<()>> {
+        async move {
+            let Some(&Binding::Text { record, form, size }) = self.bindings.get(key) else {
+                return Err(Failure::new(FailureKind::Internal).saying(text(SET_REFUSED)));
+            };
+            let encoded = text::encoded(typed, form, size)?;
+            Self::answered(self.engine.write(record, Write::Text(&encoded)).await)
+        }
+        .boxed()
     }
 
     fn stop(&self) -> BoxFuture<'_, Answer<()>> {
@@ -158,7 +197,7 @@ impl model::Session for Session {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
 
-    fn teleport(&self, _: [f64; 3]) -> BoxFuture<'_, Answer<()>> {
+    fn teleport(&self, _: [f64; 3], _: &(dyn Fn() -> bool + Sync)) -> BoxFuture<'_, Answer<()>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
 

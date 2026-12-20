@@ -1,0 +1,185 @@
+//! An occurrence in one map, its stable identity and the progress mark it shares with copies.
+
+use std::rc::Rc;
+
+use model::{Map, Point};
+use rustc_hash::FxHashSet;
+
+use super::state::{Layers, Link, Saved, Tally, UserPin};
+
+#[derive(Clone, Copy)]
+pub(crate) enum PinRef<'a> {
+    Map(&'a model::Pin),
+    Mine(&'a UserPin),
+}
+
+pub enum Destination {
+    Exact([f64; 3]),
+    Raised([f64; 3]),
+    Plane(Point),
+}
+
+impl<'a> PinRef<'a> {
+    pub(crate) fn destination(self, map: &Map) -> Option<Destination> {
+        let (at, position) = self.geometry();
+        match (self, position) {
+            (Self::Mine(_), None) if map.frame.is_some() => Some(Destination::Plane(at)),
+            (_, Some(to)) if to.into_iter().all(f64::is_finite) => Some(match self {
+                Self::Map(_) => Destination::Raised(to),
+                Self::Mine(_) => Destination::Exact(to),
+            }),
+            _ => None,
+        }
+    }
+
+    /// A source place lasts its map copy. A saved place lasts until its next edit.
+    pub fn stamp(self) -> u64 {
+        match self {
+            Self::Map(_) => 0,
+            Self::Mine(pin) => pin.updated,
+        }
+    }
+
+    pub fn progress(self, saved: &Saved) -> (Option<&'a str>, bool) {
+        match self {
+            Self::Map(pin) => (Some(&pin.id), saved.found(&pin.id)),
+            Self::Mine(pin) => (pin.stands_for(), saved.found_mine(pin)),
+        }
+    }
+
+    fn geometry(self) -> (Point, Option<[f64; 3]>) {
+        match self {
+            Self::Map(pin) => (pin.at, pin.position),
+            Self::Mine(pin) => (plane(pin.at), pin.position),
+        }
+    }
+}
+
+/// Source indexes belong to one immutable map. Personal and pack pins can move within it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Place {
+    Map(usize),
+    Mine(Rc<str>),
+}
+
+/// Identity across revisions. Multiple source occurrences can share an id.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Pinned {
+    Map(Rc<str>),
+    Mine(Rc<str>),
+}
+
+pub struct Located<'a> {
+    pub name: &'a str,
+    pub at: Point,
+    pub position: Option<[f64; 3]>,
+    pub found: bool,
+    pub group: Option<(usize, usize)>,
+    pub place: Place,
+    pub original: Option<&'a str>,
+}
+
+impl Located<'_> {
+    /// Tracking keeps a pack's group id even when the desktop compares the original layers.
+    pub fn group_id(&self, saved: &Saved, layers: &Layers) -> Option<Link> {
+        if let Place::Mine(id) = &self.place {
+            return saved.enabled_pin(id)?.group.clone();
+        }
+        self.group.map(|at| layers.group(at).id.clone())
+    }
+}
+
+impl Pinned {
+    pub fn source_index(map: &Map, id: &str) -> Option<usize> {
+        map.pins.iter().position(|pin| pin.id == id)
+    }
+
+    pub fn index(&self, map: &Map) -> Option<usize> {
+        match self {
+            Pinned::Map(id) => Self::source_index(map, id),
+            Pinned::Mine(_) => None,
+        }
+    }
+
+    pub fn is(&self, map: &Map, place: &Place) -> bool {
+        match (self, place) {
+            (Pinned::Map(id), Place::Map(index)) => map.pins.get(*index).is_some_and(|pin| *pin.id == **id),
+            (Pinned::Mine(id), Place::Mine(mine)) => id == mine,
+            _ => false,
+        }
+    }
+
+    pub fn place(&self, map: &Map) -> Option<Place> {
+        match self {
+            Pinned::Map(_) => self.index(map).map(Place::Map),
+            Pinned::Mine(id) => Some(Place::Mine(id.clone())),
+        }
+    }
+}
+
+impl Place {
+    pub fn pinned(&self, map: &Map) -> Pinned {
+        match self {
+            Place::Map(index) => Pinned::Map(map.pins[*index].id.as_str().into()),
+            Place::Mine(id) => Pinned::Mine(id.clone()),
+        }
+    }
+
+    pub(super) fn resolve<'a>(&self, map: &'a Map, saved: &'a Saved) -> Option<PinRef<'a>> {
+        match self {
+            Place::Map(index) => map.pins.get(*index).map(PinRef::Map),
+            Place::Mine(id) => saved.enabled_pin(id).map(PinRef::Mine),
+        }
+    }
+
+    pub fn destination(&self, map: &Map, saved: &Saved) -> Option<Destination> {
+        self.resolve(map, saved)?.destination(map)
+    }
+
+    /// Distance changes with every fix, independently of Found and group membership.
+    pub fn geometry(&self, map: &Map, saved: &Saved) -> Option<(Point, Option<[f64; 3]>)> {
+        Some(self.resolve(map, saved)?.geometry())
+    }
+
+    /// Resolves even a hidden original for desktop inspection. Visibility belongs to the caller.
+    pub fn locate<'a>(&self, map: &'a Map, saved: &'a Saved, layers: &Layers) -> Option<Located<'a>> {
+        let entry = self.resolve(map, saved)?;
+        let (name, group) = match entry {
+            PinRef::Map(pin) => (&pin.name, Some(pin.group)),
+            PinRef::Mine(pin) => (&pin.name, layers.group_of(pin)),
+        };
+        let (at, position) = entry.geometry();
+        let (original, found) = entry.progress(saved);
+        Some(Located { name, at, position, found, group, place: self.clone(), original })
+    }
+
+    pub fn set_found(&self, map: &Map, saved: &mut Saved, on: bool) -> bool {
+        match self {
+            Place::Map(index) => map.pins.get(*index).is_some_and(|pin| saved.set_found(&pin.id, on)),
+            Place::Mine(id) => saved.set_found_mine(id, on),
+        }
+    }
+}
+
+/// Count after filtering: a copy and its source share one mark, loose pins count individually.
+#[derive(Default)]
+pub struct ProgressTally<'a> {
+    seen: FxHashSet<&'a str>,
+    pub tally: Tally,
+}
+
+impl<'a> ProgressTally<'a> {
+    pub fn first(&mut self, original: Option<&'a str>) -> bool {
+        original.is_none_or(|id| self.seen.insert(id))
+    }
+
+    pub fn add(&mut self, original: Option<&'a str>, found: bool) {
+        if self.first(original) {
+            self.tally.add(found);
+        }
+    }
+}
+
+pub fn plane((x, y): (f64, f64)) -> Point {
+    Point { x, y }
+}

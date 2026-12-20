@@ -4,12 +4,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use model::{Art, Image, Install, StoreId};
+use model::{Art, Image, Install, StoreId, normalize_folder};
 
 use super::{
     appinfo, found,
     registry::{CURRENT_USER, LOCAL_MACHINE, View, value},
-    same_path, steam_art,
+    steam_art,
     vdf::{self, Node},
 };
 
@@ -25,22 +25,72 @@ pub fn hero(app: u32) -> String {
     format!("{ASSETS}/{app}/library_hero.jpg")
 }
 
-pub fn apps() -> Vec<Install> {
-    let Some(root) = install_dir() else {
-        return Vec::new();
-    };
-    let mut installs: Vec<Install> = libraries(&root).iter().flat_map(|lib| manifests(lib)).collect();
+pub fn apps(locations: &[(String, PathBuf)]) -> Vec<Install> {
+    // Under Proton the registry may point to a stub client in the prefix.
+    let proton = env::var("STEAM_COMPAT_CLIENT_INSTALL_PATH").ok().map(|p| from_unix(&p));
+    let defaults = ["ProgramFiles(x86)", "ProgramFiles"].into_iter().filter_map(env::var_os).map(|dir| PathBuf::from(dir).join("Steam"));
+    let exe = value(CURRENT_USER, KEY, "SteamExe", View::Wow64).map(PathBuf::from);
+    let extra =
+        [exe.and_then(|exe| exe.parent().map(Path::to_owned)), value(LOCAL_MACHINE, KEY, "InstallPath", View::Wow64).map(PathBuf::from)];
+    let candidates =
+        proton.into_iter().chain(registered_dirs()).chain(extra.into_iter().flatten()).chain(defaults).chain([PathBuf::from(r"C:\Steam")]);
+    let mut seen = HashSet::new();
+    let roots: Vec<_> = candidates.filter(|p| p.is_absolute() && seen.insert(normalize_folder(p)) && p.is_dir()).collect();
+    let launched = env::var("STEAM_COMPAT_LIBRARY_PATHS").unwrap_or_default();
+    scan(&roots, locations, &launched)
+}
+
+fn scan(roots: &[PathBuf], locations: &[(String, PathBuf)], launched: &str) -> Vec<Install> {
+    // Reserve each client's own library before adding shared ones.
+    let mut seen: HashSet<_> = roots.iter().map(|root| normalize_folder(root)).collect();
+    let mut library = |path: &PathBuf| path.is_absolute() && seen.insert(normalize_folder(path));
+    let mut groups = Vec::new();
+    for root in roots {
+        let mut installs = manifests(root);
+        for path in listed(root).into_iter().filter(&mut library) {
+            installs.extend(manifests(&path));
+        }
+        groups.push(installs);
+    }
+    let hints = locations.iter().filter_map(|(key, path)| library_hint(key, path));
+    let extra = compat_libraries(launched).chain(hints).filter(library).flat_map(|path| manifests(&path));
+    let Some(first) = groups.first_mut() else { return extra.collect() };
+    first.extend(extra);
+    for (root, installs) in roots.iter().zip(&mut groups) {
+        describe(root, installs);
+    }
+    groups.into_iter().flatten().collect()
+}
+
+// A stale uninstall entry is only a hint: the library must still have its own manifests.
+fn library_hint(key: &str, path: &Path) -> Option<PathBuf> {
+    key.strip_prefix("Steam App ")?.parse::<u32>().ok()?;
+    let common = path.parent()?;
+    let apps = common.parent()?;
+    if !common.file_name()?.eq_ignore_ascii_case("common") || !apps.file_name()?.eq_ignore_ascii_case("steamapps") {
+        return None;
+    }
+    Some(apps.parent()?.to_owned())
+}
+
+fn describe(root: &Path, installs: &mut [Install]) {
+    if installs.is_empty() {
+        return;
+    }
     let app = |install: &Install| install.origin.store_id().and_then(StoreId::steam_app);
-    let described = appinfo::describe(&root, &installs.iter().filter_map(app).collect::<HashSet<_>>());
-    // Two libraries may hold the same app.
-    for install in &mut installs {
-        if let Some((app, about)) = app(install).and_then(|app| Some((app, described.get(&app)?))) {
+    let ids = installs.iter().filter_map(app).collect::<HashSet<_>>();
+    let described = appinfo::describe(root, &ids);
+    log::debug!("steam: metadata for {}/{} apps in {}", described.len(), ids.len(), root.display());
+    for install in installs {
+        let Some(app) = app(install) else { continue };
+        if let Some(about) = described.get(&app) {
             (install.kind, install.exe) = (about.kind, about.exe.clone());
             install.anti_cheat.clone_from(&about.anti_cheat);
-            install.art = art(&root, app, &about.assets);
+            install.art = art(root, app, &about.assets);
+        } else {
+            install.art = art(root, app, &steam_art::Assets::default());
         }
     }
-    installs
 }
 
 /// The app's pictures: Steam's own file in its `librarycache` when it is there, else the CDN's.
@@ -51,30 +101,49 @@ fn art(root: &Path, app: u32, assets: &steam_art::Assets) -> Art {
         if file.is_file() { Image::File(file) } else { Image::Url(url) }
     };
     let asset = |path: &Option<String>| path.as_deref().map(|path| image(path, format!("{ASSETS}/{app}/{path}")));
+    let cover = match asset(&assets.capsule) {
+        file @ Some(Image::File(_)) => file,
+        remote => cached_cover(&cache).or(remote),
+    };
     Art {
-        cover: asset(&assets.capsule),
+        cover,
         hero: asset(&assets.hero),
         icon: assets.icon.as_deref().map(|hash| image(&format!("{hash}.jpg"), format!("{ICONS}/{app}/{hash}.jpg"))),
     }
 }
 
-fn registered_dirs() -> [Option<PathBuf>; 2] {
-    [
-        value(LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath", View::Wow32).map(PathBuf::from),
-        value(CURRENT_USER, r"Software\Valve\Steam", "SteamPath", View::Wow64).map(PathBuf::from),
-    ]
+// If the app record is unavailable, look only in this app's cache and its immediate hash folders.
+fn cached_cover(cache: &Path) -> Option<Image> {
+    for name in ["library_600x900.jpg", "library_capsule.jpg"] {
+        let path = cache.join(name);
+        if path.is_file() {
+            return Some(Image::File(path));
+        }
+    }
+    fs::read_dir(cache).ok()?.flatten().find_map(|entry| {
+        let name = entry.file_name();
+        let hash = name.to_str()?;
+        if hash.len() != 40 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) || !entry.file_type().ok()?.is_dir() {
+            return None;
+        }
+        let path = entry.path().join("library_capsule.jpg");
+        path.is_file().then_some(Image::File(path))
+    })
+}
+
+const KEY: &str = r"Software\Valve\Steam";
+
+fn registered_dirs() -> impl Iterator<Item = PathBuf> {
+    [value(LOCAL_MACHINE, KEY, "InstallPath", View::Wow32), value(CURRENT_USER, KEY, "SteamPath", View::Wow64)]
+        .into_iter()
+        .flatten()
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 
 /// Steam's folder from its registry entries, when `steam.exe` is there.
 pub(crate) fn launcher() -> Option<PathBuf> {
-    registered_dirs().into_iter().flatten().find(|p| p.join(CLIENT).is_file())
-}
-
-pub(crate) fn install_dir() -> Option<PathBuf> {
-    // Proton's prefix holds a stub Steam; the real one is where Steam says it is, a Linux path.
-    let proton = env::var("STEAM_COMPAT_CLIENT_INSTALL_PATH").ok().map(|p| from_unix(&p));
-    let program_files = env::var_os("ProgramFiles(x86)").map(|p| Path::new(&p).join("Steam"));
-    [proton].into_iter().chain(registered_dirs()).chain([program_files]).flatten().find(|p| p.is_dir())
+    registered_dirs().find(|p| p.join(CLIENT).is_file())
 }
 
 /// A Linux path as Wine sees it, under its `Z:` drive; a Windows path stays.
@@ -85,37 +154,29 @@ fn from_unix(path: &str) -> PathBuf {
     }
 }
 
-fn libraries(root: &Path) -> Vec<PathBuf> {
-    let mut libs = vec![root.to_path_buf()];
-    let launched = env::var("STEAM_COMPAT_LIBRARY_PATHS").unwrap_or_default();
-    for path in listed(root).into_iter().chain(compat_libraries(&launched)) {
-        if path.is_dir() && !libs.iter().any(|lib| same_path(lib, &path)) {
-            libs.push(path);
+/// Either copy may list a library the other is missing.
+fn listed(root: &Path) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for rel in [r"steamapps\libraryfolders.vdf", r"config\libraryfolders.vdf"] {
+        let path = root.join(rel);
+        let Ok(text) = fs::read_to_string(&path) else { continue };
+        let file = vdf::parse(&text);
+        let Some(folders) = file.as_ref().and_then(|file| file.get("libraryfolders")) else {
+            log::debug!("steam: invalid {}", path.display());
+            continue;
+        };
+        for (key, folder) in folders.entries() {
+            if key.parse::<u32>().is_err() {
+                continue;
+            }
+            let path = match folder {
+                Node::Str(path) => Some(path.as_str()),
+                Node::Map(_) => folder.str("path"),
+            };
+            paths.extend(path.map(from_unix));
         }
     }
-    libs
-}
-
-/// The libraries Steam's own file lists.
-fn listed(root: &Path) -> Vec<PathBuf> {
-    [r"steamapps\libraryfolders.vdf", r"config\libraryfolders.vdf"]
-        .into_iter()
-        .find_map(|rel| {
-            let text = fs::read_to_string(root.join(rel)).ok()?;
-            let file = vdf::parse(&text)?;
-            // Numbered entries only; old files also hold stats keys. Old entries are bare paths.
-            let folders = file.get("libraryfolders")?.entries().iter().filter(|(key, _)| key.bytes().all(|b| b.is_ascii_digit()));
-            Some(
-                folders
-                    .filter_map(|(_, folder)| match folder {
-                        Node::Str(path) => Some(path.as_str()),
-                        Node::Map(_) => folder.str("path"),
-                    })
-                    .map(from_unix)
-                    .collect(),
-            )
-        })
-        .unwrap_or_default()
+    paths
 }
 
 /// `STEAM_COMPAT_LIBRARY_PATHS`: the libraries of the game Steam launched, set even when its files do not list them.
@@ -126,27 +187,39 @@ fn compat_libraries(list: &str) -> impl Iterator<Item = PathBuf> {
 fn manifests(lib: &Path) -> Vec<Install> {
     let apps = lib.join("steamapps");
     let Ok(dir) = fs::read_dir(&apps) else {
+        log::debug!("steam: cannot read {}", apps.display());
         return Vec::new();
     };
-    dir.flatten()
-        .filter(|entry| {
-            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            name.starts_with("appmanifest_") && name.ends_with(".acf")
-        })
-        .filter_map(|entry| manifest(&apps, &entry.path()))
-        .collect()
+    let mut installs = Vec::new();
+    let mut count = 0;
+    for entry in dir.flatten() {
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        let Some(id) = name.strip_prefix("appmanifest_").and_then(|name| name.strip_suffix(".acf")).and_then(|id| id.parse().ok()) else {
+            continue;
+        };
+        count += 1;
+        installs.extend(manifest(&apps, &entry.path(), id));
+    }
+    log::debug!("steam: {} installed of {count} manifests in {}", installs.len(), apps.display());
+    installs
 }
 
-fn manifest(apps: &Path, file: &Path) -> Option<Install> {
+fn manifest(apps: &Path, file: &Path, id: u32) -> Option<Install> {
     let root = vdf::parse(&fs::read_to_string(file).ok()?)?;
     let state = root.get("AppState")?;
-    let flags: u32 = state.str("StateFlags")?.parse().ok()?;
+    let flags: u32 = state.str("StateFlags")?.trim().parse().ok()?;
     if flags & FULLY_INSTALLED == 0 {
         return None;
     }
-    let id: u32 = state.str("appid")?.parse().ok()?;
+    if id == 0 || state.str("appid").is_some_and(|app| app.trim().parse() != Ok(id)) {
+        return None;
+    }
     // `installdir` is usually relative to steamapps\common; join keeps an absolute one.
-    let install = found(&format!("steam:{id}"), apps.join("common").join(state.str("installdir")?))?;
+    let dir = state.str("installdir")?.trim();
+    if dir.is_empty() || (!Path::new(dir).is_absolute() && super::inside(dir).is_none()) {
+        return None;
+    }
+    let install = found(&format!("steam:{id}"), apps.join("common").join(dir))?;
     Some(Install { label: state.str("name").filter(|name| !name.is_empty()).map(str::to_owned), ..install })
 }
 
@@ -180,24 +253,68 @@ mod tests {
             icon: Some("8dbc".into()),
         };
         let made = art(&root, 5, &assets);
+        assert_eq!(art(&root, 5, &steam_art::Assets::default()).cover, made.cover);
+        let updated = steam_art::Assets { capsule: Some("new/library_capsule.jpg".into()), ..Default::default() };
+        assert_eq!(art(&root, 5, &updated).cover, made.cover);
+        let hashed = cache.with_file_name("6").join("a".repeat(40));
+        fs::create_dir_all(&hashed).unwrap();
+        let capsule = hashed.join("library_capsule.jpg");
+        fs::write(&capsule, []).unwrap();
+        assert_eq!(art(&root, 6, &steam_art::Assets::default()).cover, Some(Image::File(capsule)));
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(made.cover, Some(Image::File(cache.join("library_600x900.jpg"))));
         assert_eq!(made.hero, Some(Image::Url(format!("{ASSETS}/5/abc123/library_hero.jpg"))));
         assert_eq!(made.icon, Some(Image::Url(format!("{ICONS}/5/8dbc.jpg"))));
     }
 
+    fn write_manifest(lib: &Path, id: u32, flags: u32) -> PathBuf {
+        let apps = lib.join("steamapps");
+        let game = apps.join("common").join(format!("Game{id}"));
+        fs::create_dir_all(&game).unwrap();
+        let acf = format!(r#""AppState" {{ "StateFlags" "{flags}" "installdir" "Game{id}" }}"#);
+        fs::write(apps.join(format!("appmanifest_{id}.acf")), acf).unwrap();
+        game
+    }
+
     #[test]
-    fn libraries_fall_back_to_config_libraryfolders() {
-        let root = std::env::temp_dir().join(format!("impulse-steam-libs-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+    fn both_library_lists_and_registry_hints_supplement_the_clients_without_duplicates() {
+        let root = env::temp_dir().join(format!("impulse-steam-libs-{}", std::process::id()));
         let second = root.join("second");
+        let third = root.join("third");
+        let hint = write_manifest(&third, 30, 4);
+        let also = write_manifest(&second, 20, 6);
+        write_manifest(&root, 10, 4);
+        write_manifest(&root, 99, 2);
         fs::create_dir_all(root.join("config")).unwrap();
-        fs::create_dir_all(&second).unwrap();
-        let vdf = format!(r#""libraryfolders" {{ "1" {{ "path" "{}" }} }}"#, second.display().to_string().replace('\\', "\\\\"));
+        fs::write(root.join(r"steamapps\libraryfolders.vdf"), r#""libraryfolders" {}"#).unwrap();
+        let vdf =
+            format!("\u{feff}\"LibraryFolders\" {{ \"1\" {{ \"path\" \"{}\" }} }}", second.display().to_string().replace('\\', "\\\\"));
         fs::write(root.join(r"config\libraryfolders.vdf"), vdf).unwrap();
-        let libs = libraries(&root);
-        assert_eq!(libs.len(), 2);
-        assert!(same_path(&libs[1], &second));
-        fs::remove_dir_all(&root).unwrap();
+        let hints = [("Steam App 20".into(), also), ("Steam App 30".into(), hint)];
+        let installs = scan(std::slice::from_ref(&root), &hints, "");
+        assert_eq!(
+            installs.iter().map(|i| i.origin.store_id().unwrap().as_str()).collect::<Vec<_>>(),
+            ["steam:10", "steam:20", "steam:30"]
+        );
+        assert_eq!(scan(&[], &hints, "").len(), 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_second_client_uses_its_own_metadata_even_if_the_first_root_still_exists() {
+        let first = env::temp_dir().join(format!("impulse-steam-first-{}", std::process::id()));
+        fs::create_dir_all(&first).unwrap();
+        use appinfo::tests::{cache, text, tree};
+        let tool = tree(vec![("common", tree(vec![("type", text("Tool"))]))]);
+        let second = cache("second", vec![(42, tool)]);
+        write_manifest(&second, 42, 4);
+        fs::create_dir_all(first.join("steamapps")).unwrap();
+        let path = second.display().to_string().replace('\\', "\\\\");
+        fs::write(first.join(r"steamapps\libraryfolders.vdf"), format!(r#""libraryfolders" {{ "2" "{path}" }}"#)).unwrap();
+        let installs = scan(&[first.clone(), second.clone()], &[], "");
+        assert_eq!(installs.len(), 1);
+        assert_eq!(installs[0].kind, model::AppKind::Extra);
+        fs::remove_dir_all(first).unwrap();
+        fs::remove_dir_all(second).unwrap();
     }
 }

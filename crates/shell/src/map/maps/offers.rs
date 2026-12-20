@@ -17,10 +17,12 @@ impl Maps {
         let id = game.as_ref().map(|game| game.id.clone());
         let moved = self.game != id;
         if moved {
+            cx.emit(crate::map::MapChange::Offers);
             let lift = id.as_ref().and_then(|id| self.trainers.read(cx).game_profile(id).teleport_lift).unwrap_or(0.);
             self.board.update(cx, |board, cx| board.set_lift(lift, cx));
             self.follow_trainer(id.as_ref(), cx);
             (self.game, self.asked, self._offers) = (id, None, Task::ready(()));
+            self.set_watched(false, cx);
             self.discovered.clear();
         }
         self.native = game.as_ref().map_or_else(Vec::new, |game| game.maps().to_vec());
@@ -79,6 +81,7 @@ impl Maps {
         if offers == self.offers {
             return;
         }
+        let old_name = self.offers.get(self.chosen).map(|offer| offer.name.clone());
         let shown = self.offers.get(self.chosen).map(|offer| (offer.id.clone(), offer.revision.clone()));
         self.offers = offers;
         let kept = shown.as_ref().and_then(|(id, revision)| {
@@ -88,9 +91,14 @@ impl Maps {
         let (at, stale) = kept.unwrap_or((0, shown.is_some()));
         self.chosen = at;
         // With no offer left, whoever shows the map closes it.
-        if same && stale && self.is_open(cx) {
+        if !self.mapped() {
+            self.set_watched(false, cx);
+        } else if same && stale && self.data_wanted(cx) {
             self.choose(at, cx);
+        } else if old_name.as_ref() != self.offers.get(at).map(|offer| &offer.name) {
+            cx.emit(crate::map::MapChange::Content);
         }
+        cx.emit(crate::map::MapChange::Offers);
         cx.notify();
     }
 
@@ -112,11 +120,10 @@ impl Maps {
         {
             self.asked = None;
         }
-        let open = self.is_open(cx);
-        let held = self.held.take_if(|(map, _)| of(map));
-        let reload = open && held.as_ref().is_some_and(|(map, _)| self.registry.has(map.source()));
-        if held.is_some() && !reload {
-            if open {
+        self.live_map.update(cx, |live, cx| live.sources_changed(changed, cx));
+        let changed = self.board.read(cx).id().is_some_and(of);
+        if changed {
+            if self.is_open(cx) {
                 self.keep_view(cx);
             }
             self._load = Task::ready(());
@@ -124,12 +131,17 @@ impl Maps {
                 board.save(cx);
                 board.forget();
             });
-            // The stage's tiles and epoch go with the map, so no old load lands while a fallback loads.
+            cx.emit(crate::map::MapChange::Content);
             cx.emit(MapsEvent::Retile);
         }
         self.gather(cx);
-        if reload && self.held.is_none() {
+        if changed
+            && self.data_wanted(cx)
+            && self.board.read(cx).id().is_none()
+            && self.offers.get(self.chosen).is_some_and(|offer| self.registry.has(offer.id.source()))
+        {
             self.choose(self.chosen, cx);
         }
+        cx.emit(crate::map::MapChange::Offers);
     }
 }

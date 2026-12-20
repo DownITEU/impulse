@@ -33,7 +33,7 @@ const props = defineProps<{
 }>();
 
 // A wide row trails a number and a list too, at a width of their own; a slider keeps the line under the name.
-const WIDTHS: Partial<Record<Control['kind'], string>> = { number: 'w-64 shrink-0', selection: 'w-48 shrink-0' };
+const WIDTHS: Partial<Record<Control['kind'], string>> = { number: 'w-64 shrink-0', selection: 'w-48 shrink-0', text: 'w-64 shrink-0' };
 
 const t = useT();
 const tag = useLanguage();
@@ -63,10 +63,11 @@ const shown = computed(() => {
     const kind = row.value.control.kind;
     return kind === 'toggle' || kind === 'slider' || kind === 'selection' ? current(props.cheat) : value.value;
 });
-const draft = defineModel<number | null>('draft');
+const draft = defineModel<number | string | null>('draft');
 const staged = computed(() => isStaged(row.value.control, draft.value, shown.value));
 const set = (value: number, cheat = props.cheat) => send({ type: 'set', sheet: props.sheet, cheat, value });
 const press = (cheat = props.cheat) => send({ type: 'press', sheet: props.sheet, cheat });
+const write = (text: string) => send({ type: 'write', sheet: props.sheet, cheat: props.cheat, text });
 const act = (action: number) => {
     hapticTap();
     if (props.cheats[action]?.control.kind === 'toggle') set(current(action) ? 0 : 1, action);
@@ -126,6 +127,7 @@ const game = computed(() => (row.value.control.kind === 'number' ? format(report
                 :class="WIDTHS[row.control.kind]"
                 @set="set"
                 @press="press"
+                @write="write"
                 v-model:draft="draft" />
         </template>
         <template v-if="!trailing || hint !== null || refusal !== null || actions.length || row.description || row.instructions" #body>
@@ -143,6 +145,7 @@ const game = computed(() => (row.value.control.kind === 'number' ? format(report
                 :disabled="controlOff"
                 @set="set"
                 @press="press"
+                @write="write"
                 v-model:draft="draft" />
             <div v-if="actions.length" class="flex flex-wrap gap-u-2">
                 <TwButton

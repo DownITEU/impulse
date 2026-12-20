@@ -11,7 +11,13 @@ use futures::{
     channel::{mpsc, oneshot},
 };
 
-use super::{Command, PanelScript, VERSION, View};
+use super::{
+    Command, PanelScript, VERSION, View,
+    map::{MapCommand, MapReply, MapResource},
+};
+
+mod maps;
+pub use maps::{MapDemand, Watch};
 
 /// Asks waiting for the app; a full queue holds the asking socket back.
 const ASKS: usize = 64;
@@ -19,7 +25,7 @@ const ASKS: usize = 64;
 const NOTES: usize = 16;
 /// Kept views, in the order a device needs them: Theme and Locale follow Hello, values name the sheet the trainer view
 /// brought.
-const KINDS: usize = 7;
+const KINDS: usize = 8;
 /// Cap on a serialized `Locale` frame so it stays well under `remote`'s 64 KB WebSocket limit.
 const LOCALE_LIMIT: usize = 32 * 1024;
 
@@ -36,6 +42,33 @@ pub enum Ask {
     Command {
         device: u32,
         command: Command,
+    },
+    /// Reconcile the current demand and watches, not the change that woke us.
+    MapDemand,
+    /// For one watch's screen, made on `scene`.
+    Screen {
+        watch: Watch,
+        scene: u32,
+        command: MapCommand,
+    },
+    MapAction {
+        watch: Watch,
+        scene: u32,
+        request: u32,
+        pin: u32,
+        action: super::map::MapAction,
+    },
+    MapRead {
+        device: u32,
+        scene: u32,
+        resource: MapResource,
+        reply: oneshot::Sender<MapReply>,
+    },
+    /// Only a face advertised in the current theme.
+    Font {
+        device: u32,
+        id: u32,
+        reply: oneshot::Sender<Option<std::borrow::Cow<'static, [u8]>>>,
     },
     /// A game's cover, from the cache only.
     Art {
@@ -63,10 +96,12 @@ impl ServerSide {
 /// The server's side, and the app's: the views it publishes, the hello already among them, and the asks it answers.
 pub fn link() -> (ServerSide, Views, impl Stream<Item = Ask> + Unpin) {
     let (sender, receiver) = mpsc::channel(ASKS);
-    let board = Arc::new(Mutex::new(Board::default()));
+    let (changes, demand) = mpsc::channel(0);
+    let board = Arc::new(Mutex::new(Board { changes: Some(changes), ..Default::default() }));
     let views = Views(board.clone());
     views.publish(&View::Hello { version: VERSION });
-    (ServerSide { asks: sender, feed: Feed(board) }, views, receiver)
+    let asks = futures::stream::select(receiver, futures::StreamExt::map(demand, |()| Ask::MapDemand));
+    (ServerSide { asks: sender, feed: Feed(board) }, views, asks)
 }
 
 /// The app's hand on the board.
@@ -93,10 +128,20 @@ struct Board {
     // One per socket; a full one already has a wake waiting.
     wakes: Vec<mpsc::Sender<()>>,
     style: Option<Arc<str>>,
+    next_socket: u64,
+    maps: maps::Watches,
+    changes: Option<mpsc::Sender<()>>,
 }
 
-/// What a socket has sent.
+/// The socket's registration and what it has sent.
 pub struct Seen {
+    board: Arc<Mutex<Board>>,
+    socket: u64,
+    device: u32,
+    map_version: u64,
+    list_version: u64,
+    player_version: u64,
+    result_version: u64,
     versions: [u64; KINDS],
     note: u64,
 }
@@ -117,10 +162,24 @@ impl Views {
             View::Trainer { .. } => 4,
             View::Values { .. } => 5,
             View::Run { .. } => 6,
+            View::Maps { .. } => 7,
+            View::MapState { .. } => return log::warn!("a map needs a watch: Views::map_state"),
+            View::MapList { .. } | View::MapPlayer { .. } | View::MapResult { .. } => {
+                return log::warn!("a watch-specific view needs a watch");
+            }
             View::Note { .. } => return log::warn!("a note is for a device: Views::note"),
         };
         let mut board = lock(&self.0);
-        if let View::Theme { vars } = view {
+        if let View::Maps { game, .. } = view {
+            if board.slots[kind].json.as_deref() == Some(&*json) {
+                return;
+            }
+            // Another chosen map keeps the watches: each moves to the new scene.
+            if board.maps.game != *game || board.slots[kind].json.is_none() {
+                board.set_game(*game);
+            }
+        }
+        if let View::Theme { vars, .. } = view {
             board.style = Some(style(vars).into());
         }
         board.slots[kind].json = Some(json.into());
@@ -144,42 +203,72 @@ impl Views {
     pub fn close(&self, device: u32) {
         let mut board = lock(&self.0);
         board.closed.push(device);
+        board.unwatch(|_, id| id == device);
         board.wake();
     }
 }
 
 impl Feed {
     /// A new socket's wake on every change, and what it has seen: every view is new to it, no older note is.
-    pub fn watch(&self) -> (mpsc::Receiver<()>, Seen) {
+    pub fn watch(&self, device: u32) -> (mpsc::Receiver<()>, Seen) {
         let (sender, receiver) = mpsc::channel(0);
         let mut board = lock(&self.0);
         board.wakes.retain(|wake| !wake.is_closed());
         board.wakes.push(sender);
-        (receiver, Seen { versions: [0; KINDS], note: board.noted })
+        board.next_socket += 1;
+        (
+            receiver,
+            Seen {
+                board: self.0.clone(),
+                socket: board.next_socket,
+                device,
+                map_version: 0,
+                list_version: 0,
+                player_version: 0,
+                result_version: 0,
+                versions: [0; KINDS],
+                note: board.noted,
+            },
+        )
     }
 
     /// The newest theme as an HTML `style` attribute's value, escaped.
     pub fn style(&self) -> Option<Arc<str>> {
         lock(&self.0).style.clone()
     }
+}
 
-    /// What `device` has not been sent, in order; `None`: it was revoked.
-    pub fn since(&self, device: u32, seen: &mut Seen) -> Option<Vec<Arc<str>>> {
-        let board = lock(&self.0);
-        if board.closed.contains(&device) {
+impl Seen {
+    /// Unsent views in order; `None` after revocation or shutdown.
+    pub fn pending(&mut self) -> Option<Vec<Arc<str>>> {
+        let board = lock(&self.board);
+        if board.closed.contains(&self.device) || board.changes.is_none() {
             return None;
         }
         let mut out = Vec::new();
-        for kind in 0..KINDS {
-            let slot = &board.slots[kind];
-            if seen.versions[kind] != slot.version {
-                seen.versions[kind] = slot.version;
+        for (version, slot) in self.versions.iter_mut().zip(&board.slots) {
+            if *version != slot.version {
+                *version = slot.version;
                 out.extend(slot.json.clone());
             }
         }
-        let notes = board.notes.iter().filter(|(number, to, _)| *number > seen.note && *to == device);
+        if let Some(watcher) = board.maps.sockets.get(&self.socket) {
+            // The state names the scene a list is of.
+            for (version, slot) in [
+                (&mut self.map_version, &board.maps.state),
+                (&mut self.list_version, &watcher.list),
+                (&mut self.player_version, &watcher.player),
+                (&mut self.result_version, &watcher.result),
+            ] {
+                if *version != slot.version {
+                    *version = slot.version;
+                    out.extend(slot.json.clone());
+                }
+            }
+        }
+        let notes = board.notes.iter().filter(|(number, to, _)| *number > self.note && *to == self.device);
         out.extend(notes.map(|(_, _, json)| json.clone()));
-        seen.note = board.noted;
+        self.note = board.noted;
         Some(out)
     }
 }
@@ -246,19 +335,19 @@ mod tests {
         let (server, views, _) = link();
         let run = |game| View::Run { state: RunState::Idle, game: Some(game), since: None, why: None };
         views.note(7, "before");
-        let (_wake, mut seen) = server.feed().watch();
+        let (_wake, mut seen) = server.feed().watch(7);
         views.publish(&run(1));
         views.publish(&View::Trainer { sheet: 1, game: None, trainer: Sheet::None });
         views.publish(&run(2));
         views.note(7, "refused");
         views.note(8, "other");
-        let sent = server.feed().since(7, &mut seen).unwrap();
+        let sent = seen.pending().unwrap();
         assert_eq!(sent.len(), 4);
         assert!(sent[0].contains(r#""type":"hello""#) && sent[1].contains(r#""type":"trainer""#));
         assert!(sent[2].contains(r#""game":2"#) && sent[3].contains("refused"));
-        assert!(server.feed().since(7, &mut seen).unwrap().is_empty());
+        assert!(seen.pending().unwrap().is_empty());
         views.close(7);
-        assert!(server.feed().since(7, &mut seen).is_none());
+        assert!(seen.pending().is_none());
     }
 
     #[test]
@@ -280,12 +369,12 @@ mod tests {
     #[test]
     fn a_wake_waits_once_however_many_changes() {
         let (server, views, _) = link();
-        let (mut wake, _) = server.feed().watch();
+        let (mut wake, _) = server.feed().watch(7);
         views.publish(&View::Library { games: Vec::new() });
         views.publish(&View::Library { games: Vec::new() });
         assert!(wake.try_recv().is_ok() && wake.try_recv().is_err());
         drop(wake);
-        drop(server.feed().watch());
+        drop(server.feed().watch(7));
         assert_eq!(lock(&server.feed.0).wakes.len(), 1);
         views.publish(&View::Library { games: Vec::new() });
         assert!(lock(&server.feed.0).wakes.is_empty());
@@ -294,11 +383,11 @@ mod tests {
     #[test]
     fn theme_and_locale_are_delivered_right_after_hello_on_connect() {
         let (server, views, _) = link();
-        let (_wake, mut seen) = server.feed().watch();
+        let (_wake, mut seen) = server.feed().watch(7);
         views.publish(&View::Library { games: Vec::new() });
         views.publish(&View::Locale { tag: "ja".into(), layers: Vec::new(), script: PanelScript::Ja });
-        views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into())] });
-        let sent = server.feed().since(1, &mut seen).unwrap();
+        views.publish(&View::Theme { fonts: Vec::new(), vars: vec![("--unit".into(), "4px".into())] });
+        let sent = seen.pending().unwrap();
         let kinds: Vec<_> = sent.iter().map(|json| serde_json::from_str::<serde_json::Value>(json).unwrap()["type"].clone()).collect();
         assert_eq!(kinds, ["hello", "theme", "locale", "library"]);
     }
@@ -308,18 +397,18 @@ mod tests {
         let (server, views, _) = link();
         assert!(server.feed().style().is_none());
         let font = ("--font".into(), r#""A&B", sans-serif"#.into());
-        views.publish(&View::Theme { vars: vec![("--unit".into(), "4px".into()), font] });
+        views.publish(&View::Theme { fonts: Vec::new(), vars: vec![("--unit".into(), "4px".into()), font] });
         assert_eq!(server.feed().style().as_deref(), Some("--unit:4px;--font:&quot;A&amp;B&quot;, sans-serif;"));
     }
 
     #[test]
     fn an_oversized_locale_layer_is_dropped_to_keep_frame_under_32_kb() {
         let (server, views, _) = link();
-        let (_wake, mut seen) = server.feed().watch();
+        let (_wake, mut seen) = server.feed().watch(7);
         let small = "panel-brand = Custom\n".to_owned();
         let huge = format!("panel-big = {}", "x".repeat(LOCALE_LIMIT));
         views.publish(&View::Locale { tag: "fr".into(), layers: vec![huge, small.clone()], script: PanelScript::Default });
-        let sent = server.feed().since(1, &mut seen).unwrap();
+        let sent = seen.pending().unwrap();
         let [_hello, locale] = &sent[..] else { panic!("{} views", sent.len()) };
         assert!(locale.len() < LOCALE_LIMIT);
         let parsed: serde_json::Value = serde_json::from_str(locale).unwrap();

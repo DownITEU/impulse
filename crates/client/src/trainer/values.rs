@@ -195,7 +195,7 @@ pub(super) fn step(cheat: &Cheat, value: f64, slot: usize) -> Option<Step> {
             };
             args.option_value(at)?
         }
-        Kind::Readout | Kind::Unknown => return None,
+        Kind::Readout | Kind::Text | Kind::Unknown => return None,
     };
     (next != value || cheat.args.once).then_some(Step::Set(next))
 }

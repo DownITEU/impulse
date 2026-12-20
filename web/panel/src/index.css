@@ -1,4 +1,5 @@
 /* Tailwind, then the kit: its tokens, roles and looks. Everything the page paints comes from the theme view. */
 @import "tailwindcss";
 @import "@tweak/ui/styles.css";
-@import "./fonts/fonts.css";
+@source not "../demo";
+@source not "./map/**/*.ts";

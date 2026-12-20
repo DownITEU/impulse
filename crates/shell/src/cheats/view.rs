@@ -151,7 +151,6 @@ impl CheatList {
             .px(px(view.inset()))
             .gap(px(view.gap()))
             .py(tk.u(1.))
-            .when(view.layout == ModLayout::Table, |bar| bar.bg(tk.color.sunken))
             .text_color(tk.color.text_3)
             .child(text(Text::Meta, count, cx).flex_none())
             .child(div().flex_1().min_w_0().children(path.map(|path| clipped("mod-path", Text::Meta, path))))

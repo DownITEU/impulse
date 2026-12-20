@@ -24,4 +24,8 @@ export function paintBars(color: string): void {
 }
 
 // The app's Back closes the top layer first; `false` lets the app go back itself.
-if (shell) (window as { impulseBack?: () => boolean }).impulseBack = dismissTop;
+let back: (() => boolean) | null = null;
+export function setBackHandler(handler: typeof back) {
+    back = handler;
+}
+if (shell) (window as { impulseBack?: () => boolean }).impulseBack = () => back?.() || dismissTop();

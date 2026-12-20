@@ -19,7 +19,7 @@ impl Board {
     /// The pin wears `icon`; `None`, its group's.
     pub fn set_icon(&mut self, target: &Target, icon: Option<IconRef>, cx: &mut Context<Self>) {
         let Some(id) = target.id().filter(|_| self.holds(target)) else { return };
-        self.saved_mut().edit_pin(&id, PinEdit::Icon(icon));
+        self.content_mut(cx).edit_pin(&id, PinEdit::Icon(icon));
         self.recount();
         self.save(cx);
         cx.notify();
@@ -62,7 +62,8 @@ impl Board {
     /// My icons' pictures, for a copy just shown or a state another board changed.
     pub(super) fn want_icons(&self, cx: &mut Context<Self>) {
         let Some((icons, _)) = &self.icons else { return };
-        let (dir, names) = (self.paths.map_media(), self.saved.icons().map(|icon| icon.media.clone()).collect::<Vec<_>>());
+        let saved = self.saved.clone().effective();
+        let (dir, names) = (self.paths.map_media(), saved.icons().map(|icon| icon.media.clone()).collect::<Vec<_>>());
         icons.update(cx, |icons, cx| icons.want(&dir, names, cx));
     }
 }

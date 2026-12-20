@@ -1,6 +1,6 @@
 use std::{f64::consts::PI, rc::Rc, time::Duration};
 
-use client::map::state::pack_of;
+use client::map::{geometry::inside, state::pack_of};
 use gpui_kit::{
     App, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, Stateful, Task, Window, prelude::*,
     px,
@@ -74,6 +74,7 @@ impl Stage {
     /// The player is no longer followed, nor a pin brought.
     fn hand_pan(&mut self, by: Pixel) {
         self.follow = false;
+        self.shown.hovered_region = None;
         self.end_bring(None);
         if let Some(camera) = &mut self.camera {
             camera.pan(by);
@@ -114,7 +115,8 @@ impl Stage {
 
     fn pressed(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
-        (self.shown.target, self.menu) = (None, Menu::Closed);
+        self.shown.target = None;
+        self.set_menu(Menu::Closed, window, cx);
         let pixel = self.pixel(event.position);
         // Even right after a click on it: Alt on a user's pin moves it.
         let moving = self.camera.filter(|_| event.modifiers.alt).and_then(|camera| {
@@ -137,7 +139,8 @@ impl Stage {
     /// The middle button turns the map as Ctrl with the left does.
     fn pressed_middle(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
-        (self.shown.target, self.menu) = (None, Menu::Closed);
+        self.shown.target = None;
+        self.set_menu(Menu::Closed, window, cx);
         self.drag = Some(Drag { button: MouseButton::Middle, last: event.position, moved: false, grip: Grip::Turn });
         cx.notify();
     }
@@ -154,7 +157,13 @@ impl Stage {
             Some(_) => {}
             None => {
                 self.set_menu(Menu::Closed, window, cx);
-                self.shown.target = Some(camera.to_plane(pixel, self.size()));
+                let at = camera.to_plane(pixel, self.size());
+                let region = self
+                    .region_at(&map, camera, at, cx)
+                    .map(|i| &map.regions[i])
+                    .filter(|region| !region.name.is_empty())
+                    .map(|region| Rc::from(region.id.as_str()));
+                self.shown.target = Some(super::spot::Target { at, region });
             }
         }
     }
@@ -197,13 +206,8 @@ impl Stage {
             self.shown.hovered_mark = mark.clone();
             cx.notify();
         }
-        let saved = self.board.read(cx).saved.clone();
-        let view = saved.view();
-        let region = if over && hit.is_none() && mark.is_none() && view.look.regions {
-            let at = camera.to_plane(pixel, self.size());
-            map.regions
-                .iter()
-                .position(|region| !view.filters.hidden_regions.contains(&region.id) && region.outlines.iter().any(|ring| inside(at, ring)))
+        let region = if over && hit.is_none() && mark.is_none() {
+            self.region_at(&map, camera, camera.to_plane(pixel, self.size()), cx)
         } else {
             None
         };
@@ -218,7 +222,7 @@ impl Stage {
 
     /// The chip shows once the cursor rests on a pin, so passing over pins does not flash it.
     pub(super) fn hover(&mut self, pin: Option<usize>, cx: &mut Context<Self>) {
-        (self.shown.hovered, self.shown.chip) = (pin, None);
+        (self.shown.hovered, self.shown.chip, self.shown.hovered_region) = (pin, None, None);
         self._chip = match pin {
             Some(pin) => cx.spawn(async move |stage, cx| {
                 cx.background_executor().timer(CHIP_DELAY).await;
@@ -294,6 +298,14 @@ impl Stage {
         f64::from(by / self.bounds.size.width.max(px(1.))) * DRAG_TURN
     }
 
+    fn region_at(&self, map: &Map, camera: Camera, at: Point, cx: &App) -> Option<usize> {
+        let view = self.board.read(cx).saved.view();
+        super::paint::visible_regions(&map.regions, view, camera.zoom(self.tile)).find_map(|(index, region)| {
+            let bounds = self.shown.regions.get(index)?;
+            region.outlines.iter().zip(bounds).any(|(ring, &bounds)| inside(at, ring, bounds)).then_some(index)
+        })
+    }
+
     /// The topmost marker under `pixel`: as drawn, the selected pin on top, then the hovered one, at their look's size.
     fn hit(&mut self, map: &Map, camera: &Camera, pixel: Pixel, cx: &App) -> Option<pins::Marker> {
         let markers = self.markers(map, camera, cx);
@@ -324,29 +336,4 @@ impl Stage {
 
 fn lines(event: &ScrollEvent) -> f64 {
     (event.delta.pixel_delta(px(20.)).y / px(20.)).into()
-}
-
-/// Even-odd ray casting.
-fn inside(at: Point, outline: &[Point]) -> bool {
-    let mut inside = false;
-    for (index, a) in outline.iter().enumerate() {
-        let b = outline[(index + 1) % outline.len()];
-        if (a.y > at.y) != (b.y > at.y) && at.x < a.x + (at.y - a.y) * (b.x - a.x) / (b.y - a.y) {
-            inside = !inside;
-        }
-    }
-    inside
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_point_is_inside_a_region_or_not() {
-        let square = [Point { x: 0., y: 0. }, Point { x: 1., y: 0. }, Point { x: 1., y: 1. }, Point { x: 0., y: 1. }];
-        assert!(inside(Point { x: 0.5, y: 0.5 }, &square));
-        assert!(!inside(Point { x: 1.5, y: 0.5 }, &square));
-        assert!(!inside(Point { x: 0.5, y: 0.5 }, &[]));
-    }
 }

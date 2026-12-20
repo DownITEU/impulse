@@ -20,7 +20,10 @@ use crate::{
     cheat_engine::CheatEngine,
     index::{Entry, Index},
     sheet,
-    texts::{ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, ENGINE_TAG, KIND, KIND_ABOUT, KIND_OFF, LUA_ABOUT, NAME, app_text, text},
+    texts::{
+        ENGINE, ENGINE_ABOUT, ENGINE_HINT, ENGINE_NEEDS, ENGINE_TAG, KIND, KIND_ABOUT, KIND_OFF, LUA_ABOUT, LUA_ABOUT_START, NAME,
+        app_text, text,
+    },
 };
 
 pub struct Tables {
@@ -145,14 +148,16 @@ impl model::Folders for Tables {
 fn imported(entry: &Entry) -> Imported {
     let id = Ref::new(&crate::source(), &entry.id);
     let offer = Offer { id, engine: crate::engine(), cheats: entry.cheats, builds: None, revision: Some(entry.offered()) };
-    let code = (!entry.lua.is_empty()).then(|| Code {
+    let code = entry.has_lua().then(|| Code {
         cheats: entry.lua.clone(),
         trust: match entry.trusted {
             None => Trust::Unasked,
             Some(true) => Trust::Trusted,
             Some(false) => Trust::KeptOff,
         },
-        about: text(LUA_ABOUT).arg("count", entry.lua.len() as f64).arg("name", entry.name.clone()),
+        about: text(if entry.script { LUA_ABOUT_START } else { LUA_ABOUT })
+            .arg("count", entry.lua.len() as f64)
+            .arg("name", entry.name.clone()),
     });
     Imported { offer, name: entry.name.clone(), file: entry.file.clone(), imported: entry.imported, code }
 }

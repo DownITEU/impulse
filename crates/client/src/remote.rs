@@ -11,6 +11,8 @@ use sha2::{Digest, Sha256};
 
 use crate::storage::{hex, random_hex};
 
+mod layers;
+
 pub const CODE_LIFE: Duration = Duration::from_secs(5 * 60);
 /// What Impulse's Android app adds to its WebView's User-Agent, and the client it is named by.
 const APP: &str = "ImpulseApp";
@@ -73,6 +75,8 @@ pub struct Device {
     pub client: String,
     // SHA-256 of its token, hex.
     hash: String,
+    #[serde(default, flatten, deserialize_with = "layers::read")]
+    choices: layers::Choices,
 }
 
 impl Device {
@@ -105,7 +109,13 @@ impl Devices {
         let id = self.next.max(self.list.iter().map(|device| device.id.saturating_add(1)).max().unwrap_or(0));
         self.next = id.saturating_add(1);
         let token = random_hex::<32>();
-        self.list.push(Device { id, name: name(user_agent), client: client(user_agent).to_owned(), hash: hash(&token) });
+        self.list.push(Device {
+            id,
+            name: name(user_agent),
+            client: client(user_agent).to_owned(),
+            hash: hash(&token),
+            choices: layers::Choices::default(),
+        });
         token
     }
 

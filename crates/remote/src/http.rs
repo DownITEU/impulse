@@ -7,21 +7,22 @@ use async_net::TcpStream;
 use client::api::{Ask, ServerSide};
 use futures::{AsyncReadExt, AsyncWriteExt, channel::oneshot};
 use http::StatusCode;
-use rust_embed::Embed;
 
 use crate::{socket, within};
+
+mod encoding;
+mod map;
+mod panel;
 
 const HEAD: usize = 8 * 1024;
 const BODY: usize = 256;
 const COOKIE: &str = "impulse";
 
-#[derive(Embed)]
-#[folder = "../../web/panel/dist"]
-#[allow_missing = true]
-struct Panel;
-
 #[derive(Default)]
 struct Request {
+    encoding: encoding::Encoding,
+    /// `X-Map-Gzip: 1`: the map reader checks the decoded length of a gzip scene page.
+    packed: bool,
     method: String,
     path: String,
     host: Option<String>,
@@ -40,8 +41,8 @@ pub async fn connection(mut stream: TcpStream, address: SocketAddr, side: &Serve
     let ours = request.origin.as_deref() == Some(origin.as_str());
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/ws") if ours => match device(&request, side).await {
-            Some(device) => socket::serve(stream, read, device, side).await,
-            None => refuse(&mut stream, StatusCode::UNAUTHORIZED).await,
+            Ok(device) => socket::serve(stream, read, device, side).await,
+            Err(status) => refuse(&mut stream, status).await,
         },
         ("POST", "/pair") if ours && request.length.is_some_and(|length| length <= BODY) => {
             let end = at + request.length.unwrap_or_default();
@@ -49,10 +50,19 @@ pub async fn connection(mut stream: TcpStream, address: SocketAddr, side: &Serve
             pair(&mut stream, String::from_utf8_lossy(&read[at..]).trim(), &request.user_agent, side).await;
         }
         ("GET", "/ws") | ("POST", "/pair") => refuse(&mut stream, StatusCode::FORBIDDEN).await,
+        ("GET", path) if path.trim_start_matches('/').starts_with("api/") => {
+            if request.origin.is_some() && !ours {
+                return refuse(&mut stream, StatusCode::FORBIDDEN).await;
+            }
+            if let Some(id) = path.strip_prefix("/api/fonts/") {
+                return font(&mut stream, &request, side, id).await;
+            }
+            map::serve(&mut stream, &request, side).await;
+        }
         ("GET", path) if path.starts_with("/art/") => {
             let game = path["/art/".len()..].parse().ok();
             let cover = match (device(&request, side).await, game) {
-                (Some(_), Some(game)) => ask(side, |reply| Ask::Art { game, reply }).await.flatten(),
+                (Ok(_), Some(game)) => ask(side, |reply| Ask::Art { game, reply }).await.flatten(),
                 _ => None,
             };
             match cover {
@@ -60,15 +70,31 @@ pub async fn connection(mut stream: TcpStream, address: SocketAddr, side: &Serve
                 None => refuse(&mut stream, StatusCode::NOT_FOUND).await,
             }
         }
-        ("GET", path) => file(&mut stream, path, &request, side).await,
+        ("GET", _) => panel::serve(&mut stream, &request, side).await,
         _ => refuse(&mut stream, StatusCode::NOT_FOUND).await,
     }
 }
 
+async fn font(stream: &mut TcpStream, request: &Request, side: &ServerSide, handle: &str) {
+    let Ok(id) = handle.parse::<u32>() else { return refuse(stream, StatusCode::NOT_FOUND).await };
+    if id.to_string() != handle {
+        return refuse(stream, StatusCode::NOT_FOUND).await;
+    }
+    let device = match device(request, side).await {
+        Ok(device) => device,
+        Err(status) => return refuse(stream, status).await,
+    };
+    let Some(bytes) = ask(side, |reply| Ask::Font { device, id, reply }).await.flatten() else {
+        return refuse(stream, StatusCode::NOT_FOUND).await;
+    };
+    let kind = if bytes.starts_with(b"OTTO") { "font/otf" } else { "font/ttf" };
+    answer(stream, StatusCode::OK, kind, &bytes, "").await;
+}
+
 /// The device whose cookie the request carries; the app decides.
-async fn device(request: &Request, side: &ServerSide) -> Option<u32> {
-    let token = request.token.clone()?;
-    ask(side, |reply| Ask::Device { token, reply }).await.flatten()
+async fn device(request: &Request, side: &ServerSide) -> Result<u32, StatusCode> {
+    let token = request.token.clone().ok_or(StatusCode::UNAUTHORIZED)?;
+    ask(side, |reply| Ask::Device { token, reply }).await.ok_or(StatusCode::SERVICE_UNAVAILABLE)?.ok_or(StatusCode::UNAUTHORIZED)
 }
 
 async fn pair(stream: &mut TcpStream, code: &str, user_agent: &str, side: &ServerSide) {
@@ -95,59 +121,6 @@ async fn ask<T>(side: &ServerSide, make: impl FnOnce(oneshot::Sender<T>) -> Ask)
 }
 
 const CACHE_NONE: &str = "no-store";
-const CACHE_ASSET: &str = "public, max-age=31536000, immutable";
-
-async fn file(stream: &mut TcpStream, path: &str, request: &Request, side: &ServerSide) {
-    let name = match path.split('?').next().unwrap_or_default().trim_start_matches('/') {
-        "" => "index.html",
-        name => name,
-    };
-    match Panel::get(name) {
-        Some(file) => {
-            let themed = match name == "index.html" {
-                true => themed(request, side, &file.data).await,
-                false => None,
-            };
-            let body = themed.as_deref().unwrap_or(&file.data);
-            answer_cached(stream, StatusCode::OK, kind(name), body, cache_of(name), "").await
-        }
-        None if name == "index.html" => {
-            let text = b"The panel is not built: scripts\\panel.ps1";
-            answer(stream, StatusCode::SERVICE_UNAVAILABLE, "text/plain", text, "").await;
-        }
-        None => refuse(stream, StatusCode::NOT_FOUND).await,
-    }
-}
-
-/// A paired device's page opens in the app's theme: else the kit's shows until the socket brings it.
-async fn themed(request: &Request, side: &ServerSide, page: &[u8]) -> Option<Vec<u8>> {
-    device(request, side).await?;
-    styled(page, &side.feed().style()?)
-}
-
-fn styled(page: &[u8], style: &str) -> Option<Vec<u8>> {
-    let at = page.windows(5).position(|tag| tag == b"<html")? + 5;
-    Some([&page[..at], format!(r#" style="{style}""#).as_bytes(), &page[at..]].concat())
-}
-
-/// Content-hashed Vite bundles under `assets/` are immutable; `index.html` and everything else stay uncached.
-fn cache_of(name: &str) -> &'static str {
-    if name.starts_with("assets/") { CACHE_ASSET } else { CACHE_NONE }
-}
-
-fn kind(name: &str) -> &'static str {
-    match name.rsplit('.').next().unwrap_or_default() {
-        "html" => "text/html; charset=utf-8",
-        "js" => "text/javascript",
-        "css" => "text/css",
-        "svg" => "image/svg+xml",
-        "ico" => "image/x-icon",
-        "png" => "image/png",
-        "woff2" => "font/woff2",
-        "json" | "webmanifest" => "application/json",
-        _ => "application/octet-stream",
-    }
-}
 
 fn image(bytes: &[u8]) -> &'static str {
     match bytes {
@@ -188,6 +161,8 @@ fn request(parsed: &httparse::Request) -> Option<Request> {
             "content-length" if request.length.is_none() => request.length = Some(value.trim().parse().ok()?),
             // Twice is ambiguous; a chunked body is never ours.
             "host" | "origin" | "content-length" | "transfer-encoding" => return None,
+            "accept-encoding" => request.encoding.accept(&value),
+            "x-map-gzip" => request.packed = value.trim() == "1",
             "user-agent" => request.user_agent = value,
             "cookie" => {
                 if let Some(ours) = value.split(';').find_map(|cookie| cookie.trim().strip_prefix(COOKIE)?.strip_prefix('=')) {
@@ -245,18 +220,5 @@ mod tests {
         assert!(matches!(parsed.parse(raw), Ok(httparse::Status::Complete(_))));
         let req = request(&parsed).unwrap();
         assert_eq!(req.token.as_deref(), Some("abc123"));
-    }
-
-    #[test]
-    fn the_style_goes_on_the_root() {
-        let page = styled(b"<!doctype html><html lang=\"en\"><head>", "--unit:4px;").unwrap();
-        assert_eq!(page, b"<!doctype html><html style=\"--unit:4px;\" lang=\"en\"><head>");
-    }
-
-    #[test]
-    fn only_hashed_assets_are_cached() {
-        assert_eq!(cache_of("assets/index-abc123.js"), CACHE_ASSET);
-        assert_eq!(cache_of("index.html"), CACHE_NONE);
-        assert_eq!(cache_of("favicon.svg"), CACHE_NONE);
     }
 }

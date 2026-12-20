@@ -22,7 +22,7 @@ use url::{Host, Url};
 mod guarded;
 mod proxy;
 
-pub use guarded::{Refused, guarded};
+pub use guarded::{Refused, guarded, guarded_chunks};
 pub use proxy::{Proxied, set_proxy};
 
 // Public CDNs send no CORS headers, so the null-origin bridge cannot read them.
@@ -200,7 +200,7 @@ pub fn save(url: &str, limit: u64, out: &mut impl Write, mut progress: impl FnMu
     let host = parse(url).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default();
     let mut stream = open(url).context(offline())?;
     if stream.status != 200 {
-        return Err(anyhow!("{host} answered {}", stream.status).context(offline()));
+        return Err(anyhow!("{host} answered {}", stream.status).context(Failure::new(FailureKind::Server)));
     }
     ensure!(stream.len.is_none_or(|len| len <= limit), "the download is larger than {limit} bytes");
     let mut block = vec![0; 1 << 20];

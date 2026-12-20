@@ -1,7 +1,6 @@
 use std::task::Poll;
 
 use futures::{channel::mpsc::channel, executor::block_on};
-use model::{Failure, FailureKind};
 
 use super::{
     super::{
@@ -256,32 +255,7 @@ async fn an_axis_the_trainer_never_sends_is_nan() {
     assert!(z.is_nan());
 }
 
-#[tokio::test]
-async fn teleport_sets_the_axes_then_asks_the_trainer_to_move() {
-    let (session, mut fake, _events) = started().await;
-    let service = async {
-        let mut sent = Vec::new();
-        for _ in 0..3 {
-            sent.push(fake.take_value(&[], 0).await);
-        }
-        sent.push(fake.take_value(&[("wm_coord_set", 1.)], 1).await);
-        sent
-    };
-    let (moved, sent) = tokio::join!(session.teleport([7., 8., 9.]), service);
-    moved.unwrap();
-    let sent: Vec<_> = sent.iter().map(|(name, value)| (name.as_str(), *value)).collect();
-    assert_eq!(sent, [("wm_coord_x", 7.), ("wm_coord_y", 8.), ("wm_coord_z", 9.), ("wm_coord_set", -1.)]);
-    // A refused axis ends it before the trainer is asked to move and marks Refused.
-    let service = async {
-        for verdict in [0, 2, 0] {
-            fake.take_value(&[], verdict).await;
-        }
-    };
-    let (moved, ()) = tokio::join!(session.teleport([7., 8., 9.]), service);
-    let failure = Failure::from(moved.unwrap_err());
-    assert_eq!(failure.kind, FailureKind::Refused);
-    assert!(failure.detail.contains("refused"));
-}
+mod teleport;
 
 #[tokio::test]
 async fn distinct_non_location_wm_values_do_not_grow_the_cache() {

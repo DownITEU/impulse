@@ -40,8 +40,12 @@ impl Maps {
     /// Pictures, clips or icons came from another PC: what was drawn without them loads again.
     pub fn files_came(&mut self, cx: &mut Context<Self>) {
         self.pictures.update(cx, |pictures, cx| pictures.arrived(cx));
-        for board in [self.board.clone(), self.live_map.read(cx).board.clone()] {
-            board.update(cx, |board, cx| board.files_came(cx));
+        let live = self.live_map.read(cx).board.clone();
+        let shared = self.board.read(cx).map.ready().zip(live.read(cx).map.ready()).is_some_and(|(a, b)| std::rc::Rc::ptr_eq(a, b));
+        self.board.update(cx, |board, cx| board.files_came(cx));
+        if !shared {
+            live.update(cx, |board, cx| board.files_came(cx));
         }
+        cx.emit(crate::map::MapChange::Files);
     }
 }

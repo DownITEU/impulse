@@ -19,11 +19,11 @@ const props = defineProps<{
     online: boolean;
     live: boolean;
     folds: Record<string, boolean>;
-    drafts: ReadonlyMap<number, number>;
+    drafts: ReadonlyMap<number, number | string>;
 }>();
 const emit = defineEmits<{
     fold: [key: string, open: boolean];
-    stage: [cheat: number, value: number | null | undefined];
+    stage: [cheat: number, value: number | string | null | undefined];
 }>();
 const t = useT();
 const items = computed(() => displayed(props.column, props.folds, !!props.query));

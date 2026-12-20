@@ -97,6 +97,8 @@ pub enum Kind {
     Button,
     Selection,
     Readout,
+    /// Typed text, or hex bytes (`Args::bytes`), sent once.
+    Text,
     Unknown,
 }
 
@@ -106,7 +108,7 @@ impl Kind {
         match self {
             Self::Toggle | Self::Button => 1,
             Self::Number | Self::Slider | Self::Selection => 2,
-            Self::Readout | Self::Unknown => 0,
+            Self::Readout | Self::Text | Self::Unknown => 0,
         }
     }
 }
@@ -135,6 +137,10 @@ pub struct Args {
     pub once: bool,
     /// The source never lets its value come back at the next run, even when the user keeps mods.
     pub unkept: bool,
+    /// The most a text holds: characters, or bytes when `bytes`.
+    pub size: Option<u32>,
+    /// A text of hex bytes, `??` for one left as it is.
+    pub bytes: bool,
 }
 
 impl Args {

@@ -223,10 +223,21 @@ pub(super) fn game(id: GameId, entry: Option<model::Game>, install: Option<Found
     let local = install.as_ref().map(|found| &found.install);
     let app = local.and_then(|install| install.origin.store_id()).and_then(StoreId::steam_app).or(title_app);
     let facts = facts::of(app, entry.as_ref(), local, art_cache);
+    let mut search = facts.name.to_lowercase();
+    // A launcher may name a specific edition. A collection's label belongs to the bundle, not each member.
+    if entry.is_some()
+        && id.collection().is_none()
+        && let Some(label) = local.and_then(|install| install.label.as_deref())
+        && !label.trim().is_empty()
+        && !label.eq_ignore_ascii_case(&facts.name)
+    {
+        search.push('\n');
+        search.push_str(&label.to_lowercase());
+    }
     let mut game = Game {
         id,
         name: facts.name.to_uppercase().into(),
-        search: facts.name.to_lowercase(),
+        search,
         store: None,
         support: Support::NoTrainer,
         mods: 0,

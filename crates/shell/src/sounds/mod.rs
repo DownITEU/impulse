@@ -120,7 +120,7 @@ impl Cues {
             Kind::Number => Cue::Number,
             Kind::Button => Cue::Button,
             Kind::Selection => Cue::Selection,
-            Kind::Unknown | Kind::Readout => return,
+            Kind::Text | Kind::Unknown | Kind::Readout => return,
         };
         if self.settings.read(cx).prefs().cues.plays(cue) {
             self.play(cue, cx);

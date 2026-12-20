@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 pub use windows_registry::{CLASSES_ROOT, CURRENT_USER, Key, LOCAL_MACHINE};
 
 pub const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
@@ -32,6 +34,19 @@ pub fn value(root: &Key, path: &str, name: &str, view: View) -> Option<String> {
 /// Reads `name` under `(root, path)` from the 64-bit view first, then the 32-bit view.
 pub fn value_any(root: &Key, path: &str, name: &str) -> Option<String> {
     value(root, path, name, View::Wow64).or_else(|| value(root, path, name, View::Wow32))
+}
+
+/// One uninstall pass for Steam's library hints and EA's installer markers.
+pub fn install_locations() -> Vec<(String, PathBuf)> {
+    [View::Wow64, View::Wow32]
+        .into_iter()
+        .flat_map(|view| children(LOCAL_MACHINE, UNINSTALL, view))
+        .filter_map(|(name, entry)| {
+            let location = string(&entry, INSTALL_LOCATION)?;
+            let dir = PathBuf::from(location.trim().trim_matches('"'));
+            dir.is_absolute().then_some((name, dir))
+        })
+        .collect()
 }
 
 /// Subkeys of `(root, path)` opened read-only in `view`; empty if opening or enumeration fails.

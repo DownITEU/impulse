@@ -43,7 +43,7 @@ use crate::{
     },
 };
 
-/// The open mark's name and note fields; edits go straight into the mark.
+/// Commit on blur or before the board switches maps.
 pub(super) fn inputs(window: &mut Window, cx: &mut Context<Card>) -> (Entity<InputState>, Entity<TextareaState>, Subscription) {
     let (name, named) = input(key::MAP_NAME_FIELD, window, cx);
     let note = cx.new(|cx| {
@@ -61,9 +61,9 @@ fn edits<T: EventEmitter<InputEvent>>(input: &Entity<T>, text: fn(&T) -> String,
     cx.subscribe(input, move |card, input, event: &InputEvent, cx| match event {
         InputEvent::Change => {
             let text = text(input.read(cx));
-            card.board.update(cx, |board, cx| board.edit_mark(edit(text), cx));
+            card.board.update(cx, |board, _| board.draft_text(edit(text)));
         }
-        InputEvent::Blur => card.board.update(cx, |board, cx| board.save(cx)),
+        InputEvent::Blur => card.board.update(cx, Board::finish_text),
         _ => {}
     })
     .detach();
@@ -93,6 +93,7 @@ fn shown_position(board: &Board, target: &Target) -> Option<[f64; 3]> {
 impl Card {
     /// What was typed for the mark shown before goes to it first: its card may close before its field blurs.
     pub(super) fn fill_mark(&mut self, board: &Entity<Board>, window: &mut Window, cx: &mut Context<Self>) {
+        board.update(cx, Board::finish_text);
         self.place_mark(window, cx);
         self.axes_for = board.read(cx).mark_target();
         self.refill_mark(window, cx);
@@ -221,12 +222,7 @@ impl Card {
         let tk = tokens(cx);
         let (group, color) = (board.layers.group_of(mark), board.layers.color_of(mark));
         // One in a group takes its color.
-        let recolor = |card: &mut Self, hex, cx: &mut Context<Self>| {
-            card.board.update(cx, |board, cx| {
-                board.edit_mark(PinEdit::Color(hex), cx);
-                board.save(cx);
-            })
-        };
+        let recolor = |card: &mut Self, hex, cx: &mut Context<Self>| card.board.update(cx, |board, cx| board.recolor_mark(hex, cx));
         let swatches = h_flex().gap(tk.u(2.)).children(swatches("mark-color", Some(color), recolor, cx));
         // A picture or files pasted into either field go to the mark.
         let (paste_name, paste_note) = (paste_into(self.board.clone()), paste_into(self.board.clone()));

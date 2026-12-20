@@ -1,7 +1,11 @@
-use std::{env, fs, path::PathBuf};
+use std::{
+    collections::HashSet,
+    env, fs,
+    path::{Path, PathBuf},
+};
 
-use model::{AppKind, Install, StoreId};
-use serde::Deserialize;
+use model::{AppKind, Install, StoreId, normalize_folder};
+use serde_json::Value;
 
 use super::{
     found, inside,
@@ -9,65 +13,122 @@ use super::{
     ubisoft,
 };
 
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct Item {
-    install_location: String,
-    catalog_namespace: String,
-    catalog_item_id: String,
-    app_name: String,
-    #[serde(default)]
-    display_name: String,
-    app_categories: Vec<String>,
-    #[serde(rename = "bIsIncompleteInstall", default)]
-    incomplete: bool,
-    #[serde(default)]
-    launch_executable: String,
-    #[serde(default)]
-    launch_command: String,
-}
-
 pub fn apps() -> Vec<Install> {
-    let Some(entries) = manifests_dir() else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("item")))
-        .filter_map(|e| serde_json::from_slice::<Item>(&fs::read(e.path()).ok()?).ok())
-        .filter(|item| !item.incomplete)
-        .filter_map(|item| {
-            let redirected = redirect(&item);
-            // The Ubisoft folder it points at holds no Epic start executable.
-            let exe = if redirected.is_some() { None } else { inside(&item.launch_executable) };
-            let location = redirected.unwrap_or_else(|| item.install_location.clone().into());
-            let game = item.app_categories.iter().any(|c| c == "games");
-            // The catalog lists both the full id and the bare app name.
-            let full = format!("epic:{}:{}:{}", item.catalog_namespace, item.catalog_item_id, item.app_name);
-            Some(Install {
-                aliases: StoreId::parse(&format!("epic:{}", item.app_name)).into_iter().collect(),
-                label: Some(item.display_name).filter(|name| !name.is_empty()),
-                kind: if game { AppKind::Game } else { AppKind::Extra },
-                exe,
-                ..found(&full, location)?
-            })
-        })
-        .collect()
+    let registered = |view| value(LOCAL_MACHINE, r"SOFTWARE\Epic Games\EpicGamesLauncher", "AppDataPath", view).map(PathBuf::from);
+    let data = env::var_os("ProgramData").map(PathBuf::from);
+    let default = data.as_ref().map(|dir| dir.join(r"Epic\EpicGamesLauncher\Data"));
+    let dirs = [registered(View::Wow32), registered(View::Wow64), default].into_iter().flatten();
+    let installed = data.map(|dir| dir.join(r"Epic\UnrealEngineLauncher\LauncherInstalled.dat"));
+    read(dirs, installed.as_deref(), ubisoft::location)
 }
 
-fn manifests_dir() -> Option<fs::ReadDir> {
-    let registered = value(LOCAL_MACHINE, r"SOFTWARE\Epic Games\EpicGamesLauncher", "AppDataPath", View::Wow32).map(PathBuf::from);
-    let default = env::var_os("ProgramData").map(|p| PathBuf::from(p).join(r"Epic\EpicGamesLauncher\Data"));
-    [registered, default].into_iter().flatten().find_map(|dir| fs::read_dir(dir.join("Manifests")).ok())
+fn read(dirs: impl IntoIterator<Item = PathBuf>, installed: Option<&Path>, uplay: impl Fn(&str) -> Option<PathBuf>) -> Vec<Install> {
+    let mut seen = HashSet::new();
+    let mut covered = HashSet::new();
+    let mut claimed = HashSet::new();
+    let mut installs = Vec::new();
+    for dir in dirs.into_iter().filter(|dir| dir.is_absolute() && seen.insert(normalize_folder(dir))) {
+        let dir = dir.join("Manifests");
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        let mut files: Vec<_> =
+            entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("item"))).collect();
+        files.sort();
+        let before = installs.len();
+        for path in &files {
+            let Some(item) = json(path) else { continue };
+            let location = Path::new(text(&item, "InstallLocation"));
+            // A rejected DLC can share the missing base game's folder.
+            if let Some(install) = manifest(&item, location, &uplay) {
+                covered.insert(normalize_folder(location));
+                covered.insert(normalize_folder(&install.location));
+                installs.push(install);
+            } else {
+                claimed.insert((normalize_folder(location), text(&item, "AppName").to_ascii_lowercase()));
+            }
+        }
+        log::debug!("epic: {} installs of {} manifests in {}", installs.len() - before, files.len(), dir.display());
+    }
+    // Prefer the copy that identifies the game and its full ID, then the one with a start icon.
+    installs.sort_by_key(|i| (i.kind != AppKind::Game, i.aliases.is_empty(), i.exe.is_none()));
+    if let Some(list) = installed.and_then(json) {
+        for entry in list["InstallationList"].as_array().into_iter().flatten() {
+            let dir = Path::new(text(entry, "InstallLocation"));
+            let (app, namespace, id) = (text(entry, "AppName"), text(entry, "NamespaceId"), text(entry, "ItemId"));
+            if [app, namespace, id].contains(&"") || namespace.eq_ignore_ascii_case("ue") || !dir.is_absolute() {
+                continue;
+            }
+            // This list mixes games, tools and add-ons. Only a catalog match makes a row.
+            let path = normalize_folder(dir);
+            if !covered.contains(&path) && !claimed.contains(&(path, app.to_ascii_lowercase())) && dir.join(".egstore").is_dir() {
+                installs.extend(install(app, namespace, id, dir.to_owned()));
+            }
+        }
+    }
+    let mut ids = HashSet::new();
+    installs.retain(|install| ids.insert((install.origin.store_id().cloned(), normalize_folder(&install.location))));
+    installs
+}
+
+fn json(path: &Path) -> Option<Value> {
+    let bytes = fs::read(path).ok()?;
+    serde_json::from_slice(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes)).ok()
+}
+
+fn text<'a>(record: &'a Value, key: &str) -> &'a str {
+    record[key].as_str().map_or("", str::trim)
+}
+
+fn install(app: &str, namespace: &str, id: &str, location: PathBuf) -> Option<Install> {
+    let short = format!("epic:{app}");
+    let mut install = if namespace.is_empty() || id.is_empty() {
+        found(&short, location)?
+    } else {
+        let mut full = found(&format!("epic:{namespace}:{id}:{app}"), location)?;
+        full.aliases.push(StoreId::parse(&short)?);
+        full
+    };
+    install.kind = AppKind::Extra;
+    Some(install)
+}
+
+fn manifest(item: &Value, location: &Path, uplay: &impl Fn(&str) -> Option<PathBuf>) -> Option<Install> {
+    let app = text(item, "AppName");
+    let main = text(item, "MainGameAppName");
+    if app.is_empty()
+        || !location.is_absolute()
+        || item["bIsIncompleteInstall"] == true
+        || (!main.is_empty() && !main.eq_ignore_ascii_case(app))
+    {
+        return None;
+    }
+    let mut categories = item["AppCategories"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    let game = categories.clone().any(|c| c.eq_ignore_ascii_case("games"));
+    if categories.clone().any(|c| c.eq_ignore_ascii_case("dlc") || c.eq_ignore_ascii_case("addons")) {
+        return None;
+    }
+    let redirected = redirect(item, uplay);
+    let exe = if redirected.is_some() { None } else { inside(text(item, "LaunchExecutable")) };
+    let location = redirected.unwrap_or_else(|| location.to_owned());
+    let mut install = install(app, text(item, "CatalogNamespace"), text(item, "CatalogItemId"), location)?;
+    let start = || exe.as_ref().is_some_and(|exe| install.location.join(exe).is_file());
+    if game || (categories.next().is_none() && (!main.is_empty() || start())) {
+        install.kind = AppKind::Game;
+    }
+    install.label = Some(text(item, "DisplayName")).filter(|name| !name.is_empty()).map(str::to_owned);
+    install.exe = exe;
+    Some(install)
 }
 
 // Ubisoft games sold on Epic install through Ubisoft Connect, which owns the real folder.
-fn redirect(item: &Item) -> Option<PathBuf> {
-    if !item.launch_executable.eq_ignore_ascii_case("uplaylaunch.exe") {
+fn redirect(item: &Value, uplay: &impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
+    if !text(item, "LaunchExecutable").eq_ignore_ascii_case("uplaylaunch.exe") {
         return None;
     }
-    let command = item.launch_command.to_ascii_lowercase();
-    let id = command.split("-uplayid=").nth(1)?;
+    let command = text(item, "LaunchCommand").to_ascii_lowercase();
+    let id = command.split_once("-uplayid=")?.1;
     let id: String = id.chars().take_while(char::is_ascii_digit).collect();
-    ubisoft::location(&id)
+    uplay(&id)
 }
+
+#[cfg(test)]
+mod tests;

@@ -49,7 +49,7 @@ pub use settings::PrefsFile;
 pub use sync::CloudSync;
 pub use ui::assets::Assets;
 
-pub fn init(data_dir: &Path, registry: Arc<Registry>, fonts: Vec<(String, Vec<u8>)>, cx: &mut App) {
+pub fn init(data_dir: &Path, registry: Arc<Registry>, fonts: Vec<client::locales::UserFont>, cx: &mut App) {
     crash::install();
     let paths = Paths::new(data_dir.to_owned());
     ui::fonts::init(fonts, cx);

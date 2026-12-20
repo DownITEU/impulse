@@ -14,8 +14,7 @@ pub struct Layers {
     pub categories: Vec<Category>,
     /// Every group by its link.
     at: HashMap<Link, (usize, usize)>,
-    /// The user's pins that wear an icon of their own, by id.
-    faces: HashMap<Rc<str>, Face>,
+    faces: HashMap<IconRef, Face>,
     /// Each pack's pins as counted, and the map's it hides now, by pack id.
     pub packs: HashMap<Rc<str>, Tally>,
     pub pack_hides: HashMap<Rc<str>, usize>,
@@ -83,6 +82,28 @@ impl Category {
 
 impl Layers {
     pub fn new(map: &Map, saved: &Saved) -> Self {
+        let mut layers = Self::for_listing(map, saved);
+        layers.counted = vec![false; map.pins.len()];
+        layers.count(map, saved);
+        layers
+    }
+
+    /// A screen which counts its own results needs no desktop totals or pack differences.
+    pub(crate) fn for_listing(map: &Map, saved: &Saved) -> Self {
+        let mut layers = Self::layout(map, saved);
+        layers.hidden = map
+            .pins
+            .iter()
+            .map(|pin| match (saved.hidden(&pin.id), saved.pack_hides(&pin.id)) {
+                (true, _) => Hide::User,
+                (false, true) => Hide::Packs,
+                (false, false) => Hide::No,
+            })
+            .collect();
+        layers
+    }
+
+    fn layout(map: &Map, saved: &Saved) -> Self {
         let group = |id: Link, name: &str, color, face| {
             let (tally, diff) = (Tally::default(), GroupDiff::default());
             Group { id, name: name.to_owned(), color, tally, mine: false, face, diff }
@@ -114,16 +135,16 @@ impl Layers {
             .enumerate()
             .flat_map(|(index, category)| category.groups.iter().enumerate().map(move |(slot, group)| (group.id.clone(), (index, slot))))
             .collect();
-        let hidden = (map.pins.iter())
-            .map(|pin| match (saved.hidden(&pin.id), saved.pack_hides(&pin.id)) {
-                (true, _) => Hide::User,
-                (false, true) => Hide::Packs,
-                (false, false) => Hide::No,
-            })
-            .collect();
-        let counted = vec![false; map.pins.len()];
-        let (packs, pack_hides) = (HashMap::default(), HashMap::default());
-        let mut layers = Self { categories, at, faces: HashMap::default(), packs, pack_hides, hidden, counted };
+        let mut layers = Self { categories, at, ..Self::default() };
+        for (id, &(category, slot)) in &layers.at {
+            let group = &layers.categories[category].groups[slot];
+            if let (Link::Map(id), Some(face)) = (id, &group.face) {
+                layers.faces.insert(IconRef::Group(id.clone()), face.clone());
+            }
+        }
+        for icon in saved.icons() {
+            layers.faces.entry(IconRef::Own(icon.id.clone())).or_insert_with(|| Face::Mine(icon.media.clone()));
+        }
         // A pack's group keys only its own pack's categories.
         let homes: HashMap<Link, usize> = (layers.categories.iter().enumerate())
             .filter(|(_, category)| category.id != Link::Map(String::new()))
@@ -133,22 +154,20 @@ impl Layers {
         for own in saved.groups() {
             let Some(&home) = homes.get(&own.category) else { continue };
             let color = own.color.unwrap_or(layers.categories[home].color);
-            let face = own.icon.as_ref().and_then(|icon| layers.resolve(icon, saved));
+            let face = own.icon.as_ref().and_then(|icon| layers.faces.get(icon)).cloned();
             let id = Link::Own(own.id.to_string());
             layers.at.insert(id.clone(), (home, layers.categories[home].groups.len()));
             layers.categories[home].groups.push(group(id, &own.name, color, face));
         }
-        layers.faces = saved.pins().filter_map(|pin| Some((pin.id.clone(), layers.resolve(pin.icon.as_ref()?, saved)?))).collect();
-        layers.count(map, saved);
         layers
     }
 
-    /// What `icon` shows; `None`: a group or an icon gone, or a group with no icon.
+    /// An editor can preview an upload before the next recount.
     pub fn resolve(&self, icon: &IconRef, saved: &Saved) -> Option<Face> {
-        match icon {
-            IconRef::Group(id) => self.at(&Link::Map(id.clone())).and_then(|at| self.group(at).face.clone()),
-            IconRef::Own(id) => saved.icons().find(|icon| icon.id == *id).map(|icon| Face::Mine(icon.media.clone())),
-        }
+        self.faces.get(icon).cloned().or_else(|| {
+            let IconRef::Own(id) = icon else { return None };
+            saved.icons().find(|icon| icon.id == *id).map(|icon| Face::Mine(icon.media.clone()))
+        })
     }
 
     /// A place counts once: a copy in a group there, in place of its original, shown again or not; a copy of no group
@@ -227,7 +246,7 @@ impl Layers {
 
     /// A pin of the user's wears its own icon, else its group's.
     pub fn face_of(&self, pin: &UserPin) -> Option<&Face> {
-        self.faces.get(&*pin.id).or_else(|| self.group(self.group_of(pin)?).face.as_ref())
+        pin.icon.as_ref().and_then(|icon| self.faces.get(icon)).or_else(|| self.group(self.group_of(pin)?).face.as_ref())
     }
 
     /// A pin of the user's in a group takes its color.

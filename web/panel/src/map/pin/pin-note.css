@@ -1,0 +1,55 @@
+@reference "../../index.css";
+
+.pin-note {
+    & :is(h1, h2, h3, h4, h5, h6) {
+        @apply type-lead text-fg-1;
+    }
+    & strong {
+        @apply text-fg-1;
+    }
+    & span {
+        @apply text-accent-ink;
+    }
+    & blockquote {
+        @apply border-s-2 border-stroke-2 ps-u-3;
+    }
+    & ul {
+        @apply list-disc ps-u-5;
+    }
+    & ul > li:has(> input) {
+        @apply list-none;
+    }
+    & ol {
+        @apply list-decimal ps-u-5;
+    }
+    & code {
+        @apply type-code rounded-sm bg-page px-u-1 text-fg-1;
+    }
+    & pre {
+        @apply whitespace-pre-wrap;
+    }
+    & hr {
+        @apply border-stroke-1;
+    }
+    & div {
+        @apply overflow-x-auto overscroll-x-contain rounded-lg border border-stroke-1;
+    }
+    & table {
+        @apply w-full text-fg-1;
+    }
+    & th {
+        @apply type-body min-w-30 text-fg-3;
+    }
+    & th:not([align]) {
+        @apply text-start;
+    }
+    & :is(th, td) {
+        @apply px-u-3 py-u-2;
+    }
+    & :is(th, td) + :is(th, td) {
+        @apply border-s border-stroke-1;
+    }
+    & tbody tr {
+        @apply border-t border-stroke-1;
+    }
+}

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import themes from '@/session/demo-theme.json';
+import themes from '../../demo/themes.json';
 
 const read = (root: string, kinds: RegExp) =>
     (readdirSync(root, { recursive: true }) as string[])

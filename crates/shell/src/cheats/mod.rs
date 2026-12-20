@@ -127,16 +127,16 @@ impl CheatList {
             }
         })
         .detach();
-        cx.subscribe(&runs, |list, _, event: &RunEvent, cx| {
+        cx.subscribe_in(&runs, window, |list, _, event: &RunEvent, window, cx| {
             if event.changes_state()
                 && let Some(printed) = &mut list.printed
             {
                 printed.picks.clear();
             }
-            if let RunEvent::Pressed(index) = event
-                && list.is_running(cx)
-            {
-                list.flash(*index, cx);
+            match event {
+                RunEvent::Pressed(index) if list.is_running(cx) => list.flash(*index, cx),
+                RunEvent::Written(index, text) => list.written(*index, text, window, cx),
+                _ => {}
             }
         })
         .detach();

@@ -32,13 +32,20 @@ pub struct Fix {
 }
 
 pub enum Tracked {
-    Fix(Fix),
+    /// Unmodified axes, before a particular frame substitutes a missing height.
+    Fix([f64; 3]),
     Lost,
 }
 
 /// Wants a fix this often while held.
 pub struct Lease {
-    _every: Rc<Duration>,
+    _demand: Rc<Demand>,
+}
+
+struct Demand {
+    every: Duration,
+    frame: Frame,
+    secondary: bool,
 }
 
 /// One per live run whose trainer can tell where the player is.
@@ -49,7 +56,7 @@ pub struct Tracker {
     heading: Heading,
     // The last position and whether its height was told.
     last: Option<([f64; 3], bool)>,
-    leases: Vec<Weak<Duration>>,
+    leases: Vec<Weak<Demand>>,
     // Each waits for the next answer, placed on its own map: the heading's stays as it is.
     waiting: Vec<(oneshot::Sender<Fix>, Frame)>,
     asking: bool,
@@ -79,16 +86,37 @@ impl Tracker {
 
     /// `frame`: the leaseholder's map; another one starts the heading over. A rate change applies after the
     /// wait under way.
-    pub fn lease(&mut self, every: Duration, frame: &Frame, cx: &mut Context<Self>) -> Lease {
-        if self.frame.as_ref() != Some(frame) {
-            (self.frame, self.heading, self.last) = (Some(frame.clone()), Heading::default(), None);
-        }
-        let every = Rc::new(every);
-        self.leases.push(Rc::downgrade(&every));
+    pub fn lease(&mut self, every: Duration, frame: &Frame, secondary: bool, cx: &mut Context<Self>) -> Lease {
+        let demand = Rc::new(Demand { every, frame: frame.clone(), secondary });
+        self.leases.push(Rc::downgrade(&demand));
+        self.choose_frame();
         if !self.asking {
             self.ask(cx);
         }
-        Lease { _every: every }
+        Lease { _demand: demand }
+    }
+
+    /// A second frame may have a different up axis and cannot reuse the primary heading.
+    pub fn on_frame(&self, raw: [f64; 3], frame: &Frame) -> Option<Fix> {
+        if self.uses(frame) {
+            return self.last();
+        }
+        let (position, height) = placed(Some(frame), raw)?;
+        Some(Fix { position, height, bearing: None })
+    }
+
+    pub fn uses(&self, frame: &Frame) -> bool {
+        self.frame.as_ref() == Some(frame)
+    }
+
+    // An additional screen must not change the axes under an active desktop tracker.
+    fn choose_frame(&mut self) {
+        let demand = self.leases.iter().rev().filter_map(Weak::upgrade).min_by_key(|d| d.secondary);
+        if let Some(demand) = demand
+            && !self.uses(&demand.frame)
+        {
+            (self.frame, self.heading, self.last) = (Some(demand.frame.clone()), Heading::default(), None);
+        }
     }
 
     /// The next fix on `frame`'s map, asked for now; none when it is off that map or the player counts as lost.
@@ -114,7 +142,8 @@ impl Tracker {
         self.waiting.retain(|(sender, _)| !sender.is_canceled());
         self.leases.retain(|lease| lease.strong_count() > 0);
         let waited = (!self.waiting.is_empty()).then_some(AT_ONCE);
-        self.leases.iter().filter_map(Weak::upgrade).map(|every| *every).chain(waited).min()
+        self.choose_frame();
+        self.leases.iter().filter_map(Weak::upgrade).map(|d| d.every).chain(waited).min()
     }
 
     fn ask(&mut self, cx: &mut Context<Self>) {
@@ -145,28 +174,30 @@ impl Tracker {
         if !self.leases.iter().any(|lease| lease.strong_count() > 0) {
             return if position.is_some() { every } else { RETRY };
         }
-        match position.and_then(|position| placed(self.frame.as_ref(), position)) {
-            Some((position, height)) => {
-                self.failures = 0;
-                let at = Instant::now();
-                if let Some(frame) = &self.frame {
-                    self.heading.track(frame.to_map(position), at);
-                }
-                self.last = Some((position, height));
-                cx.emit(Tracked::Fix(Fix { position, bearing: self.heading.bearing(at), height }));
-                every
-            }
-            None => {
-                self.failures += 1;
-                if self.failures == GIVE_UP {
-                    log::warn!("the trainer does not tell where the player is");
+        if let Some(raw) = position {
+            let primary = placed(self.frame.as_ref(), raw);
+            let mut others = self.leases.iter().filter_map(Weak::upgrade).filter(|d| !self.uses(&d.frame));
+            // An axis missing on the primary plane can be just height on another one.
+            if primary.is_some() || others.any(|d| placed(Some(&d.frame), raw).is_some()) {
+                if let (Some((position, _)), Some(frame)) = (primary, &self.frame) {
+                    self.heading.track(frame.to_map(position), Instant::now());
+                } else {
                     self.heading = Heading::default();
-                    self.waiting.clear();
-                    cx.emit(Tracked::Lost);
                 }
-                (every * 2u32.saturating_pow(self.failures)).min(SLOWEST)
+                self.last = primary;
+                self.failures = 0;
+                cx.emit(Tracked::Fix(raw));
+                return every;
             }
         }
+        self.failures += 1;
+        if self.failures == GIVE_UP {
+            log::warn!("the trainer does not tell where the player is");
+            self.heading = Heading::default();
+            self.waiting.clear();
+            cx.emit(Tracked::Lost);
+        }
+        (every * 2u32.saturating_pow(self.failures)).min(SLOWEST)
     }
 }
 
@@ -192,6 +223,15 @@ mod tests {
     use model::{Frame, Point};
 
     use super::placed;
+
+    #[test]
+    fn a_missing_axis_can_be_height_only_on_the_second_plane() {
+        let primary = Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1., -1.) };
+        let secondary = Frame { axes: [0, 2, 1], ..primary.clone() };
+        let raw = [1., f64::NAN, 2.];
+        assert_eq!(placed(Some(&primary), raw), None);
+        assert_eq!(placed(Some(&secondary), raw), Some(([1., 0., 2.], false)));
+    }
 
     #[test]
     fn a_missing_height_is_zero_and_a_missing_plane_axis_no_fix() {

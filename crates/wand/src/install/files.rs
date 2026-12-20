@@ -9,6 +9,7 @@ use std::{
     process,
     rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Context, Result, anyhow, ensure};
@@ -55,11 +56,13 @@ impl Release {
 
 /// The feed's newest full package (blocking).
 pub fn latest() -> Result<Release> {
-    let offline = || Failure::new(FailureKind::Offline);
-    // With a query, as Squirrel asks: the CDN's cache keeps the bare list for days.
-    let answer = fetch::get(&format!("{FEED}RELEASES?id=Wand"), None).context("Wand's release list").context(offline())?;
+    // A new query each time: the CDN keeps a repeated one for days, past its packages' removal.
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+    let answer = fetch::get(&format!("{FEED}RELEASES?id=Wand&t={now}"), None)
+        .context("Wand's release list")
+        .context(Failure::new(FailureKind::Offline))?;
     if answer.status != 200 {
-        return Err(anyhow!("Wand's release list answered {}", answer.status).context(offline()));
+        return Err(anyhow!("Wand's release list answered {}", answer.status).context(Failure::new(FailureKind::Server)));
     }
     pick_latest(&String::from_utf8_lossy(&answer.body)).context("Wand's release list names no package")
 }
@@ -142,8 +145,7 @@ pub fn get(
     }
     let staging = Staging::new(&root)?;
     let url = release.url();
-    let range = pinned(|from, len| fetch::range(&url, from, len));
-    let read = |from, len| range(from, len).context(Failure::new(FailureKind::Offline));
+    let read = pinned(|from, len| fetch::range(&url, from, len));
     let files = extract(read, release.size, staging.path(), progress)?;
     verify(&files)?;
     ensure!(install::resolve(staging.path()).is_some(), "the package lacks Wand's trainer files");
@@ -197,12 +199,14 @@ impl Drop for Staging {
 }
 
 /// `range` as bytes, with a server that must go on serving the same file: a changed ETag is a package replaced
-/// midway, and what was read before would not fit what comes after.
+/// midway, and what was read before would not fit what comes after. Only an answer that never came is `Offline`.
 fn pinned(range: impl Fn(u64, u64) -> Result<fetch::Response>) -> impl Fn(u64, u64) -> Result<Vec<u8>> {
     let first = OnceCell::new();
     move |from, len| {
-        let answer = range(from, len)?;
-        ensure!(answer.status == 206, "the server answered {} to a range", answer.status);
+        let answer = range(from, len).context(Failure::new(FailureKind::Offline))?;
+        if answer.status != 206 {
+            return Err(anyhow!("the server answered {} to a range", answer.status).context(Failure::new(FailureKind::Server)));
+        }
         ensure!(*first.get_or_init(|| answer.etag.clone()) == answer.etag, "the package changed while it was read");
         Ok(answer.body)
     }

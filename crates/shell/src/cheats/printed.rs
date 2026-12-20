@@ -230,6 +230,16 @@ impl Field {
     }
 }
 
+/// A field that takes a text, or hex bytes: as many as `args.size` allows, which the source checks exactly.
+pub(super) fn text_input(args: &model::Args, window: &mut Window, cx: &mut Context<InputState>) -> InputState {
+    let (bytes, size) = (args.bytes, args.size.map(|size| size as usize));
+    InputState::new(window, cx).validate(move |text, _| match bytes {
+        // Two digits and a space a byte.
+        true => text.bytes().all(|b| b.is_ascii_hexdigit() || b == b' ' || b == b'?') && size.is_none_or(|size| text.len() <= size * 3),
+        false => size.is_none_or(|size| text.chars().count() <= size),
+    })
+}
+
 /// A field that takes a number as a trainer does.
 pub(super) fn number_input(window: &mut Window, cx: &mut Context<InputState>) -> InputState {
     InputState::new(window, cx)

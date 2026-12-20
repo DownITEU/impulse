@@ -39,6 +39,7 @@ tray-quit = Beenden
 ## Failures: a kind's words fit after "It could not be loaded:"
 
 failure-offline = keine Verbindung
+# failure-server = the server did not send the file: try again later
 failure-no-browser = Microsoft Edge WebView2 Runtime ist nicht installiert
 failure-signed-out = nicht angemeldet
 failure-full = kein Speicherplatz frei
@@ -403,7 +404,11 @@ cheats-set-done = OK
 cheats-send = Senden
 cheats-sent = Gesendet
 cheats-game = Spiel
+# cheats-game-tip = In the game: { $value }
+# cheats-sent-tip = Sent: { $value }
 cheats-value = Wert
+# cheats-text = text
+# cheats-bytes = hex bytes
 cheats-not-applied = Nicht angewendet
 cheats-execute = Ausführen
 cheats-execute-done = OK
@@ -578,6 +583,31 @@ map-link-empty = Unter diesem Namen gibt es bei keinem Kartenanbieter einen Tref
 map-refresh = Neu laden
 map-tour = Karten-Tour
 map-data = Daten
+# map-download-media = Download pin media…
+# map-download-title = Pin media
+# map-download-region = Download this region…
+# map-download-whole = Entire map
+# map-download-pictures = Previews & originals
+# map-download-videos = Videos
+# map-download-cached = Cached
+# map-download-missing = { $count } unavailable
+# map-download-budget = Available
+# map-download-estimate = Est. size
+# map-download-unknown = Unknown
+# map-download-rate = Speed
+# map-download-eta = Time left
+# map-download-parallel = Parallel downloads
+# map-download-volume = { $size } / ~{ $total }
+# map-download-speed = { $size }/s
+# map-download-seconds = ~{ $n } s
+# map-download-minutes = ~{ $n } min
+# map-download-hours = ~{ $n } h
+# map-download-empty = No pin media left to download
+# map-download-progress = Files: { $done } / { $total }
+# map-download-percent = { $percent }%
+# map-download-failed = Couldn’t download: { $count }
+# map-download-full = Download limit reached. Check cache space before resuming.
+# map-download-hint = Keep the map open. You can resume later.
 map-import-from = Von { $source } importieren
 map-loading-tag = [ Laden ]
 map-loading = Karte wird geladen
@@ -705,6 +735,8 @@ map-media-remove = Entfernen
 map-hidden-pins = Ausgeblendete Marker
 map-pin-drag = Alt + Ziehen verschiebt ihn
 map-video = Video
+# map-video-no-av1 = Windows needs a free extension to play AV1 video
+# map-video-get-av1 = Get AV1 Video Extension
 map-photo = Foto
 map-layer-labels = Ortsnamen
 map-layer-clusters = Nahe Marker bündeln
@@ -1153,6 +1185,8 @@ remote = Remote-Panel
 remote-open = Remote-Panel: Impulse vom Handy aus steuern
 remote-switch = Handyzugriff
 remote-hint = Impulse über ein Handy im selben Netzwerk steuern
+# remote-map-media = Share map photos
+# remote-map-media-hint = let paired devices see photos on personal and pack pins
 remote-address = Adresse
 remote-address-hint = QR-Code mit der Handykamera scannen. Er ist nur einmal gültig und wird alle fünf Minuten erneuert.
 remote-copy-link = Kopplungslink kopieren
@@ -1246,6 +1280,7 @@ resources-limit-500m = 500 MB
 resources-limit-1g = 1 GB
 resources-limit-2g = 2 GB
 resources-limit-5g = 5 GB
+# resources-limit-10g = 10 GB
 resources-limit-none = Ohne
 resources-kept = Eigene Daten
 resources-progress = Kartenfortschritt
@@ -1457,16 +1492,28 @@ tables-changed = Diese Tabelle hat sich geändert, seit die Datei geprüft wurde
 tables-ce-closed = Cheat Engine wurde geschlossen
 tables-set-refused = Die Tabelle passt eventuell nicht zu dieser Spielversion
 tables-unreached = Noch nicht erreicht: spiele weiter und versuche es erneut
+# tables-text-long = { $count ->
+#     [one] At most 1 character
+#    *[other] At most { $count } characters
+# }
+# tables-bytes-long = { $count ->
+#     [one] At most 1 byte
+#    *[other] At most { $count } bytes
+# }
+# tables-bytes-bad = Hex bytes, like 90 90 ??
 tables-ungrouped = Allgemeines
 tables-freeze = Einfrieren
 tables-unsupported-lua = Lua
-tables-unsupported-text = Text
-tables-unsupported-bytes = Byte-Array
 tables-unsupported-other = ein anderer Typ
 tables-lua-about = { $count ->
     [one] Ein Eintrag in { $name } führt Lua aus
    *[other] { $count } Einträge in { $name } führen Lua aus
 }. Lua kann auf diesem PC alles tun, was du auch kannst. Vertraue dieser Tabelle nur, wenn du ihrer Quelle vertraust.
+# tables-lua-about-start = { $count ->
+#     [0] { $name } runs Lua as it starts
+#     [one] { $name } runs Lua as it starts, and so does one record
+#    *[other] { $name } runs Lua as it starts, and so do { $count } records
+# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
 tables-trust-changed = Diese Tabelle hat sich inzwischen geändert
 wand-files-unsigned = eine heruntergeladene Datei ist nicht von WeMod signiert
 wand-browser-unfinished = das WebView2-Installationsprogramm wurde nicht abgeschlossen
@@ -1500,6 +1547,8 @@ wand-trainer-file-missing = Trainer-Datei nicht gefunden (404): Spiel erneut öf
 ## Panel
 
 panel-drawer-close = Schließen
+# panel-enter-fullscreen = Enter fullscreen
+# panel-exit-fullscreen = Exit fullscreen
 panel-search-clear = Suchfeld leeren
 panel-link-open = Online
 panel-link-connecting = Verbinde …
@@ -1603,6 +1652,8 @@ panel-control-apply = Übernehmen
 # panel-control-choose = Choose…
 panel-control-send = Senden
 panel-control-value-placeholder = Wert
+# panel-control-text-placeholder = text
+# panel-control-bytes-placeholder = hex bytes
 panel-control-staged = Nicht angewendet
 panel-control-value = { $name }: Wert
 panel-control-decrease = { $name } verringern
@@ -1611,6 +1662,65 @@ panel-control-no-options = Keine Optionen
 panel-notes = Hinweise
 panel-note-dismiss = Schließen
 panel-scan = QR-Code scannen
+# panel-map = Map
+# panel-map-loading = Loading map
+# panel-map-failed = Can’t load the map
+# panel-map-retry = Try again
+# panel-map-missing = Some tiles are missing
+# panel-map-browse = Places
+# panel-map-search = Search places and groups
+# panel-map-search-in = Search in this group
+# panel-map-view = View
+# panel-map-view-count = { $view } ({ $count })
+# panel-map-built-in = Built-in
+# panel-map-my-views = My views
+# panel-map-everything = Everything
+# panel-map-nothing = Nothing
+# panel-map-custom = Custom
+# panel-map-unlisted = Saved view
+# panel-map-changed = Changed
+# panel-map-found = Found
+# panel-map-unfound = Unfound
+# panel-map-found-in = Found · { $group }
+# panel-map-progress = { $done } / { $total } · { $percent }%
+# panel-map-on-map = On map
+# panel-map-show-only = Show only this
+# panel-map-teleportable = Teleportable only
+# panel-map-my-pins = My pins
+# panel-map-pack-pins = Pack pins
+# panel-map-manage = Show hidden and empty groups
+# panel-map-matches = Show matching groups only
+# panel-map-layers = Layers
+# panel-map-style = Map style
+# panel-map-labels = Place names
+# panel-map-regions = Regions
+# panel-map-clusters = Group close pins
+# panel-map-groups = Groups
+# panel-map-empty = No matching places
+# panel-map-zoom-in = Zoom in
+# panel-map-zoom-out = Zoom out
+# panel-map-tilt = Tilt
+# panel-map-fit = Reset view
+# panel-map-card-failed = Can’t load details
+# panel-map-photo = Photo
+# panel-map-photo-failed = Can’t load this photo
+# panel-map-mine = My pin
+# panel-map-above = Above ground
+# panel-map-below = Below ground
+# panel-map-stack = Places here
+# panel-map-next = Next
+# panel-map-previous = Previous
+# panel-map-track = Track
+# panel-map-stop = Stop
+# panel-map-follow = Follow player
+# panel-map-unfollow = Stop following
+# panel-map-teleport = Teleport
+# panel-map-teleport-confirm = Teleport to { $name }?
+# panel-map-start = Trainer not running
+# panel-map-teleport-done = Teleported
+# panel-map-no-fix = Waiting for player position
+# panel-map-no-height = Player height unavailable
+# panel-map-refused = Action failed. Check the map on your PC.
 
 ## Android app
 

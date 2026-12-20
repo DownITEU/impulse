@@ -17,8 +17,8 @@ use model::{Failure, FailureKind};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    engine::{ANSWERS, Record},
-    mapping::map,
+    engine::ANSWERS,
+    mapping::{Records, map},
     texts::{CHANGED, TAKEN, TRUST_CHANGED, app_text},
 };
 
@@ -45,6 +45,9 @@ pub struct Entry {
     /// The names of the records that run Lua, as last mapped.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lua: Vec<String>,
+    /// Its file has a start script, which runs only when trusted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub script: bool,
     /// The user's answer on running the table's Lua, for this revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trusted: Option<bool>,
@@ -65,6 +68,11 @@ impl Entry {
         }
     }
 
+    /// It runs Lua of its own when trusted.
+    pub fn has_lua(&self) -> bool {
+        self.script || !self.lua.is_empty()
+    }
+
     /// Whether its Lua records map as the rest.
     pub fn allows_lua(&self) -> bool {
         self.trusted == Some(true)
@@ -80,7 +88,8 @@ pub fn offered_parts(offered: &str) -> (&str, bool) {
 #[derive(Serialize, Deserialize)]
 struct Kept {
     answers: u32,
-    records: Vec<Record>,
+    #[serde(flatten)]
+    records: Records,
 }
 
 pub struct Index {
@@ -136,14 +145,14 @@ impl Index {
     }
 
     /// CE's records of `revision`, unless read under another `rpc.lua` (blocking).
-    pub fn records(&self, revision: &str) -> Option<Vec<Record>> {
+    pub fn records(&self, revision: &str) -> Option<Records> {
         let kept: Kept = disk::read(&self.records_file(revision))?;
         (kept.answers == ANSWERS).then_some(kept.records)
     }
 
     /// Keeps CE's records of `revision` while an entry has it (blocking): under the lock, so a removal meanwhile leaves
     /// no file behind.
-    pub fn keep_records(&self, revision: &str, records: Vec<Record>) -> Result<()> {
+    pub fn keep_records(&self, revision: &str, records: Records) -> Result<()> {
         let state = self.state();
         if state.saved.tables.iter().any(|entry| entry.revision == revision) {
             keep(&self.records_file(revision), records)?;
@@ -154,7 +163,7 @@ impl Index {
     /// Keeps `text` and its records, then commits the entry (blocking). A table of that revision listed meanwhile is
     /// the one answered: one file imported twice at once is one table. Under the lock: a removal meanwhile would take
     /// the files written.
-    pub fn add(&self, entry: Entry, text: &[u8], records: Vec<Record>) -> Result<Entry> {
+    pub fn add(&self, entry: Entry, text: &[u8], records: Records) -> Result<Entry> {
         let mut state = self.state();
         if let Some(listed) = state.saved.tables.iter().find(|listed| listed.revision == entry.revision) {
             return Ok(listed.clone());
@@ -167,7 +176,7 @@ impl Index {
     }
 
     /// Keeps a checked file and its records apart from the live ones (blocking).
-    pub fn stage(&self, revision: &str, text: &[u8], records: Vec<Record>) -> Result<()> {
+    pub fn stage(&self, revision: &str, text: &[u8], records: Records) -> Result<()> {
         disk::replace(&self.draft_file(revision), text)?;
         keep(&self.draft_records(revision), records)?;
         self.state().drafts.insert(revision.to_owned());
@@ -207,6 +216,7 @@ impl Index {
             revision: revision.to_owned(),
             cheats: mapped.count(),
             lua: mapped.lua,
+            script: mapped.script,
             trusted: None,
             file,
             imported: Some(now()),
@@ -233,15 +243,16 @@ impl Index {
         Ok(())
     }
 
-    /// A count and the Lua records' names mapped anew from `revision`'s records, with or without trust; held only while
-    /// that is still the entry's, and a failed save holds until the app closes.
-    pub fn set_mapped(&self, id: &str, revision: &str, trusted: bool, cheats: u32, lua: &[String]) {
+    /// The count and the Lua of `revision`'s records mapped anew, with or without trust; held only while that is still
+    /// the entry's, and a failed save holds until the app closes.
+    pub fn set_mapped(&self, id: &str, revision: &str, trusted: bool, cheats: u32, lua: &[String], script: bool) {
         let mut state = self.state();
         let current = |entry: &Entry| entry.id == id && entry.revision == revision && entry.allows_lua() == trusted;
-        if state.saved.tables.iter().any(|entry| current(entry) && (entry.cheats != cheats || entry.lua != lua)) {
+        let stale = |entry: &Entry| entry.cheats != cheats || entry.lua != lua || entry.script != script;
+        if state.saved.tables.iter().any(|entry| current(entry) && stale(entry)) {
             state.saved.edit(|saved| {
                 for entry in saved.tables.iter_mut().filter(|entry| current(entry)) {
-                    (entry.cheats, entry.lua) = (cheats, lua.to_vec());
+                    (entry.cheats, entry.lua, entry.script) = (cheats, lua.to_vec(), script);
                 }
             });
             state.tell();
@@ -321,7 +332,7 @@ pub fn missing() -> anyhow::Error {
     anyhow!("no such table").context(Failure::new(FailureKind::NotFound))
 }
 
-fn keep(path: &Path, records: Vec<Record>) -> Result<()> {
+fn keep(path: &Path, records: Records) -> Result<()> {
     disk::write_json(path, &Kept { answers: ANSWERS, records })
 }
 

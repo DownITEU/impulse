@@ -34,10 +34,15 @@ pub trait Session: Send + Sync {
     fn stop(&self) -> BoxFuture<'_, Result<()>>;
     /// Where the player is, in the game's own coordinates; an axis the trainer does not tell is NaN.
     fn position(&self) -> BoxFuture<'_, Result<[f64; 3]>>;
-    fn teleport(&self, to: [f64; 3]) -> BoxFuture<'_, Result<()>>;
+    /// Recheck `valid` after waiting for the position slot and before committing the move.
+    fn teleport<'a>(&'a self, to: [f64; 3], valid: &'a (dyn Fn() -> bool + Sync)) -> BoxFuture<'a, Result<()>>;
     /// The game's own values of the variables `keys` name, one per key: `None` where it cannot be read now. Shown only,
     /// never set back.
     fn read<'a>(&'a self, _keys: &'a [String]) -> BoxFuture<'a, Result<Vec<Option<f64>>>> {
+        async { Err(Failure::new(crate::FailureKind::Unsupported)) }.boxed()
+    }
+    /// Writes a `Kind::Text` cheat's text, as `set` a number.
+    fn write_text<'a>(&'a self, _key: &'a str, _text: &'a str) -> BoxFuture<'a, Result<()>> {
         async { Err(Failure::new(crate::FailureKind::Unsupported)) }.boxed()
     }
 }

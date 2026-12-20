@@ -174,6 +174,14 @@ fn a_package_whose_etag_changes_midway_is_refused() {
 }
 
 #[test]
+fn a_range_the_server_refused_is_its_error_and_only_one_that_never_came_is_offline() {
+    let kind = |error| Failure::from(error).kind;
+    let missing = |_, _| Ok(fetch::Response { status: 404, etag: None, body: Vec::new(), edge: String::new(), wait: None });
+    assert_eq!(kind(pinned(missing)(0, 1).unwrap_err()), FailureKind::Server, "a package the server no longer has");
+    assert_eq!(kind(pinned(|_, _| Err(anyhow!("connection reset")))(0, 1).unwrap_err()), FailureKind::Offline);
+}
+
+#[test]
 fn a_receiver_that_is_gone_stops_the_read() {
     let (zip, _) = sample();
     let dest = fixture("stop");

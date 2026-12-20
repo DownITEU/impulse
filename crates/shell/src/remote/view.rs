@@ -161,6 +161,14 @@ impl RemoteView {
 impl Render for RemoteView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (remote, on, tk) = (self.remote.read(cx), self.settings.read(cx).prefs().remote, tokens(cx));
+        let media = self.settings.read(cx).prefs().remote_map_media;
+        let sharing = on.then(|| {
+            let name = t(cx, key::REMOTE_MAP_MEDIA);
+            let toggle = switch("remote-map-media", name.clone(), media, cx).on_press(cx.listener(move |view, _, _, cx| {
+                view.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.remote_map_media = !media, cx));
+            }));
+            row(name, t(cx, key::REMOTE_MAP_MEDIA_HINT), cx).child(toggle)
+        });
         let switch = switch("remote-switch", t(cx, key::REMOTE_SWITCH), on, cx).on_press(
             cx.listener(move |view, _, _, cx| view.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.remote = !on, cx))),
         );
@@ -217,6 +225,7 @@ impl Render for RemoteView {
             .px(tk.u(4.5))
             .py(tk.u(2.5))
             .child(row(t(cx, key::REMOTE_SWITCH), t(cx, key::REMOTE_HINT), cx).child(switch))
+            .children(sharing)
             .children(on.then(|| self.network(cx)).flatten())
             .children(pairing)
             .children(self.firewall(cx))

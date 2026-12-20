@@ -3,29 +3,30 @@
 use std::{ops::RangeInclusive, rc::Rc};
 
 use client::map::{
+    geometry::extent,
     heading::Bearing,
     player::Shape,
     state::{Face, Saved, View},
 };
 use gpui_kit::{
-    App, BorderStyle, Bounds, ContentMask, Context, DispatchPhase, Hitbox, Hsla, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels,
-    TransformationMatrix, Window, point, px, quad, radians, rgb, size,
+    App, Bounds, ContentMask, Context, DispatchPhase, Hitbox, Hsla, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels,
+    TransformationMatrix, Window, point, px, radians, rgb, size,
 };
 use model::{Map, Point, Tiles};
 
 use super::{
     PaintLook, Stage, Walk,
-    camera::{Camera, Pixel, extent},
+    camera::{Camera, Pixel},
     label::{LabelStyle, text},
     marks::drawn_at,
-    pins::{self, GROUP_RADIUS},
+    pins,
     route::Routing,
 };
 use crate::{
     Load,
     map::{
         board::{Changed, Marks, Pinned, Place},
-        markers::{FOUND_OPACITY, Look, Marker, SIZE, ink},
+        markers::{GROUP_RADIUS, Look, Marker, SIZE},
     },
     ui::assets::Icon,
 };
@@ -37,8 +38,6 @@ const STALE: f32 = 0.4;
 // Opacity of a region's fill while hovered, and of its outline at rest.
 const REGION_FILL: f32 = 0.16;
 const REGION_LINE: f32 = 0.7;
-// A group of pins: the ring's width and opacity.
-const RING: (f32, f32) = (1.5, 0.7);
 // Place names come at each map's own sizes, kept readable: off the type scale.
 const LABEL_SIZES: (f32, f32) = (11., 18.);
 
@@ -115,10 +114,8 @@ impl Stage {
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             self.paint_tiles(pyramid, &camera, &end, window, cx);
-            let zoom = (camera.span / self.tile).log2() as f32;
-            if prefs.look.regions {
-                self.paint_regions(&map, prefs, &camera, zoom, window);
-            }
+            let zoom = camera.zoom(self.tile);
+            self.paint_regions(&map, prefs, &camera, zoom, window);
             // The minimap of a tracked pin shows it alone.
             if !(self.live.is_some() && shot.route.is_some()) {
                 let markers = self.markers(&map, &camera, cx);
@@ -196,9 +193,8 @@ impl Stage {
     /// The regions shown at `zoom` and not hidden: outlined, the hovered one filled too.
     fn paint_regions(&mut self, map: &Map, view: &View, camera: &Camera, zoom: f32, window: &mut Window) {
         let (origin, area) = (self.bounds.origin, self.size());
-        let regions = map.regions.iter().zip(&self.shown.regions).enumerate();
-        let shown = |region: &model::Region| shows(region.zoom, zoom) && !view.filters.hidden_regions.contains(&region.id);
-        for (index, (region, extents)) in regions.filter(|(_, (region, _))| shown(region)) {
+        for (index, region) in visible_regions(&map.regions, view, zoom) {
+            let Some(extents) = self.shown.regions.get(index) else { continue };
             // A miter (lyon's limit is 4) reaches up to twice the stroke's width past a corner.
             let (hovered, pad) = (self.shown.hovered_region == Some(index), f64::from(region.thickness) * 2.);
             // An outline is tessellated anew each frame: none for a ring off the view.
@@ -232,13 +228,8 @@ impl Stage {
             }
             if marker.count > 1 {
                 let color = map.categories[map.pins[marker.pin].group.0].color;
-                let (center, side) = (place(origin, (x, y)), GROUP_RADIUS as f32 * 2.);
-                let alpha = if marker.found { FOUND_OPACITY } else { 1. };
-                let (fill, mark_ink): (Hsla, Hsla) = (rgb(color).into(), rgb(ink(color, look.palette)).into());
-                let (fill, ring, mark_ink) = (fill.opacity(alpha), Hsla { a: RING.1 * alpha, ..mark_ink }, mark_ink.opacity(alpha));
-                window.paint_quad(quad(disc(center, side), px(side / 2.), fill, px(RING.0), ring, BorderStyle::default()));
                 let count = self.shown.counts.entry(marker.count).or_insert_with(|| marker.count.to_string().into()).clone();
-                text(count, center, LabelStyle { height: look.count_size, color: mark_ink, shadow: false }, look, window, cx);
+                super::label::group(place(origin, (x, y)), count, color, marker.found, look, window, cx);
             } else if self.look(marker.pin, shot.selected) == Look::Plain {
                 self.paint_marker(shot, marker.pin, (x, y), window, cx);
             }
@@ -301,7 +292,8 @@ impl Stage {
         let view = board.saved.view();
         let clusters = view.look.clusters && (self.live.is_none() || view.look.mini_clusters);
         let found = |index: usize| board.saved.found(&map.pins[index].id);
-        let markers = Rc::new(pins::markers(&map.pins, |index| board.shows(map, index), found, span, close || !clusters));
+        let listing = board.listing(map);
+        let markers = Rc::new(pins::markers(&map.pins, |index| listing.shows(index), found, span, close || !clusters));
         self.shown.markers = Some((step, markers.clone()));
         markers
     }
@@ -341,9 +333,9 @@ impl Stage {
             Place::Map(index) => self.paint_marker_as(shot, *index, tip, Look::Selected, window, cx),
             Place::Mine(id) => {
                 let Some(mark) = shot.saved.pin(id) else { return };
-                let (marks, found) = (&shot.marks, shot.saved.found_mine(mark));
-                let marker = Marker { fill: marks.layers.color_of(mark), look: Look::Selected, found, level: None };
-                self.paint_grouped(marker, marks.layers.face_of(mark), tip, shot.look.palette, window, cx);
+                let (fill, face, found) = shot.marks.appearance(mark);
+                let marker = Marker { fill, look: Look::Selected, found, level: None };
+                self.paint_grouped(marker, face, tip, shot.look.palette, window, cx);
             }
         }
     }
@@ -377,6 +369,15 @@ fn disc(center: gpui_kit::Point<Pixels>, side: f32) -> Bounds<Pixels> {
     Bounds::new(center - point(px(side / 2.), px(side / 2.)), size(px(side), px(side)))
 }
 
+pub(super) fn visible_regions<'a>(
+    regions: &'a [model::Region],
+    view: &'a View,
+    zoom: f32,
+) -> impl Iterator<Item = (usize, &'a model::Region)> {
+    let regions = if view.look.regions { regions } else { &[] };
+    regions.iter().enumerate().filter(move |(_, region)| shows(region.zoom, zoom) && !view.filters.hidden_regions.contains(&region.id))
+}
+
 /// Whether what shows between the zooms `low` and `high` shows at `zoom`.
 fn shows((low, high): (f32, f32), zoom: f32) -> bool {
     (low..=high).contains(&zoom)
@@ -388,4 +389,25 @@ fn path(corners: &[gpui_kit::Point<Pixels>], mut builder: PathBuilder) -> Option
     rest.iter().for_each(|corner| builder.line_to(*corner));
     builder.close();
     builder.build().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn region_hits_and_paint_share_zoom_limits_and_hidden_ids() {
+        let mut view = View::default();
+        let region = model::Region { id: "a".into(), name: "A".into(), color: 0, thickness: 1., outlines: vec![], zoom: (2., 4.) };
+        let visible = |view: &View, zoom| visible_regions(std::slice::from_ref(&region), view, zoom).next().is_some();
+        view.look.regions = false;
+        assert!(!visible(&view, 3.));
+        view.look.regions = true;
+        assert!(!visible(&view, 1.99));
+        assert!(visible(&view, 2.));
+        assert!(visible(&view, 4.));
+        assert!(!visible(&view, 4.01));
+        view.filters.hidden_regions.insert(region.id.clone());
+        assert!(!visible(&view, 3.));
+    }
 }

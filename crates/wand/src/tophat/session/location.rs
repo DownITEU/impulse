@@ -30,13 +30,15 @@ impl Session {
         Ok(position)
     }
 
-    pub async fn teleport(&self, to: [f64; 3]) -> Result<()> {
+    pub async fn teleport(&self, to: [f64; 3], valid: &(dyn Fn() -> bool + Sync)) -> Result<()> {
         let _turn = self.coords.lock().await;
+        ensure!(valid(), Failure::new(FailureKind::Refused));
         let sets = AXES.iter().zip(to).map(|(name, value)| self.set_value(name, value));
         let outcomes = future::try_join_all(sets).await?;
         if outcomes.iter().any(|outcome| *outcome != Outcome::Set) {
             return Err(anyhow!("the trainer refused the position").context(Failure::new(FailureKind::Refused)));
         }
+        ensure!(valid(), Failure::new(FailureKind::Refused));
         self.signal("wm_coord_set").await
     }
 

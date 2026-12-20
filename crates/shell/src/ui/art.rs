@@ -59,10 +59,10 @@ impl HttpClient for CdnClient {
 }
 
 /// What `img` draws of `image`: a file goes as a path, since a Windows path also parses as a URI.
-pub fn source(image: &Image) -> ImageSource {
+pub fn source(image: Image) -> ImageSource {
     match image {
-        Image::Url(url) => url.clone().into(),
-        Image::File(path) => path.clone().into(),
+        Image::Url(url) => url.into(),
+        Image::File(path) => path.into(),
     }
 }
 

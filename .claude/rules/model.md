@@ -28,5 +28,6 @@ What the UI, a run and the sources share, in no source's terms: data and capabil
 ## Decisions
 - A source answers in the closest locale it has; its copy in another locale is stale; ids stay across locales.
 - `Args::once`: each value is a write the game then owns: no rest, never kept or reset.
+- `Kind::Text` goes through `Session::write_text`, never `set`: no slot, no value key, no collection holds it.
 - `Offer::builds` `None` means the trainer names no builds: none is checked.
 - `Cloud` is the user's own store beyond this PC, not a `Source`: the UI opens its sign-in page.

@@ -22,7 +22,7 @@ export function pickOf(
 /** A staged draft that differs from what the control shows. An Add stages an amount, never a pending state. */
 export function isStaged(
     control: CheatRow['control'],
-    draft: number | null | undefined,
+    draft: number | string | null | undefined,
     value: number | undefined,
 ) {
     if (draft == null) return false;

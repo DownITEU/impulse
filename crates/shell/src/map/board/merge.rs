@@ -20,10 +20,15 @@ impl Board {
     /// holds. Not Ok before it is on disk, so the round does not count the documents taken.
     pub fn merge(&mut self, documents: &[Vec<u8>], cx: &mut Context<Self>) -> Result<Merged> {
         let Some(id) = self.id.clone() else { bail!("no map is held") };
+        self.finish_text(cx);
         let shown = self.mark.as_ref().and_then(|mark| self.saved.pin(mark)).map(|pin| pin.updated);
         // Written by `commit` below, not `save`: what a merge changes is no edit of the user's, and needs no round of its own.
-        let changed = !documents.is_empty() && self.saved_mut().merge_documents(documents)?;
-        if changed {
+        let changed = if documents.is_empty() { None } else { self.saved_mut().merge_documents(documents)? };
+        if let Some(change) = changed {
+            cx.emit(match change {
+                client::map::state::Merge::Progress => super::MapChange::Progress,
+                client::map::state::Merge::Content => super::MapChange::Content,
+            });
             self.recount();
             self.want_icons(cx);
             self.settle_mark(shown, cx);
@@ -31,7 +36,7 @@ impl Board {
             cx.notify();
         }
         // What an earlier save could not write is written now, or the round does not count the documents taken.
-        if changed || self.saved.unsaved() {
+        if changed.is_some() || self.saved.unsaved() {
             self.saved_mut().commit()?;
         }
         Ok(self.saved.merged(&id))

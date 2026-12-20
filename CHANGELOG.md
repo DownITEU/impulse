@@ -3,6 +3,46 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [0.13.0] - 2026-12-20
+
+### Maps on your phone
+
+- Tap Map in the remote panel's game header to open the game's map on your phone, with grouped pins, tilt and your live position. It works even when the map window on the PC is closed.
+- Search places, switch views, filter layers and read a pin's notes. Your phone keeps its own camera and filters, and the PC remembers its layer switches across games and its style for each map.
+- Mark places as found, track one, follow your position or confirm a teleport to a pin. Map switches, found marks and tracking show on the PC too.
+- Photos on your own and pack pins stay on the PC unless you turn on Share map photos in Remote panel. Videos never leave the PC.
+- A fullscreen button hides the browser's address bar where supported. The panel uses your desktop theme's fonts, and its traffic is compressed.
+
+### Maps
+
+- Download pin photos and videos ahead of time with ⋯ › Data › Download pin media…, for the entire map or the regions you pick. Right-click a highlighted region to start with it. Previews come first, several files download at once, and you see the speed and time left. Run it again to get only what's missing.
+- The media limit now defaults to 10 GB, and 10 GB is a new choice.
+- Groups that use the game's own icon set show those icons.
+
+### Cheat Engine tables
+
+- Trust a table and all of its Lua runs, including its start script and values with math or Lua in them.
+- Text and byte array values work. Type a text or hex bytes like `90 90 ??` and press Send, on the PC, in the HUD or on your phone.
+- Binary and custom type values, and scripts that switch themselves off, work as numbers and buttons.
+
+### Appearance
+
+- A mod that did not apply shows a Not applied badge beside its name. Hover it to see why.
+- In Table view, the game's value and the sent one are small badges on the same line. Hover them for what they are.
+- A notice's title wraps to two lines before it is cut.
+- Settings › Appearance › Background has a new Game banner choice: the open game's art fills the whole window. It has its own Blur and Dim and starts sharp.
+- In Table view, the column headings no longer paint a dark strip across see-through panels.
+
+### Fixes
+
+- Wand's files download again on a PC without Wand. WeMod's server kept handing out an old list of releases that pointed to a file it had already deleted. (#80, #81, #92)
+- When a server refuses a download, Settings › Components says so instead of "no connection". This covers Wand's files, WebView2 and Cheat Engine. (#92)
+- On Linux, Impulse no longer closes when you press Sign in under Proton 11. (#92)
+- Steam games in a library Windows no longer points to show up in the list, and games you uninstalled leave it. (#94)
+- More Epic Games installs are found, like Mafia III: Definitive Edition, and search finds them by that name too. (#98)
+- A pin's video clip stops playing while Impulse is hidden in the tray.
+- A map clip in AV1, like Final Fantasy Resonance's, now says when Windows can't play it and links to Microsoft's free AV1 Video Extension. Windows 10 and Windows 11 before 24H2 don't have it. (#97)
+
 ## [0.12.0] - 2026-12-18
 
 ### Appearance

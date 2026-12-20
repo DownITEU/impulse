@@ -2,6 +2,7 @@
 //! only public addresses are dialled, so a plugin reaches its allowed hosts and nothing else.
 
 use std::{
+    io::{self, ErrorKind, Read},
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     sync::LazyLock,
     time::{Duration, Instant},
@@ -68,16 +69,7 @@ static AGENT: LazyLock<Agent> = LazyLock::new(|| {
 /// 5 redirects, `timeout` for the whole call. A 2xx body is read up to `limit`; other statuses return an empty body.
 /// A refused URL, hop or host is an error carrying [`Refused`].
 pub fn guarded(url: &str, allowed: &dyn Fn(&str) -> bool, limit: u64, timeout: Duration) -> Result<Response> {
-    let deadline = Instant::now() + timeout;
-    let first = Url::parse(url).map_err(|_| anyhow!("not a valid URL"))?;
-    let (at, mut answer) = crate::follow(
-        first,
-        |hop| check(hop, allowed),
-        |hop, _| match deadline.saturating_duration_since(Instant::now()) {
-            Duration::ZERO => Err(ureq::Error::Timeout(ureq::Timeout::Global)),
-            left => AGENT.get(hop.as_str()).config().timeout_global(Some(left)).build().call(),
-        },
-    )?;
+    let (at, mut answer) = request(url, allowed, timeout)?;
     let body = match answer.status().as_u16() {
         200..=299 => answer.body_mut().with_config().limit(limit).read_to_vec().map_err(|e| match e {
             ureq::Error::BodyExceedsLimit(_) => anyhow::Error::new(Refused).context(format!("a body past {limit} bytes")),
@@ -86,6 +78,64 @@ pub fn guarded(url: &str, allowed: &dyn Fn(&str) -> bool, limit: u64, timeout: D
         _ => Vec::new(),
     };
     Ok(Response::of(&answer, body))
+}
+
+/// [`guarded`] for a body too large to hold: a 200's body is handed to `chunk` as it is read, at most `limit` bytes
+/// in all (a body past it is an error carrying [`Refused`]), and an `Err` from `chunk` stops the read and is returned.
+/// Any other status calls `chunk` never. Returns the status.
+pub fn guarded_chunks(
+    url: &str,
+    allowed: &dyn Fn(&str) -> bool,
+    limit: u64,
+    timeout: Duration,
+    chunk: impl FnMut(&[u8]) -> Result<()>,
+) -> Result<u16> {
+    let (at, mut answer) = request(url, allowed, timeout)?;
+    let status = answer.status().as_u16();
+    if status == 200 {
+        pump(&mut answer.body_mut().as_reader(), limit, |e| crate::failed("read", &at, e.into()), chunk)?;
+    }
+    Ok(status)
+}
+
+/// The checked GET behind [`guarded`] and [`guarded_chunks`]: the last URL and its answer, the body unread.
+fn request(url: &str, allowed: &dyn Fn(&str) -> bool, timeout: Duration) -> Result<(Url, crate::Answer)> {
+    let deadline = Instant::now() + timeout;
+    let first = Url::parse(url).map_err(|_| anyhow!("not a valid URL"))?;
+    crate::follow(
+        first,
+        |hop| check(hop, allowed),
+        |hop, _| match deadline.saturating_duration_since(Instant::now()) {
+            Duration::ZERO => Err(ureq::Error::Timeout(ureq::Timeout::Global)),
+            left => AGENT.get(hop.as_str()).config().timeout_global(Some(left)).build().call(),
+        },
+    )
+}
+
+/// Reads `body` in blocks to `chunk`, never asking for more than one byte past `limit`; that byte is an error.
+fn pump(
+    body: &mut impl Read,
+    limit: u64,
+    read_failed: impl Fn(io::Error) -> anyhow::Error,
+    mut chunk: impl FnMut(&[u8]) -> Result<()>,
+) -> Result<()> {
+    let mut block = vec![0; 16 << 10];
+    let mut done = 0u64;
+    loop {
+        let room = limit - done;
+        let ask = block.len().min(usize::try_from(room.saturating_add(1)).unwrap_or(usize::MAX));
+        let read = match body.read(&mut block[..ask]) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(read_failed(e)),
+        };
+        if read as u64 > room {
+            return Err(anyhow::Error::new(Refused).context(format!("a body past {limit} bytes")));
+        }
+        done += read as u64;
+        chunk(&block[..read])?;
+    }
 }
 
 /// The scheme and host rule for the first URL and for every redirect hop.
@@ -320,6 +370,78 @@ mod tests {
             let error = guarded(literal, &any, 1024, Duration::from_secs(5)).err().expect(literal);
             assert!(refused(&error), "{literal}: {error:#}");
         }
+    }
+
+    /// Gives `data` a few bytes per read and notes the largest read asked and the bytes handed out.
+    struct Slow<'a> {
+        data: &'a [u8],
+        asked: usize,
+        given: usize,
+    }
+
+    impl Read for Slow<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.asked = self.asked.max(buf.len());
+            let n = buf.len().min(3).min(self.data.len() - self.given);
+            buf[..n].copy_from_slice(&self.data[self.given..self.given + n]);
+            self.given += n;
+            Ok(n)
+        }
+    }
+
+    fn pumped(data: &[u8], limit: u64, stop_after: usize) -> (Slow<'_>, Vec<u8>, Result<()>) {
+        let mut body = Slow { data, asked: 0, given: 0 };
+        let (mut seen, mut calls) = (Vec::new(), 0);
+        let result = pump(
+            &mut body,
+            limit,
+            |e| anyhow!(e),
+            |bytes| {
+                calls += 1;
+                anyhow::ensure!(calls <= stop_after, "stop");
+                seen.extend_from_slice(bytes);
+                Ok(())
+            },
+        );
+        (body, seen, result)
+    }
+
+    #[test]
+    fn a_body_is_read_in_bounded_chunks() {
+        let (body, seen, result) = pumped(b"0123456789", 10, usize::MAX);
+        assert!(result.is_ok());
+        assert_eq!(seen, b"0123456789");
+        assert!(body.asked <= 11, "asked {}", body.asked);
+        let big = vec![7u8; 40 << 10];
+        let (body, seen, result) = pumped(&big, u64::MAX, usize::MAX);
+        assert!(result.is_ok() && seen == big && body.asked <= 16 << 10);
+    }
+
+    #[test]
+    fn a_chunk_error_stops_the_read_at_once() {
+        let (body, seen, result) = pumped(b"0123456789", 100, 2);
+        assert_eq!(result.expect_err("stopped").to_string(), "stop");
+        assert_eq!(seen, b"012345");
+        assert_eq!(body.given, 9, "the third chunk was read and refused, no more");
+    }
+
+    #[test]
+    fn a_body_past_the_limit_is_refused_and_never_handed_over() {
+        let (_, seen, result) = pumped(b"0123456789", 9, usize::MAX);
+        assert!(refused(&result.expect_err("past the limit")));
+        assert_eq!(seen, b"012345678");
+        let (body, seen, result) = pumped(b"0123456789", 0, usize::MAX);
+        assert!(refused(&result.expect_err("past zero")) && seen.is_empty() && body.given <= 1);
+    }
+
+    #[test]
+    fn a_refused_url_gives_no_chunk() {
+        let mut called = false;
+        let result = guarded_chunks("http://cdn.example.com/a", &|_| true, 1024, Duration::from_secs(5), |_| {
+            called = true;
+            Ok(())
+        });
+        assert!(refused(&result.expect_err("http")) && !called);
     }
 
     #[test]

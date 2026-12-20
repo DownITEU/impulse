@@ -94,7 +94,7 @@ mod tests {
             async { Ok([0.; 3]) }.boxed()
         }
 
-        fn teleport(&self, _: [f64; 3]) -> BoxFuture<'_, Result<()>> {
+        fn teleport(&self, _: [f64; 3], _: &(dyn Fn() -> bool + Sync)) -> BoxFuture<'_, Result<()>> {
             async { Ok(()) }.boxed()
         }
     }

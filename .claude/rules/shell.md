@@ -20,6 +20,8 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - A cheat's key hidden from the game (`Bound::hide`) is hidden only while the live game is in front, judged as it fires: another app in front still gets it.
 - A held toggle (`Bound::release`) goes off at its key's up, and at every rebind before the new keys: none stays on with no up to end it.
 - Speed: what repaints often is its own entity; nothing `notify`s the page per frame or per record; rows are made on input, never in `render`; nothing loops while a run lasts; only lifecycle events (`changes_state`) rearm or republish. `Remote` publishes on the owners' events, never their notifies, once per burst.
+- A map watch's screen (`remote::screen`) lists by its own `View`, never the desktop's, and starts over on another map copy (`base`). Each device keeps explicit layer switches across games and the style per map, never a preset's changes. The list counts the published content (scene and Found) and takes its views from the newest board state.
+- Personal and pack photo previews require the PC's opt-in. Changing it retires the scene and its grants before a replacement can publish.
 - Nothing reaches an account before its source's consent: `agreements.rs` alone opens it, from `Prefs` (`Settings::agreed`); what is owed and its record are `Settings`' (`owed`, `agree`), asked by the first run on a first start and by the agreements' dialog after; the risk agreement (everyone's) gates the remote panel. The sign-in password lives only in its field. Only `http(s)` links open.
 - A tour's target is a `ui::anchor` const; the view names no tour. Its texts are `tour-{id}-{step}`, in the steps' order.
 - A row Settings' search finds is drawn from what lists it (its `Setting`, or the data a `Named` row is made of) and anchored by it whenever its page is drawn; a row drawn only in some states is left out, else a find opens the page with nothing to show.
@@ -41,7 +43,8 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - `keycap` and `clipped` cut text only inside a parent with `min_w_0`.
 - A key no element binds reaches only the window root, when nothing has the focus.
 - Ctrl+K, Ctrl+F and F1 come through `Page`'s keystroke observer, not bindings; Ctrl+F is Settings' search while its dialog is on top; over the game the HUD binds Ctrl+F itself.
-- Art of the open game sits under `image_cache(retain_all(id))`: `img`'s own cache keeps every picture decoded until quit.
+- Header art sits under `image_cache(retain_all(id))`: `img`'s own cache keeps every picture decoded until quit. When the banner is the background, only the stage draws it. A library refresh can change the art without an `Opened` event.
+- The mod table's column headings share the list's surface. A `sunken` fill paints a dark strip across translucent panels.
 - `on_file_drop_exit` reaches only a hovered hitbox, never one under a dialog's scrim: `Drops` lets its target go in `render`, once `has_active_drag` is false.
 
 ## Decisions

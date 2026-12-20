@@ -2,9 +2,11 @@
 
 use std::{
     fs::{self, OpenOptions},
-    io::{self, ErrorKind, Write},
-    path::Path,
+    io::{self, ErrorKind, Read, Write},
+    path::{Path, PathBuf},
 };
+
+use sha2::{Digest, Sha256};
 
 const MAX_FTL: u64 = 512 * 1024;
 const MAX_FONT: u64 = 32 * 1024 * 1024;
@@ -16,8 +18,46 @@ pub fn read(dir: &Path, tag: &str) -> Option<String> {
     Some(text.replace("\r\n", "\n"))
 }
 
+pub struct UserFont {
+    pub name: String,
+    pub bytes: Vec<u8>,
+    pub file: Option<FontFile>,
+}
+
+/// GPUI takes the bytes. A paired device can request only the exact copy loaded at startup.
+#[derive(Clone)]
+pub struct FontFile {
+    path: PathBuf,
+    digest: [u8; 32],
+}
+
+// A link can be a desktop font, but it must not publish a file from another directory.
+fn local(path: &Path) -> bool {
+    path.ancestors().take(3).all(|part| {
+        let Ok(meta) = fs::symlink_metadata(part) else { return false };
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const REPARSE_POINT: u32 = 0x400;
+            meta.file_attributes() & REPARSE_POINT == 0
+        }
+        #[cfg(not(windows))]
+        !meta.is_symlink()
+    })
+}
+
+impl FontFile {
+    pub fn read(&self) -> Option<Vec<u8>> {
+        if !local(&self.path) {
+            return None;
+        }
+        let bytes = bounded(&self.path, MAX_FONT)?;
+        (Sha256::digest(&bytes)[..] == self.digest).then_some(bytes)
+    }
+}
+
 /// Each `.ttf` and `.otf` in `dir/fonts`, by its file name.
-pub fn fonts(dir: &Path) -> Vec<(String, Vec<u8>)> {
+pub fn fonts(dir: &Path) -> Vec<UserFont> {
     let Ok(entries) = fs::read_dir(dir.join("fonts")) else { return Vec::new() };
     let font =
         |name: &str| Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ttf") || ext.eq_ignore_ascii_case("otf"));
@@ -25,7 +65,10 @@ pub fn fonts(dir: &Path) -> Vec<(String, Vec<u8>)> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok().filter(|name| font(name))?;
-            Some((name, bounded(&entry.path(), MAX_FONT)?))
+            let path = entry.path();
+            let bytes = bounded(&path, MAX_FONT)?;
+            let file = local(&path).then(|| FontFile { path, digest: Sha256::digest(&bytes).into() });
+            Some(UserFont { name, bytes, file })
         })
         .collect()
 }
@@ -46,7 +89,18 @@ pub fn export(dir: &Path, tag: &str, text: &str) -> io::Result<bool> {
 
 /// A file's bytes, at most `most` of them; a missing file quietly `None`.
 fn bounded(path: &Path, most: u64) -> Option<Vec<u8>> {
-    let read = fs::metadata(path).and_then(|meta| if meta.len() > most { Err(io::Error::other("too big")) } else { fs::read(path) });
+    let read = fs::File::open(path).and_then(|file| {
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.len() > most {
+            return Err(io::Error::other("not a file or too big"));
+        }
+        let mut bytes = Vec::with_capacity(meta.len() as usize);
+        file.take(most + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > most {
+            return Err(io::Error::other("too big"));
+        }
+        Ok(bytes)
+    });
     read.inspect_err(|error| {
         if error.kind() != ErrorKind::NotFound {
             log::warn!("skipped {}: {error}", path.file_name().unwrap_or_default().to_string_lossy());
@@ -85,7 +139,13 @@ mod tests {
         for name in ["Custom.TTF", "Extra.otf", "notes.txt"] {
             fs::write(dir.join("fonts").join(name), b"font").unwrap();
         }
-        let mut names: Vec<_> = fonts(&dir).into_iter().map(|(name, _)| name).collect();
+        let fonts_on_disk = fonts(&dir);
+        let face = &fonts_on_disk[0];
+        let file = face.file.as_ref().unwrap();
+        assert_eq!(file.read().as_deref(), Some(face.bytes.as_slice()));
+        fs::write(dir.join("fonts").join(&face.name), b"edit").unwrap();
+        assert!(file.read().is_none());
+        let mut names: Vec<_> = fonts_on_disk.into_iter().map(|font| font.name).collect();
         names.sort();
         assert_eq!(names, ["Custom.TTF", "Extra.otf"]);
         assert!(fonts(&dir.join("missing")).is_empty());

@@ -2,7 +2,10 @@ import { shallowReactive, shallowReadonly } from 'vue';
 
 import type { Command, View } from '@/api';
 
+import { themeFonts } from './fonts';
 import { initial, isOnline, reduce, type State } from './state';
+
+type MapWire = Extract<Command, { scene: number }>;
 
 const RETRY_FIRST = 1000;
 const RETRY_LAST = 10_000;
@@ -11,6 +14,12 @@ const RETRY_LAST = 10_000;
 const state = shallowReactive<State>({ ...initial });
 const shown = shallowReadonly(state) as State;
 let socket: WebSocket | null = null;
+type MapEvent =
+    | Extract<View, { type: 'maps' | 'map_state' | 'map_list' | 'map_player' | 'map_result' }>
+    | 'offline'
+    | 'leave';
+let mapFeed: ((event: MapEvent) => void) | null = null;
+let pairing = false;
 let retryTimer: number | null = null;
 let local: ((command: Command) => void) | null = null;
 
@@ -27,7 +36,9 @@ function update(patch: Partial<State>): void {
 
 /** The next socket sends every view again: until its hello, run and values come, nothing acts. */
 function unlink(link: State['link']): void {
-    update({ link, opened: null, values: null, run: null });
+    mapFeed?.('offline');
+    themeFonts([]);
+    update({ link, opened: null, values: null, run: null, maps: null });
 }
 
 /** The newest of each view, read only. */
@@ -37,6 +48,21 @@ export function useSession(): State {
 
 /** A view from the app; the demo feeds them too. The link is up once the app said hello on it. */
 export function receive(view: View): void {
+    if (
+        view.type === 'maps' ||
+        view.type === 'map_state' ||
+        view.type === 'map_list' ||
+        view.type === 'map_player' ||
+        view.type === 'map_result'
+    ) {
+        if (!isOnline(state) || pairing) return;
+        if (view.type === 'map_state' && view.game !== state.maps?.game) return;
+        // Every `maps` renews the watch, the same game too: the app keeps a watch it has and replays its state and list.
+        if (view.type === 'maps') update(reduce(view));
+        mapFeed?.(view);
+        return;
+    }
+    if (view.type === 'theme' && isOnline(state)) themeFonts(view.fonts ?? []);
     update(reduce(view));
     if (view.type === 'hello') update({ link: 'open', opened: Date.now(), refused: false });
 }
@@ -45,10 +71,44 @@ export function receive(view: View): void {
 export const coverOf = (game: number): string => `/art/${game}`;
 
 /** Dropped unless online: the views that come back with the link are the truth. */
-export function send(command: Command): void {
+export function send(command: Exclude<Command, MapWire | { type: 'watch_map' }>): void {
+    transmit(command);
+}
+
+function transmit(command: Command): void {
     if (!isOnline(state)) return;
     if (local) local(command);
     else if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(command));
+}
+
+/** Only the current map screen can release or renew this socket's watch, or change its list. */
+export function mapChannel(game: number, receive: (event: MapEvent) => void) {
+    mapFeed?.('leave');
+    let watching = false;
+    const feed = (event: MapEvent) => {
+        if (event === 'offline' || (typeof event !== 'string' && event.type === 'maps'))
+            watching = false;
+        if (typeof event !== 'string' && event.type !== 'maps' && !watching) return;
+        receive(event);
+    };
+    mapFeed = feed;
+    function watch(on: boolean): void {
+        if (mapFeed !== feed || (!on && !watching)) return;
+        if (on && (!isOnline(state) || state.maps?.game !== game || pairing)) return;
+        watching = on;
+        transmit({ type: 'watch_map', game: on ? game : null });
+    }
+    return {
+        watch,
+        send(command: MapWire): void {
+            if (mapFeed === feed && watching) transmit(command);
+        },
+        close() {
+            if (mapFeed !== feed) return;
+            watch(false);
+            mapFeed = null;
+        },
+    };
 }
 
 /** The demo answers the commands itself. */
@@ -56,28 +116,36 @@ export function answerLocally(answer: (command: Command) => void): void {
     local = answer;
 }
 
-/** Pairs with the code the address brought (the QR code's), out of the address bar first; `true` if taken. */
-async function pair(): Promise<boolean> {
-    const code = location.hash.slice(1);
-    if (!code) return false;
-    history.replaceState(null, '', location.pathname + location.search);
-    const answer = await fetch('/pair', { method: 'POST', body: code }).catch(() => null);
-    update({ refused: !answer?.ok });
-    return answer?.ok ?? false;
+/** A scan can change the cookie before the POST resolves. Retire the old connection first. */
+async function pair(): Promise<void> {
+    if (pairing) return;
+    pairing = true;
+    clearRetry();
+    mapFeed?.('leave');
+    const old = socket;
+    socket = null;
+    old?.close();
+    unlink('connecting');
+    while (location.hash.slice(1)) {
+        const code = location.hash.slice(1);
+        history.replaceState(null, '', location.pathname + location.search);
+        const answer = await fetch('/pair', {
+            method: 'POST',
+            body: code,
+            signal: AbortSignal.timeout(12_000),
+            redirect: 'error',
+        }).catch(() => null);
+        update({ refused: !answer?.ok });
+    }
+    pairing = false;
+    open(RETRY_FIRST);
 }
 
 /** Pairs, then keeps one socket open. */
 export async function connect(): Promise<void> {
     await pair();
-    open(RETRY_FIRST);
-    // A code scanned into this tab changes only the fragment; its cookie needs a new socket.
-    window.addEventListener('hashchange', async () => {
-        if (!(await pair())) return;
-        const old = socket;
-        socket = null;
-        old?.close();
-        unlink('connecting');
-        open(RETRY_FIRST);
+    window.addEventListener('hashchange', () => {
+        if (location.hash.slice(1)) void pair();
     });
     // A phone drops sockets while asleep: try again as it wakes or comes back online.
     document.addEventListener('visibilitychange', () => {
@@ -89,6 +157,7 @@ export async function connect(): Promise<void> {
 }
 
 function open(retry: number): void {
+    if (pairing) return;
     clearRetry();
     const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${scheme}//${location.host}/ws`);

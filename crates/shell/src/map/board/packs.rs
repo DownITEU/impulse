@@ -73,7 +73,7 @@ impl Board {
         if self.saved.original() != original {
             self.saved_mut().set_original(original);
         }
-        self.repacked(cx);
+        self.refresh_stack(cx);
     }
 
     /// Switches pack `id` on or off, here.
@@ -98,6 +98,11 @@ impl Board {
 
     /// After a pack came, went or was switched: what shows, its icons, and no card of a pin gone with it.
     fn repacked(&mut self, cx: &mut Context<Self>) {
+        cx.emit(super::MapChange::Content);
+        self.refresh_stack(cx);
+    }
+
+    fn refresh_stack(&mut self, cx: &mut Context<Self>) {
         if self.mark.as_ref().is_some_and(|id| self.saved.pin(id).is_none()) {
             self.mark = None;
             cx.emit(BoardEvent::Selected);

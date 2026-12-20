@@ -108,7 +108,7 @@ impl Sidebar {
         let tk = tokens(cx);
         let category = &board.layers.categories[index];
         let matched = &results.categories[index];
-        let check = matched.check;
+        let check = super::tri(matched.shown, category.groups.len());
         let fold = fold(index, &category.id);
         let open = !self.folded.contains(&fold);
         let key = gpui_kit::hash(&fold);

@@ -7,12 +7,14 @@ import { provideTexts, texts } from '@/i18n/texts';
 import GameHeader from '@/library/ui/GameHeader.vue';
 import LibraryDrawer from '@/library/ui/LibraryDrawer.vue';
 import LibrarySidebar from '@/library/ui/LibrarySidebar.vue';
+import MapScreen from '@/map/MapScreen.vue';
 import { isLive, isOnline, valuesOf } from '@/session/state';
 import { useSession } from '@/session/store';
 import { useDialogs } from '@/shared/dialogs';
 import { keepAwake, paintBars } from '@/shared/shell';
 import { useWide } from '@/shared/wide';
 import TrainerSheet from '@/trainer/ui/TrainerSheet.vue';
+import { mapNavigation } from './mapNavigation';
 
 import BottomBar from './ui/BottomBar.vue';
 import ConnectionDialog from './ui/ConnectionDialog.vue';
@@ -57,11 +59,15 @@ const wide = useWide();
 // The library stands beside the trainer once the app has spoken.
 const sidebar = computed(() => wide.value && (!blocked.value || blocked.value === 'pick'));
 const reload = () => location.reload();
+const { active, kept, detail, confirming, close, drop } = mapNavigation();
+watch([game, blocked], () => {
+    if (kept.value !== null && (blocked.value || game.value?.game !== kept.value)) drop();
+});
 </script>
 
 <template>
     <!-- Notes stand above the bottom bar. -->
-    <div class="flex h-dvh flex-col" :style="!wide && '--toast-offset-bottom: calc(var(--control-h-lg) + var(--unit) * 5 + 1px)'">
+    <div class="flex h-dvh flex-col" :inert="active !== null" :class="active !== null && 'invisible'" :style="!wide && '--toast-offset-bottom: calc(var(--control-h-lg) + var(--unit) * 5 + 1px)'">
         <TopBar :link="state.link" @connection="dialog = 'connection'" />
         <div class="flex min-h-0 flex-1">
             <LibrarySidebar v-if="sidebar" :games="state.games" :run="state.run" :online />
@@ -73,6 +79,9 @@ const reload = () => location.reload();
                 <Placeholder v-if="blocked" :why="blocked" />
                 <template v-else-if="game && state.trainer">
                     <GameHeader :game :run="state.run" :trainer="state.trainer" :online @library="dialog = 'library'">
+                        <template #actions>
+                            <TwButton v-if="online && state.maps?.game === game.game" variant="soft" tone="accent" icon="icon-[lucide--map]" :label="t('panel-map')" @click="active = game.game" />
+                        </template>
                         <template #session>
                             <SessionStatus
                                 :game
@@ -122,5 +131,6 @@ const reload = () => location.reload();
         <LibraryDrawer v-if="!wide" v-model:open="library" :games="state.games" :run="state.run" :online />
         <TwToaster :aria-label="t('panel-notes')" :close-label="t('panel-note-dismiss')" />
     </div>
+    <MapScreen v-if="kept !== null" :game="kept" :active="active !== null" :inert="active === null" :class="active === null && 'invisible'" v-model:detail="detail" v-model:confirming="confirming" @close="close" @gone="drop" />
 </template>
 

@@ -43,7 +43,7 @@ pub enum CurrentView {
 }
 
 impl SavedView {
-    fn differs(&self, view: &View) -> bool {
+    pub(crate) fn differs(&self, view: &View) -> bool {
         self.filters != view.filters || self.look.is_some_and(|look| look != view.look)
     }
 
@@ -53,6 +53,15 @@ impl SavedView {
         view.filters.hidden_mine.retain(|id| pack_of(id).is_none());
         view
     }
+
+    /// Sets its filters, and its layers if it kept them, on `view`, which it becomes the active view of.
+    pub fn apply_to(&self, view: &mut View) {
+        view.set_filters(self.filters.clone());
+        if let Some(look) = self.look {
+            view.look = look;
+        }
+        view.active = Some(self.id.clone());
+    }
 }
 
 impl Saved {
@@ -61,11 +70,15 @@ impl Saved {
     }
 
     pub fn current(&self, map: &Map, layers: &Layers, teleports: bool) -> CurrentView {
-        let view = self.view();
-        if let Some(at) = self.active() {
+        self.current_of(self.view(), map, layers, teleports)
+    }
+
+    /// What `view`'s filters are, among this map's views.
+    pub fn current_of(&self, view: &View, map: &Map, layers: &Layers, teleports: bool) -> CurrentView {
+        if let Some(at) = self.active(view) {
             return CurrentView::Own { at, changed: self.views()[at].differs(view) };
         }
-        if let Some((pack, at)) = self.active_in_pack() {
+        if let Some((pack, at)) = self.active_in_pack(view) {
             return CurrentView::Pack { pack, at, changed: self.packs[pack].views[at].differs(view) };
         }
         view.builtin(map, layers, teleports).map_or(CurrentView::Custom, CurrentView::Builtin)
@@ -73,51 +86,58 @@ impl Saved {
 
     /// The view on, the user's or a pack's, changed or not.
     pub fn active_view(&self) -> Option<&SavedView> {
-        match self.active() {
+        match self.active(self.view()) {
             Some(at) => Some(&self.views()[at]),
-            None => self.active_in_pack().map(|(pack, at)| &self.packs[pack].views[at]),
+            None => self.active_in_pack(self.view()).map(|(pack, at)| &self.packs[pack].views[at]),
         }
     }
 
-    fn active(&self) -> Option<usize> {
-        let id = self.view().active.as_ref()?;
-        self.views().iter().position(|saved| saved.id == *id)
+    fn active(&self, view: &View) -> Option<usize> {
+        let id = view.active.as_deref()?;
+        self.views().iter().position(|saved| saved.id == id)
     }
 
     /// The pack's view on, of a pack that is on.
-    fn active_in_pack(&self) -> Option<(usize, usize)> {
-        let id = self.view().active.as_deref()?;
+    fn active_in_pack(&self, view: &View) -> Option<(usize, usize)> {
+        self.in_pack(view.active.as_deref()?)
+    }
+
+    fn in_pack(&self, id: &str) -> Option<(usize, usize)> {
         let pack = self.packs.iter().position(|pack| pack_of(id) == Some(&*pack.about.id) && self.pack_on(&pack.about.id))?;
         Some((pack, self.packs[pack].views.iter().position(|view| view.id == id)?))
     }
 
-    pub fn apply_view(&mut self, at: usize) {
-        if let Some(view) = self.views().get(at).cloned() {
-            self.apply_saved(view);
+    /// The user's view or one of a pack that is on, by id.
+    pub fn view_by_id(&self, id: &str) -> Option<&SavedView> {
+        match self.views().iter().find(|view| view.id == id) {
+            Some(view) => Some(view),
+            None => self.in_pack(id).map(|(pack, at)| &self.packs[pack].views[at]),
         }
     }
 
     /// The view `at` of the pack at `pack`, while that pack is on.
-    pub fn apply_pack_view(&mut self, pack: usize, at: usize) {
-        let view = self.packs.get(pack).filter(|pack| self.pack_on(&pack.about.id)).and_then(|pack| pack.views.get(at));
-        if let Some(view) = view.cloned() {
-            self.apply_saved(view);
+    pub fn pack_view(&self, pack: usize, at: usize) -> Option<&SavedView> {
+        self.packs.get(pack).filter(|pack| self.pack_on(&pack.about.id)).and_then(|pack| pack.views.get(at))
+    }
+
+    pub fn apply_view(&mut self, at: usize) {
+        if let Some(saved) = self.views.views.get(at) {
+            saved.apply_to(self.view.get_mut());
         }
     }
 
-    fn apply_saved(&mut self, SavedView { id, filters, look, .. }: SavedView) {
-        let view = self.view.get_mut();
-        view.set_filters(filters);
-        if let Some(look) = look {
-            view.look = look;
+    pub fn apply_pack_view(&mut self, pack: usize, at: usize) {
+        if self.pack_view(pack, at).is_some() {
+            self.packs[pack].views[at].apply_to(self.view.get_mut());
         }
-        view.active = Some(id);
     }
 
     /// The active view as it was kept.
     pub fn reset_view(&mut self) {
-        if let Some(view) = self.active_view().cloned() {
-            self.apply_saved(view);
+        if let Some(at) = self.active(self.view()) {
+            self.apply_view(at);
+        } else if let Some((pack, at)) = self.active_in_pack(self.view()) {
+            self.apply_pack_view(pack, at);
         }
     }
 
@@ -132,7 +152,7 @@ impl Saved {
 
     /// The user's view on keeps the filters, and the layers if it kept them.
     pub fn update_view(&mut self) {
-        let Some(at) = self.active() else { return };
+        let Some(at) = self.active(self.view()) else { return };
         let (filters, look) = (self.view().filters.clone(), self.view().look);
         let saved = &mut self.views.get_mut().views[at];
         saved.filters = filters;
@@ -147,7 +167,7 @@ impl Saved {
 
     /// Deletes the user's view on; the filters stay.
     pub fn delete_view(&mut self) {
-        if let Some(at) = self.active() {
+        if let Some(at) = self.active(self.view()) {
             self.views.get_mut().views.remove(at);
             self.view.get_mut().active = None;
         }

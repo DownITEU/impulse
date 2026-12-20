@@ -179,8 +179,8 @@ impl LiveMap {
     fn track(&mut self, tracker: Option<&Entity<Tracker>>, cx: &mut Context<Self>) {
         self.placed = tracker.is_some_and(|tracker| tracker.read(cx).last().is_some());
         self._tracked = tracker.map(|tracker| {
-            cx.subscribe(tracker, |live, _, tracked: &Tracked, cx| {
-                let placed = matches!(tracked, Tracked::Fix(_));
+            cx.subscribe(tracker, |live, source, _: &Tracked, cx| {
+                let placed = source.read(cx).last().is_some();
                 if placed != live.placed {
                     live.placed = placed;
                     cx.notify();
@@ -214,6 +214,13 @@ impl LiveMap {
         self.prefer = map;
         let held = self.board.read(cx).id();
         if self.prefer.as_ref().is_some_and(|map| held != Some(map) && self.offers.iter().any(|offer| &offer.id == map)) {
+            self.load(cx);
+        }
+    }
+
+    pub(super) fn sources_changed(&mut self, changed: &[model::SourceId], cx: &mut Context<Self>) {
+        if self.board.read(cx).id().is_some_and(|id| changed.contains(id.source())) {
+            self.board.update(cx, |board, _| board.forget());
             self.load(cx);
         }
     }
@@ -300,14 +307,13 @@ impl LiveMap {
 
 /// `to` shows the map `from` just installed: it takes the same copy.
 fn share(from: &Entity<Board>, to: &Entity<Board>, cx: &mut App) {
-    let (shared, wanted) = {
-        let (from, to) = (from.read(cx), to.read(cx));
-        let Some((id, locale)) = from.asked() else { return };
-        let Some(shared) = from.loaded(id, locale) else { return };
-        let held = to.loaded(id, locale).is_some_and(|held| Rc::ptr_eq(&held.map, &shared.map));
-        (shared, to.asked() == from.asked() && !held)
-    };
-    if wanted {
+    let from = from.read(cx);
+    let target = to.read(cx);
+    if from.asked().is_none() || from.asked() != target.asked() {
+        return;
+    }
+    let Some(shared) = from.shared() else { return };
+    if !target.map.ready().is_some_and(|map| Rc::ptr_eq(map, &shared.map)) {
         to.update(cx, |board, cx| board.share(shared, cx));
     }
 }
@@ -323,8 +329,8 @@ async fn load(
     cx: &mut AsyncApp,
 ) -> Result<()> {
     for offer in offers {
-        let shared = big.read_with(cx, |big, _| big.loaded(&offer.id, locale))?;
-        board.update(cx, |board, cx| board.pending(offer.id.clone(), &offer.name, locale.clone(), cx))?;
+        let shared = big.read_with(cx, |big, _| big.loaded(&offer, locale))?;
+        board.update(cx, |board, cx| board.pending(&offer, locale.clone(), cx))?;
         // The big board's copy; a load of its own unless the big board's is done.
         if !board.update(cx, |board, cx| board.take(shared, cx))? {
             show(&board, registry.map(&offer, locale), cx).await?;

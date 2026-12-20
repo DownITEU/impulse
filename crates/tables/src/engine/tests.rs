@@ -92,7 +92,7 @@ unregistersymbol(impulsenothere2)
   </CheatEntries>
 </CheatTable>
 "#
-    ))
+    ), false)
     .unwrap()
 }
 
@@ -229,8 +229,8 @@ fn a_table_loads_without_a_game_in_two_engines_at_once() {
     async_io::block_on(async {
         let (first, second) = future::join(Engine::start(&folder, None), Engine::start(&folder, None)).await;
         let (first, second) = (first.unwrap(), second.unwrap());
-        let records = first.load(for_ce(TABLE).unwrap()).await.unwrap();
-        assert_eq!(second.load(for_ce(TABLE).unwrap()).await.unwrap().len(), records.len(), "a second CE runs beside the first");
+        let records = first.load(for_ce(TABLE, false).unwrap()).await.unwrap();
+        assert_eq!(second.load(for_ce(TABLE, false).unwrap()).await.unwrap().len(), records.len(), "a second CE runs beside the first");
 
         let names: Vec<&str> = records.iter().map(|record| record.name.as_str()).collect();
         assert_eq!(names, ["Player", "God mode", "Speed", "Compact view"], "the table's own Lua never ran");
@@ -245,5 +245,89 @@ fn a_table_loads_without_a_game_in_two_engines_at_once() {
         assert_eq!((hotkey.id, hotkey.action.as_str(), hotkey.value.as_str(), hotkey.name.as_str()), (4, "mrhSetValue", "2", "Go fast"));
         assert!(compact.lua && !god.lua);
         assert!(compact.hotkeys.iter().all(|hotkey| hotkey.keys.is_empty()), "an unbound hotkey has no keys");
+    });
+}
+
+/// As `a_table_loads_without_a_game_in_two_engines_at_once`; CE opens this test's process. CE writes a text past the
+/// record's size, reads a byte array in decimal unless it shows hex and a binary in decimal: `run::text` keeps to that.
+#[test]
+#[ignore = "starts Cheat Engine"]
+fn texts_bytes_bits_a_start_script_and_a_press_run_in_ce() {
+    use std::sync::atomic::{AtomicU8, AtomicU16};
+
+    use crate::engine::Custom;
+    static NAME: [AtomicU8; 32] = [const { AtomicU8::new(b'x') }; 32];
+    static WIDE: [AtomicU16; 16] = [const { AtomicU16::new(0x78) }; 16];
+    static BYTES: [AtomicU8; 8] = [const { AtomicU8::new(0x11) }; 8];
+    static BITS: AtomicU32 = AtomicU32::new(0);
+    static HALF: AtomicU32 = AtomicU32::new(10);
+    static PRESSES: AtomicU32 = AtomicU32::new(0);
+    let at = |p: *const u8| p as usize;
+    let (name, wide, bytes) = (at(NAME.as_ptr().cast()), at(WIDE.as_ptr().cast()), at(BYTES.as_ptr().cast()));
+    let (bits, half, presses) = (at(BITS.as_ptr().cast()), at(HALF.as_ptr().cast()), at(PRESSES.as_ptr().cast()));
+    let table = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<CheatTable CheatEngineTableVersion="45">
+  <CheatEntries>
+    <CheatEntry><ID>60</ID><Description>"Name"</Description><VariableType>String</VariableType><Length>16</Length><Unicode>0</Unicode><CodePage>0</CodePage><ZeroTerminate>1</ZeroTerminate><Address>{name:X}</Address></CheatEntry>
+    <CheatEntry><ID>61</ID><Description>"Wide"</Description><VariableType>String</VariableType><Length>8</Length><Unicode>1</Unicode><CodePage>0</CodePage><ZeroTerminate>1</ZeroTerminate><Address>{wide:X}</Address></CheatEntry>
+    <CheatEntry><ID>62</ID><Description>"Bytes"</Description><VariableType>Array of byte</VariableType><ByteLength>4</ByteLength><Address>{bytes:X}</Address></CheatEntry>
+    <CheatEntry><ID>67</ID><Description>"Hex bytes"</Description><ShowAsHex>1</ShowAsHex><VariableType>Array of byte</VariableType><ByteLength>4</ByteLength><Address>{bytes:X}+4</Address></CheatEntry>
+    <CheatEntry><ID>63</ID><Description>"Bits"</Description><VariableType>Binary</VariableType><BitStart>3</BitStart><BitLength>4</BitLength><ShowAsBinary>1</ShowAsBinary><Address>{bits:X}</Address></CheatEntry>
+    <CheatEntry><ID>64</ID><Description>"Half"</Description><VariableType>Custom</VariableType><CustomType>ImpulseHalf</CustomType><Address>{half:X}</Address></CheatEntry>
+    <CheatEntry><ID>65</ID><Description>"Root"</Description><VariableType>Auto Assembler Script</VariableType><AssemblerScript>[ENABLE]
+{{$lua}}
+if syntaxcheck then return end
+if impulseRoot() ~= 7 then error("no root") end
+{{$asm}}
+[DISABLE]
+</AssemblerScript></CheatEntry>
+    <CheatEntry><ID>66</ID><Description>"Once"</Description><VariableType>Auto Assembler Script</VariableType><AssemblerScript>[ENABLE]
+{{$lua}}
+if not syntaxcheck then
+  writeInteger({presses:#X}, readInteger({presses:#X}) + 1)
+  synchronize(createTimer, 300, memrec.setActive, false)
+end
+{{$asm}}
+[DISABLE]
+</AssemblerScript></CheatEntry>
+  </CheatEntries>
+  <LuaScript>function impulseRoot() return 7 end
+registerCustomTypeLua("ImpulseHalf", 4, function(b1, b2, b3, b4) return byteTableToDword({{b1, b2, b3, b4}}) / 2 end,
+  function(v) return dwordToByteTable(math.floor(v * 2)) end, true)
+</LuaScript>
+</CheatTable>
+"#
+    );
+    let folder = PathBuf::from(env::var("IMPULSE_CE").expect("IMPULSE_CE: a CE folder of ours"));
+    let bytes_now = || BYTES.iter().map(|b| b.load(Ordering::SeqCst)).collect::<Vec<u8>>();
+    async_io::block_on(async {
+        let engine = Engine::start(&folder, None).await.unwrap();
+        engine.open(process::id()).await.unwrap();
+        let records = engine.load(for_ce(&table, true).unwrap()).await.unwrap();
+        let record = |id| records.iter().find(|record| record.id == id).unwrap();
+        assert_eq!((record(60).size, record(60).unicode, record(61).size, record(61).unicode), (Some(16), false, Some(8), true));
+        assert_eq!((record(62).kind.as_str(), record(62).size, record(63).size), ("vtByteArray", Some(4), Some(4)));
+        assert_eq!((record(64).custom, record(66).once, record(65).once), (Some(Custom::Float), true, false), "the start script's type");
+        engine.switch(65, true).await.expect("a record calls the start script's function");
+
+        assert!(engine.write(60, Write::Text("1+1")).await.unwrap());
+        assert_eq!(&NAME.iter().take(4).map(|b| b.load(Ordering::SeqCst)).collect::<Vec<u8>>(), b"1+1\0", "as typed, no Lua");
+        assert!(engine.write(62, Write::Text("144 144")).await.unwrap());
+        assert!(engine.write(67, Write::Text("90 90")).await.unwrap());
+        assert_eq!(bytes_now(), [0x90, 0x90, 0x11, 0x11, 0x90, 0x90, 0x11, 0x11]);
+        assert!(engine.write(63, Write::Text("10")).await.unwrap());
+        assert!(engine.write(64, Write::Number(3.5)).await.unwrap());
+        assert_eq!((BITS.load(Ordering::SeqCst), HALF.load(Ordering::SeqCst)), (10 << 3, 7));
+        let values = engine.values(&[63, 64]).await.unwrap().unwrap();
+        assert_eq!((values[&63], values[&64]), (10., 3.5));
+
+        engine.press(66).await.unwrap();
+        engine.press(66).await.unwrap();
+        assert_eq!(PRESSES.load(Ordering::SeqCst), 2, "a press while still on runs again");
+        thread::sleep(Duration::from_millis(700));
+        engine.press(66).await.unwrap();
+        assert_eq!(PRESSES.load(Ordering::SeqCst), 3, "and once it switched itself off");
+        engine.stop().await.unwrap();
     });
 }

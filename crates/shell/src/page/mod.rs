@@ -1,6 +1,7 @@
 //! The combined page: the title bar, the installed games, the open game's pane and the status
 //! bar. It makes the slices' entities and lays out their views; over a game the overlay's `Hud` takes its place.
 
+mod artwork;
 mod code_notice;
 mod header;
 mod hero;
@@ -73,6 +74,7 @@ use update_notice::{Opened, Settled, UpdateNotice};
 pub struct Page {
     account: Entity<Account>,
     library: Entity<Library>,
+    artwork: artwork::Backdrop,
     trainers: Entity<Trainers>,
     runs: Entity<Runs>,
     hotkeys: Entity<Hotkeys>,
@@ -138,7 +140,7 @@ impl Page {
         let switches = cx.new(|_| Engines::new(engines.clone()));
         let first_start = settings.read(cx).first_start();
         let first_run = cx.new(|cx| FirstRun::new(first_start, switches.clone(), cx));
-        cx.observe(&first_run, |_, _, cx| cx.notify()).detach();
+        cx.observe_in(&first_run, window, |page, _, window, cx| page.refresh_artwork(window, cx)).detach();
         let agreements =
             cx.new(|cx| Agreements::new(settings.clone(), registry.clone(), &sources, switches.clone(), first_run.clone(), window, cx));
         let setup = cx.new(|cx| Setup::new(registry.clone(), &sources, cx));
@@ -148,7 +150,7 @@ impl Page {
         let holds = Holds::default();
         let library =
             cx.new(|cx| Library::new(registry.clone(), &paths, settings.clone(), &sources, switches.clone(), holds.clone(), window, cx));
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
+        let artwork = artwork::Backdrop::new(&paths, &library, window, cx);
         let account = cx.new(|cx| Account::new(registry.clone(), &library, &setup, &sources, cx));
         cx.observe(&account, |_, _, cx| cx.notify()).detach();
         let setup_notice = cx.new(|cx| SetupNotice::new(setup.clone(), agreements, first_start, window, cx));
@@ -184,6 +186,7 @@ impl Page {
         cx.subscribe(&resources, move |page, _, event: &ResourcesEvent, cx| match event {
             ResourcesEvent::Cleared(sources) if sources.iter().any(|source| plays.plays(source)) => page.reload(cx),
             ResourcesEvent::Cleared(_) => {}
+            ResourcesEvent::MediaEvicted => page.map.update(cx, |map, cx| map.media_evicted(cx)),
         })
         .detach();
         let ask = cx.new(|cx| Ask::new(runs.clone(), settings.clone(), window, cx));
@@ -207,6 +210,9 @@ impl Page {
         cx.subscribe_in(&map, window, |page, map, event: &MapEvent, window, cx| match event {
             MapEvent::Up => page.help.update(cx, |help, cx| help.map_tour(false, window, cx)),
             MapEvent::Tour => page.help.update(cx, |help, cx| help.map_tour(true, window, cx)),
+            MapEvent::Download(region) => {
+                map.update(cx, |map, cx| map.pin_media(region.as_deref(), page.resources.read(cx).limit(), window, cx))
+            }
             // Over a game the map is a dock, and Escape's last step leaves the overlay.
             MapEvent::Close if page.layer.read(cx).is_over() => page.layer.read(cx).leave(),
             MapEvent::Close => map.update(cx, |map, cx| map.hide(window, cx)),
@@ -247,7 +253,7 @@ impl Page {
             cx.new(|cx| TableSelect::new(library.clone(), trainers.clone(), runs.clone(), open_sources, cx))
         };
         let remote_view = serve.map(|serve| {
-            let owners = (library.clone(), trainers.clone(), runs.clone());
+            let owners = (library.clone(), trainers.clone(), runs.clone(), maps.clone());
             let remote = cx.new(|cx| Remote::new(serve, settings.clone(), owners, &paths, cx));
             cx.new(|cx| RemoteView::new(remote, settings.clone(), window, cx))
         });
@@ -347,6 +353,7 @@ impl Page {
         cx.observe_keystrokes(Self::keys).detach();
         let tray = cx.new(|cx| TrayIcon::new(library.clone(), runs.clone(), layer.clone(), settings.clone(), window, cx));
         Self {
+            artwork,
             hotkeys,
             sidebar,
             picker,

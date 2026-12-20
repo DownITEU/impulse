@@ -4,19 +4,19 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Media::MediaFoundation::{
-    IMF2DBuffer, IMFDXGIBuffer, IMFDXGIDeviceManager, IMFMediaBuffer, IMFMediaType, IMFSample, IMFSourceReader, MF_LOW_LATENCY,
-    MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE, MF_PD_DURATION,
-    MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_D3D_MANAGER, MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING,
+    IMF2DBuffer, IMFDXGIBuffer, IMFDXGIDeviceManager, IMFMediaBuffer, IMFMediaType, IMFSample, IMFSourceReader, MF_E_TOPO_CODEC_NOT_FOUND,
+    MF_LOW_LATENCY, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_SUBTYPE,
+    MF_PD_DURATION, MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_D3D_MANAGER, MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING,
     MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READER_MEDIASOURCE, MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED,
     MF_SOURCE_READERF_ENDOFSTREAM, MF_SOURCE_READERF_ERROR, MFCreateAttributes, MFCreateMediaType, MFCreateSourceReaderFromURL,
-    MFMediaType_Video, MFVideoArea, MFVideoFormat_NV12,
+    MFMediaType_Video, MFVideoArea, MFVideoFormat_AV1, MFVideoFormat_NV12,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::core::{GUID, HSTRING, Interface};
 
 use crate::gpu::{self, Area, Pool};
 use crate::runtime::Runtime;
-use crate::{Frame, Texture};
+use crate::{Frame, NoAv1Decoder, Texture};
 
 const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 const MEDIA_SOURCE: u32 = MF_SOURCE_READER_MEDIASOURCE.0 as u32;
@@ -142,8 +142,20 @@ fn configure(file: &Path, gpu: Option<&IMFDXGIDeviceManager>) -> Result<IMFSourc
         .context("no video stream")?;
     let out = nv12().context("cannot describe the output type")?;
     // SAFETY: `reader` and `out` are live COM objects.
-    unsafe { reader.SetCurrentMediaType(VIDEO, None, &out) }.context("no decoder for this video")?;
+    unsafe { reader.SetCurrentMediaType(VIDEO, None, &out) }.map_err(|e| {
+        let av1 = e.code() == MF_E_TOPO_CODEC_NOT_FOUND && native_subtype(&reader) == Some(MFVideoFormat_AV1);
+        let e = anyhow::Error::from(e).context("no decoder for this video");
+        if av1 { e.context(NoAv1Decoder) } else { e }
+    })?;
     Ok(reader)
+}
+
+/// The video's format as the file holds it.
+fn native_subtype(reader: &IMFSourceReader) -> Option<GUID> {
+    // SAFETY: `reader` is a live COM object.
+    let native = unsafe { reader.GetNativeMediaType(VIDEO, 0) }.ok()?;
+    // SAFETY: `native` is a live COM object and the key is a static.
+    unsafe { native.GetGUID(&MF_MT_SUBTYPE) }.ok()
 }
 
 fn create(file: &Path, gpu: Option<&IMFDXGIDeviceManager>) -> windows::core::Result<IMFSourceReader> {

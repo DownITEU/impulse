@@ -38,12 +38,14 @@ pub const TRUST_CHANGED: Key = Key("tables-trust-changed");
 pub const CE_CLOSED: Key = Key("tables-ce-closed");
 pub const SET_REFUSED: Key = Key("tables-set-refused");
 pub const UNREACHED: Key = Key("tables-unreached");
+pub const TEXT_LONG: Key = Key("tables-text-long");
+pub const BYTES_LONG: Key = Key("tables-bytes-long");
+pub const BYTES_BAD: Key = Key("tables-bytes-bad");
 pub const UNGROUPED: Key = Key("tables-ungrouped");
 pub const FREEZE: Key = Key("tables-freeze");
 pub const LUA_ABOUT: Key = Key("tables-lua-about");
+pub const LUA_ABOUT_START: Key = Key("tables-lua-about-start");
 pub const UNSUPPORTED_LUA: Key = Key("tables-unsupported-lua");
-pub const UNSUPPORTED_TEXT: Key = Key("tables-unsupported-text");
-pub const UNSUPPORTED_BYTES: Key = Key("tables-unsupported-bytes");
 pub const UNSUPPORTED_OTHER: Key = Key("tables-unsupported-other");
 
 /// In the app's domain: an engine's texts show while its source is off.

@@ -228,6 +228,11 @@ impl Sheet {
             && (self.defaults[index] == Some(value) || self.parent_on(index, &self.taken))
     }
 
+    /// Whether a text may reach the session now: its parent's activation taken.
+    pub fn takes_text(&self, index: usize) -> bool {
+        !self.unsupported(index) && self.cheats[index].kind == Kind::Text && self.parent_on(index, &self.taken)
+    }
+
     fn parent_on(&self, index: usize, values: &[f64]) -> bool {
         self.cheats[index].parent.is_none() || self.parent(index).is_some_and(|at| self.held(at, values[at]))
     }
@@ -237,7 +242,7 @@ impl Sheet {
         let cheat = self.cheats.get(index)?;
         if self.unsupported(index)
             || !value.is_finite()
-            || matches!(cheat.kind, Kind::Button | Kind::Readout)
+            || matches!(cheat.kind, Kind::Button | Kind::Readout | Kind::Text)
             || cheat.kind == Kind::Selection && cheat.args.option_index(value).is_none()
             || self.defaults[index] != Some(value) && !self.ready(index)
         {
@@ -356,7 +361,7 @@ pub fn settle(cheat: &Cheat, value: f64) -> Option<f64> {
             let choice = if args.presets.is_empty() { value.round() } else { value };
             args.option_index(choice).map(|_| choice)
         }
-        Kind::Readout | Kind::Button | Kind::Unknown => None,
+        Kind::Readout | Kind::Button | Kind::Text | Kind::Unknown => None,
     }
 }
 

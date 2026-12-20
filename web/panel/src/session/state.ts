@@ -34,6 +34,8 @@ export type State = {
     trainer: Trainer | null;
     values: Values | null;
     run: Run | null;
+    /** The game with a map and its maps, as the desktop's tabs. */
+    maps: Of<'maps'> | null;
     /** The newest note: the page shows each once, as it comes, the same words again too. */
     note: Of<'note'> | null;
 };
@@ -49,11 +51,14 @@ export const initial: State = {
     trainer: null,
     values: null,
     run: null,
+    maps: null,
     note: null,
 };
 
 /** What `view` changes. */
-export function reduce(view: View): Partial<State> {
+export function reduce(
+    view: Exclude<View, Of<'map_state' | 'map_list' | 'map_player' | 'map_result'>>,
+): Partial<State> {
     switch (view.type) {
         case 'hello':
             return { hello: view };
@@ -69,6 +74,8 @@ export function reduce(view: View): Partial<State> {
             return { values: view };
         case 'run':
             return { run: view };
+        case 'maps':
+            return { maps: view };
         case 'note':
             return { note: view };
     }

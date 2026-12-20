@@ -57,7 +57,7 @@ pub struct Filters {
 }
 
 /// SHOW ON MAP's layers.
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
     pub labels: bool,
@@ -67,6 +67,27 @@ pub struct Look {
     pub mini_clusters: bool,
     /// How far above or below the player near pins are.
     pub rises: bool,
+}
+
+/// One explicit choice. Tile sets keep their id across map revisions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerChange {
+    Labels(bool),
+    Regions(bool),
+    Clusters(bool),
+    Style(String),
+}
+
+impl LayerChange {
+    pub fn apply(&self, view: &mut View) {
+        match self {
+            Self::Labels(on) => view.look.labels = *on,
+            Self::Regions(on) => view.look.regions = *on,
+            Self::Clusters(on) => view.look.clusters = *on,
+            Self::Style(id) => view.tile_set = Some(id.clone()),
+        }
+    }
 }
 
 /// A view every map has: its filters only, never kept as one.
@@ -99,7 +120,7 @@ impl Filters {
 
 impl View {
     /// A map seen for the first time hides what its source hides by default.
-    pub(super) fn first(map: &Map) -> Self {
+    pub fn first(map: &Map) -> Self {
         let hidden = map.categories.iter().filter(|category| !category.shown);
         let hidden_groups = hidden.flat_map(|category| category.groups.iter().map(|group| group.id.clone())).collect();
         Self { filters: Filters { hidden_groups, ..Filters::default() }, ..Self::default() }

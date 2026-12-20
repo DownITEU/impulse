@@ -7,7 +7,7 @@ mod playback;
 mod reader;
 mod runtime;
 
-use std::time::Duration;
+use std::{fmt, time::Duration};
 
 pub use gpu::Texture;
 pub use playback::{Playback, Timed};
@@ -21,6 +21,19 @@ pub struct Frame {
     /// From the start of the playback; it keeps growing across loops.
     pub at: Duration,
 }
+
+/// An AV1 clip on a Windows with no AV1 decoder: Windows 10 and Windows 11 before 24H2 lack it until the user adds
+/// Microsoft's free extension.
+#[derive(Debug)]
+pub struct NoAv1Decoder;
+
+impl fmt::Display for NoAv1Decoder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("no AV1 decoder: Microsoft's AV1 Video Extension adds one")
+    }
+}
+
+impl std::error::Error for NoAv1Decoder {}
 
 impl Timed for Frame {
     fn at(&self) -> Duration {

@@ -27,7 +27,7 @@ pub struct Playback<F = Frame> {
 impl Playback {
     /// Starts decoding `file` (MP4, H.264) on a thread of its own into NV12 textures on `device`, the window's.
     /// The clip loops. Errors when the file cannot be opened or decoded (no decoder on Windows N without the
-    /// Media Feature Pack, not a video).
+    /// Media Feature Pack, not a video); a missing AV1 decoder is marked `NoAv1Decoder`.
     pub fn start(file: &Path, device: &ID3D11Device) -> anyhow::Result<Playback> {
         use std::sync::mpsc;
 

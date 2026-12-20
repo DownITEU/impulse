@@ -361,10 +361,10 @@ impl model::AccountMaps for Wand {
     }
 }
 
-/// The tiles of the maps kept in PMTiles archives.
+/// The tiles of the maps kept in PMTiles archives, and the pictures of games' icon fonts.
 impl model::Downloads for Wand {
     fn download(&self, url: &str) -> Result<Vec<u8>, Failure> {
-        self.archives.tile(url)
+        map::picture(&self.data_dir, url).unwrap_or_else(|| self.archives.tile(url))
     }
 }
 

@@ -7,11 +7,23 @@ use serde::{Deserialize, Serialize};
 use crate::trainer::Span;
 
 mod link;
+pub mod map;
 
-pub use link::{Ask, Feed, Seen, ServerSide, Views, coalesce, link};
+pub use link::{Ask, Feed, MapDemand, Seen, ServerSide, Views, Watch, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 12;
+
+/// A face from this app's theme, identified only within the running app.
+#[derive(Serialize, Clone, PartialEq, Eq, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FontFace {
+    pub id: u32,
+    pub family: String,
+    /// A CSS weight, or the range of a variable font.
+    pub weight: String,
+    pub italic: bool,
+}
 
 /// Closed script hint for the panel's CSS font stack (only scripts for languages Impulse ships).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -37,6 +49,7 @@ pub enum View {
     /// The desktop's theme as the web kit's CSS custom properties (`tweak_theme::css`), with no backdrop.
     Theme {
         vars: Vec<(String, String)>,
+        fonts: Vec<FontFace>,
     },
     /// Active UI language, projected override layers (`panel-*` only), and script for fonts.
     Locale {
@@ -70,6 +83,30 @@ pub enum View {
         game: Option<u32>,
         since: Option<u64>,
         why: Option<String>,
+    },
+    /// `maps`: the game's maps by name, as the desktop's tabs; `chosen`: the one every screen shows.
+    Maps {
+        game: Option<u32>,
+        maps: Vec<String>,
+        chosen: u32,
+    },
+    MapState {
+        game: u32,
+        map: map::MapStatus,
+    },
+    /// To one socket: its watch's list, after the state that names its scene.
+    MapList {
+        list: std::sync::Arc<map::MapList>,
+    },
+    MapPlayer {
+        player: map::MapPlayer,
+    },
+    MapResult {
+        scene: u32,
+        request: u32,
+        ok: bool,
+        /// Earliest progress revision that can include this Found change.
+        progress: Option<u32>,
     },
     /// A failure or a refusal, worded; to the device that asked.
     Note {
@@ -195,6 +232,11 @@ pub enum Control {
     Readout {
         options: Vec<String>,
     },
+    /// Typed, then sent: at most `size` characters, or bytes when `bytes` (hex, `??` for one kept).
+    Text {
+        size: Option<u32>,
+        bytes: bool,
+    },
     None,
 }
 
@@ -213,6 +255,7 @@ impl Control {
             }
             Kind::Selection => Self::Selection { options: args.options.clone(), presets: args.presets.clone(), apply, add },
             Kind::Readout => Self::Readout { options: args.options.clone() },
+            Kind::Text => Self::Text { size: args.size, bytes: args.bytes },
             Kind::Unknown => Self::None,
         }
     }
@@ -242,6 +285,32 @@ pub enum RunState {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
+    /// Only the current game. `None` releases this socket's watch.
+    WatchMap {
+        game: Option<u32>,
+    },
+    /// Switches the map the desktop and every screen show: the tab at `map` in the last `Maps`, still named `name`.
+    ChooseMap {
+        game: u32,
+        map: u32,
+        name: String,
+    },
+    /// A retained map needs no player updates behind the trainer.
+    MapActive {
+        scene: u32,
+        on: bool,
+    },
+    MapAction {
+        scene: u32,
+        request: u32,
+        pin: u32,
+        action: map::MapAction,
+    },
+    /// For this socket's map screen; another scene than the current ignores it.
+    Map {
+        scene: u32,
+        command: map::MapCommand,
+    },
     Open {
         game: u32,
     },
@@ -263,6 +332,12 @@ pub enum Command {
     Press {
         sheet: u32,
         cheat: u32,
+    },
+    /// A `Control::Text` cheat's text.
+    Write {
+        sheet: u32,
+        cheat: u32,
+        text: String,
     },
     Pin {
         sheet: u32,

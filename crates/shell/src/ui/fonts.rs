@@ -1,35 +1,156 @@
-//! The bundled families the presets name; Exo 2 stands in for the Cyrillic that Chakra Petch lacks.
-//! Also loads user `.ttf`/`.otf` fonts from `locales/fonts/` once at startup.
+//! The faces registered with GPUI. System fonts never enter the panel catalog.
 
 use std::borrow::Cow;
 
-use gpui_kit::App;
+use client::{
+    api::FontFace,
+    locales::{FontFile, UserFont},
+};
+use gpui_kit::{App, Global};
+use ttf_parser::{Face, Permissions, Tag, name_id};
 
 macro_rules! font {
-    ($file:literal) => {
-        Cow::Borrowed(include_bytes!(concat!("../../assets/fonts/", $file, ".ttf")).as_slice())
+    ($($file:literal),+ $(,)?) => {
+        const BUNDLED: &[&[u8]] = &[$(include_bytes!(concat!("../../assets/fonts/", $file, ".ttf"))),+];
+        #[cfg(test)]
+        const FILES: &[&str] = &[$($file),+];
     };
 }
 
-pub fn init(fonts: Vec<(String, Vec<u8>)>, cx: &mut App) {
-    cx.text_system()
-        .add_fonts(vec![
-            font!("ChakraPetch-Regular"),
-            font!("ChakraPetch-Medium"),
-            font!("ChakraPetch-SemiBold"),
-            font!("ChakraPetch-Bold"),
-            font!("JetBrainsMono-Regular"),
-            font!("JetBrainsMono-Medium"),
-            font!("JetBrainsMono-Bold"),
-            font!("Exo2-Regular"),
-            font!("Exo2-Medium"),
-            font!("Exo2-SemiBold"),
-            font!("Exo2-Bold"),
-        ])
-        .expect("bundled fonts load");
-    for (name, bytes) in fonts {
-        if let Err(error) = cx.text_system().add_fonts(vec![Cow::Owned(bytes)]) {
-            log::warn!("font {name} did not load: {error:#}");
+font!(
+    "ChakraPetch-Regular",
+    "ChakraPetch-Medium",
+    "ChakraPetch-SemiBold",
+    "ChakraPetch-Bold",
+    "JetBrainsMono-Regular",
+    "JetBrainsMono-Medium",
+    "JetBrainsMono-Bold",
+    "Exo2-Regular",
+    "Exo2-Medium",
+    "Exo2-SemiBold",
+    "Exo2-Bold",
+);
+
+#[derive(Clone)]
+pub enum Source {
+    Bundled(&'static [u8]),
+    Local(FontFile),
+}
+
+pub struct Fonts(Vec<(FontFace, Source)>);
+
+impl Global for Fonts {}
+
+pub fn init(fonts: Vec<UserFont>, cx: &mut App) {
+    cx.text_system().add_fonts(BUNDLED.iter().copied().map(Cow::Borrowed).collect()).expect("bundled fonts load");
+    let mut catalog = Fonts::bundled();
+    for UserFont { name, bytes, file } in fonts {
+        let face = describe(catalog.0.len() as u32, &bytes);
+        match cx.text_system().add_fonts(vec![Cow::Owned(bytes)]) {
+            Err(error) => log::warn!("font {name} did not load: {error:#}"),
+            Ok(()) => {
+                if let (Some(face), Some(file)) = (face, file) {
+                    catalog.0.push((face, Source::Local(file)));
+                }
+            }
         }
+    }
+    cx.set_global(catalog);
+}
+
+impl Fonts {
+    fn bundled() -> Self {
+        Self(
+            BUNDLED
+                .iter()
+                .enumerate()
+                .map(|(id, &bytes)| (describe(id as u32, bytes).expect("bundled face"), Source::Bundled(bytes)))
+                .collect(),
+        )
+    }
+
+    pub fn for_theme(&self, theme: &tweak_theme::Theme) -> Vec<FontFace> {
+        let families = [&theme.font, &theme.mono].into_iter().chain(&theme.fallbacks);
+        let mut faces = Vec::new();
+        for family in families {
+            for (face, _) in &self.0 {
+                if faces.len() >= 32 {
+                    return faces;
+                }
+                if face.family.eq_ignore_ascii_case(family)
+                    && !faces
+                        .iter()
+                        .any(|other: &FontFace| other.family == face.family && other.weight == face.weight && other.italic == face.italic)
+                {
+                    faces.push(face.clone());
+                }
+            }
+        }
+        faces
+    }
+
+    pub fn source(&self, id: u32) -> Option<Source> {
+        self.0.get(id as usize).map(|(_, source)| source.clone())
+    }
+}
+
+fn describe(id: u32, bytes: &[u8]) -> Option<FontFace> {
+    if !bytes.starts_with(b"\0\x01\0\0") && !bytes.starts_with(b"OTTO") {
+        return None;
+    }
+    let face = Face::parse(bytes, 0).ok()?;
+    if !face.is_outline_embedding_allowed() || face.permissions()? != Permissions::Installable {
+        return None;
+    }
+    // Legacy families often give medium and semibold their own names.
+    let family = [name_id::TYPOGRAPHIC_FAMILY, name_id::FAMILY]
+        .into_iter()
+        .find_map(|kind| face.names().into_iter().filter(|name| name.name_id == kind).find_map(|name| name.to_string()))?;
+    if family.is_empty() || family.len() > 128 || family.chars().any(char::is_control) {
+        return None;
+    }
+    let weight = match face.variation_axes().into_iter().find(|axis| axis.tag == Tag::from_bytes(b"wght")) {
+        Some(axis) => format!("{} {}", axis.min_value.clamp(1., 1000.), axis.max_value.clamp(1., 1000.)),
+        None => face.weight().to_number().clamp(1, 1000).to_string(),
+    };
+    Some(FontFace { id, family, weight, italic: face.is_italic() || face.is_oblique() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_demo_uses_the_bundled_faces() {
+        use std::{env, fmt::Write, fs, path::Path};
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/panel/demo/fonts.css");
+        let mut css = String::from("/* Generated by `IMPULSE_BLESS=1 cargo test -p shell ui::fonts`. */\n");
+        for ((face, _), name) in Fonts::bundled().0.iter().zip(FILES) {
+            writeln!(css, "@font-face {{\n    font-family: {:?};\n    font-weight: {};", face.family, face.weight).unwrap();
+            if face.italic {
+                css.push_str("    font-style: italic;\n");
+            }
+            writeln!(css, "    font-display: swap;\n    src: url(\"../../../crates/shell/assets/fonts/{name}.ttf\");\n}}").unwrap();
+        }
+        if env::var("IMPULSE_BLESS").as_deref() == Ok("1") {
+            fs::write(&path, &css).unwrap();
+        }
+        assert_eq!(fs::read_to_string(path).unwrap().replace("\r\n", "\n"), css);
+    }
+
+    #[test]
+    fn the_theme_selects_only_registered_families_and_their_real_weights() {
+        let catalog = Fonts::bundled();
+        let mut theme = tweak_theme::resolve(&tweak_theme::Knobs::default(), &Default::default(), None);
+        theme.font = "Chakra Petch".into();
+        theme.mono = "system-ui".into();
+        theme.fallbacks = vec!["Exo 2".into(), "Chakra Petch".into()];
+        let shown = catalog.for_theme(&theme);
+        assert_eq!(shown.len(), 8);
+        for family in ["Chakra Petch", "Exo 2"] {
+            let weights = shown.iter().filter(|f| f.family == family).map(|f| f.weight.as_str()).collect::<Vec<_>>();
+            assert_eq!(weights, ["400", "500", "600", "700"]);
+        }
+        assert!(describe(0, b"not a font").is_none());
     }
 }

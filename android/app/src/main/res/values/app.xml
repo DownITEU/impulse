@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">Impulse</string>
 
-    <!-- The panel's default dark look (`web/panel/src/session/demo-theme.json`, hud). -->
+    <!-- The panel's default dark look (hud). -->
     <color name="stage">#070706</color>
     <color name="bar">#090A09</color>
     <color name="text_1">#E8E9EC</color>

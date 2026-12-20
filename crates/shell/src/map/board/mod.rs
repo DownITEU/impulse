@@ -24,19 +24,17 @@ use client::{
     storage::Paths,
 };
 use gpui_kit::{App, Context, Entity, EventEmitter, Subscription};
-use image::RgbaImage;
 use model::{Failure, Icon, Locale, Map, Point, Ref};
-use rustc_hash::FxHashSet;
 
+pub use client::map::{Pinned, Place, listing::Marks, plane};
 pub use groups::{GroupEdit, Home};
-pub use listing::{Marks, Place};
 pub use load::show;
 pub use media::{Attach, Target};
 pub use packs::{Changed, Compare};
-pub use spot::{Found, Pinned, Spot, Then};
+pub use spot::{Found, Spot, Then};
 pub use teleport::Abilities;
 
-use listing::Scope;
+use client::map::listing::Search;
 
 use super::{icons::Icons, markers::GroupIcon};
 use crate::{
@@ -88,6 +86,23 @@ impl BoardEvent {
 
 impl EventEmitter<BoardEvent> for Board {}
 
+/// Changes to the shared map, independent of any screen's filters and selection.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum MapChange {
+    Offers,
+    Content,
+    Note(Rc<str>),
+    Files,
+    Progress,
+    Player,
+    /// What the trainer can do on the map: TELEPORTABLE ONLY follows it.
+    Abilities,
+    /// The user's views, or the desktop's filters they are compared with.
+    Views,
+}
+
+impl EventEmitter<MapChange> for Board {}
+
 pub struct Board {
     paths: Paths,
     // The shown map's (its saved state is kept under it) and its locale: boards share a copy only when both match.
@@ -95,6 +110,7 @@ pub struct Board {
     // What the source calls it, kept with the state for lists that cannot ask.
     title: String,
     locale: Option<Locale>,
+    revision: Option<String>,
     pub map: Load<Rc<Map>>,
     // The copy's picture icons, shared with a board that takes the copy; it notifies this board when they are in.
     icons: Option<(Entity<Icons>, Subscription)>,
@@ -105,19 +121,16 @@ pub struct Board {
     pub saved: Rc<Saved>,
     /// The map's groups and the user's, counted; shared so a frame can hold it.
     pub layers: Rc<Layers>,
-    // Each pin's name, group, category and description, lowercased; made on the map's first search.
-    haystacks: Vec<String>,
-    query: String,
-    // The user's pins in groups the search finds, matched on every change while one runs.
-    matched: Rc<FxHashSet<Rc<str>>>,
+    search: Search,
     pub selected: Option<usize>,
-    // The group whose places the sidebar lists; the map dims the other groups' pins.
-    scope: Option<Scope>,
-    // FROM PACKS: the open group lists only what the enabled packs change.
-    packs_only: bool,
     // The user's own pin whose card is open.
     pub mark: Option<Rc<str>>,
+    draft: Option<(Rc<str>, client::map::state::PinEdit)>,
     run: Option<Run>,
+    // Queued moves hold only a weak reference to this run's generation.
+    run_id: std::sync::Arc<u32>,
+    pub(super) route_id: u32,
+    pub(super) presenting: bool,
     pub player: Option<[f64; 3]>,
     pub bearing: Option<Bearing>,
     // `player` is a current fix with its height: a pin can keep it.
@@ -164,20 +177,21 @@ impl Board {
             id: None,
             title: String::new(),
             locale: None,
+            revision: None,
             map: Load::Pending,
             icons: None,
             art,
             settled: false,
             saved: Rc::default(),
             layers: Rc::default(),
-            haystacks: Vec::new(),
-            query: String::new(),
-            matched: Rc::default(),
+            search: Search::default(),
             selected: None,
-            scope: None,
-            packs_only: false,
             mark: None,
+            draft: None,
             run: None,
+            run_id: 0.into(),
+            route_id: 0,
+            presenting: false,
             player: None,
             bearing: None,
             here: false,
@@ -201,24 +215,24 @@ impl Board {
         self.id.as_ref()
     }
 
-    pub fn asked(&self) -> Option<(&Ref, &Locale)> {
-        self.id.as_ref().zip(self.locale.as_ref())
+    pub fn asked(&self) -> Option<(&Ref, &Locale, Option<&str>)> {
+        Some((self.id.as_ref()?, self.locale.as_ref()?, self.revision.as_deref()))
     }
 
-    /// `face` as drawn; a picture not in yet, or none, the default mark.
     pub fn icon<'a>(&'a self, face: Option<&'a Face>, cx: &'a App) -> GroupIcon<'a> {
+        use super::icons::Picture;
         let (Load::Ready(map), Some(face)) = (&self.map, face) else { return GroupIcon::Default };
-        let icons = self.icons.as_ref().map(|(icons, _)| icons.read(cx));
-        let picture = |picture: Option<&'a RgbaImage>| picture.map_or(GroupIcon::Default, |picture| GroupIcon::Picture(face, picture));
-        match face {
-            Face::Map(at) => {
-                match map.categories.get(at.0).and_then(|category| category.groups.get(at.1)).and_then(|group| group.icon.as_ref()) {
-                    Some(Icon::Glyph(glyph)) => GroupIcon::Glyph(*at, glyph),
-                    Some(Icon::Image { .. }) => picture(icons.and_then(|icons| icons.get(*at))),
-                    None => GroupIcon::Default,
-                }
+        if let Face::Map(at) = face {
+            match map.categories.get(at.0).and_then(|category| category.groups.get(at.1)).and_then(|group| group.icon.as_ref()) {
+                Some(Icon::Glyph(glyph)) => return GroupIcon::Glyph(*at, glyph),
+                Some(Icon::Image { .. }) => {}
+                None => return GroupIcon::Default,
             }
-            Face::Mine(name) => picture(icons.and_then(|icons| icons.mine(name))),
+        }
+        match self.icons.as_ref().map(|(icons, _)| icons.read(cx).get(face)) {
+            Some(Picture::Ready(picture)) => GroupIcon::Picture(face, picture),
+            Some(Picture::Loading) => GroupIcon::Pending,
+            _ => GroupIcon::Default,
         }
     }
 
@@ -227,22 +241,28 @@ impl Board {
         if !self.saves || !matches!(self.map, Load::Ready(_)) {
             return;
         }
+        if let Some(change) = self.commit_text() {
+            cx.emit(change);
+            cx.emit(BoardEvent::Relisted);
+            cx.notify();
+        }
         if self.saved_mut().flush() {
             cx.emit(BoardEvent::Edited);
         }
     }
 
     /// The user's state of this map as another board changed it.
-    pub fn adopt(&mut self, mut saved: Rc<Saved>, cx: &mut Context<Self>) {
-        // ORIGINAL is the comparing board's alone.
-        if saved.original() {
-            Rc::make_mut(&mut saved).set_original(false);
-        }
-        self.saved = saved;
+    pub fn adopt(&mut self, saved: Rc<Saved>, cx: &mut Context<Self>) {
+        self.saved = saved.effective();
         self.recount();
         self.want_icons(cx);
         cx.emit(BoardEvent::Filtered);
         cx.notify();
+    }
+
+    fn content_mut(&mut self, cx: &mut Context<Self>) -> &mut Saved {
+        cx.emit(MapChange::Content);
+        self.saved_mut()
     }
 
     fn saved_mut(&mut self) -> &mut Saved {
@@ -268,6 +288,7 @@ impl Board {
     pub fn views(&mut self, change: impl FnOnce(&mut Saved, &Layers), cx: &mut Context<Self>) {
         let layers = self.layers.clone();
         change(self.saved_mut(), &layers);
+        cx.emit(MapChange::Views);
         self.filtered(cx);
     }
 
@@ -281,6 +302,7 @@ impl Board {
         let Load::Ready(map) = &self.map else { return };
         let id = map.pins[pin].id.clone();
         self.saved_mut().toggle_found(&id);
+        cx.emit(MapChange::Progress);
         self.recount();
         self.filtered(cx);
     }
@@ -291,8 +313,7 @@ impl Board {
             self.layers = Rc::new(Layers::new(map, &self.saved));
             let with_packs = self.compare == Some(Compare::WithPacks);
             self.changed = with_packs.then(|| Rc::new(packs::changed(map, &self.saved, &self.layers)));
-            self.rescope();
-            self.match_marks();
+            self.search.recount(&self.saved, &self.layers);
         }
     }
 
@@ -301,11 +322,12 @@ impl Board {
         let Load::Ready(map) = &self.map else { return };
         let map = map.clone();
         let saved = self.saved_mut();
+        let mut changed = false;
         for place in places {
-            match place {
-                Place::Map(pin) => saved.set_found(&map.pins[*pin].id, on),
-                Place::Mine(id) => saved.set_found_mine(id, on),
-            };
+            changed |= place.set_found(&map, saved, on);
+        }
+        if changed {
+            cx.emit(MapChange::Progress);
         }
         self.recount();
         self.filtered(cx);
@@ -325,7 +347,7 @@ impl Board {
     /// A pin a description links to.
     pub fn select_id(&mut self, id: &str, cx: &mut Context<Self>) {
         let Load::Ready(map) = &self.map else { return };
-        if let Some(index) = map.pins.iter().position(|pin| pin.id == id) {
+        if let Some(index) = Pinned::source_index(map, id) {
             self.select(index, true, cx);
         }
     }
@@ -371,8 +393,4 @@ pub struct KeptCamera {
     pub y: f64,
     pub span: f64,
     pub angle: f64,
-}
-
-pub fn plane((x, y): (f64, f64)) -> Point {
-    Point { x, y }
 }

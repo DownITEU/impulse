@@ -27,14 +27,25 @@ export function panelLocales(): Plugin {
             if (source !== `\0${ID}`) return;
             const dir = fileURLToPath(new URL('../../locales', import.meta.url));
             const files = readdirSync(dir).filter((file) => file.endsWith('.ftl'));
+            // All languages share the same long message ids. Send their spelling only once.
+            const ids = new Map<string, number>();
             const tags = files.map((file) => {
                 this.addWatchFile(join(dir, file));
                 return [
                     file.slice(0, -'.ftl'.length),
-                    project(readFileSync(join(dir, file), 'utf8')),
+                    project(readFileSync(join(dir, file), 'utf8')).replace(
+                        /^-?panel-[\w-]+/gm,
+                        (id) => {
+                            if (!ids.has(id)) ids.set(id, ids.size);
+                            return String(ids.get(id));
+                        },
+                    ),
                 ];
             });
-            return `export default ${JSON.stringify(Object.fromEntries(tags))};`;
+            return `const ids = ${JSON.stringify([...ids.keys()])};
+                const texts = ${JSON.stringify(Object.fromEntries(tags))};
+                for (const tag in texts) texts[tag] = texts[tag].replace(/^\\d+/gm, i => ids[i]);
+                export default texts;`;
         },
     };
 }

@@ -3,7 +3,7 @@ import { type Ref, readonly, ref } from 'vue';
 const media = new Map<string, Ref<boolean>>();
 
 /** Whether `query` matches; one listener per query for the page. */
-function useMedia(query: string): Readonly<Ref<boolean>> {
+export function useMedia(query: string): Readonly<Ref<boolean>> {
     let matches = media.get(query);
     if (!matches) {
         const list = matchMedia(query);

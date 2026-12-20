@@ -42,32 +42,53 @@ struct Discovery {
     installs: Vec<Install>,
     /// Kept for a catalog's probe: one snapshot, so a family is either discovered or probed.
     packages: xbox::Packages,
+    ea_folders: Vec<PathBuf>,
+    epic_listed: Vec<Install>,
 }
 
 /// Every app the launchers record, with no catalog (blocking: registry and file reads).
 fn discover() -> Discovery {
     let packages = xbox::Packages::read();
+    let locations = timed("uninstall locations", registry::install_locations);
+    // An unclassified Epic entry must not take another launcher's folder without a catalog match.
+    let (epic, epic_listed) = timed("epic", epic::apps).into_iter().partition(|install| install.kind == model::AppKind::Game);
     let installs = [
-        timed("steam", steam::apps),
-        timed("epic", epic::apps),
+        timed("steam", || steam::apps(&locations)),
+        epic,
         timed("gog", gog::apps),
         timed("ubisoft", ubisoft::apps),
         timed("xbox", || packages.apps(|_, gaming| gaming)),
         timed("rockstar", rockstar::apps),
     ];
-    Discovery { installs: installs.into_iter().flatten().collect(), packages }
+    let installs = installs.into_iter().flatten().filter(installed).collect();
+    let ea_folders = timed("ea folders", || ea::install_folders(&locations));
+    Discovery { installs, packages, ea_folders, epic_listed }
 }
 
-/// The installs only a catalog names (blocking): packages outside Gaming Services it lists, EA folders holding a
-/// record's executable, standalone games at a record's locators.
+// Uninstall records and manifests can outlive the folder.
+fn installed(install: &Install) -> bool {
+    let folder = |dir: &Path| dir.is_absolute() && exists(dir, fs::Metadata::is_dir);
+    let present = folder(&install.location) || install.alternates.iter().any(|dir| folder(dir));
+    if !present {
+        log::debug!("{:?}: missing install folder {}", install.origin, install.location.display());
+    }
+    present
+}
+
+/// Installs that need a catalog record: non-Gaming Services packages, EA, standalone and unclassified Epic apps.
 fn probe(found: &Discovery, games: &[Game], by_store_id: &ByStoreId) -> Vec<Install> {
-    let listed = |id: &str, gaming: bool| !gaming && by_store_id.contains_key(store_key(id).as_ref());
+    let listed = |id: &str| by_store_id.contains_key(store_key(id).as_ref());
     let probed = [
-        timed("xbox, listed", || found.packages.apps(listed)),
-        timed("ea", || ea::apps(games, &ea::install_folders())),
+        timed("xbox, listed", || found.packages.apps(|id, gaming| !gaming && listed(id))),
+        timed("ea", || ea::apps(games, &found.ea_folders)),
         timed("standalone", || standalone::apps(games)),
+        timed("epic, listed", || found.epic_listed.iter().filter(|app| store_ids(app).any(|id| listed(id.as_str()))).cloned().collect()),
     ];
-    probed.into_iter().flatten().collect()
+    probed.into_iter().flatten().filter(installed).collect()
+}
+
+fn store_ids(install: &Install) -> impl Iterator<Item = &StoreId> {
+    install.origin.store_id().into_iter().chain(&install.aliases)
 }
 
 /// A launcher's install of `id` at `location`, a game until told otherwise; `None` for an id with no store.
@@ -130,7 +151,7 @@ fn launched(games: &[Game], by_store_id: &ByStoreId, discovered: &[Install], pro
         // The launcher's own name for the game: which of the records sharing its store id it is.
         let label = install.label.as_deref().map(words).unwrap_or_default();
         let names = |game: &Game| !label.is_empty() && words(&game.name) == label;
-        for id in install.origin.store_id().into_iter().chain(&install.aliases) {
+        for id in store_ids(install) {
             let editions = by_store_id.get(store_key(id.as_str()).as_ref()).map_or(&[][..], Vec::as_slice);
             // A collection's games share a store id too: only a record with the same files gives way.
             let renamed = |game: &Game| !names(game) && editions.iter().any(|other| names(other) && same_install(other, game, id));
@@ -305,9 +326,13 @@ fn same_path(a: &Path, b: &Path) -> bool {
     model::normalize_folder(a) == model::normalize_folder(b)
 }
 
-/// A file that is there, one that refuses even its attributes too: a store package's protected executable does.
 fn present(path: &Path) -> bool {
-    fs::metadata(path).map_or_else(|e| e.kind() == io::ErrorKind::PermissionDenied, |meta| meta.is_file())
+    exists(path, fs::Metadata::is_file)
+}
+
+// Protected store packages can refuse even a request for attributes.
+fn exists(path: &Path, kind: fn(&fs::Metadata) -> bool) -> bool {
+    fs::metadata(path).map_or_else(|e| e.kind() == io::ErrorKind::PermissionDenied, |meta| kind(&meta))
 }
 
 #[cfg(test)]

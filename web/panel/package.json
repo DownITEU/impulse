@@ -13,12 +13,14 @@
         "lint": "biome check .",
         "check": "biome check --write .",
         "test": "vitest run",
-        "demo-theme": "node scripts/demo-theme.ts",
+        "demo-theme": "node demo/themes.ts && biome format --write demo/themes.json",
+        "demo-terrain": "uv run --no-project --with pillow python -I demo/terrain.py",
         "verify": "vue-tsc --noEmit && biome check . && vite build && vitest run"
     },
     "dependencies": {
         "@fluent/bundle": "^0.19.1",
         "@tweak/ui": "file:../../../tweak-ui/web/ui",
+        "maplibre-gl": "6.22.0",
         "vue": "^3.5.44"
     },
     "devDependencies": {

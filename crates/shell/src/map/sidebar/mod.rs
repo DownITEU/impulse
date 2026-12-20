@@ -92,9 +92,9 @@ impl Sidebar {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t(cx, key::MAP_SEARCH)));
         cx.subscribe(&search, |sidebar, search, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                let query = search.read(cx).value().trim().to_lowercase();
+                let query = search.read(cx).value().clone();
                 sidebar.manage = false;
-                sidebar.board.update(cx, |board, cx| board.set_query(query, cx));
+                sidebar.board.update(cx, |board, cx| board.set_query(&query, cx));
             }
         })
         .detach();
@@ -227,7 +227,7 @@ impl Sidebar {
             search.set_value("", window, cx);
             search.focus(window, cx);
         });
-        self.board.update(cx, |board, cx| board.set_query(String::new(), cx));
+        self.board.update(cx, |board, cx| board.set_query("", cx));
     }
 
     fn relabel(&mut self, window: &mut Window, cx: &mut Context<Self>) {

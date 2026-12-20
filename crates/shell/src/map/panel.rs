@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use client::library::Game;
 use gpui_kit::{
-    App, ClickEvent, Div, Entity, IntoElement, ObjectFit, Role as Aria, SharedString, Window, component::h_flex, div, image_cache, img,
-    prelude::*, px, retain_all,
+    App, ClickEvent, Corners, Div, Entity, IntoElement, ObjectFit, Role as Aria, SharedString, Window, component::h_flex, div, image_cache,
+    img, prelude::*, px, retain_all,
 };
 use tweak_ui::{
-    Radius, Role, Text, tokens,
-    widgets::{Press, Size, Variant, brackets, button, control, grid, icon, icon_button, panel, text},
+    Role, Text, tokens,
+    widgets::{Press, Size, Variant, brackets, button, control, icon, icon_button, panel, panel_inner_radius, rounded_grid, text},
 };
 
 use super::{MapView, Maps, TitlePicker};
@@ -71,20 +71,22 @@ pub fn map_panel(view: &Entity<MapView>, game: &Arc<Game>, cx: &App) -> Div {
         )
         .child(match offer {
             Some(offer) => {
+                let inside = panel_inner_radius(cx);
+                let corners = Corners { bottom_left: inside, bottom_right: inside, ..Corners::default() };
                 let preview = div()
                     .id("map-preview")
                     .relative()
                     .h(px(HEIGHT))
-                    .rounded_b((tk.radius(Radius::Xl) - px(1.)).max(px(0.)))
+                    .rounded_b(inside)
                     .overflow_hidden()
                     .bg(tk.color.sunken)
                     .cursor_pointer()
-                    .child(grid(20., tk.color.stroke_1))
+                    .child(rounded_grid(20., tk.color.stroke_1, corners))
                     // Out of the flow: an image in it takes its own height at the box's width. Its own cache, freed
                     // with the panel: `img`'s global one keeps every preview until quit.
                     .when_some(offer.thumbnail.clone(), |preview, url| {
                         let cache = image_cache(retain_all(SharedString::from(url.clone()))).absolute().top_0().left_0().size_full();
-                        preview.child(cache.child(img(url).size_full().object_fit(ObjectFit::Cover)))
+                        preview.child(cache.child(img(url).size_full().rounded_b(inside).object_fit(ObjectFit::Cover)))
                     });
                 control(preview, Aria::Button, t(cx, key::MAP_OPEN), cx).on_press(opens(view)).into_any_element()
             }

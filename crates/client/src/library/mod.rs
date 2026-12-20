@@ -63,7 +63,7 @@ pub struct Game {
     pub id: GameId,
     /// Upper case, as the app prints it.
     pub name: Arc<str>,
-    /// Lower case, for the filter.
+    /// Lower-case display name, then the launcher's label if different, one per line.
     pub search: String,
     /// The launcher's name in upper case; `None` for a picked executable.
     pub store: Option<Arc<str>>,
@@ -439,8 +439,10 @@ fn trainer_id(record: &model::Game) -> Option<&Ref> {
     record.trainer.as_ref().map(|offer| &offer.id)
 }
 
-/// Lower-case names in the list's order: a leading "the" is skipped, as Steam's library does.
+/// Lower-case display names in list order, ignoring search aliases and a leading "the".
 pub fn by_name(a: &str, b: &str) -> Ordering {
+    let a = a.split('\n').next().unwrap_or_default();
+    let b = b.split('\n').next().unwrap_or_default();
     let (x, y) = (a.strip_prefix("the ").unwrap_or(a), b.strip_prefix("the ").unwrap_or(b));
     x.cmp(y).then(a.cmp(b))
 }

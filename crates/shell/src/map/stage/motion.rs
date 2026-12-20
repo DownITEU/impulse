@@ -49,14 +49,14 @@ impl Stage {
 
     /// Eases the map's turn to `angle`.
     pub(super) fn turn_to(&mut self, angle: f64, cx: &mut Context<Self>) {
-        (self.turn, self.shown.hovered_region) = (Some(arc(0., angle)), None);
+        self.turn = Some(arc(0., angle));
         self.hover(None, cx);
     }
 
     /// A drag turns the map at once, `by` more.
     pub(super) fn hand_turn(&mut self, by: f64, cx: &mut Context<Self>) {
         if let Some(camera) = &mut self.camera {
-            (self.turn, self.shown.hovered_region) = (None, None);
+            self.turn = None;
             camera.set_angle(arc(0., camera.angle() + by));
             self.hover(None, cx);
         }
