@@ -13,11 +13,14 @@ client.workspace = true
 async-io.workspace = true
 async-net.workspace = true
 async-tungstenite = { workspace = true, features = ["handshake"] }
+blocking.workspace = true
+flate2.workspace = true
 futures.workspace = true
 http.workspace = true
 httparse.workspace = true
 if-addrs.workspace = true
 log.workspace = true
-# Debug builds too: no file read inside the server future.
-rust-embed = { workspace = true, features = ["debug-embed"] }
 serde_json.workspace = true
+
+[build-dependencies]
+flate2.workspace = true

@@ -31,13 +31,13 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
     let Some(Ok(mut socket)) = within(accept_async_with_config(Replay { read, at: 0, stream }, Some(config))).await else {
         return;
     };
-    let (mut wake, mut seen) = side.feed().watch();
+    let (mut wake, mut seen) = side.feed().watch(device);
     let (mut ping, mut heard) = (Timer::interval(PING), Instant::now());
     // The first look sends every view.
     let mut look = true;
     loop {
         if look {
-            let Some(views) = side.feed().since(device, &mut seen) else { break };
+            let Some(views) = seen.pending() else { break };
             for json in views {
                 if !sent(&mut socket, Message::text(json.as_ref())).await {
                     return;
@@ -50,9 +50,24 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
                 heard = Instant::now();
                 match message {
                     Some(Ok(Message::Text(text))) => match serde_json::from_str::<Command>(text.as_str()) {
-                        // One command at a time: a stalled app ends the socket.
+                        Ok(Command::WatchMap { game }) => {
+                            seen.watch_map(game);
+                            look = true;
+                        }
+                        // One command at a time: a stalled app ends the socket. A screen's needs a watch.
                         Ok(command) => {
-                            if within(side.ask(Ask::Command { device, command })).await != Some(true) {
+                            let ask = match command {
+                                Command::Map { scene, command } => seen.screen(scene, command),
+                                Command::MapActive { scene, on } => {
+                                    seen.map_active(scene, on);
+                                    None
+                                }
+                                Command::MapAction { scene, request, pin, action } => seen.map_action(scene, request, pin, action),
+                                command => Some(Ask::Command { device, command }),
+                            };
+                            if let Some(ask) = ask
+                                && within(side.ask(ask)).await != Some(true)
+                            {
                                 break;
                             }
                         }
@@ -60,7 +75,10 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
                         Err(_) => log::debug!("remote: a command that does not read"),
                     },
                     // The next read sends the library's reply.
-                    Some(Ok(Message::Close(_))) => return drop(within(socket.next()).await),
+                    Some(Ok(Message::Close(_))) => {
+                        drop(seen);
+                        return drop(within(socket.next()).await);
+                    }
                     Some(Err(_)) | None => break,
                     Some(Ok(_)) => {}
                 }
@@ -76,6 +94,7 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
             }
         }
     }
+    drop(seen);
     let _ = within(socket.close(None)).await;
 }
 
