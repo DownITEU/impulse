@@ -76,8 +76,8 @@ impl model::Session for Attached {
         self.session.position().map_err(Failure::from).boxed()
     }
 
-    fn teleport(&self, to: [f64; 3]) -> BoxFuture<'_, Result<(), Failure>> {
-        self.session.teleport(to).map_err(Failure::from).boxed()
+    fn teleport<'a>(&'a self, to: [f64; 3], valid: &'a (dyn Fn() -> bool + Sync)) -> BoxFuture<'a, Result<(), Failure>> {
+        self.session.teleport(to, valid).map_err(Failure::from).boxed()
     }
 }
 

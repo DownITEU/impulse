@@ -19,7 +19,7 @@ impl Maps {
         let Some(back) = self.back.filter(|back| run.tracker.as_ref().map(Entity::entity_id) == Some(back.run)) else { return };
         let session = run.session.clone();
         cx.spawn(async move |maps, cx| {
-            if let Err(e) = session.teleport(back.from).await {
+            if let Err(e) = session.teleport(back.from, &|| true).await {
                 return log::warn!("teleport back: {e:#}");
             }
             maps.update(cx, |maps, cx| {

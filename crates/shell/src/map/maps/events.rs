@@ -37,6 +37,7 @@ pub enum Went {
 }
 
 impl EventEmitter<MapsEvent> for Maps {}
+impl EventEmitter<crate::map::MapChange> for Maps {}
 
 impl Maps {
     /// Only TELEPORT moves the player through the live board; only MARK FOUND marks through `Then::Found`. Either board's
@@ -54,7 +55,9 @@ impl Maps {
             _ => {}
         })
         .detach();
+        cx.subscribe(board, |_, _, change: &crate::map::MapChange, cx| cx.emit(change.clone())).detach();
         cx.subscribe(board, |maps, board, event: &BoardEvent, cx| match event {
+            BoardEvent::Moved { .. } if board.read(cx).presenting => cx.emit(crate::map::MapChange::Player),
             BoardEvent::Edited => cx.emit(MapsEvent::Edited),
             BoardEvent::Found(found) => cx.emit(MapsEvent::Found(found.clone())),
             BoardEvent::Teleported { to, from } => maps.landed(*from, *to, cx),

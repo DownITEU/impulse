@@ -12,7 +12,7 @@ use gpui_kit::{Context, Entity, EntityId, Hsla, SharedString, Task, rgb};
 use model::{Map, Point, Ref};
 
 use super::{
-    board::{Board, BoardEvent, Marks, Pinned, Place, Spot, plane},
+    board::{Board, BoardEvent, Pinned, Place, Spot, plane},
     plain,
 };
 use crate::Load;
@@ -93,9 +93,9 @@ impl Nearby {
         if let (Load::Ready(map), Some(id), Some(toast)) = (&board.map, shown, &self.toast)
             && toast.spot.map == *id
         {
-            let marks = board.marks(map);
+            let listing = board.listing(map);
             let here = map.frame.as_ref().zip(board.player).map(|(frame, player)| frame.to_map(player));
-            let place = toast.spot.pin.place(map).filter(|place| open(board, &marks, map, place));
+            let place = toast.spot.pin.place(map).filter(listing.unfound());
             let near = place.and_then(|place| toast_of(board, map, id, place));
             match near.filter(|toast| here.is_none_or(|here| within(toast.at, here, reach))) {
                 Some(toast) => {
@@ -187,11 +187,12 @@ impl Nearby {
             if self.toast.as_ref().is_some_and(|toast| toast.spot.map == *id && within(toast.at, here, reach)) {
                 return;
             }
-            let (told, marks) = (&self.told, board.marks(map));
+            let listing = board.listing(map);
+            let (told, unfound) = (&self.told, listing.unfound());
             let fresh = |place: &Place| !told.iter().any(|told| told.spot.map == *id && told.spot.pin.is(map, place));
             let pins = map.pins.iter().enumerate().map(|(index, pin)| (pin.at, Place::Map(index)));
             let mine = saved.pins().map(|pin| (plane(pin.at), Place::Mine(pin.id.clone())));
-            let near = nearest(here, reach, pins.chain(mine), |place| fresh(place) && open(board, &marks, map, place));
+            let near = nearest(here, reach, pins.chain(mine), |place| fresh(place) && unfound(place));
             near.and_then(|place| toast_of(board, map, id, place))
         };
         let Some(toast) = next else { return self.dismiss(cx) };
@@ -215,14 +216,6 @@ impl Nearby {
                     .ok();
             }),
         };
-    }
-}
-
-/// `place` shows on `map` and is not found.
-fn open(board: &Board, marks: &Marks, map: &Map, place: &Place) -> bool {
-    match place {
-        Place::Map(index) => !board.saved.found(&map.pins[*index].id) && board.shows(map, *index),
-        Place::Mine(id) => board.saved.pin(id).is_some_and(|pin| !board.saved.found_mine(pin) && marks.shows(pin)),
     }
 }
 

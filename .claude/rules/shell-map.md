@@ -24,7 +24,8 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 ## Traps
 - The map's keys (`keys.rs`): Escape, Ctrl+F, Ctrl+B anywhere in it; the rest only on the canvas's layer, so a field never takes them.
 - Images are freed through `window.drop_image` in the window that drew them, never what the last frame drew or a load just brought. A window's atlas holds one copy for all its views: `KeptPictures::want` gives back what a window draws no more.
-- A snapshot copy is shared only between the same map and locale; a board taking the other's before it `settled` loads its own too.
+- A snapshot copy is shared only between the same map, revision and locale; a board taking the other's before it `settled` loads its own too.
+- A retained phone watch keeps the chosen map, not a tracker lease. A visible phone shares the open board's fixes or takes a secondary lease that never changes the minimap's frame. Content, the chosen map, Found and the tracked target are shared, cameras and filters are not.
 - NEXT UNFOUND from a key needs a fix: the live map follows the run only while the MINIMAP, NEARBY or TRACKING dock shows.
 - TELEPORT BACK is the live run's, whatever page shows: it goes exactly to the last teleport's `from`, then forth.
 - The tracker keeps the heading for the whole run on the leaseholder's `Frame`; a lease with another frame starts it over. Closed, a board shows the last fix and a stale bearing.

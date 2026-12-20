@@ -1,63 +1,78 @@
-//! Where the player is: the run's tracker asked while the map is open, its fixes and its losses.
+//! Where the player is: the run's tracker asked while a screen is open, its fixes and its losses.
 
-use std::mem;
+use std::{mem, sync::Arc};
 
 use gpui_kit::Context;
 
-use super::{Board, BoardEvent};
+use super::{Board, BoardEvent, MapChange};
 use crate::run::{Fix, Run, Tracked};
 
 impl Board {
     pub fn set_run(&mut self, run: Option<Run>, cx: &mut Context<Self>) {
-        self.run = run;
-        if self.run.is_none() {
+        let before = self.abilities();
+        let same = match (&self.run, &run) {
+            (Some(previous), Some(next)) => Arc::ptr_eq(&previous.session, &next.session),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.run_id = Arc::new(*self.run_id + 1);
             (self.player, self.bearing, self.here, self.fixed) = (None, None, false, false);
+            cx.emit(MapChange::Player);
         }
+        self.run = run;
+        self.abilities_changed(before, cx);
         self.watch(cx);
         cx.notify();
     }
 
-    /// Asks the run's tracker for fixes while the map is open and both the trainer and the map can place the player;
-    /// closed, it shows where the player last was.
+    pub(in crate::map) fn run_id(&self) -> Option<u32> {
+        self.run.as_ref().map(|_| *self.run_id)
+    }
+
     pub(super) fn watch(&mut self, cx: &mut Context<Self>) {
         let frame = self.map.ready().and_then(|map| map.frame.clone());
         let tracker = self.run.as_ref().and_then(|run| run.tracker.clone());
+        self._fixes = None;
         let (Some(tracker), Some(frame)) = (tracker, frame) else {
-            self._fixes = None;
+            self.lost(cx);
             return;
         };
-        let lease = self.open.then(|| tracker.update(cx, |tracker, cx| tracker.lease(self.every, &frame, cx)));
-        // Where the player was and the way they last went, before the next fix.
-        match tracker.read(cx).last() {
+        let secondary = self.presenting && !self.open;
+        let every = if secondary { super::LIVE_EVERY } else { self.every };
+        let lease = (self.open || secondary).then(|| tracker.update(cx, |tracker, cx| tracker.lease(every, &frame, secondary, cx)));
+        // A dormant tracker's last known height is not a current fix on a newly opened phone.
+        let source = tracker.read(cx);
+        match source.last().filter(|_| !secondary && source.uses(&frame)) {
             Some(fix) => self.fixed(fix, cx),
             None => self.lost(cx),
         }
-        let Some(lease) = lease else {
-            self._fixes = None;
-            return;
-        };
-        let fixes = cx.subscribe(&tracker, |board, _, tracked: &Tracked, cx| match tracked {
-            Tracked::Fix(fix) => board.fixed(*fix, cx),
-            Tracked::Lost => board.lost(cx),
+        let Some(lease) = lease else { return };
+        let fixes = cx.subscribe(&tracker, move |board, source, tracked: &Tracked, cx| {
+            if let Tracked::Fix(raw) = tracked
+                && let Some(placed) = source.read(cx).on_frame(*raw, &frame)
+            {
+                board.fixed(placed, cx);
+            } else {
+                board.lost(cx);
+            }
         });
         self._fixes = Some((lease, fixes));
     }
 
-    /// The last position stays, to teleport from at its height; the way is no longer known.
     fn lost(&mut self, cx: &mut Context<Self>) {
-        self.fixed = false;
-        let here = mem::take(&mut self.here);
-        if self.bearing.take().is_some() || here {
+        let fixed = mem::take(&mut self.fixed);
+        self.here = false;
+        if self.bearing.take().is_some() || fixed {
             cx.emit(BoardEvent::Moved { fix: false });
         }
     }
 
-    /// Tells the stage only when the player, the bearing or `here` changed.
     fn fixed(&mut self, fix: Fix, cx: &mut Context<Self>) {
-        self.fixed = true;
-        if self.player == Some(fix.position) && self.bearing == fix.bearing && self.here == fix.height {
+        if self.fixed && self.player == Some(fix.position) && self.bearing == fix.bearing && self.here == fix.height {
             return;
         }
+        self.fixed = true;
         if self.player.replace(fix.position).is_none() {
             cx.notify();
         }

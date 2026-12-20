@@ -158,7 +158,7 @@ impl model::Session for Session {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
 
-    fn teleport(&self, _: [f64; 3]) -> BoxFuture<'_, Answer<()>> {
+    fn teleport(&self, _: [f64; 3], _: &(dyn Fn() -> bool + Sync)) -> BoxFuture<'_, Answer<()>> {
         future::ready(Err(Failure::new(FailureKind::Unsupported))).boxed()
     }
 

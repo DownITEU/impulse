@@ -12,7 +12,7 @@ impl Maps {
     pub fn in_use<'a>(&self, cx: &'a App) -> [Option<&'a Ref>; 2] {
         let board = self.board.read(cx);
         let live = self.live.as_ref().and_then(|_| self.live_map.read(cx).board.read(cx).id());
-        [board.id().filter(|_| board.is_open()), live]
+        [board.id().filter(|_| self.data_wanted(cx)), live]
     }
 
     /// DELETE: map `id`'s data goes from this PC, as tombstones a later sync carries. A board still holding the map
@@ -36,7 +36,6 @@ impl Maps {
                     maps._load = Task::ready(());
                     maps.board.update(cx, |board, _| board.forget());
                 }
-                maps.held.take_if(|(held, _)| *held == id);
                 let live = maps.live_map.read(cx).board.clone();
                 if live.read(cx).id() == Some(&id) {
                     live.update(cx, |board, _| board.forget());
