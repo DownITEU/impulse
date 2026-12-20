@@ -5,6 +5,24 @@ fn edition(name: &str, store: &str) -> model::Game {
 }
 
 #[test]
+fn the_launchers_edition_name_finds_the_installed_row_without_changing_its_sort_or_record() {
+    let mut game = edition("Mafia III", "epic:game");
+    game.terms.push("Mafia 3".into());
+    let mut install = found(Origin::Launcher(game.store_ids[0].clone()), "c:/games/mafia", &[(&game.id, None)]);
+    install.install.label = Some("Mafia III: Definitive Edition".into());
+    let all = Arc::new(vec![game]);
+    let library = list(&all, vec![install], vec![], vec![], &paths());
+    let row = &library.games[0];
+    assert!(row.search.contains("definitive edition"));
+    assert_eq!(by_name(&row.search, "mafia iii"), std::cmp::Ordering::Equal);
+    let finds = library.finds();
+    assert_eq!(searched(&finds, "Mafia III: Definitive Edition"), [0]);
+    assert_eq!(searched(&finds, "Mafia 3"), [0]);
+    assert_eq!(finds[0].row.as_ref(), Some(&row.id));
+    assert_eq!(row.record_id(), Some(&all[0].id));
+}
+
+#[test]
 fn a_pick_keeps_the_launchers_aliases_once_each_in_catalog_order() {
     let mut base = edition("Base", "gog:1");
     base.exe = Some("GAME.exe".into());

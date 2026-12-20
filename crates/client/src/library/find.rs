@@ -21,12 +21,6 @@ pub struct Find {
     pub search: String,
 }
 
-impl Find {
-    fn name(&self) -> &str {
-        self.search.split('\n').next().unwrap_or_default()
-    }
-}
-
 impl Library {
     /// The search's rows by name: each listed game, then for each other title with a trainer its Steam record, else
     /// its first with a trainer. A title with a record of a listed install is that install's: the game stands for it.
@@ -58,20 +52,26 @@ impl Library {
             // Its launcher's install names it, as when the row was made; a picked one only when there is none.
             let local = game.launcher_install().or(game.install.as_ref()).or(game.other.as_ref());
             let name = facts::name(record, local.map(|found| &found.install));
-            let mut text = record.map_or_else(|| name.to_lowercase(), search);
+            let mut text = game.search.clone();
+            if let Some(record) = record {
+                append_terms(&mut text, record);
+            }
             for other in held.get(&game.id).into_iter().flatten() {
                 text.push('\n');
-                text.push_str(&search(other));
+                text.push_str(&other.name.to_lowercase());
+                append_terms(&mut text, other);
             }
             let store = game.store.as_deref().map(str::to_owned).or_else(|| record.map(store_of)).unwrap_or_default();
             Find { row: Some(game.id.clone()), at: record.and_then(|record| at_of[&record.id]), name, store, search: text }
         };
         let unlisted = editions.into_iter().map(|at| {
             let record = &self.catalog[at];
-            Find { row: None, at: Some(at), name: record.name.clone(), store: store_of(record), search: search(record) }
+            let mut search = record.name.to_lowercase();
+            append_terms(&mut search, record);
+            Find { row: None, at: Some(at), name: record.name.clone(), store: store_of(record), search }
         });
         let mut finds: Vec<Find> = self.games.iter().map(|game| row(game)).chain(unlisted).collect();
-        finds.sort_by(|a, b| by_name(a.name(), b.name()).then(a.at.cmp(&b.at)));
+        finds.sort_by(|a, b| by_name(&a.search, &b.search).then(a.at.cmp(&b.at)));
         finds
     }
 
@@ -115,13 +115,11 @@ impl Library {
     }
 }
 
-fn search(record: &model::Game) -> String {
-    let mut search = record.name.to_lowercase();
+fn append_terms(search: &mut String, record: &model::Game) {
     for term in &record.terms {
         search.push('\n');
         search.push_str(&term.to_lowercase());
     }
-    search
 }
 
 #[cfg(test)]
