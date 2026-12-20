@@ -21,6 +21,7 @@ mod pmtiles;
 
 pub use account::account;
 pub use archives::Archives;
+pub use icons::picture;
 
 const DIR: &str = "maps";
 
@@ -37,7 +38,7 @@ struct Stored<'a> {
 
 impl Stored<'_> {
     fn into_cached(self, map: model::Map, icons: Option<String>) -> Cached {
-        let icons = icons.map(|id| Icons { id, stamp: self.stamp.clone(), locale: self.locale.clone() });
+        let icons = icons.map(|id| Icons { id, stamp: self.stamp.clone(), locale: self.locale.clone(), shown: icon_count(&map) });
         Cached { map, stamp: self.stamp, locale: self.locale, icons }
     }
 }
@@ -59,14 +60,19 @@ pub struct Icons {
     // What the copy was fetched for: another request may have replaced it meanwhile.
     stamp: Option<String>,
     locale: String,
+    shown: usize,
 }
 
 impl Icons {
-    /// The map with its missing icons downloaded, while the disk copy is still the one this came with (blocking).
+    /// Returns this copy only if it gained icons (blocking). A fresh snapshot replaces the whole map.
     pub fn download(self, data_dir: &Path) -> Option<model::Map> {
-        let same = |cached: &Cached| cached.stamp == self.stamp && cached.locale == self.locale;
-        load(data_dir, &self.id, true).filter(same).map(|cached| cached.map)
+        let cached = load(data_dir, &self.id, true)?;
+        (cached.stamp == self.stamp && cached.locale == self.locale && icon_count(&cached.map) > self.shown).then_some(cached.map)
     }
+}
+
+fn icon_count(map: &model::Map) -> usize {
+    map.categories.iter().flat_map(|category| &category.groups).filter(|group| group.icon.is_some()).count()
 }
 
 /// The disk copy, from disk alone (blocking).
@@ -158,6 +164,25 @@ mod tests {
         forget(&dir);
         assert!(cached(&dir, "wNYf6cFhpk").is_none());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_icon_confirmed_absent_does_not_replace_the_map() {
+        let dir = std::env::temp_dir().join(format!("impulse-map-icon-{}", std::process::id()));
+        let raw = br#"{"map":{"metadata":{
+            "tileSource":{"type":"xyz","urlTemplate":"https://cdn.example/u"},
+            "categories":[{"externalId":"places"}],
+            "subcategories":[{"externalId":"loot","categoryExternalId":"places","icon":"gem"}]
+        }}}"#;
+        let marker = dir.join(DIR).join("icons/uicons-solid-rounded-gem.ttf");
+        let _ = fs::remove_file(&marker);
+        disk::replace(&file(&dir, "bay").unwrap(), raw).unwrap();
+        let pending = cached(&dir, "bay").unwrap().icons.unwrap();
+        disk::replace(&marker, b"").unwrap();
+        let refreshed = pending.download(&dir);
+        forget(&dir);
+        let _ = fs::remove_dir(&dir);
+        assert!(refreshed.is_none());
     }
 
     #[test]

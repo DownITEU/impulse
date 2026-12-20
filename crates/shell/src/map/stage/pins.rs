@@ -3,12 +3,11 @@
 use model::{Pin, Point};
 use rustc_hash::FxHashMap as HashMap;
 
-use super::camera::{Camera, Pixel};
-use crate::map::markers::{HEAD_ABOVE, HEAD_RADIUS};
+use super::{
+    camera::{Camera, Pixel},
+    markers::{GROUP_CELL as CELL, GROUP_RADIUS, HEAD_ABOVE, HEAD_RADIUS},
+};
 
-// Pins closer than this many pixels share a marker.
-const CELL: f64 = 44.;
-pub const GROUP_RADIUS: f64 = 13.;
 // Beyond the shape, so a small pin is easy to hit.
 const SLOP: f64 = 2.;
 

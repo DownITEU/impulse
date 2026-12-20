@@ -293,17 +293,20 @@ pub(super) fn features<'a, P: Deserialize<'a>>(collection: Collection<'a>) -> im
     collection.features.into_iter().filter_map(|feature| serde_json::from_str(feature.get()).ok())
 }
 
-/// An archive's xyz fallback first: its tiles cost one request each, no directory.
+/// An archive of the maps CDN that states its levels first: its xyz fallback can lack the deepest ones.
 fn tiles(source: Option<TileSource>) -> Result<model::Tiles> {
     let tiles = source.and_then(|source| {
         if source.kind.as_deref() != Some("pmtiles") {
             return xyz(source);
         }
+        let archive = source
+            .url
+            .as_deref()
+            .and_then(archives::template)
+            .map(|template| levels(template, false, source.tile_size, source.min_zoom, source.max_zoom));
         let fallback = source.fallback.and_then(|fallback| serde_json::from_str(fallback.get()).ok()).and_then(xyz);
-        fallback.or_else(|| {
-            let template = archives::template(source.url.as_deref()?)?;
-            Some(levels(template, false, source.tile_size, source.min_zoom, source.max_zoom))
-        })
+        // With no stated range the archive would offer level 0 alone.
+        if source.max_zoom.is_some() || fallback.is_none() { archive.or(fallback) } else { fallback }
     });
     tiles.ok_or_else(|| anyhow!("unsupported tile source").context(Failure::new(FailureKind::Unsupported)))
 }

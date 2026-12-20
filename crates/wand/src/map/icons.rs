@@ -1,4 +1,5 @@
-//! Group icons: one-glyph subsets of WeMod's icon fonts, kept on disk and turned into outlines.
+//! Group icons: one-glyph subsets of WeMod's icon fonts, kept on disk and turned into outlines. A game's own font
+//! (`<game>:<name>`) spells each icon as a ligature, often a color picture, served as `wand:icon/<game>/<name>`.
 
 use std::{
     collections::HashMap,
@@ -10,28 +11,46 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use model::{Failure, FailureKind, Glyph, Icon};
-use ttf_parser::{Face, OutlineBuilder, Rect};
+use ttf_parser::{Face, GlyphId, OutlineBuilder, RasterImageFormat, Rect, gsub::SubstitutionSubtable};
 
 use super::DIR;
 
 const FONTS: &str = "https://fonts.wemod.com/";
 const PARALLEL: usize = 8;
+const PICTURE: &str = "icon/";
 
 struct Source {
     url: String,
     file: String,
+    /// A game's font: the icon is the ligature this spells, and its picture's URL.
+    ligature: Option<(String, String)>,
 }
 
 // Names come from a remote file and reach a URL and a file name.
 fn source(name: &str) -> Option<Source> {
-    let (font, bare, glyph) = match name.split_once(':') {
-        None => ("uicons-solid-rounded", name, format!("fi-sr-{name}")),
-        Some(("roundies", bare)) => ("roundies", bare, bare.to_owned()),
-        Some(("material", bare)) => ("material-symbols-rounded", bare, bare.to_owned()),
-        Some(_) => return None,
+    let (font, bare, glyph, game) = match name.split_once(':') {
+        None => ("uicons-solid-rounded", name, format!("fi-sr-{name}"), false),
+        Some(("roundies", bare)) => ("roundies", bare, bare.to_owned(), false),
+        Some(("material", bare)) => ("material-symbols-rounded", bare, bare.to_owned(), false),
+        Some((game, bare)) => (game, bare, bare.to_owned(), true),
     };
-    let sound = !bare.is_empty() && bare.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    sound.then(|| Source { url: format!("{FONTS}?font={font}&glyphs={glyph}"), file: format!("{font}-{bare}.ttf") })
+    let sound = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    (sound(font) && sound(bare)).then(|| Source {
+        url: format!("{FONTS}?font={font}&glyphs={glyph}"),
+        file: format!("{font}-{bare}.ttf"),
+        ligature: game.then(|| (bare.to_owned(), format!("{}:{PICTURE}{font}/{bare}", crate::SOURCE))),
+    })
+}
+
+/// The picture behind a `wand:icon/<game>/<name>` URL, from the font already on disk (blocking); `None` for another URL.
+pub fn picture(data_dir: &Path, url: &str) -> Option<Result<Vec<u8>, Failure>> {
+    let (game, bare) = url.strip_prefix(crate::SOURCE)?.strip_prefix(':')?.strip_prefix(PICTURE)?.split_once('/')?;
+    let Some(source) = source(&format!("{game}:{bare}")).filter(|source| source.ligature.is_some()) else {
+        return Some(Err(Failure { detail: format!("{url}: not an icon of ours"), ..Failure::new(FailureKind::Refused) }));
+    };
+    let font = fs::read(data_dir.join(DIR).join("icons").join(&source.file)).unwrap_or_default();
+    let png = Face::parse(&font, 0).ok().and_then(|face| png(&face, ligature(&face, bare)?).map(<[u8]>::to_vec));
+    Some(png.ok_or_else(|| Failure::new(FailureKind::NotFound)))
 }
 
 /// Sets each group's icon from `names` (as `parse::map` returns them), downloading the missing ones when `online`;
@@ -53,15 +72,15 @@ pub fn attach(map: &mut model::Map, names: &[Vec<String>], data_dir: &Path, onli
         })
         .collect();
 
-    let mut outlines: HashMap<&str, Option<Glyph>> = HashMap::new();
+    let mut outlines: HashMap<&str, Option<Icon>> = HashMap::new();
     let mut missing: Vec<&Source> = Vec::new();
     for source in sources.iter().flatten().flatten() {
         if outlines.contains_key(source.file.as_str()) {
             continue;
         }
         match read_cached(&dir, source) {
-            CachedIcon::Glyph(glyph) => {
-                outlines.insert(&source.file, Some(glyph));
+            CachedIcon::Icon(icon) => {
+                outlines.insert(&source.file, Some(icon));
             }
             CachedIcon::Absent404 => {
                 outlines.insert(&source.file, None);
@@ -89,7 +108,7 @@ pub fn attach(map: &mut model::Map, names: &[Vec<String>], data_dir: &Path, onli
     let mut retry = false;
     for source in &missing {
         match read_cached(&dir, source) {
-            CachedIcon::Glyph(glyph) => drop(outlines.insert(&source.file, Some(glyph))),
+            CachedIcon::Icon(icon) => drop(outlines.insert(&source.file, Some(icon))),
             CachedIcon::Absent404 => {}
             CachedIcon::Retry => retry = true,
         }
@@ -98,14 +117,14 @@ pub fn attach(map: &mut model::Map, names: &[Vec<String>], data_dir: &Path, onli
     for (category, row) in map.categories.iter_mut().zip(&sources) {
         for (group, source) in category.groups.iter_mut().zip(row) {
             let Some(source) = source else { continue };
-            group.icon = outlines.get(source.file.as_str()).cloned().flatten().map(Icon::Glyph);
+            group.icon = outlines.get(source.file.as_str()).cloned().flatten();
         }
     }
     retry
 }
 
 enum CachedIcon {
-    Glyph(Glyph),
+    Icon(Icon),
     Absent404,
     Retry,
 }
@@ -117,7 +136,38 @@ fn read_cached(dir: &Path, source: &Source) -> CachedIcon {
     if bytes.is_empty() {
         return CachedIcon::Absent404;
     }
-    outline(&bytes).map_or(CachedIcon::Retry, CachedIcon::Glyph)
+    icon(&bytes, source).map_or(CachedIcon::Retry, CachedIcon::Icon)
+}
+
+fn icon(font: &[u8], source: &Source) -> Option<Icon> {
+    let Some((name, url)) = &source.ligature else { return outline(font).map(Icon::Glyph) };
+    let face = Face::parse(font, 0).ok()?;
+    let glyph = ligature(&face, name)?;
+    match png(&face, glyph) {
+        Some(_) => Some(Icon::Image { url: url.clone(), cell: None }),
+        None => shape(&face, glyph).map(Icon::Glyph),
+    }
+}
+
+/// The glyph a font's ligatures turn `name` into.
+fn ligature(face: &Face, name: &str) -> Option<GlyphId> {
+    let spelled: Vec<GlyphId> = name.chars().map(|c| face.glyph_index(c)).collect::<Option<_>>()?;
+    let (first, rest) = spelled.split_first()?;
+    for lookup in face.tables().gsub?.lookups {
+        for table in lookup.subtables.into_iter::<SubstitutionSubtable>() {
+            let SubstitutionSubtable::Ligature(table) = table else { continue };
+            let Some(set) = table.coverage.get(*first).and_then(|at| table.ligature_sets.get(at)) else { continue };
+            if let Some(found) = set.into_iter().find(|ligature| ligature.components.into_iter().eq(rest.iter().copied())) {
+                return Some(found.glyph);
+            }
+        }
+    }
+    None
+}
+
+/// The largest PNG the font draws `glyph` as.
+fn png<'a>(face: &'a Face, glyph: GlyphId) -> Option<&'a [u8]> {
+    face.glyph_raster_image(glyph, u16::MAX).filter(|image| image.format == RasterImageFormat::PNG).map(|image| image.data)
 }
 
 // Disk first and never revalidated: a subset under one URL does not change.
@@ -126,7 +176,7 @@ fn download(dir: &Path, source: &Source) -> Result<()> {
     // An empty file marks a glyph the server does not have.
     let keep: &[u8] = match response.status {
         200 => {
-            outline(&response.body).context("invalid glyph font")?;
+            icon(&response.body, source).context("invalid glyph font")?;
             &response.body
         }
         404 => &[],
@@ -141,7 +191,10 @@ fn outline(font: &[u8]) -> Option<Glyph> {
     for table in face.tables().cmap?.subtables {
         table.codepoints(|code| glyph = glyph.or_else(|| table.glyph_index(code)));
     }
-    let glyph = glyph?;
+    shape(&face, glyph?)
+}
+
+fn shape(face: &Face, glyph: GlyphId) -> Option<Glyph> {
     let mut path = Normalized::new(face.glyph_bounding_box(glyph)?)?;
     face.outline_glyph(glyph, &mut path)?;
     Some(Glyph { path: path.path })
@@ -224,13 +277,42 @@ mod tests {
             parts("material:mark_email_unread"),
             Some((url("material-symbols-rounded", "mark_email_unread"), "material-symbols-rounded-mark_email_unread.ttf".into()))
         );
+        assert!(source("gem").unwrap().ligature.is_none());
+        let game = source("enshrouded:village").unwrap();
+        assert_eq!((game.url, game.file), (url("enshrouded", "village"), "enshrouded-village.ttf".into()));
+        assert_eq!(game.ligature, Some(("village".into(), "wand:icon/enshrouded/village".into())));
     }
 
     #[test]
     fn foreign_names_are_rejected() {
-        for name in ["", "other:gem", "roundies:", "material:a:b", "a/b", "../gem", "gem&x=1", "a b", "ge.m", "gém", "roundies:a?b"] {
+        for name in ["", ":gem", "a.b:gem", "roundies:", "material:a:b", "a/b", "../gem", "gem&x=1", "a b", "ge.m", "gém", "roundies:a?b"]
+        {
             assert!(source(name).is_none(), "{name:?}");
         }
+    }
+
+    #[test]
+    fn a_picture_url_names_a_game_font_or_is_refused() {
+        let dir = env::temp_dir().join(format!("impulse-icons-picture-{}", std::process::id()));
+        assert!(picture(&dir, "https://x/y.png").is_none());
+        assert!(picture(&dir, "wand:pmtiles/a/0/0/0").is_none());
+        let refused = |url| picture(&dir, url).unwrap().unwrap_err().kind;
+        assert_eq!(refused("wand:icon/roundies/gem"), FailureKind::Refused);
+        assert_eq!(refused("wand:icon/../x/gem"), FailureKind::Refused);
+        assert_eq!(refused("wand:icon/enshrouded/village"), FailureKind::NotFound);
+    }
+
+    /// Hand-run: `IMPULSE_ICON_FONT=<a game's icon font, as the CDN gives it> IMPULSE_ICON_NAME=<its glyph>`.
+    #[test]
+    #[ignore]
+    fn a_game_font_gives_its_ligature_s_picture() {
+        let font = fs::read(env::var("IMPULSE_ICON_FONT").unwrap()).unwrap();
+        let name = env::var("IMPULSE_ICON_NAME").unwrap();
+        let face = Face::parse(&font, 0).unwrap();
+        let png = png(&face, ligature(&face, &name).unwrap()).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        let source = source(&format!("game:{name}")).unwrap();
+        assert!(matches!(icon(&font, &source), Some(Icon::Image { cell: None, .. })));
     }
 
     #[test]

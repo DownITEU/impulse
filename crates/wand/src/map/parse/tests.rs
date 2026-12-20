@@ -105,7 +105,7 @@ fn up_is_the_axis_the_plane_leaves_whatever_z_names() {
 }
 
 #[test]
-fn reads_tms_the_pmtiles_fallback_and_an_archive_of_the_maps_cdn() {
+fn reads_tms_an_archive_of_the_maps_cdn_before_its_fallback_and_another_archive_s_fallback() {
     let tiles = |source| parse(&response(source, Value::Null)).unwrap().0.tile_sets.remove(0).tiles;
     let tms = json!({"type": "xyz", "urlTemplate": "https://cdn.example/{z}/{x}/{y}.webp", "scheme": "tms", "tileSize": 512, "minZoom": 1, "maxZoom": 6});
     let want = model::Tiles {
@@ -123,9 +123,15 @@ fn reads_tms_the_pmtiles_fallback_and_an_archive_of_the_maps_cdn() {
     assert_eq!(tiles(pmtiles), want);
     let uuid = "00000000-0000-4000-8000-000000000001";
     let url = format!("https://maps-cdn.wemod.com/maps/{uuid}/map.pmtiles");
-    let archive = json!({"type": "pmtiles", "url": url, "minZoom": 0, "maxZoom": 7, "fallback": {"type": "xyz", "urlTemplate": 123}});
     let template = format!("wand:pmtiles/{uuid}/{{z}}/{{x}}/{{y}}");
-    assert_eq!(tiles(archive), model::Tiles { template, flipped: false, size: 256, min_zoom: 0, max_zoom: 7, bounds: None });
+    let want = model::Tiles { template, flipped: false, size: 256, min_zoom: 0, max_zoom: 7, bounds: None };
+    let archive = json!({"type": "pmtiles", "url": url, "minZoom": 0, "maxZoom": 7, "fallback": {"type": "xyz", "urlTemplate": 123}});
+    assert_eq!(tiles(archive), want);
+    // Embervale's fallback lacks the two deepest levels its archive has.
+    let archive = json!({"type": "pmtiles", "url": url, "minZoom": 0, "maxZoom": 7, "fallback": xyz()});
+    assert_eq!(tiles(archive), want);
+    let unstated = json!({"type": "pmtiles", "url": url, "fallback": xyz()});
+    assert_eq!(tiles(unstated).template, "https://cdn/{z}/{y}/{x}.webp");
     let deep = json!({"type": "xyz", "urlTemplate": "https://cdn.example/u", "tileSize": 0, "minZoom": 40, "maxZoom": 60});
     let deep = tiles(deep);
     assert_eq!((deep.size, deep.min_zoom, deep.max_zoom), (256, model::Tiles::MAX_ZOOM, model::Tiles::MAX_ZOOM));
