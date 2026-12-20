@@ -100,6 +100,7 @@ pub const RESOURCES_LIMIT_500M: Key = Key("resources-limit-500m");
 pub const RESOURCES_LIMIT_1G: Key = Key("resources-limit-1g");
 pub const RESOURCES_LIMIT_2G: Key = Key("resources-limit-2g");
 pub const RESOURCES_LIMIT_5G: Key = Key("resources-limit-5g");
+pub const RESOURCES_LIMIT_10G: Key = Key("resources-limit-10g");
 pub const RESOURCES_LIMIT_NONE: Key = Key("resources-limit-none");
 pub const RESOURCES_KEPT: Key = Key("resources-kept");
 pub const RESOURCES_PROGRESS: Key = Key("resources-progress");

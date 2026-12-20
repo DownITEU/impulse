@@ -31,11 +31,12 @@ use crate::{
     },
 };
 
-const LIMITS: [(Key, Option<u64>); 5] = [
+const LIMITS: [(Key, Option<u64>); 6] = [
     (key::RESOURCES_LIMIT_500M, Some(500 << 20)),
     (key::RESOURCES_LIMIT_1G, Some(1 << 30)),
     (key::RESOURCES_LIMIT_2G, Some(2 << 30)),
     (key::RESOURCES_LIMIT_5G, Some(5 << 30)),
+    (key::RESOURCES_LIMIT_10G, Some(client::media::limit::MAX_BYTES)),
     (key::RESOURCES_LIMIT_NONE, None),
 ];
 

@@ -207,6 +207,7 @@ impl Page {
         cx.subscribe_in(&map, window, |page, map, event: &MapEvent, window, cx| match event {
             MapEvent::Up => page.help.update(cx, |help, cx| help.map_tour(false, window, cx)),
             MapEvent::Tour => page.help.update(cx, |help, cx| help.map_tour(true, window, cx)),
+            MapEvent::Download => map.update(cx, |map, cx| map.pin_media(page.resources.read(cx).limit(), window, cx)),
             // Over a game the map is a dock, and Escape's last step leaves the overlay.
             MapEvent::Close if page.layer.read(cx).is_over() => page.layer.read(cx).leave(),
             MapEvent::Close => map.update(cx, |map, cx| map.hide(window, cx)),

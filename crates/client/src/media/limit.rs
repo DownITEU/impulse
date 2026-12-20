@@ -1,12 +1,22 @@
 //! The media limit: kept in `resources.json`, held by dropping the least recently used files.
 
-use std::{fs, path::PathBuf, time::SystemTime};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+    time::SystemTime,
+};
 
 use serde::{Deserialize, Serialize};
 
-const DEFAULT: Option<u64> = Some(2 << 30);
+use super::Media;
+use crate::storage::Paths;
+
+/// Largest finite cache choice, also the ceiling for a single pin download batch.
+pub const MAX_BYTES: u64 = 10 << 30;
 
 #[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub struct Kept {
     /// Bytes; `None`: no limit.
     pub limit: Option<u64>,
@@ -14,25 +24,55 @@ pub struct Kept {
 
 impl Default for Kept {
     fn default() -> Self {
-        Self { limit: DEFAULT }
+        Self { limit: Some(MAX_BYTES) }
     }
+}
+
+// Ordinary cache writes can consume space while a batch is open. Only rescan if they could exhaust it.
+static WRITTEN: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn store(file: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    disk::replace(file, bytes)?;
+    WRITTEN.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Space {
+    limit: u64,
+    written: u64,
+    pub available: u64,
+}
+
+impl Space {
+    pub fn measure(paths: &Paths, limit: u64) -> Self {
+        let written = WRITTEN.load(Ordering::Relaxed);
+        let dirs = Media::ALL.map(|kind| kind.dir(paths));
+        let used = entries(&dirs).map(|(_, len, _)| len).sum();
+        Self { limit, written, available: limit.saturating_sub(used) }
+    }
+
+    pub fn fits(self, paths: &Paths, remaining: u64, size: u64) -> bool {
+        let added = WRITTEN.load(Ordering::Relaxed) - self.written;
+        added <= remaining.saturating_sub(size) || size <= Self::measure(paths, self.limit).available
+    }
+}
+
+fn entries(dirs: &[PathBuf]) -> impl Iterator<Item = (SystemTime, u64, PathBuf)> {
+    dirs.iter().flat_map(|dir| fs::read_dir(dir).into_iter().flatten().flatten()).filter_map(|entry| {
+        // A write under way and an empty file (an absent one's mark) stay.
+        if entry.file_name().to_str().is_some_and(|name| name.starts_with(disk::TEMP)) {
+            return None;
+        }
+        let meta = entry.metadata().ok().filter(|meta| meta.is_file() && meta.len() > 0)?;
+        Some((meta.modified().ok()?, meta.len(), entry.path()))
+    })
 }
 
 /// Deletes the least recently used files in `dirs` until they hold at most `limit` bytes (blocking).
 /// A file in use cannot be deleted on Windows and stays.
 pub fn sweep(dirs: &[PathBuf], limit: u64) {
-    let mut files: Vec<(SystemTime, u64, PathBuf)> = dirs
-        .iter()
-        .flat_map(|dir| fs::read_dir(dir).into_iter().flatten().flatten())
-        .filter_map(|entry| {
-            // A write under way and an empty file (an absent one's mark) stay.
-            if entry.file_name().to_str().is_some_and(|name| name.starts_with(disk::TEMP)) {
-                return None;
-            }
-            let meta = entry.metadata().ok().filter(|meta| meta.is_file() && meta.len() > 0)?;
-            Some((meta.modified().ok()?, meta.len(), entry.path()))
-        })
-        .collect();
+    let mut files: Vec<_> = entries(dirs).collect();
     let before: u64 = files.iter().map(|(_, len, _)| len).sum();
     if before <= limit {
         return;
@@ -79,7 +119,9 @@ mod tests {
         assert!(pictures.join("absent").exists() && pictures.join(".t-1-0").exists());
 
         let paths = Paths::new(dir.clone());
-        assert_eq!(Stored::<Kept>::load(paths.resources()).limit, DEFAULT);
+        assert_eq!(Stored::<Kept>::load(paths.resources()).limit, Some(10 << 30));
+        Stored::<Kept>::load(paths.resources()).edit(|kept| kept.limit = Some(2 << 30));
+        assert_eq!(Stored::<Kept>::load(paths.resources()).limit, Some(2 << 30));
         Stored::<Kept>::load(paths.resources()).edit(|kept| kept.limit = None);
         assert_eq!(Stored::<Kept>::load(paths.resources()).limit, None);
         let _ = fs::remove_dir_all(&dir);

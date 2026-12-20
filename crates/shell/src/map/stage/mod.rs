@@ -3,6 +3,7 @@
 
 mod camera;
 mod compare;
+mod download;
 mod ground;
 mod input;
 mod label;
@@ -46,6 +47,7 @@ use super::{
 };
 use crate::{Load, ui::Look};
 use camera::{Camera, Glide, Pixel, extent};
+pub(super) use download::DownloadView;
 use input::Drag;
 use motion::Walk;
 use overlays::Menu;
@@ -136,6 +138,7 @@ pub struct Stage {
     docked: bool,
     // The corner's buttons and menus.
     corner_focus: FocusHandle,
+    download: Option<download::Download>,
     spot_focus: FocusHandle,
     follow: bool,
     // The player as drawn, easing toward the board's fixes.
@@ -161,12 +164,18 @@ impl Stage {
 
     fn with(board: Entity<Board>, tile_dir: PathBuf, live: Option<Entity<LiveMap>>, cx: &mut Context<Self>) -> Self {
         cx.observe(&board, |stage, board, cx| {
+            if !matches!(board.read(cx).map, Load::Ready(_)) {
+                stage.clear_download(cx);
+            }
             stage.followed(board.read(cx));
             cx.notify();
         })
         .detach();
         cx.subscribe(&board, |stage, board, event: &BoardEvent, cx| match event {
-            BoardEvent::Installed { first, retiled } => stage.installed(*first, *retiled, board.read(cx)),
+            BoardEvent::Installed { first, retiled } => {
+                stage.installed(*first, *retiled, board.read(cx));
+                stage.refresh_download(*first, cx);
+            }
             BoardEvent::Moved { .. } => {
                 stage.followed(board.read(cx));
                 cx.notify();
@@ -176,6 +185,9 @@ impl Stage {
                 stage.hover(None, cx);
             }
             BoardEvent::Selected => {
+                if stage.menu == Menu::Media {
+                    cx.emit(download::Changed);
+                }
                 (stage.shown.target, stage.shown.hovered_mark) = (None, None);
                 let board = board.read(cx);
                 if let Load::Ready(map) = &board.map {
@@ -234,6 +246,7 @@ impl Stage {
             beside: None,
             docked: false,
             corner_focus: cx.focus_handle(),
+            download: None,
             spot_focus: cx.focus_handle(),
             follow: false,
             player: None,
@@ -260,7 +273,8 @@ impl Stage {
     }
 
     /// Lets go of what only an open map needs.
-    pub fn hide(&mut self, window: &mut Window) {
+    pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_download(cx);
         // Markers are grouped again on the next frame.
         (self.drag, self.menu, self.shown.markers, self.player) = (None, Menu::Closed, None, None);
         self.drop_tiles();

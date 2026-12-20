@@ -114,7 +114,8 @@ impl Stage {
 
     fn pressed(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
-        (self.shown.target, self.menu) = (None, Menu::Closed);
+        self.shown.target = None;
+        self.set_menu(Menu::Closed, window, cx);
         let pixel = self.pixel(event.position);
         // Even right after a click on it: Alt on a user's pin moves it.
         let moving = self.camera.filter(|_| event.modifiers.alt).and_then(|camera| {
@@ -137,7 +138,8 @@ impl Stage {
     /// The middle button turns the map as Ctrl with the left does.
     fn pressed_middle(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
-        (self.shown.target, self.menu) = (None, Menu::Closed);
+        self.shown.target = None;
+        self.set_menu(Menu::Closed, window, cx);
         self.drag = Some(Drag { button: MouseButton::Middle, last: event.position, moved: false, grip: Grip::Turn });
         cx.notify();
     }

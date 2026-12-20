@@ -52,6 +52,7 @@ pub(super) enum Menu {
     Closed,
     Layers,
     More,
+    Media,
 }
 
 impl Stage {
@@ -99,6 +100,12 @@ impl Stage {
         }
         if menu != Menu::Closed {
             self.shown.target = None;
+        }
+        if self.menu != menu && (self.download.is_some() || self.menu == Menu::Media) {
+            if self.menu == Menu::Media && self.download.as_ref().is_some_and(|job| !job.running()) {
+                self.download = None;
+            }
+            cx.emit(super::download::Changed);
         }
         self.menu = menu;
         cx.notify();
@@ -224,19 +231,19 @@ impl Stage {
         };
         // A short stage, a small MAP dock's, scrolls the menu rather than cutting its top; unpainted, it has no height.
         let room = self.bounds.size.height - px(2. * MARGIN);
-        let menu =
-            menu.map(|menu| div().id("map-corner-menu").when(room > px(0.), |scroll| scroll.max_h(room)).overflow_y_scroll().child(menu));
+        let menu = menu.map(|menu| {
+            div().id("map-corner-menu").occlude().when(room > px(0.), |scroll| scroll.max_h(room)).overflow_y_scroll().child(menu)
+        });
         Some(
             h_flex()
-                .track_focus(&self.corner_focus)
-                .occlude()
+                .when(self.menu != Menu::Media, |corner| corner.track_focus(&self.corner_focus))
                 .absolute()
                 .right(px(MARGIN))
                 .bottom(px(MARGIN))
                 .items_end()
                 .gap(tk.u(2.))
                 .children(menu)
-                .child(v_flex().gap(tk.u(2.)).children(north).children(follow).children(zoom).child(menus)),
+                .child(v_flex().occlude().gap(tk.u(2.)).children(north).children(follow).children(zoom).child(menus)),
         )
     }
 

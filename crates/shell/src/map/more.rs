@@ -1,6 +1,4 @@
-//! The map's `⋯`: PIN HERE and PIN HERE WITH A SHOT with their hotkeys where the trainer places the player (off until
-//! the game runs), TELEPORT HEIGHT where it teleports on a map with a frame, the map's own keys, DATA (EXPORT PACK…, IMPORT PACK…, and
-//! IMPORT FROM where the map's source keeps the user's record of it), REFRESH, MAP TOUR (not in a dock).
+//! The map's `⋯` menu.
 
 use gpui_kit::{
     AnyView, App, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render, SharedString, Stateful,
@@ -20,7 +18,7 @@ use tweak_ui::{
 };
 
 use super::{
-    Maps,
+    MapEvent, Maps,
     board::{Board, BoardEvent},
     decimal,
     packs::{PackExport, PackImport},
@@ -57,9 +55,7 @@ pub struct More {
     docked: bool,
 }
 
-pub struct TourAsked;
-
-impl EventEmitter<TourAsked> for More {}
+impl EventEmitter<MapEvent> for More {}
 
 impl More {
     pub fn new(maps: Entity<Maps>, caps: [AnyView; 2], fallback: FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -216,10 +212,13 @@ impl Render for More {
             self.item("map-import", label, cx)
                 .on_press_unless(!maps.importable(cx), cx.listener(|more, _, _, cx| more.maps.update(cx, |maps, cx| maps.import(cx))))
         });
-        let data = v_flex().child(title(key::MAP_DATA)).child(export).child(import).children(account);
+        let download = self
+            .item("map-pin-media", t(cx, key::MAP_DOWNLOAD_MEDIA), cx)
+            .on_press_unless(!up, cx.listener(|_, _, _, cx| cx.emit(MapEvent::Download)));
+        let data = v_flex().child(title(key::MAP_DATA)).child(download).child(export).child(import).children(account);
         let tour = (!self.docked).then(|| {
             let row = self.item("map-tour", t(cx, key::MAP_TOUR), cx);
-            anchor(anchor::MAP_TOUR, row.on_press_unless(!up, cx.listener(|_, _, _, cx| cx.emit(TourAsked))))
+            anchor(anchor::MAP_TOUR, row.on_press_unless(!up, cx.listener(|_, _, _, cx| cx.emit(MapEvent::Tour))))
         });
         pop(cx)
             .w(px(WIDTH))

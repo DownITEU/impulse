@@ -2,7 +2,9 @@
 //! (any other scheme, through the registry). A file per URL, named from it, in a folder per kind, so it loads at once
 //! and offline; an empty file marks what the server does not have.
 
+mod claim;
 pub mod limit;
+pub mod preload;
 mod square;
 
 use std::{
@@ -135,6 +137,70 @@ pub fn tile(cache: &Path, url: &str, registry: &Registry) -> Fetched {
     }
 }
 
+/// The panel accepts only single, bounded rasters for both terrain and photos.
+pub fn panel_raster(bytes: &[u8]) -> Option<(image::ImageFormat, u32, u32)> {
+    use image::{
+        ImageDecoder, ImageFormat,
+        codecs::{jpeg::JpegDecoder, png::PngDecoder, webp::WebPDecoder},
+    };
+    let format = image::guess_format(bytes).ok()?;
+    let input = std::io::Cursor::new(bytes);
+    let size = match format {
+        ImageFormat::Png => {
+            let decoder = PngDecoder::with_limits(input, image::Limits::default()).ok()?;
+            if decoder.is_apng().ok()? {
+                return None;
+            }
+            decoder.dimensions()
+        }
+        ImageFormat::WebP => {
+            let decoder = WebPDecoder::new(input).ok()?;
+            if decoder.has_animation() {
+                return None;
+            }
+            decoder.dimensions()
+        }
+        ImageFormat::Jpeg => JpegDecoder::new(input).ok()?.dimensions(),
+        _ => return None,
+    };
+    let (w @ 1..=4096, h @ 1..=4096) = size else { return None };
+    Some((format, w, h))
+}
+
+/// The panel's smaller limit must not mark a tile absent for the desktop.
+pub fn panel_tile(cache: &Path, url: &str, registry: &Registry, limit: usize) -> Fetched {
+    panel_bytes(cache, url, registry, limit, &ABSENT_TILE)
+}
+
+pub(crate) fn panel_picture(cache: &Path, url: &str, registry: &Registry, limit: usize) -> Fetched {
+    panel_bytes(cache, url, registry, limit, &ABSENT)
+}
+
+fn bounded(path: &Path, limit: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    fs::File::open(path)?.take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn panel_bytes(cache: &Path, url: &str, registry: &Registry, limit: usize, absent: &[u16]) -> Fetched {
+    let path = file(cache, url);
+    let bytes = match bounded(&path, limit) {
+        Ok(bytes) => {
+            touch(&path);
+            bytes
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => match download(&path, url, absent, registry, Download::Panel(limit)) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return Fetched::Absent,
+            Err(e) if e.is::<fetch::Refused>() => return Fetched::Absent,
+            Err(_) => return Fetched::Retry,
+        },
+        Err(_) => return Fetched::Retry,
+    };
+    if bytes.is_empty() || bytes.len() > limit { Fetched::Absent } else { Fetched::Ready(bytes) }
+}
+
 /// `url`'s kept bytes, never asked for (blocking); `None` when not kept or absent.
 pub fn cached(cache: &Path, url: &str) -> Option<Vec<u8>> {
     fs::read(file(cache, url)).ok().filter(|bytes| !bytes.is_empty())
@@ -162,7 +228,7 @@ pub fn path(cache: &Path, url: &str, registry: &Registry) -> Result<PathBuf> {
     let file = file(cache, url);
     let kept = match fs::metadata(&file) {
         Ok(meta) => meta.len() > 0,
-        Err(_) => download(&file, url, &ABSENT, registry, true)?.is_some(),
+        Err(_) => download(&file, url, &ABSENT, registry, Download::Persist)?.is_some(),
     };
     if !kept {
         bail!("{} does not exist", safe_url(url));
@@ -180,7 +246,7 @@ fn get(cache: &Path, url: &str, absent: &[u16], registry: &Registry) -> Result<O
             touch(&file);
             Ok(Some(bytes))
         }
-        Err(_) => download(&file, url, absent, registry, false),
+        Err(_) => download(&file, url, absent, registry, Download::Cache),
     }
 }
 
@@ -193,30 +259,66 @@ fn touch(file: &Path) {
     let _ = fs::File::options().write(true).open(file).and_then(|file| file.set_modified(SystemTime::now()));
 }
 
-fn download(file: &Path, url: &str, absent: &[u16], registry: &Registry, persist: bool) -> Result<Option<Vec<u8>>> {
-    let (status, body) = request(url, registry)?;
-    let gone = absent.contains(&status);
-    if !gone && status != 200 {
-        bail!("GET {}: HTTP {status}", safe_url(url));
+enum Download {
+    Cache,
+    Persist,
+    Panel(usize),
+}
+
+fn download(file: &Path, url: &str, absent: &[u16], registry: &Registry, mode: Download) -> Result<Option<Vec<u8>>> {
+    let _claim = if absent == ABSENT {
+        let timeout = if matches!(mode, Download::Panel(_)) { Duration::from_secs(10) } else { TIMEOUT };
+        let claim = claim::Claim::take(file, timeout)?;
+        let kept = match mode {
+            Download::Panel(limit) => bounded(file, limit),
+            _ => fs::read(file),
+        };
+        if let Ok(bytes) = kept {
+            return Ok((!bytes.is_empty()).then_some(bytes));
+        }
+        Some(claim)
+    } else {
+        None
+    };
+    let (status, body) = request(url, registry, &mode)?;
+    if let Download::Panel(limit) = mode
+        && body.len() > limit
+    {
+        return Ok(None);
     }
-    if !gone && body.is_empty() {
-        bail!("GET {}: empty body", safe_url(url));
-    }
-    match disk::replace(file, if gone { &[] } else { &body }) {
+    let bytes = cache_body(url, absent, status, body)?;
+    match limit::store(file, &bytes) {
         Ok(()) => {}
-        Err(e) if persist => return Err(e),
+        Err(e) if matches!(mode, Download::Persist) => return Err(e),
         Err(e) => log::warn!("media not cached: {e:#}"),
     }
-    Ok((!gone).then_some(body))
+    Ok((!bytes.is_empty()).then_some(bytes))
+}
+
+fn cache_body(url: &str, absent: &[u16], status: u16, body: Vec<u8>) -> Result<Vec<u8>> {
+    if absent.contains(&status) {
+        return Ok(Vec::new());
+    }
+    if status != 200 {
+        bail!("GET {}: HTTP {status}", safe_url(url));
+    }
+    if body.is_empty() {
+        bail!("GET {}: empty body", safe_url(url));
+    }
+    Ok(body)
 }
 
 /// A status and body: the CDN's, or a source's answer told as the status it stands for (`NotFound` 404, `Refused`
 /// 403); any other failure is an error, never a status.
-fn request(url: &str, registry: &Registry) -> Result<(u16, Vec<u8>)> {
+fn request(url: &str, registry: &Registry, mode: &Download) -> Result<(u16, Vec<u8>)> {
     let web = ["http://", "https://"].iter().any(|scheme| url.get(..scheme.len()).is_some_and(|head| head.eq_ignore_ascii_case(scheme)));
     if web {
         // CDN URLs come from remote data: guarded rejects plain HTTP, proxies and private addresses on every hop.
-        let response = fetch::guarded(url, &|_| true, fetch::MAX_BODY, TIMEOUT)?;
+        let (limit, timeout) = match mode {
+            Download::Panel(bytes) => (fetch::MAX_BODY.min(*bytes as u64), Duration::from_secs(10)),
+            _ => (fetch::MAX_BODY, TIMEOUT),
+        };
+        let response = fetch::guarded(url, &|_| true, limit, timeout)?;
         return Ok((response.status, response.body));
     }
     match registry.download(url) {
@@ -259,7 +361,7 @@ mod tests {
     }
 
     /// Answers `<path>` with its bytes, `gone` with `NotFound`, `refused` with `Refused`; counts requests.
-    struct Server(AtomicUsize);
+    pub(super) struct Server(AtomicUsize);
 
     impl Source for Server {
         fn id(&self) -> SourceId {
@@ -280,7 +382,7 @@ mod tests {
     }
 
     /// A fresh cache folder and a registry with the server; `asked` counts its requests.
-    fn served(test: &str) -> (PathBuf, Registry, Arc<Server>) {
+    pub(super) fn served(test: &str) -> (PathBuf, Registry, Arc<Server>) {
         let cache = std::env::temp_dir().join(format!("impulse-media-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&cache);
         fs::create_dir_all(&cache).unwrap();
@@ -290,8 +392,33 @@ mod tests {
         (cache, registry, server)
     }
 
-    fn asked(server: &Server) -> usize {
+    pub(super) fn asked(server: &Server) -> usize {
         server.0.load(Ordering::Relaxed)
+    }
+
+    #[test]
+    fn a_small_animation_is_not_a_panel_photo() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(1, 1).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        assert!(panel_raster(png.get_ref()).is_some());
+        // Two frames, looping forever. The animation control chunk follows IHDR.
+        png.get_mut().splice(33..33, *b"\0\0\0\x08acTL\0\0\0\x02\0\0\0\0\xf3\x8d\x93\x70");
+        png.set_position(0);
+        assert!(image::codecs::png::PngDecoder::new(&mut png).unwrap().is_apng().unwrap());
+        assert!(panel_raster(png.get_ref()).is_none());
+    }
+
+    #[test]
+    fn a_panel_tile_obeys_the_limit_on_cold_and_cached_reads() {
+        let (cache, registry, server) = served("panel-tile");
+        let url = "server://cdn/tile";
+        assert!(matches!(panel_tile(&cache, url, &registry, 5), Fetched::Absent));
+        assert!(!file(&cache, url).exists());
+        assert!(matches!(panel_tile(&cache, url, &registry, url.len()), Fetched::Ready(bytes) if bytes == url.as_bytes()));
+        assert!(matches!(panel_tile(&cache, url, &registry, 5), Fetched::Absent));
+        assert!(matches!(tile(&cache, url, &registry), Fetched::Ready(bytes) if bytes == url.as_bytes()));
+        assert_eq!(asked(&server), 2);
+        let _ = fs::remove_dir_all(cache);
     }
 
     #[test]

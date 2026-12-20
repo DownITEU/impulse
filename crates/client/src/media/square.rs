@@ -70,7 +70,7 @@ fn square(cache: &Path, source: &Path, squares: Squares) -> Option<PathBuf> {
         .and_then(|bytes| cut(&bytes))
         .inspect_err(|e| log::debug!("square of {}: {e:#}", source.display()))
         .unwrap_or_default();
-    match disk::replace(&file, &square) {
+    match super::limit::store(&file, &square) {
         Ok(()) => (!square.is_empty()).then_some(file),
         Err(e) => {
             log::warn!("square not kept: {e:#}");

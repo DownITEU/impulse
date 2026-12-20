@@ -51,6 +51,13 @@ impl Target {
 }
 
 impl Board {
+    pub(in crate::map) fn pin_media(&self) -> Option<(Rc<model::Map>, client::storage::Paths)> {
+        if !self.is_open() {
+            return None;
+        }
+        Some((self.shown()?.0.clone(), self.paths.clone()))
+    }
+
     /// The open mark, taken before a picker opens.
     pub fn mark_target(&self) -> Option<Target> {
         self.target(self.mark.clone()?)

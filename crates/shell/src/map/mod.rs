@@ -57,7 +57,7 @@ use keys::{CONTEXT, CloseMap, FindPlace, NextMedia, PreviousMedia, ToggleSidebar
 pub use link::TitlePicker;
 pub use live::{LiveMap, Tracking, Walked};
 pub use maps::{Maps, MapsEvent, Went};
-use more::{More, TourAsked};
+use more::More;
 pub use nearby::{Face, Nearby, Picture};
 use packs::CompareBar;
 use panel::{linkable, linked, unlink};
@@ -77,12 +77,13 @@ const MARGIN: f32 = 12.;
 const BUTTON: f32 = 34.;
 const CONTROLS: f32 = BUTTON * 5. + 16.;
 
+#[derive(Clone, Copy)]
 pub enum MapEvent {
     Close,
     /// A map is up in the modal.
     Up,
-    /// MAP TOUR, from `⋯`.
     Tour,
+    Download,
 }
 
 impl EventEmitter<MapEvent> for MapView {}
@@ -93,6 +94,7 @@ pub struct MapView {
     library: Entity<Library>,
     board: Entity<Board>,
     stage: Entity<Stage>,
+    download: Entity<stage::DownloadView>,
     sidebar: Entity<Sidebar>,
     card: Entity<Card>,
     reminder: Entity<Reminder>,
@@ -153,8 +155,9 @@ impl MapView {
         .detach();
         let focus = cx.focus_handle();
         let more = cx.new(|cx| More::new(maps.clone(), pin_caps, focus.clone(), window, cx));
-        cx.subscribe(&more, |_, _, _: &TourAsked, cx| cx.emit(MapEvent::Tour)).detach();
+        cx.subscribe(&more, |_, _, event: &MapEvent, cx| cx.emit(*event)).detach();
         let stage = cx.new(|cx| Stage::new(board.clone(), Media::Tiles.dir(paths), more.clone(), beside, cx));
+        let download = cx.new(|cx| stage::DownloadView::new(stage.clone(), cx));
         cx.subscribe_in(&maps, window, |view, _, event: &MapsEvent, window, cx| match event {
             MapsEvent::Retile => view.stage.update(cx, |stage, cx| stage.retile(cx)),
             MapsEvent::PinWithShot | MapsEvent::Teleported { .. } | MapsEvent::Found(_) | MapsEvent::Pinned { .. } | MapsEvent::Edited => {}
@@ -188,6 +191,7 @@ impl MapView {
             library,
             board,
             stage,
+            download,
             sidebar,
             card,
             reminder,
@@ -236,6 +240,10 @@ impl MapView {
         cx.notify();
     }
 
+    pub fn pin_media(&self, limit: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.update(cx, |stage, cx| stage.pin_media(limit, window, cx));
+    }
+
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.update(cx, |stage, cx| stage.take_focus(window, cx));
         self.maps.update(cx, |maps, cx| maps.open(cx));
@@ -251,7 +259,7 @@ impl MapView {
         // First: what the card's fields hold goes to the map while it still shows.
         self.card.update(cx, |card, cx| card.hide(window, cx));
         self.maps.update(cx, |maps, cx| maps.close(cx));
-        self.stage.update(cx, |stage, _| stage.hide(window));
+        self.stage.update(cx, |stage, cx| stage.hide(window, cx));
         self.sidebar.update(cx, |sidebar, cx| sidebar.hide(window, cx));
     }
 
@@ -363,7 +371,7 @@ impl Minimap {
 
     /// Lets go of its tiles and images; `window` is the one it was drawn in.
     pub fn hide(&self, window: &mut Window, cx: &mut App) {
-        self.stage.update(cx, |stage, _| stage.hide(window));
+        self.stage.update(cx, |stage, cx| stage.hide(window, cx));
     }
 }
 
@@ -377,12 +385,14 @@ impl Render for MapView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let sidebar =
             self.sidebar_open.then(|| self.sidebar.clone().cached(StyleRefinement::default().w(px(sidebar::WIDTH)).h_full().flex_none()));
+        let inset = StyleRefinement::default().absolute().top(px(MARGIN)).bottom(px(MARGIN)).left_0().right(px(MARGIN));
         let map = div()
             .relative()
             .flex_1()
             .min_w_0()
             .h_full()
             .child(self.stage.clone().cached(StyleRefinement::default().size_full()))
+            .child(self.download.clone().cached(inset))
             .child(self.reminder.clone().cached(StyleRefinement::default().absolute().top(px(MARGIN)).left(px(MARGIN))))
             .child(self.compare.clone().cached(StyleRefinement::default().absolute().top(px(MARGIN)).left_0().right_0()))
             .child(self.card.clone().cached(StyleRefinement::default().absolute().top_0().left_0().size_full()));
