@@ -5,6 +5,10 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ## [Unreleased]
 
+### Maps
+
+- The GPU now positions ungrouped pins as you pan, zoom or rotate the desktop map or minimap. In a Direct3D 11 test in Parallels with 5,000 simulated pins, the median time to draw the pin layer fell from 0.672 ms per frame with batched sprites to 0.285 ms with the GPU buffer (58% less).
+
 ### Fixes
 
 - On Linux, the sign-in's security check runs again in Proton prefixes that lost the Tahoma font. WebView2 never finished starting there, under Proton 11.0 too. (#92)

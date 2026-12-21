@@ -1,47 +1,97 @@
-//! A pin's marker on the stage: its shape and its icon, snapped to whole device pixels.
+//! Pin sprites at their native resolution, anchored by the tip.
 
 use std::sync::Arc;
 
-use client::map::state::Face;
-use gpui_kit::{App, Bounds, Corners, RenderImage, Window, point, px, size};
+use client::map::state::{Face, UserPin};
+use gpui_kit::{App, Pixels, Point, RenderImage, Window, point, px};
+use model::Map;
 
-use super::{Stage, camera::Pixel};
-use crate::map::markers::{GroupIcon, Look, Marker, MarkerPalette, PICTURE, TIP};
+use super::{Board, Images, MarkerPalette, Stage, camera::Pixel};
+use crate::map::{
+    board::Marks,
+    markers::{Look, Marker, TIP},
+};
+
+type Sprite = (Point<Pixels>, Arc<RenderImage>);
+
+pub(super) struct Sprites<'a> {
+    board: &'a Board,
+    images: &'a mut Images,
+    origin: Point<Pixels>,
+    area: Pixel,
+    device: f32,
+    palette: MarkerPalette,
+    cx: &'a App,
+}
 
 impl Stage {
-    /// A marker in `face`: a glyph on it, or a picture over its head; with none, the default mark. Its tip on `tip`.
-    pub(super) fn paint_grouped(
-        &mut self,
-        marker: Marker,
-        face: Option<&Face>,
-        tip: Pixel,
-        palette: MarkerPalette,
-        window: &mut Window,
-        cx: &App,
-    ) {
-        let icon = self.board.read(cx).icon(face, cx);
-        let (look, found) = (marker.look, marker.found);
-        let (scale, device) = (look.scale(), window.scale_factor());
-        if let Some(image) = self.images.marker(marker, icon, device, palette, cx) {
-            self.paint_snapped(image, (tip.0 - TIP.0 * scale, tip.1 - TIP.1 * scale), false, window);
+    pub(super) fn sprites<'a>(&'a mut self, palette: MarkerPalette, window: &Window, cx: &'a App) -> Sprites<'a> {
+        Sprites {
+            board: self.board.read(cx),
+            area: self.size(),
+            images: &mut self.images,
+            origin: self.bounds.origin,
+            device: window.scale_factor(),
+            palette,
+            cx,
         }
-        let GroupIcon::Picture(face, picture) = icon else { return };
-        let (left, top, side) = PICTURE;
-        // Selected, the head turns bright: the picture takes the mark's ink, as a glyph does.
-        let tint = (look == Look::Selected).then(|| marker.ink(palette));
-        let image = self.images.picture(face, picture, (side * scale * f64::from(device)).round() as u32, tint);
-        let corner = (tip.0 - (TIP.0 - left) * scale, tip.1 - (TIP.1 - top) * scale);
-        // Gray as the faded shape under it, once found.
-        self.paint_snapped(image, corner, found && look != Look::Selected, window);
+    }
+}
+
+impl Sprites<'_> {
+    pub(super) fn pin(&mut self, map: &Map, index: usize, tip: Pixel, found: bool, look: Look) -> Option<Sprite> {
+        let corner = corner(tip, look, self.area, self.device)?;
+        let (marker, face) = appearance(map, index, found, look);
+        self.marker(marker, face.as_ref(), corner)
     }
 
-    /// An image made at device pixels, its top left at `corner` on a whole device pixel so it stays sharp.
-    fn paint_snapped(&self, image: Arc<RenderImage>, corner: Pixel, gray: bool, window: &mut Window) {
-        let device = window.scale_factor();
-        let snap = |at: f64| ((at * f64::from(device)).round() / f64::from(device)) as f32;
-        let corner = self.bounds.origin + point(px(snap(corner.0)), px(snap(corner.1)));
-        let (pixels, shrink) = (image.size(0), 1. / device);
-        let rect = Bounds::new(corner, size(px(pixels.width.0 as f32 * shrink), px(pixels.height.0 as f32 * shrink)));
-        let _ = window.paint_image(rect, rect, Corners::default(), image, 0, gray);
+    pub(super) fn mark(&mut self, marks: &Marks, mark: &UserPin, tip: Pixel, look: Look) -> Option<Sprite> {
+        let corner = corner(tip, look, self.area, self.device)?;
+        let (fill, face, found) = marks.appearance(mark);
+        self.marker(Marker { fill, look, found, level: None }, face, corner)
+    }
+
+    fn marker(&mut self, marker: Marker, face: Option<&Face>, corner: Point<Pixels>) -> Option<Sprite> {
+        let icon = self.board.icon(face, self.cx);
+        let image = self.images.marker(marker, icon, self.device, self.palette, self.cx)?;
+        Some((self.origin + corner, image))
+    }
+}
+
+pub(super) fn appearance(map: &Map, index: usize, found: bool, look: Look) -> (Marker, Option<Face>) {
+    let pin = &map.pins[index];
+    let category = &map.categories[pin.group.0];
+    let face = category.groups.get(pin.group.1).and_then(|group| group.icon.as_ref()).map(|_| Face::Map(pin.group));
+    (Marker { fill: category.color, look, found, level: pin.level }, face)
+}
+
+/// Cull the snapped raster, not just its tip, before asking for artwork.
+pub(super) fn corner(tip: Pixel, look: Look, area: Pixel, device: f32) -> Option<Point<Pixels>> {
+    let (width, height) = look.pixels(device);
+    let (scale, device) = (look.scale(), f64::from(device));
+    let x = ((tip.0 - TIP.0 * scale) * device).round();
+    let y = ((tip.1 - TIP.1 * scale) * device).round();
+    if x + f64::from(width) <= 0. || y + f64::from(height) <= 0. || x >= area.0 * device || y >= area.1 * device {
+        return None;
+    }
+    Some(point(px((x / device) as f32), px((y / device) as f32)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_visible_part_of_a_larger_pin_needs_artwork() {
+        let area = (600., 400.);
+        for device in [1., 1.25, 2.] {
+            let shows = |at, look| corner(at, look, area, device).is_some();
+            assert!(!shows((100., -10.), Look::Plain));
+            assert!(!shows((-20., 100.), Look::Selected));
+            assert!(!shows((-15., 100.), Look::Plain));
+            assert!(shows((-15., 100.), Look::Selected));
+            assert!(shows((100., 448.), Look::Selected));
+            assert!(!shows((100., 448.), Look::Hovered));
+        }
     }
 }

@@ -1,6 +1,7 @@
 //! The map itself: tiles, regions, labels, pins and the player, moved and zoomed, with what floats over it.
 //! A view of its own, so what moves each frame (a glide, the player, a drag) repaints the map alone.
 
+mod buffer;
 mod camera;
 mod compare;
 mod download;
@@ -46,19 +47,18 @@ use super::{
     player::PlayerMarker,
 };
 use crate::{Load, ui::Look};
+use buffer::Projection;
 use camera::{Camera, Glide, Pixel};
 pub(super) use download::DownloadView;
 use input::Drag;
 use motion::Walk;
 use overlays::Menu;
-use pins::Marker;
 use tiles::Tiles;
 
 /// What was worked out from the shown map's pins or points at them: forgotten with the map.
 #[derive(Default)]
 struct Shown {
-    // By the zoom step they were grouped for.
-    markers: Option<(i32, Rc<Vec<Marker>>)>,
+    markers: Option<Projection>,
     // Made once, not per frame: each label's line, each region ring's extent (a frame skips those off the view), group
     // counts, rises.
     labels: Vec<SharedString>,
@@ -165,6 +165,7 @@ impl Stage {
     fn with(board: Entity<Board>, tile_dir: PathBuf, live: Option<Entity<LiveMap>>, cx: &mut Context<Self>) -> Self {
         cx.observe(&board, |stage, board, cx| {
             if !matches!(board.read(cx).map, Load::Ready(_)) {
+                stage.shown.markers = None;
                 stage.clear_download(cx);
             }
             stage.followed(board.read(cx));

@@ -33,6 +33,19 @@ pub enum Look {
 }
 
 impl Look {
+    pub fn of<T: PartialEq>(pin: T, selected: Option<T>, hovered: Option<T>) -> Self {
+        match Some(pin) {
+            pin if pin == selected => Self::Selected,
+            pin if pin == hovered => Self::Hovered,
+            _ => Self::Plain,
+        }
+    }
+
+    pub fn pixels(self, device: f32) -> (u32, u32) {
+        let factor = f64::from(device) * self.scale();
+        ((SIZE.0 * factor).round() as u32, (SIZE.1 * factor).round() as u32)
+    }
+
     pub fn scale(self) -> f64 {
         match self {
             Self::Plain => 1.,

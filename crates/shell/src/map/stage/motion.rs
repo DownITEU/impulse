@@ -10,7 +10,7 @@ use super::{
     Stage,
     camera::{Camera, Glide, Pixel},
 };
-use crate::map::{CARD_WIDTH, CONTROLS, MARGIN, markers::Look};
+use crate::map::{CARD_WIDTH, CONTROLS, MARGIN};
 
 // The view's right the card takes.
 const CARD: f64 = (CARD_WIDTH + MARGIN) as f64;
@@ -172,13 +172,5 @@ impl Stage {
             (_, to) => to,
         };
         *shown == target
-    }
-
-    pub(super) fn look(&self, pin: usize, selected: Option<usize>) -> Look {
-        match Some(pin) {
-            pin if pin == selected => Look::Selected,
-            pin if pin == self.shown.hovered => Look::Hovered,
-            _ => Look::Plain,
-        }
     }
 }

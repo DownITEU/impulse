@@ -10,6 +10,7 @@ use model::{Map, Point};
 use super::{
     Stage,
     camera::{Camera, Pixel},
+    markers::Look,
     marks::drawn_at,
     overlays::Menu,
     pins,
@@ -199,9 +200,9 @@ impl Stage {
             }
             return;
         }
-        let mark = self.hit_mark(&camera, pixel, cx).filter(|_| over);
-        let hit = self.hit(&map, &camera, pixel, cx).filter(|_| mark.is_none());
-        let hovered = hit.filter(|marker| over && marker.count == 1).map(|marker| marker.pin);
+        let mark = if over { self.hit_mark(&camera, pixel, cx) } else { None };
+        let hit = if over && mark.is_none() { self.hit(&map, &camera, pixel, cx) } else { None };
+        let hovered = hit.filter(|marker| marker.count == 1).map(|marker| marker.pin);
         if self.shown.hovered_mark != mark {
             self.shown.hovered_mark = mark.clone();
             cx.notify();
@@ -306,17 +307,11 @@ impl Stage {
         })
     }
 
-    /// The topmost marker under `pixel`: as drawn, the selected pin on top, then the hovered one, at their look's size.
     fn hit(&mut self, map: &Map, camera: &Camera, pixel: Pixel, cx: &App) -> Option<pins::Marker> {
         let markers = self.markers(map, camera, cx);
-        let single = |pin: &usize| markers.iter().any(|marker| marker.pin == *pin && marker.count == 1);
-        let selected = self.board.read(cx).selected;
-        let lifted: Vec<_> = [selected, self.shown.hovered.filter(single)]
-            .into_iter()
-            .flatten()
-            .map(|pin| (pin, map.pins[pin].at, self.look(pin, selected).scale()))
-            .collect();
-        pins::hit(&markers, &lifted, camera, self.size(), pixel)
+        let lifted = pins::lifted(&map.pins, &markers, self.board.read(cx).selected, self.shown.hovered);
+        let heads = lifted.into_iter().flatten().map(|pin| (pin, map.pins[pin].at, Look::of(pin, lifted[0], lifted[1]).scale()));
+        pins::hit(&markers, heads, camera, self.size(), pixel)
     }
 
     fn hit_mark(&self, camera: &Camera, pixel: Pixel, cx: &App) -> Option<Rc<str>> {
@@ -329,7 +324,8 @@ impl Stage {
         let (Load::Ready(map), open) = (&board.map, board.mark.as_deref()) else { return None };
         board.marks(map).order(open).rev().find_map(|mark| {
             let tip = camera.to_view(drawn_at(mark, moving.as_ref()), size);
-            pins::on_head(tip, self.mark_look(&mark.id, open).scale(), pixel).then(|| (mark.id.clone(), tip))
+            let look = Look::of(mark.id.as_ref(), open, self.shown.hovered_mark.as_deref());
+            pins::on_head(tip, look.scale(), pixel).then(|| (mark.id.clone(), tip))
         })
     }
 }

@@ -6,7 +6,7 @@ use client::map::{
     geometry::extent,
     heading::Bearing,
     player::Shape,
-    state::{Face, Saved, View},
+    state::{Saved, View},
 };
 use gpui_kit::{
     App, Bounds, ContentMask, Context, DispatchPhase, Hitbox, Hsla, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels,
@@ -15,7 +15,7 @@ use gpui_kit::{
 use model::{Map, Point, Tiles};
 
 use super::{
-    PaintLook, Stage, Walk,
+    PaintLook, Projection, Stage, Walk,
     camera::{Camera, Pixel},
     label::{LabelStyle, text},
     marks::drawn_at,
@@ -26,7 +26,7 @@ use crate::{
     Load,
     map::{
         board::{Changed, Marks, Pinned, Place},
-        markers::{GROUP_RADIUS, Look, Marker, SIZE},
+        markers::{GROUP_RADIUS, Look, SIZE},
     },
     ui::assets::Icon,
 };
@@ -219,32 +219,49 @@ impl Stage {
     /// The map's pins on the view, and their groups with a count; the hovered pin over the rest, and over all the selected
     /// one, which shows even when a filter or a group hides it.
     fn paint_pins(&mut self, shot: &Shot, markers: &[pins::Marker], camera: &Camera, window: &mut Window, cx: &mut App) {
+        let lifted = pins::lifted(&shot.map.pins, markers, shot.selected, self.shown.hovered);
+        if !self.buffered(&shot.map, *camera, shot.look.palette, lifted, window, cx) {
+            self.paint_groups(shot, markers, lifted, camera, window, cx);
+        }
+        for pin in lifted.into_iter().rev().flatten() {
+            let tip = camera.to_view(shot.map.pins[pin].at, self.size());
+            self.paint_lifted(shot, pin, tip, Look::of(pin, lifted[0], lifted[1]), window, cx);
+        }
+    }
+
+    fn paint_groups(
+        &mut self,
+        shot: &Shot,
+        markers: &[pins::Marker],
+        lifted: [Option<usize>; 2],
+        camera: &Camera,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let (origin, area, map, look) = (self.bounds.origin, self.size(), &shot.map, shot.look);
-        let off = |tip| off_stage(tip, area);
-        for marker in markers {
-            let (x, y) = camera.to_view(marker.at, area);
-            if off((x, y)) {
-                continue;
-            }
-            if marker.count > 1 {
+        let mut visible = markers
+            .iter()
+            .filter_map(|marker| {
+                let tip = camera.to_view(marker.at, area);
+                (!off_stage(tip, area)).then_some((marker, tip))
+            })
+            .peekable();
+        while visible.peek().is_some() {
+            if let Some((marker, tip)) = visible.next_if(|(marker, _)| marker.count > 1) {
                 let color = map.categories[map.pins[marker.pin].group.0].color;
                 let count = self.shown.counts.entry(marker.count).or_insert_with(|| marker.count.to_string().into()).clone();
-                super::label::group(place(origin, (x, y)), count, color, marker.found, look, window, cx);
-            } else if self.look(marker.pin, shot.selected) == Look::Plain {
-                self.paint_marker(shot, marker.pin, (x, y), window, cx);
+                super::label::group(place(origin, tip), count, color, marker.found, look, window, cx);
+                continue;
             }
-        }
-        // The hovered pin over the rest, again by iterating: nothing is collected per frame.
-        for marker in markers.iter().filter(|marker| marker.count == 1) {
-            let at = camera.to_view(marker.at, area);
-            if !off(at) && self.look(marker.pin, shot.selected) == Look::Hovered {
-                self.paint_marker(shot, marker.pin, at, window, cx);
-            }
-        }
-        // The selected pin shows even when a filter or a group hides it, and over the rest.
-        if let Some(pin) = shot.selected {
-            let tip = camera.to_view(map.pins[pin].at, area);
-            self.paint_marker(shot, pin, tip, window, cx);
+            // Don't batch across a cluster: hits rely on the same back-to-front order.
+            let singles = std::iter::from_fn(|| visible.next_if(|(marker, _)| marker.count == 1));
+            let mut sprites = self.sprites(look.palette, window, cx);
+            window.paint_ordered_sprites(singles.filter_map(|(marker, tip)| {
+                if lifted.contains(&Some(marker.pin)) {
+                    return None;
+                }
+                sprites.pin(map, marker.pin, tip, marker.found, Look::Plain)
+            }));
         }
     }
 
@@ -280,21 +297,18 @@ impl Stage {
     }
 
     pub(super) fn markers(&mut self, map: &Map, camera: &Camera, cx: &App) -> Rc<Vec<pins::Marker>> {
-        // Half-level steps: pins do not regroup on every wheel tick.
-        let step = (camera.span.log2() * 2.).round() as i32;
-        if let Some((_, markers)) = self.shown.markers.as_ref().filter(|(held, _)| *held == step) {
-            return markers.clone();
-        }
         let board = self.board.read(cx);
-        let span = 2f64.powf(step as f64 / 2.);
-        let deepest = board.saved.view().tile_set_of(map).1.tiles.max_zoom;
-        let close = span >= self.tile * 2f64.powi(deepest.into()) * 0.9;
         let view = board.saved.view();
         let clusters = view.look.clusters && (self.live.is_none() || view.look.mini_clusters);
+        let deepest = view.tile_set_of(map).1.tiles.max_zoom;
+        let grouping = pins::Grouping::at(camera.span, clusters, self.tile * 2f64.powi(deepest.into()));
+        if let Some(held) = self.shown.markers.as_ref().filter(|held| held.grouping == grouping) {
+            return held.markers.clone();
+        }
         let found = |index: usize| board.saved.found(&map.pins[index].id);
         let listing = board.listing(map);
-        let markers = Rc::new(pins::markers(&map.pins, |index| listing.shows(index), found, span, close || !clusters));
-        self.shown.markers = Some((step, markers.clone()));
+        let markers = Rc::new(pins::markers(&map.pins, |index| listing.shows(index), found, grouping));
+        self.shown.markers = Some(Projection::new(grouping, markers.clone()));
         markers
     }
 
@@ -313,29 +327,24 @@ impl Stage {
         }
     }
 
-    fn paint_marker(&mut self, shot: &Shot, index: usize, tip: Pixel, window: &mut Window, cx: &App) {
-        let look = self.look(index, shot.selected);
-        self.paint_marker_as(shot, index, tip, look, window, cx);
-    }
-
-    fn paint_marker_as(&mut self, shot: &Shot, index: usize, tip: Pixel, look: Look, window: &mut Window, cx: &App) {
-        let pin = &shot.map.pins[index];
-        let found = shot.saved.found(&pin.id);
-        let fill = shot.map.categories[pin.group.0].color;
-        let marker = Marker { fill, look, found, level: pin.level };
-        self.paint_grouped(marker, Some(&Face::Map(pin.group)), tip, shot.look.palette, window, cx);
+    fn paint_lifted(&mut self, shot: &Shot, index: usize, tip: Pixel, look: Look, window: &mut Window, cx: &App) {
+        if off_stage(tip, self.size()) {
+            return;
+        }
+        let found = shot.saved.found(&shot.map.pins[index].id);
+        let mut sprites = self.sprites(shot.look.palette, window, cx);
+        window.paint_ordered_sprites(sprites.pin(&shot.map, index, tip, found, look));
     }
 
     /// The tracked pin as a selected one, over the rest: it shows where a filter or a group hides it too.
     fn paint_target(&mut self, shot: &Shot, route: &Routing, camera: &Camera, window: &mut Window, cx: &App) {
         let tip = camera.to_view(route.at, self.size());
         match &route.place {
-            Place::Map(index) => self.paint_marker_as(shot, *index, tip, Look::Selected, window, cx),
+            Place::Map(index) => self.paint_lifted(shot, *index, tip, Look::Selected, window, cx),
             Place::Mine(id) => {
                 let Some(mark) = shot.saved.pin(id) else { return };
-                let (fill, face, found) = shot.marks.appearance(mark);
-                let marker = Marker { fill, look: Look::Selected, found, level: None };
-                self.paint_grouped(marker, face, tip, shot.look.palette, window, cx);
+                let mut sprites = self.sprites(shot.look.palette, window, cx);
+                window.paint_ordered_sprites(sprites.mark(&shot.marks, mark, tip, Look::Selected));
             }
         }
     }

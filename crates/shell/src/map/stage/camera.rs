@@ -61,8 +61,14 @@ impl Camera {
         (x * cos - y * sin, x * sin + y * cos)
     }
 
+    /// The positive X axis on screen, in view pixels per plane unit.
+    pub(super) fn axis(self) -> [f32; 2] {
+        let (x, y) = self.turned((self.span, 0.), 1.);
+        [x as f32, y as f32]
+    }
+
     /// Half the width and height of the plane's box around the turned view.
-    fn reach(self, size: Pixel) -> Pixel {
+    pub(super) fn reach(self, size: Pixel) -> Pixel {
         let (sin, cos) = (self.turn.0.abs(), self.turn.1.abs());
         ((size.0 * cos + size.1 * sin) / 2. / self.span, (size.0 * sin + size.1 * cos) / 2. / self.span)
     }

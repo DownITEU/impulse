@@ -13,7 +13,7 @@ use super::{
 };
 use crate::map::{
     board::{Marks, plane},
-    markers::{Look, Marker, MarkerPalette},
+    markers::{Look, MarkerPalette},
 };
 
 impl Stage {
@@ -29,15 +29,13 @@ impl Stage {
         cx: &App,
     ) {
         let area = self.size();
-        for mark in marks.order(open) {
+        let hovered = self.shown.hovered_mark.clone();
+        let mut sprites = self.sprites(palette, window, cx);
+        window.paint_ordered_sprites(marks.order(open).filter_map(|mark| {
             let tip = camera.to_view(drawn_at(mark, moving), area);
-            if super::paint::off_stage(tip, area) {
-                continue;
-            }
-            let (fill, face, found) = marks.appearance(mark);
-            let marker = Marker { fill, look: self.mark_look(&mark.id, open), found, level: None };
-            self.paint_grouped(marker, face, tip, palette, window, cx);
-        }
+            let look = Look::of(mark.id.as_ref(), open, hovered.as_deref());
+            sprites.mark(marks, mark, tip, look)
+        }));
     }
 
     /// The user's pin on its way, and where it is now.
@@ -49,14 +47,6 @@ impl Stage {
     pub(super) fn tip(&self, moving: &Moving) -> Pixel {
         let cursor = self.pixel(moving.cursor);
         (cursor.0 + moving.grab.0, cursor.1 + moving.grab.1)
-    }
-
-    pub(super) fn mark_look(&self, id: &str, open: Option<&str>) -> Look {
-        match Some(id) {
-            id if id == open => Look::Selected,
-            id if id == self.shown.hovered_mark.as_deref() => Look::Hovered,
-            _ => Look::Plain,
-        }
     }
 }
 
