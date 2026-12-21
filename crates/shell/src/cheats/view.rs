@@ -1,6 +1,9 @@
-//! Layout is a trainer preference. A filter belongs only to the open list.
+//! Layout and the Pinned tab are trainer preferences, Active is the run's. Typed text belongs only to the open list.
 
-use client::profile::ModLayout;
+use client::{
+    library::GameId,
+    profile::{ModLayout, TrainerProfile},
+};
 use gpui_kit::{App, Context, Div, IntoElement, SharedString, component::h_flex, div, prelude::*, px};
 use i18n::Arg;
 use tweak_ui::{
@@ -15,9 +18,8 @@ use crate::ui::{
     text::{t, tf},
 };
 
-#[derive(Default, Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum Scope {
-    #[default]
     All,
     Pinned,
     Active,
@@ -87,6 +89,29 @@ impl View {
 }
 
 impl CheatList {
+    /// Show them looks past the tab, which is back after it.
+    pub(super) fn scope(&self, game: &GameId, profile: &TrainerProfile) -> Scope {
+        if self.only_refused {
+            Scope::All
+        } else if self.active_in.as_ref() == Some(game) {
+            Scope::Active
+        } else if profile.pinned_only {
+            Scope::Pinned
+        } else {
+            Scope::All
+        }
+    }
+
+    pub(super) fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        let Some(game) = self.selected(cx) else { return };
+        if scope != Scope::Active {
+            self.trainers.update(cx, |trainers, cx| trainers.set_pinned_only(&game, scope == Scope::Pinned, cx));
+        }
+        self.active_in = (scope == Scope::Active).then_some(game);
+        (self.only_refused, self.shown) = (false, None);
+        cx.notify();
+    }
+
     pub(super) fn scopes(&self, shown: &Shown, cx: &Context<Self>) -> impl IntoElement + use<> {
         let counted = |label, n: usize| tf(cx, key::CHEATS_MATCH, &[("name", Arg::Str(&t(cx, label))), ("count", Arg::Num(n as f64))]);
         let choices = [
@@ -97,14 +122,12 @@ impl CheatList {
         let list = cx.weak_entity();
         let scopes = choices.each_ref().map(|choice| choice.0);
         let icons = choices.each_ref().map(|choice| choice.2.path());
-        let selected = scopes.iter().position(|scope| *scope == self.scope).unwrap();
+        let selected = scopes.iter().position(|scope| *scope == shown.scope).unwrap();
         let captions = choices.map(|(_, caption, _)| caption);
         segmented("mod-filter", t(cx, key::CHEATS_FILTER), captions, selected, move |at, _, cx| {
             _ = list.update(cx, |list, cx| {
-                list.scope = scopes[at];
-                list.shown = None;
+                list.set_scope(scopes[at], cx);
                 list.selection = None;
-                cx.notify();
             });
         })
         .size(Size::Sm)

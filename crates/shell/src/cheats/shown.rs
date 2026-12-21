@@ -24,6 +24,10 @@ use crate::run::busy;
 
 pub(super) struct Shown {
     pub listing: Listing,
+    pub scope: Scope,
+    /// By the text typed.
+    pub typed: bool,
+    /// By anything: the text, Show them or a tab other than All.
     pub filtering: bool,
     pub running: bool,
     pub active: bool,
@@ -98,8 +102,10 @@ impl CheatList {
     fn project(&self, sheet: &Sheet, printed: &Printed, running: bool, caps: bool, cx: &App) -> Shown {
         let results = printed.results.as_ref();
         let refused = self.runs.read(cx).refusals(&printed.game).filter(|_| self.only_refused);
+        let profile = self.trainers.read(cx).trainer_profile(&printed.game);
+        let scope = self.scope(&printed.game, profile);
         let matches = |i: usize| {
-            let include = match self.scope {
+            let include = match scope {
                 Scope::All => true,
                 Scope::Pinned => sheet.pinned.contains(&i),
                 Scope::Active => running && sheet.lit(i),
@@ -108,8 +114,8 @@ impl CheatList {
                 && results.is_none_or(|(_, matches)| matches[i])
                 && refused.is_none_or(|marks| marks.contains_key(&i) || sheet.actions(i).any(|action| marks.contains_key(&action)))
         };
-        let filtering = results.is_some() || refused.is_some() || self.scope != Scope::All;
-        let profile = self.trainers.read(cx).trainer_profile(&printed.game);
+        let typed = results.is_some();
+        let filtering = typed || refused.is_some() || scope != Scope::All;
         let listing = sheet.listing(filtering.then_some(&matches as &dyn Fn(usize) -> bool), &profile.hidden);
         let layout = profile.layout.resolve(listing.total);
         let numbers = self.docked.map_or_else(|| profile.numbers.unwrap_or(layout == ModLayout::List), |dock| dock.numbers);
@@ -142,6 +148,8 @@ impl CheatList {
         let tabs = (0..keys.len()).collect();
         Shown {
             listing,
+            scope,
+            typed,
             filtering,
             running,
             active,

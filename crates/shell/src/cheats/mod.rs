@@ -65,7 +65,8 @@ pub struct CheatList {
     editor: Option<Entity<CollectionEditor>>,
     // In the HUD's MODS dock, which frames the list, with what its rows show; on the page, `None`.
     docked: Option<ModsChoices>,
-    scope: view::Scope,
+    /// The game on its Active tab, while its run lasts.
+    active_in: Option<GameId>,
     narrow_depth: Option<usize>,
     reveal: Option<usize>,
     selection: Option<(usize, gpui_kit::SharedString)>,
@@ -111,6 +112,7 @@ impl CheatList {
             if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
                 // Another trainer's names: the old filter would hide them.
                 list.filter.update(cx, |filter, cx| filter.set_value("", window, cx));
+                list.active_in.take_if(|game| !list.runs.read(cx).is_live(game));
                 list.drop_state(window, cx);
                 list.print(cx);
                 list.follow_readout(cx);
@@ -136,6 +138,8 @@ impl CheatList {
             match event {
                 RunEvent::Pressed(index) if list.is_running(cx) => list.flash(*index, cx),
                 RunEvent::Written(index, text) => list.written(*index, text, window, cx),
+                // Kept, the next run would start on an empty list.
+                RunEvent::Ended => (list.active_in, list.shown) = (None, None),
                 _ => {}
             }
         })
@@ -158,7 +162,7 @@ impl CheatList {
             flashed: None,
             editor: None,
             docked: None,
-            scope: view::Scope::All,
+            active_in: None,
             narrow_depth: None,
             reveal: None,
             selection: None,
@@ -222,9 +226,12 @@ impl CheatList {
         }
     }
 
-    /// Closes what belongs to the window it was drawn in.
+    /// Closes what belongs to the window it was drawn in; what the list shows stays.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.drop_state(window, cx);
+        (self.menu, self.flashed) = (None, None);
+        if let Some(editor) = self.editor.take() {
+            editor.update(cx, |editor, cx| editor.close(window, cx));
+        }
         cx.notify();
     }
 
@@ -310,15 +317,11 @@ impl CheatList {
     /// The open menu, flash and editor are keyed by index, which means another cheat in another trainer; opened lines by
     /// the trainer's ids.
     fn drop_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.menu, self.flashed) = (None, None);
-        self.scope = view::Scope::All;
+        self.close(window, cx);
         self.only_refused = false;
         self.reveal = None;
         self.selection = None;
         self.shown = None;
-        if let Some(editor) = self.editor.take() {
-            editor.update(cx, |editor, cx| editor.close(window, cx));
-        }
     }
 
     fn flash(&mut self, index: usize, cx: &mut Context<Self>) {

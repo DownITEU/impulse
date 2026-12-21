@@ -143,6 +143,8 @@ pub struct TrainerProfile {
     pub layout: ModLayout,
     /// Until explicitly chosen, only List is numbered.
     pub numbers: Option<bool>,
+    /// The list is on its Pinned tab.
+    pub pinned_only: bool,
     /// A run starts with `values` set.
     pub save_mods: bool,
     /// What the last run left on.

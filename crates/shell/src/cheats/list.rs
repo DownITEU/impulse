@@ -180,7 +180,7 @@ impl CheatList {
             .row(self.columns(printed, projection, shown_text(shown, listing.total, cx), cx))
             .map(|rows| self.lines(rows, projection, cx))
             .when(shown == 0, |list| {
-                let message = match self.scope {
+                let message = match projection.scope {
                     _ if listing.hidden_match && !filtering => key::CHEATS_ALL_HIDDEN,
                     _ if listing.hidden_match => key::CHEATS_NO_VISIBLE_MATCH,
                     Scope::Pinned => key::CHEATS_NO_PINNED,
@@ -194,7 +194,7 @@ impl CheatList {
                     .py(tk.u(4.))
                     .child(text(Text::Meta, t(cx, message), cx).text_color(tk.color.text_3));
                 let categories = listing.hidden_match;
-                list.row(row.when(categories || self.scope != Scope::All, |row| {
+                list.row(row.when(categories || projection.scope != Scope::All, |row| {
                     let id = game.id.clone();
                     let label = if categories { key::CHEATS_MENU_RESET_FILTERS } else { key::CHEATS_REFUSED_ALL };
                     row.child(button("show-all", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(
@@ -218,7 +218,7 @@ impl CheatList {
         let show =
             button("refused-show", caption, Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(|list, _, window, cx| {
                 let show = !list.only_refused;
-                list.clear_filters(window, cx);
+                list.clear_text(window, cx);
                 list.only_refused = show;
             }));
         Some(callout(Role::Warning, title).description(t(cx, key::CHEATS_REFUSED_BODY)).glyph(Icon::Warn.path()).action(show))
