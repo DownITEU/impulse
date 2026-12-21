@@ -3,6 +3,7 @@
 
 use client::{library::GameId, profile::OverlayMode};
 use gpui_kit::Context;
+use model::Ref;
 
 use super::{TrainerEvent, Trainers};
 
@@ -20,6 +21,13 @@ impl Trainers {
         let lift = if lift.is_finite() { lift } else { 0. };
         self.profiles.edit_game(game, |profile| profile.teleport_lift = (lift != 0.).then_some(lift));
         lift
+    }
+
+    /// The map the user picked among the game's: they open on it from now on.
+    pub fn set_map(&mut self, game: &GameId, map: &Ref) {
+        if self.profiles.game(game).map().as_ref() != Some(map) {
+            self.profiles.edit_game(game, |profile| profile.set_map(map));
+        }
     }
 
     /// The game's own overlay mode; `None`: the OVERLAY tab's.

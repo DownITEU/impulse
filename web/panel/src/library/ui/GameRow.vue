@@ -38,14 +38,15 @@ const t = useT();
         </template>
         <template v-if="!compact" #description>
             <div class="flex flex-wrap items-center gap-u-2">
-                <RunBadge v-if="game.live || run?.game === game.game" :game :run />
+                <TwBadge v-if="game.live" tone="accent" :label="t('panel-library-live')" />
+                <RunBadge v-else-if="run?.game === game.game" :game :run />
                 <span v-if="game.blocked && !isRunning(run, game)" class="type-hint text-fg-3">{{ game.blocked }}</span>
             </div>
         </template>
         <template #actions>
             <TwBadge v-if="compact && game.live" tone="accent" :label="t('panel-library-live')" />
             <FavoriteButton :game :online variant="ghost" size="lg" />
-            <RunButton v-if="!compact" :game :run :online square size="lg" />
+            <RunButton v-if="!compact && game.open" :game :run :online square size="lg" />
         </template>
     </TwListRow>
 </template>

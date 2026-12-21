@@ -12,7 +12,7 @@ pub mod map;
 pub use link::{Ask, Feed, MapDemand, Seen, ServerSide, Views, Watch, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 12;
+pub const VERSION: u32 = 13;
 
 /// A face from this app's theme, identified only within the running app.
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
@@ -60,7 +60,15 @@ pub enum View {
     Library {
         games: Vec<Game>,
     },
-    /// The open game's trainer. `sheet` changes with every other list; cheat commands name it.
+    /// The open game's engines as the desktop's tabs, when two or more are on: `chosen` indexes `tabs`. Each tab's
+    /// `engine` is a handle for `Command::Engine`.
+    Engines {
+        game: Option<u32>,
+        sheet: u32,
+        tabs: Vec<EngineTab>,
+        chosen: u32,
+    },
+    /// A handle for the exact sheet and attempt, renewed even on a restart of identical content.
     Trainer {
         sheet: u32,
         game: Option<u32>,
@@ -77,12 +85,15 @@ pub enum View {
         sent: Vec<(u32, f64)>,
         refused: Vec<(u32, String)>,
     },
-    /// `since`: when the run went live, in Unix seconds; `why`: why the last run failed, worded.
+    /// `run` addresses the selected attempt. `since` is the game's shared clock in Unix seconds.
     Run {
         state: RunState,
         game: Option<u32>,
+        sheet: u32,
+        run: Option<u32>,
         since: Option<u64>,
         why: Option<String>,
+        conflict: Option<Conflict>,
     },
     /// `maps`: the game's maps by name, as the desktop's tabs; `chosen`: the one every screen shows.
     Maps {
@@ -127,6 +138,27 @@ pub struct Game {
     pub blocked: Option<String>,
     /// The game has a cover: `/art/<game>` serves it once the window has shown it, else answers 404.
     pub art: bool,
+}
+
+/// An engine of the open game as its desktop tab prints it, worded by the app.
+#[derive(Serialize, Clone, PartialEq, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct EngineTab {
+    pub engine: u32,
+    pub name: String,
+    /// Its trainer's mods ("12 mods"), or none.
+    pub badge: String,
+    /// One of its trainers is live, whatever tab is selected.
+    pub live: bool,
+}
+
+/// The question before a trainer joins a live game, as the window asks it.
+#[derive(Serialize, Clone, PartialEq, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Conflict {
+    pub title: String,
+    pub body: String,
+    pub confirm: String,
 }
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
@@ -317,12 +349,19 @@ pub enum Command {
     Favorite {
         game: u32,
     },
-    Start {
-        game: u32,
+    /// Selects a tab from the last engine list, without starting it.
+    Engine {
+        sheet: u32,
+        engine: u32,
     },
-    /// Stops the run of `game` only.
+    /// `acknowledged` must match the warning for this start.
+    Start {
+        sheet: u32,
+        acknowledged: bool,
+    },
+    /// Cancels or stops the attempt `run` names, while it is still the selected one.
     Stop {
-        game: u32,
+        run: u32,
     },
     Set {
         sheet: u32,
@@ -343,11 +382,9 @@ pub enum Command {
         sheet: u32,
         cheat: u32,
     },
-    /// Every mod back at rest, as the window's RESET.
     Reset {
         sheet: u32,
     },
-    /// Keeps the live values as a collection.
     Collect {
         sheet: u32,
         name: String,

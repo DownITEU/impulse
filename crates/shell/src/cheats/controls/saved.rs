@@ -45,7 +45,7 @@ impl CheatList {
                         .child(text(Text::Meta, label, cx).text_color(if save { tk.color.text_3 } else { tk.color.text_4 }))
                         .child(
                             switch("save-mods", t(cx, key::CHEATS_SAVE), save, cx)
-                                .on_press(cx.listener(move |list, _, _, cx| {
+                                .on_press(self.action(cx, move |list, _, _, cx| {
                                     let Some(game) = list.selected(cx) else { return };
                                     list.trainers.update(cx, |trainers, cx| trainers.set_save_mods(&game, !save, cx));
                                 }))
@@ -63,7 +63,7 @@ impl CheatList {
                     Size::Sm,
                     cx,
                 )
-                .on_press_unless(!resettable, cx.listener(|list, _, _, cx| list.reset_mods(cx))),
+                .on_press_unless(!resettable, self.action(cx, |list, _, _, cx| list.reset_mods(cx))),
             )
     }
 }

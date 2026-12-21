@@ -32,6 +32,7 @@ number-decimal = .
 ## Tray: Windows menu words
 
 tray-open = เปิด Impulse
+# outdated, English now: Stop all trainers
 tray-stop = หยุดเทรนเนอร์
 tray-overlay = โอเวอร์เลย์
 tray-quit = ออก
@@ -93,7 +94,6 @@ page-menu-game = เกม
 page-engines = เอนจิน
 page-tab-none = ไม่มี
 page-tab-mods = { $count } ม็อด
-page-tabs-locked = เปลี่ยนเอนจินระหว่างรันไม่ได้
 page-tables = ตาราง
 page-tables-yours = ตารางของคุณ
 page-table-import = นำเข้าตาราง…
@@ -375,6 +375,7 @@ cheats-set = ตั้งค่า
 # cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = ส่ง
+# cheats-actions = Actions
 cheats-sent = ส่งแล้ว
 cheats-game = เกม
 # cheats-game-tip = In the game: { $value }
@@ -490,7 +491,10 @@ trainer-played-hours = เล่น { $hours } ชม.
 
 ## Run
 
-run-no-cheats = ยังไม่ได้โหลดรายการสูตรโกง
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = กำลังเปิดหรือปิดเอนจินอยู่ ลองใหม่อีกสักครู่
 run-preparing = กำลังเตรียมเทรนเนอร์
 run-launching = กำลังเปิดเกม
@@ -1530,6 +1534,7 @@ panel-run-live = เทรนเนอร์เปิดอยู่
 panel-run-stopping = กำลังหยุด
 panel-run-failed = ล้มเหลว
 panel-run-start = เริ่ม
+# panel-run-attach = Attach
 panel-run-stop = หยุด
 panel-session = เซสชัน
 panel-session-on = เปิด { $on }/{ $toggles }

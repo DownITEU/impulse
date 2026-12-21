@@ -8,11 +8,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+flate2.workspace = true
 fluent-bundle.workspace = true
 fluent-syntax.workspace = true
-# Embedded in debug builds too: the crate reads no disk.
-rust-embed = { workspace = true, features = ["debug-embed", "include-exclude"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sys-locale.workspace = true
 unic-langid.workspace = true
+
+[build-dependencies]
+flate2.workspace = true

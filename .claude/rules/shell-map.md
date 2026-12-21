@@ -17,7 +17,7 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 - A dialog acts only on the map it opened on (`Board::map_target`); media attach only while the board holds that map and the pin lives.
 - The user's pins are addressed by id, never by index; icons go by `Face`, never a group's index. A pack's records are read-only: a change reaches My map's only.
 - A hidden map pin never shows, not even to a search.
-- What needs the trainer (place the player, teleport) shows only where the open game's copy can and works only while the game runs, saying why. Distances are game units, never metres.
+- Live position and teleport follow the same capable session, not the selected tab. When it leaves, pending moves expire even if a sibling is still live. Distances are game units, never metres.
 - Paint allocates nothing per pin or label; frames are asked only while something moves; a tile is asked only when `Tiles::covers` it, and `Retry` waits without a timer.
 - Anything laid over the stage calls `occlude()`. Clips paint with `paint_surface` on the window's D3D11 device, never through the atlas. Pin links open only `http(s)`.
 
@@ -37,4 +37,5 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 - The camera turns about the view's middle: tiles drawn under one turn (`paint_image_transformed`, D3D11 only), pins, labels and regions upright through `to_view`.
 - A closed map forgets its pins after 3 minutes unless a trainer is live in its game.
 - COMPARE ON MAP's original is memory only.
+- The layers are one choice for every map (`MapScreen`), as a phone's are: set per map, each map had to be told again. A view that keeps its own changes its map alone; `View::look` is what a map shows, a projection.
 - An AV1 clip with no decoder says so in its place, with the extension's link, not as a `Trouble` dialog: it concerns the one clip on screen.

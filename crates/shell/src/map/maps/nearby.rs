@@ -81,6 +81,9 @@ impl Maps {
             None => false,
             Some(None) => true,
             Some(Some(index)) => {
+                if replace {
+                    self.owed = None;
+                }
                 self.choose(index, cx);
                 true
             }

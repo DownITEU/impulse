@@ -1,11 +1,10 @@
-//! A panic on the UI thread ends Impulse: GPUI does not catch it. Before that, a live trainer is stopped as
-//! STOP stops it, so its mods do not stay on in the game; the session runs on threads of its own meanwhile.
+//! GPUI does not catch UI panics. Give all live sessions a chance to clean up before the process ends.
 
 use std::{
     panic,
     sync::{Arc, Mutex, OnceLock, Weak, mpsc},
     thread::{self, ThreadId},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use gpui_kit::{App, Entity};
@@ -17,7 +16,7 @@ use crate::run::{RunEvent, Runs};
 const WAIT: Duration = Duration::from_secs(2);
 
 static UI: OnceLock<ThreadId> = OnceLock::new();
-static LIVE: Mutex<Option<Weak<dyn Session>>> = Mutex::new(None);
+static LIVE: Mutex<Vec<Weak<dyn Session>>> = Mutex::new(Vec::new());
 
 /// On the UI thread, after the journal's hook, which logs the panic first.
 pub fn install() {
@@ -36,31 +35,47 @@ pub fn install() {
 
 pub fn watch(runs: &Entity<Runs>, cx: &mut App) {
     cx.subscribe(runs, |runs, event: &RunEvent, cx| {
-        if let (RunEvent::Live, Some((_, run))) = (event, runs.read(cx).live_run()) {
-            follow(&run.session);
+        if event.changes_state() {
+            follow(runs.read(cx).live_slots().map(|slot| &slot.run.session));
         }
     })
     .detach();
 }
 
-/// The run that went live; an ended one's session has nothing left to stop.
-fn follow(session: &Arc<dyn Session>) {
+fn follow<'a>(sessions: impl IntoIterator<Item = &'a Arc<dyn Session>>) {
     if let Ok(mut live) = LIVE.lock() {
-        *live = Some(Arc::downgrade(session));
+        // One still stopping is live no more, but its mods may be on until its last holder lets it go.
+        live.retain(|session| session.strong_count() > 0);
+        for session in sessions.into_iter().map(Arc::downgrade) {
+            if !live.iter().any(|kept| kept.ptr_eq(&session)) {
+                live.push(session);
+            }
+        }
     }
 }
 
 fn stop() {
-    // Not `lock`: the panic may have come while it was held.
-    let Some(session) = LIVE.try_lock().ok().and_then(|live| live.as_ref()?.upgrade()) else { return };
-    log::warn!("stopping the trainer before Impulse ends");
+    // A panic can hold a lock the UI or one of the sessions needs.
+    let Some(sessions) = LIVE.try_lock().ok().map(|live| live.clone()) else { return };
+    let deadline = Instant::now() + WAIT;
     let (done, stopped) = mpsc::channel();
-    // A thread of its own: a lock the panicking code holds may keep it waiting.
-    let spawned = thread::Builder::new().spawn(move || done.send(futures::executor::block_on(session.stop())));
-    match spawned.map(|_| stopped.recv_timeout(WAIT)) {
-        Ok(Ok(Ok(()))) => log::info!("trainer stopped"),
-        Ok(Ok(Err(e))) => log::warn!("stopping the trainer: {e:#}"),
-        _ => log::warn!("the trainer did not stop in time"),
+    for session in sessions.iter().filter_map(Weak::upgrade) {
+        let done = done.clone();
+        if let Err(e) = thread::Builder::new().spawn(move || done.send(futures::executor::block_on(session.stop()))) {
+            log::warn!("cannot start trainer cleanup: {e}");
+        }
+    }
+    drop(done);
+    loop {
+        match stopped.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(Ok(())) => log::info!("trainer stopped"),
+            Ok(Err(e)) => log::warn!("stopping the trainer: {e:#}"),
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                log::warn!("trainer cleanup did not finish in time");
+                break;
+            }
+        }
     }
 }
 
@@ -78,6 +93,8 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         stopped: AtomicBool,
+        waiting: Option<Mutex<mpsc::Receiver<()>>>,
+        signal: Option<mpsc::Sender<()>>,
     }
 
     impl Session for Fake {
@@ -86,6 +103,12 @@ mod tests {
         }
 
         fn stop(&self) -> BoxFuture<'_, Result<()>> {
+            if let Some(waiting) = &self.waiting {
+                waiting.lock().unwrap().recv_timeout(WAIT).unwrap();
+            }
+            if let Some(signal) = &self.signal {
+                signal.send(()).unwrap();
+            }
             self.stopped.store(true, Ordering::SeqCst);
             async { Ok(()) }.boxed()
         }
@@ -100,14 +123,22 @@ mod tests {
     }
 
     #[test]
-    fn a_ui_panic_stops_the_live_trainer_and_another_thread_does_not() {
+    fn only_a_ui_panic_stops_every_trainer_a_stopping_one_too_even_when_the_first_waits_on_the_second() {
         install();
-        let fake = Arc::new(Fake::default());
+        let (signal, waiting) = mpsc::channel();
+        let fake = Arc::new(Fake { waiting: Some(Mutex::new(waiting)), ..Fake::default() });
         let session: Arc<dyn Session> = fake.clone();
-        follow(&session);
+        let other = Arc::new(Fake { signal: Some(signal), ..Fake::default() });
+        let sibling: Arc<dyn Session> = other.clone();
+        let gone: Arc<dyn Session> = Arc::new(Fake::default());
+        follow([&session, &sibling, &gone]);
+        drop(gone);
+        follow([&sibling]);
+        assert_eq!(LIVE.lock().unwrap().len(), 2);
         thread::spawn(|| panic::catch_unwind(|| panic!("caught elsewhere"))).join().unwrap().unwrap_err();
         assert!(!fake.stopped.load(Ordering::SeqCst));
         panic::catch_unwind(|| panic!("on the UI thread")).unwrap_err();
         assert!(fake.stopped.load(Ordering::SeqCst));
+        assert!(other.stopped.load(Ordering::SeqCst));
     }
 }

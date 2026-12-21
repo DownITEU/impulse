@@ -32,6 +32,7 @@ number-decimal = ,
 ## Tray: Windows menu words
 
 tray-open = Buka Impulse
+# outdated, English now: Stop all trainers
 tray-stop = Hentikan trainer
 tray-overlay = Overlay
 tray-quit = Keluar
@@ -93,7 +94,6 @@ page-menu-game = Game
 page-engines = Engine
 page-tab-none = Tidak ada
 page-tab-mods = { $count } mod
-page-tabs-locked = Engine tidak dapat diubah saat sesi berjalan
 page-tables = Tabel
 page-tables-yours = Tabel Anda
 page-table-import = Impor tabel…
@@ -375,6 +375,7 @@ cheats-set = Atur
 # cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = Kirim
+# cheats-actions = Actions
 cheats-sent = Terkirim
 cheats-game = Game
 # cheats-game-tip = In the game: { $value }
@@ -487,7 +488,10 @@ trainer-played-hours = { $hours } jam dimainkan
 
 ## Run
 
-run-no-cheats = daftar cheat belum dimuat
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = engine sedang dinyalakan atau dimatikan, coba lagi sebentar
 run-preparing = Menyiapkan trainer
 run-launching = Menjalankan game
@@ -1524,6 +1528,7 @@ panel-run-live = Trainer aktif
 panel-run-stopping = Menghentikan
 panel-run-failed = Gagal
 panel-run-start = Mulai
+# panel-run-attach = Attach
 panel-run-stop = Hentikan
 panel-session = Sesi
 panel-session-on = { $on }/{ $toggles } aktif

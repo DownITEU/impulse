@@ -1,6 +1,4 @@
-//! Impulse in the notification area. With close to tray on (the default) the close button hides the window
-//! there; the icon opens it, and its menu also stops the running trainer, toggles the overlay and quits,
-//! stopping a live trainer first.
+//! Closing to the tray keeps every trainer running. Stop and Quit affect them all.
 
 use std::time::Duration;
 
@@ -60,8 +58,7 @@ impl TrayIcon {
         })
         .detach();
         cx.subscribe(&icon.runs, |icon, _, event: &RunEvent, cx| {
-            // The quit waited for the trainer to stop.
-            if matches!(event, RunEvent::Ended) && icon.quitting {
+            if icon.quitting && matches!(event, RunEvent::Ended) && !icon.runs.read(cx).is_active() {
                 cx.quit();
             }
         })
@@ -96,7 +93,7 @@ impl TrayIcon {
     fn clicked(&mut self, event: Event, hwnd: isize, cx: &mut Context<Self>) {
         match event {
             Event::Open => {}
-            Event::Stop => self.runs.update(cx, |runs, cx| runs.stop(cx)),
+            Event::Stop => self.runs.update(cx, |runs, cx| runs.stop_all(cx)),
             Event::Overlay => self.layer.read(cx).toggle(),
             Event::Quit => self.quit(hwnd, cx),
         }
@@ -107,7 +104,7 @@ impl TrayIcon {
     fn quit(&mut self, hwnd: isize, cx: &mut Context<Self>) {
         // Quitting skips drops: the icon would stay until a hover.
         self.tray = None;
-        self.runs.update(cx, |runs, cx| runs.stop(cx));
+        self.runs.update(cx, |runs, cx| runs.stop_all(cx));
         if !self.runs.read(cx).is_stopping() {
             return cx.quit();
         }
@@ -155,7 +152,7 @@ impl TrayIcon {
 
     fn set_menu(&self, cx: &App) {
         let Some(tray) = &self.tray else { return };
-        let playing = self.runs.read(cx).live().and_then(|id| self.library.read(cx).game(id)).map(|game| game.name.to_string());
+        let playing = self.runs.read(cx).live_game().and_then(|id| self.library.read(cx).game(id)).map(|game| game.name.to_string());
         let word = |key| t(cx, key).to_string();
         let words =
             Words { open: word(key::TRAY_OPEN), stop: word(key::TRAY_STOP), overlay: word(key::TRAY_OVERLAY), quit: word(key::TRAY_QUIT) };

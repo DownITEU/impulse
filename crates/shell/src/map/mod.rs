@@ -18,6 +18,7 @@ mod panel;
 mod picture;
 mod player;
 mod reading;
+mod screen;
 mod sidebar;
 mod stage;
 mod titles;
@@ -64,6 +65,7 @@ use panel::{linkable, linked, unlink};
 pub use panel::{map_panel, paneled};
 pub use picture::{faint, fill, picture};
 pub use reading::reading;
+use screen::MapScreen;
 use sidebar::Sidebar;
 use stage::Stage;
 use views::Reminder;
@@ -186,6 +188,13 @@ impl MapView {
         // The camera lives with the stage.
         let camera = stage.downgrade();
         maps.update(cx, |maps, _| maps.set_camera(move |cx| camera.upgrade().and_then(|stage| stage.read(cx).view())));
+        // Quitting skips drops; the last window's close drops the view before the app quits.
+        cx.on_app_quit(|view, cx| {
+            view.store(cx);
+            async {}
+        })
+        .detach();
+        cx.on_release(|view, cx| view.store(cx)).detach();
         let library = library.clone();
         Self {
             maps,
@@ -199,7 +208,7 @@ impl MapView {
             compare,
             more,
             linker,
-            sidebar_open: true,
+            sidebar_open: !MapScreen::get(cx).sidebar_hidden,
             docked: false,
             up: None,
             focus,
@@ -250,9 +259,21 @@ impl MapView {
     }
 
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A search or a tour opens it for one visit only.
+        if !self.maps.read(cx).is_open(cx) {
+            self.sidebar_open = !MapScreen::get(cx).sidebar_hidden;
+        }
         self.stage.update(cx, |stage, cx| stage.take_focus(window, cx));
         self.maps.update(cx, |maps, cx| maps.open(cx));
         self.tell_up(cx);
+    }
+
+    fn store(&self, cx: &mut App) {
+        self.maps.update(cx, |maps, cx| {
+            if maps.is_open(cx) {
+                maps.store(cx);
+            }
+        });
     }
 
     /// Lets go of what only an open map needs.
@@ -274,9 +295,7 @@ impl MapView {
         let chosen = maps.chosen();
         let tab = |(index, offer): (usize, &MapOffer)| {
             toggle(("map-tab", index), offer.name.clone(), index == chosen, Size::Sm, cx).on_press(cx.listener(move |view, _, _, cx| {
-                if view.maps.read(cx).chosen() != index {
-                    view.maps.update(cx, |maps, cx| maps.choose(index, cx));
-                }
+                view.maps.update(cx, |maps, cx| maps.pick(index, cx));
             }))
         };
         bar(Edge::Bottom, cx)
@@ -344,6 +363,8 @@ impl MapView {
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_open ^= true;
+        let hidden = !self.sidebar_open;
+        MapScreen::edit(|screen| screen.sidebar_hidden = hidden, cx);
         // A focused search leaving the tree would take the map's keys with it.
         if !self.sidebar_open && self.sidebar.read(cx).has_focus(window, cx) {
             self.stage.update(cx, |stage, cx| stage.take_focus(window, cx));

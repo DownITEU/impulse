@@ -48,6 +48,50 @@ pub async fn wait(rule: &Rule, within: Duration) -> Result<Option<Process>> {
     poll(rule, Some(within)).await
 }
 
+/// Wait only for the pinned game's minimum age, never a replacement process.
+pub async fn wait_pinned(process: &Process, rule: &Rule) -> Result<(), Failure> {
+    loop {
+        let (process, rule) = (process.clone(), rule.clone());
+        match unblock(move || pinned(&process, &rule)).await {
+            Pin::Ready => return Ok(()),
+            Pin::Young(left) => unblock(move || thread::sleep(left.min(POLL))).await,
+            Pin::Gone => return Err(Failure::new(FailureKind::GameExited)),
+            Pin::Other => return Err(Failure::new(FailureKind::GameNotFound)),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Pin {
+    Ready,
+    /// Younger than the rule's `minimum_age`: this much is left.
+    Young(Duration),
+    /// Exited, or its pid is another process's now.
+    Gone,
+    /// That very process runs, but the rule does not name it: another path or arguments.
+    Other,
+}
+
+/// Whether `process` itself, never another, is what `rule` names (blocking): pid, creation time and path as pinned,
+/// then the rule's path, arguments and minimum age. Nothing is ranked or searched for.
+fn pinned(process: &Process, rule: &Rule) -> Pin {
+    let Some((handle, found)) = opened(process.pid) else {
+        return Pin::Gone;
+    };
+    // The handle keeps the pid from being reused while this runs.
+    if found.created != process.created || !same_path(&found.path, &process.path) || exited(&handle) {
+        return Pin::Gone;
+    }
+    if !rule.matches(&found.path) || !takes(&found, &rule.target) {
+        return Pin::Other;
+    }
+    let age = Duration::from_nanos(now().saturating_sub(found.created).saturating_mul(100));
+    match rule.target.minimum_age.checked_sub(age) {
+        Some(left) if !left.is_zero() => Pin::Young(left),
+        _ => Pin::Ready,
+    }
+}
+
 /// `None`: past `within`; without one, as soon as nothing matches.
 async fn poll(rule: &Rule, within: Option<Duration>) -> Result<Option<Process>> {
     let started = Instant::now();
@@ -348,6 +392,40 @@ mod tests {
         assert!(verify(&ours, &reused).unwrap_err().to_string().contains("reused"));
         let other = Process { path: PathBuf::from(r"C:\elsewhere\other.exe"), ..found };
         assert!(verify(&ours, &other).is_err());
+    }
+
+    /// A rule naming this test process.
+    fn mine() -> (Process, Rule) {
+        let me = std::env::current_exe().unwrap();
+        let image = Some(me.file_name().unwrap().to_string_lossy().into_owned());
+        let target = Target { image, ..rule(Pick::Biggest).target };
+        (of(std::process::id()).unwrap(), Rule { target: Target { minimum_age: Duration::ZERO, ..target }, ..rule(Pick::Biggest) })
+    }
+
+    #[test]
+    fn only_the_exact_pinned_process_is_ready() {
+        let (me, rule) = mine();
+        assert_eq!(pinned(&me, &rule), Pin::Ready);
+        let reused = Process { created: me.created + 1, ..me.clone() };
+        assert_eq!(pinned(&reused, &rule), Pin::Gone);
+        let moved = Process { path: PathBuf::from(r"C:\elsewhere\other.exe"), ..me.clone() };
+        assert_eq!(pinned(&moved, &rule), Pin::Gone);
+        let another = Process { pid: u32::MAX - 3, ..me };
+        assert_eq!(pinned(&another, &rule), Pin::Gone);
+    }
+
+    #[test]
+    fn a_running_process_the_rule_does_not_name_is_other_and_a_young_one_waits() {
+        let (me, rule) = mine();
+        let image = Some("no-such-impulse-proc-xyz.exe".to_owned());
+        let wrong = Rule { target: Target { image, ..rule.target.clone() }, ..rule.clone() };
+        assert_eq!(pinned(&me, &wrong), Pin::Other);
+        let arguments = Some("--no-such-argument".to_owned());
+        let unasked = Rule { target: Target { arguments, ..rule.target.clone() }, ..rule.clone() };
+        assert_eq!(pinned(&me, &unasked), Pin::Other);
+        let minimum_age = Duration::from_secs(86_400 * 365);
+        let young = Rule { target: Target { minimum_age, ..rule.target.clone() }, ..rule };
+        assert!(matches!(pinned(&me, &young), Pin::Young(left) if left <= minimum_age && left > minimum_age / 2));
     }
 
     #[test]

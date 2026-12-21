@@ -425,10 +425,9 @@ impl Page {
     /// is asked for again.
     fn reload(&mut self, cx: &mut Context<Self>) {
         log::info!("caches cleared");
+        self.runs.update(cx, |runs, cx| runs.stop_all(cx));
         self.library.update(cx, |library, cx| library.reload(cx));
         self.account.update(cx, |account, cx| account.reload(cx));
-        // The run keeps what it leaves on first, from the trainers about to go.
-        self.runs.update(cx, |runs, cx| runs.stop(cx));
         self.trainers.update(cx, |trainers, cx| trainers.clear(cx));
         cx.notify();
     }
@@ -478,15 +477,7 @@ impl Render for Page {
                         body.child(div().occlude().absolute().top_0().left_0().size_full().child(self.log.clone()))
                     }),
             )
-            .child(status_bar(
-                &self.log,
-                &self.updates,
-                self.runs.read(cx),
-                self.library.read(cx),
-                self.trainers.read(cx),
-                self.hotkeys.read(cx),
-                cx,
-            ))
+            .child(status_bar(&self.log, &self.updates, self.runs.read(cx), self.library.read(cx), self.hotkeys.read(cx), cx))
             .child(pulse(cx))
             .into_any_element()
     }

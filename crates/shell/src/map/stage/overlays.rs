@@ -1,7 +1,7 @@
 //! What floats over the map and moves with it: the hovered pin's chip, the corner's buttons and menus, the player's
 //! readout.
 
-use client::map::state::View;
+use client::map::state::Look;
 use gpui_kit::{
     AnyElement, App, Context, Div, Hsla, IntoElement, Role as Aria, SharedString, Stateful, Toggled, Transformation, Window,
     component::{h_flex, v_flex},
@@ -283,11 +283,12 @@ impl Stage {
 fn layers_menu(map: &Map, board: &Board, cx: &Context<Stage>) -> Div {
     let (tk, view) = (tokens(cx), board.saved.view());
     let title = |label: Key| menu_title(label, cx);
-    let layer = |slot: usize, label: Key, on: bool, flip: fn(&mut View)| {
-        let label = t(cx, label);
+    let look = view.look;
+    let layer = |slot: usize, label: Key, field: fn(&mut Look) -> &mut bool| {
+        let (label, on) = (t(cx, label), *field(&mut look.clone()));
         let switch = switch(("map-layer", slot), label.clone(), on, cx)
             .size(Size::Sm)
-            .on_press(cx.listener(move |stage, _, _, cx| stage.board.update(cx, |board, cx| board.filter(flip, cx))));
+            .on_press(cx.listener(move |stage, _, _, cx| stage.board.update(cx, |board, cx| board.set_layer(field, !on, cx))));
         menu_control(("map-layer-name", slot), label, switch, cx)
     };
     let style = (map.tile_sets.len() > 1).then(|| {
@@ -308,16 +309,13 @@ fn layers_menu(map: &Map, board: &Board, cx: &Context<Stage>) -> Div {
         .flex_col()
         .children(style)
         .child(title(key::MAP_SHOW_ON_MAP))
-        .when(!map.labels.is_empty(), |menu| menu.child(layer(0, key::MAP_LAYER_LABELS, view.look.labels, |view| view.look.labels ^= true)))
-        .when(!map.regions.is_empty(), |menu| {
-            menu.child(layer(1, key::MAP_LAYER_REGIONS, view.look.regions, |view| view.look.regions ^= true))
+        .when(!map.labels.is_empty(), |menu| menu.child(layer(0, key::MAP_LAYER_LABELS, |look| &mut look.labels)))
+        .when(!map.regions.is_empty(), |menu| menu.child(layer(1, key::MAP_LAYER_REGIONS, |look| &mut look.regions)))
+        .child(layer(2, key::MAP_LAYER_CLUSTERS, |look| &mut look.clusters))
+        .when(look.clusters && map.frame.is_some(), |menu| {
+            menu.child(layer(3, key::MAP_LAYER_MINI_CLUSTERS, |look| &mut look.mini_clusters))
         })
-        .child(layer(2, key::MAP_LAYER_CLUSTERS, view.look.clusters, |view| view.look.clusters ^= true))
-        .when(view.look.clusters && map.frame.is_some(), |menu| {
-            let mini = layer(3, key::MAP_LAYER_MINI_CLUSTERS, view.look.mini_clusters, |view| view.look.mini_clusters ^= true);
-            menu.child(mini)
-        })
-        .when(board.here, |menu| menu.child(layer(4, key::MAP_LAYER_RISES, view.look.rises, |view| view.look.rises ^= true)))
+        .when(board.here, |menu| menu.child(layer(4, key::MAP_LAYER_RISES, |look| &mut look.rises)))
         .when(board.tracks(map), |menu| menu.child(player_menu(cx)))
 }
 

@@ -32,6 +32,7 @@ number-decimal = .
 ## Tray: Windows menu words
 
 tray-open = Impulse 열기
+# outdated, English now: Stop all trainers
 tray-stop = 트레이너 중지
 tray-overlay = 오버레이
 tray-quit = 종료
@@ -93,7 +94,6 @@ page-menu-game = 게임
 page-engines = 엔진
 page-tab-none = 없음
 page-tab-mods = 모드 { $count }개
-page-tabs-locked = 실행 중에는 엔진을 바꿀 수 없습니다
 page-tables = 테이블
 page-tables-yours = 내 테이블
 page-table-import = 테이블 가져오기…
@@ -375,6 +375,7 @@ cheats-set = 설정
 # cheats-choose = Choose…
 cheats-set-done = 적용됨
 cheats-send = 전송
+# cheats-actions = Actions
 cheats-sent = 전송됨
 cheats-game = 게임
 # cheats-game-tip = In the game: { $value }
@@ -487,7 +488,10 @@ trainer-played-hours = { $hours }시간 플레이
 
 ## Run
 
-run-no-cheats = 치트 목록을 불러오지 못함
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = 엔진을 켜거나 끄는 중입니다. 잠시 후 다시 시도하세요
 run-preparing = 트레이너 준비 중
 run-launching = 게임 시작 중
@@ -1524,6 +1528,7 @@ panel-run-live = 트레이너 켜짐
 panel-run-stopping = 중지 중
 panel-run-failed = 실패
 panel-run-start = 시작
+# panel-run-attach = Attach
 panel-run-stop = 중지
 panel-session = 세션
 panel-session-on = { $on }/{ $toggles } 켜짐

@@ -85,10 +85,10 @@ it('drops map access before pairing, and waits for a fresh hello and offer after
     const third = FakeSocket.made[2]!;
     third.up();
     second.publish(hello);
-    send({ type: 'stop', game: 1 });
+    send({ type: 'stop', run: 1 });
     expect([useSession().link, third.sent]).toEqual(['connecting', []]);
     third.publish(hello);
     third.publish(offer);
-    send({ type: 'stop', game: 1 });
-    expect(third.sent).toEqual([JSON.stringify({ type: 'stop', game: 1 })]);
+    send({ type: 'stop', run: 1 });
+    expect(third.sent).toEqual([JSON.stringify({ type: 'stop', run: 1 })]);
 });

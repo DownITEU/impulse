@@ -32,6 +32,7 @@ number-decimal = ,
 ## Tray: Windows menu words
 
 tray-open = Abrir Impulse
+# outdated, English now: Stop all trainers
 tray-stop = Parar el trainer
 tray-overlay = Overlay
 tray-quit = Salir
@@ -96,7 +97,6 @@ page-tab-mods = { $count ->
     [one] { $count } mod
    *[other] { $count } mods
 }
-page-tabs-locked = No se puede cambiar de motor durante una sesión
 page-tables = Tablas
 page-tables-yours = Tus tablas
 page-table-import = Importar tabla…
@@ -417,6 +417,7 @@ cheats-set = Fijar
 # cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = Enviar
+# cheats-actions = Actions
 cheats-sent = Enviado
 cheats-game = Juego
 # cheats-game-tip = In the game: { $value }
@@ -559,7 +560,10 @@ trainer-played-hours = { $hours } h de juego
 
 ## Run
 
-run-no-cheats = aún no se ha cargado la lista de mods
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = un motor se está activando o desactivando, inténtalo en un momento
 run-preparing = Preparando el trainer
 run-launching = Iniciando el juego
@@ -1623,6 +1627,7 @@ panel-run-live = Trainer activo
 panel-run-stopping = Parando
 panel-run-failed = Error
 panel-run-start = Iniciar
+# panel-run-attach = Attach
 panel-run-stop = Parar
 panel-session = Sesión
 panel-session-on = { $on ->

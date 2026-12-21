@@ -51,6 +51,7 @@ pub const CHEATS_APPLY: Key = Key("cheats-apply");
 pub const CHEATS_CHOOSE: Key = Key("cheats-choose");
 pub const CHEATS_SET_DONE: Key = Key("cheats-set-done");
 pub const CHEATS_SEND: Key = Key("cheats-send");
+pub const CHEATS_ACTIONS: Key = Key("cheats-actions");
 pub const CHEATS_SENT: Key = Key("cheats-sent");
 pub const CHEATS_GAME: Key = Key("cheats-game");
 pub const CHEATS_VALUE: Key = Key("cheats-value");

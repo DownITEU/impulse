@@ -18,7 +18,9 @@ impl Maps {
         let moved = self.game != id;
         if moved {
             cx.emit(crate::map::MapChange::Offers);
-            let lift = id.as_ref().and_then(|id| self.trainers.read(cx).game_profile(id).teleport_lift).unwrap_or(0.);
+            let profile = id.as_ref().map(|id| self.trainers.read(cx).game_profile(id));
+            let lift = profile.and_then(|profile| profile.teleport_lift).unwrap_or(0.);
+            self.owed = profile.and_then(|profile| profile.map());
             self.board.update(cx, |board, cx| board.set_lift(lift, cx));
             self.follow_trainer(id.as_ref(), cx);
             (self.game, self.asked, self._offers) = (id, None, Task::ready(()));
@@ -74,22 +76,25 @@ impl Maps {
         })
     }
 
-    /// The chosen map stays chosen where it moved; gone, the first is. `same`: still the shown game's list, so an
-    /// open map gone or in a new revision loads again; a closed one does at its next `open`.
+    /// The map owed is chosen once listed; else the chosen one stays where it moved; gone, or another game's, the first
+    /// is. `same`: still the shown game's list, so an open map gone or in a new revision loads again; a closed one does
+    /// at its next `open`.
     pub(super) fn list(&mut self, same: bool, cx: &mut Context<Self>) {
         let offers: Vec<MapOffer> = self.native.iter().chain(&self.discovered).cloned().collect();
-        if offers == self.offers {
+        if same && offers == self.offers {
             return;
         }
         let old_name = self.offers.get(self.chosen).map(|offer| offer.name.clone());
         let shown = self.offers.get(self.chosen).map(|offer| (offer.id.clone(), offer.revision.clone()));
         self.offers = offers;
-        let kept = shown.as_ref().and_then(|(id, revision)| {
-            let at = self.offers.iter().position(|offer| offer.id == *id)?;
-            Some((at, self.offers[at].revision != *revision))
-        });
-        let (at, stale) = kept.unwrap_or((0, shown.is_some()));
+        let listed = |id: &Ref| self.offers.iter().position(|offer| offer.id == *id);
+        let owed = self.owed.as_ref().and_then(listed);
+        let at = owed.or_else(|| shown.as_ref().filter(|_| same).and_then(|(id, _)| listed(id))).unwrap_or(0);
+        let stale = shown.is_some_and(|shown| self.offers.get(at).is_none_or(|offer| (&offer.id, &offer.revision) != (&shown.0, &shown.1)));
         self.chosen = at;
+        if owed.is_some() {
+            self.owed = None;
+        }
         // With no offer left, whoever shows the map closes it.
         if !self.mapped() {
             self.set_watched(false, cx);

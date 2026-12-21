@@ -13,6 +13,8 @@ fn typescript() -> String {
         PanelScript::decl(&cfg),
         FontFace::decl(&cfg),
         Game::decl(&cfg),
+        EngineTab::decl(&cfg),
+        Conflict::decl(&cfg),
         Sheet::decl(&cfg),
         Section::decl(&cfg),
         Line::decl(&cfg),

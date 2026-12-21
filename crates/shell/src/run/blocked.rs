@@ -1,46 +1,60 @@
-//! Why a game cannot start now: one answer for the window's LAUNCH and the panel's Start.
+//! The same admission check backs the controls and the synchronous reservation.
 
-use client::library::Game;
+use client::{library::Game, run::Denied, trainer::Sheet};
 use gpui_kit::App;
 
 use super::Runs;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Blocked {
-    /// One run at a time: a run is under way or handing over.
     Busy,
     NotInstalled,
-    /// Under Wine only the hosted game: another would start in its Proton prefix.
     NotHosted,
-    /// Its cheat list is not there yet.
     NoTrainer,
-    /// Its trainer attaches only to a game the user started, and the game does not run.
     NotRunning,
+    Incompatible,
+    MustStartFirst,
 }
 
 impl Runs {
     pub fn blocked(&self, game: &Game, cx: &App) -> Option<Blocked> {
-        self.barred(game).or_else(|| {
-            if self.trainers.read(cx).sheet(&game.id).is_none() {
-                Some(Blocked::NoTrainer)
-            } else if self.seen(&game.id) == Some(None) {
-                Some(Blocked::NotRunning)
-            } else {
-                None
-            }
-        })
+        self.admitted(game, cx).err()
     }
 
-    /// What keeps `game` from starting whatever its trainer and its process: the game list's launch, which waits for them.
-    pub fn barred(&self, game: &Game) -> Option<Blocked> {
+    pub(super) fn admitted<'a>(&self, game: &Game, cx: &'a App) -> Result<&'a Sheet, Blocked> {
+        self.available(game)?;
         if self.is_active() {
-            Some(Blocked::Busy)
-        } else if !game.installed() {
-            Some(Blocked::NotInstalled)
+            let live = self.playing.as_ref().ok_or(Blocked::Busy)?;
+            if live.id != game.id || !game.install_in_use().is_some_and(|install| live.session.same_install(install)) {
+                return Err(Blocked::Busy);
+            }
+        }
+        let offer = game.offer().ok_or(Blocked::NoTrainer)?;
+        let sheet = self.trainers.read(cx).current(game).ok_or(Blocked::NoTrainer)?;
+        let occupied = self.slots.iter().map(|slot| &slot.engine);
+        self.engines.admit(&offer.engine, sheet.plan.launch, occupied).map_err(|reason| match reason {
+            Denied::Occupied => Blocked::Busy,
+            Denied::Incompatible => Blocked::Incompatible,
+            Denied::MustStartFirst => Blocked::MustStartFirst,
+        })?;
+        if self.seen(&game.id) == Some(None) {
+            return Err(Blocked::NotRunning);
+        }
+        Ok(sheet)
+    }
+
+    /// The game list can queue a first start before its sheet loads, never a join.
+    pub fn barred(&self, game: &Game) -> Option<Blocked> {
+        if self.is_active() { Some(Blocked::Busy) } else { self.available(game).err() }
+    }
+
+    fn available(&self, game: &Game) -> Result<(), Blocked> {
+        if !game.installed() {
+            Err(Blocked::NotInstalled)
         } else if client::wine() && !self.hosted.contains(&game.id) {
-            Some(Blocked::NotHosted)
+            Err(Blocked::NotHosted)
         } else {
-            None
+            Ok(())
         }
     }
 }

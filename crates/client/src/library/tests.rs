@@ -155,6 +155,21 @@ fn another_record_of_the_same_trainer_is_its_link_but_no_new_copy() {
 }
 
 #[test]
+fn switching_between_empty_engine_tabs_still_changes_the_selection() {
+    let mut list = listed(catalog(), Some(5));
+    let on = [engine(), model::EngineId::new("a").unwrap(), model::EngineId::new("b").unwrap()];
+    let pick = |at: usize| {
+        let active = Some(on[at].clone());
+        move |_: &GameId| Chosen { active: active.clone(), ..Chosen::default() }
+    };
+    list.relink(pick(1), &[], &on);
+    let empty = list.games[0].stamp.clone();
+    assert_eq!(list.relink(pick(2), &[], &on).len(), 1);
+    assert_eq!(list.games[0].stamp, empty);
+    assert!(list.relink(pick(2), &[], &on).is_empty());
+}
+
+#[test]
 fn a_link_to_an_import_uses_it_unchecked_and_follows_its_revision() {
     let import = |revision: &str| Imported {
         offer: Offer {
@@ -204,6 +219,10 @@ fn the_engine_in_use_shows_its_own_trainer_or_none_and_one_turned_off_gives_way_
         [("ce", false, 1), ("e", true, 0)]
     );
     assert_eq!(list.keeping(&table.offer.id).count(), 1);
+
+    let wrong = |_: &GameId| Chosen { active: Some(engine()), engines: vec![(engine(), Some(table.offer.id.clone()), Vec::new())] };
+    list.relink(wrong, std::slice::from_ref(&table), &[engine(), ce.clone()]);
+    assert_eq!(list.games[0].offer().unwrap().engine, engine(), "a stale link cannot change an offer's engine");
 
     list.relink(chosen(Vec::new()), &[], &[engine()]);
     let game = &list.games[0];

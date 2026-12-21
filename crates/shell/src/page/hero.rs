@@ -141,7 +141,7 @@ impl Hero {
     fn actions(&self, game: &Game, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let covered = self.covered(game, cx);
-        let running = self.runs.read(cx).is_live(&game.id);
+        let running = self.runs.read(cx).live_game() == Some(&game.id);
         let favorite = self.trainers.read(cx).game_profile(&game.id).favorite;
         let id = game.id.clone();
         let star_label = t(cx, if favorite { key::PAGE_UNSTAR } else { key::PAGE_STAR });
@@ -193,8 +193,7 @@ impl Hero {
             .child(self.more(game, covered, cx))
     }
 
-    /// `⋯`: the game's group (its sources, its overlay mode and hotkeys) then the engine in use's, unless a run holds its
-    /// install: then its overlay mode and hotkeys alone.
+    /// A live game locks its install, not the other engines' trainer choices.
     fn more(&self, game: &Game, covered: bool, cx: &Context<Self>) -> impl IntoElement {
         let tk = tokens(cx);
         let trainers = self.trainers.read(cx);
@@ -217,8 +216,9 @@ impl Hero {
                     MenuEvent::Pick(_) | MenuEvent::PickIn(..) if !hero.menu || hero.library.read(cx).open_id() != Some(&id) => return,
                     MenuEvent::Pick(at) => {
                         hero.menu = false;
-                        if !hero.runs.read(cx).holds(&id)
+                        if let Some(game) = hero.library.read(cx).game(&id)
                             && let Some(entry) = source.action(at)
+                            && source_options(hero.library.read(cx), game, hero.runs.read(cx).holds(&id)).action(at) == Some(entry)
                         {
                             pick_source(&hero.library, &hero.picker, id.clone(), entry.clone(), window, cx);
                         }
@@ -353,16 +353,17 @@ impl Render for Hero {
 }
 
 impl Hero {
-    /// The engines on, as tabs, with two or more for an installed game: each with its trainer's mods, the live one
-    /// dotted, the others locked while a run holds the game.
+    /// Each engine keeps its live dot when another tab is selected.
     fn tabs(&self, game: &Game, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let tk = tokens(cx);
         let (on, current) = self.engines.read(cx).choices(game)?;
         let runs = self.runs.read(cx);
-        let (held, live) = (runs.holds(&game.id), runs.is_live(&game.id));
         let (library, id, ids) = (self.library.clone(), game.id.clone(), on.iter().map(|engine| engine.id.clone()).collect::<Vec<_>>());
         let pick = move |at: usize, _: &mut Window, cx: &mut App| {
-            if let Some(engine) = ids.get(at) {
+            if let Some(engine) = ids.get(at)
+                && library.read(cx).open_id() == Some(&id)
+                && library.read(cx).engines(cx).enabled().any(|on| on.id == *engine)
+            {
                 library.update(cx, |library, cx| library.activate(&id, engine, cx));
             }
         };
@@ -371,22 +372,17 @@ impl Hero {
             .on_media(self.covered(game, cx))
             .flex_none();
         for (at, engine) in on.iter().enumerate() {
-            let mods = game
-                .tabs
-                .iter()
-                .find(|tab| tab.engine == engine.id)
-                .and_then(|tab| tab.current.as_ref())
-                .map(|current| current.offer.cheats);
+            let mods = game.offer_for(&engine.id).map(|offer| offer.cheats);
             let (badge, description) = match mods {
                 Some(count) => (count.to_string().into(), tf(cx, key::PAGE_TAB_MODS, &[("count", Arg::Num(count.into()))])),
                 None => (t(cx, key::PAGE_TAB_NONE), t(cx, key::PAGE_TAB_NONE)),
             };
             strip = strip.badge(at, description, text(Text::Tag, badge, cx).text_color(tk.color.text_3));
-            if held && at != current {
-                strip = strip.locked(at, Icon::Lock.path(), t(cx, key::PAGE_TABS_LOCKED));
+            if runs.live_on(&game.id, &engine.id) {
+                strip = strip.live(at);
             }
         }
-        Some(if live { strip.live(current) } else { strip })
+        Some(strip)
     }
 }
 

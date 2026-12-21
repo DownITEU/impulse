@@ -229,9 +229,14 @@ impl SettingsView {
         self.dialog.is_open(cx)
     }
 
+    /// On the tab of the last look, as it was left.
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_tab(self.tab, window, cx);
+    }
+
+    fn open_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_open(cx) {
-            return;
+            return self.show_tab(tab, cx);
         }
         // What the last look left open or refused is cleared as the next opens: the card drew it through its exit.
         (self.refused, self.renaming) = (None, None);
@@ -257,19 +262,15 @@ impl SettingsView {
         self.folders.update(cx, |folders, cx| folders.scan(cx));
         self.fields_follow(window, cx);
         self.proxy_follows(window, cx);
-        self.show_tab(self.tab, cx);
+        self.show_tab(tab, cx);
     }
 
     pub fn open_at(&mut self, link: Destination, window: &mut Window, cx: &mut Context<Self>) {
-        self.tab = match link {
+        let tab = match link {
             Destination::Tab(tab) | Destination::Row(tab, ..) => tab,
             Destination::Tables => Tab::Sources,
         };
-        if self.is_open(cx) {
-            self.show_tab(self.tab, cx);
-        } else {
-            self.open(window, cx);
-        }
+        self.open_tab(tab, window, cx);
         match link {
             Destination::Tables => self.tabs.scroll.scroll_to_top_of_item(1),
             // Once its page and its fold are drawn.
@@ -284,10 +285,12 @@ impl SettingsView {
     }
 
     fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        if self.tab != tab {
+            self.tabs.scroll.set_offset(Default::default());
+        }
         self.tab = tab;
         self.menu = None;
         self.spotted = None;
-        self.tabs.scroll.set_offset(Default::default());
         if tab == Tab::Sources {
             self.setup.update(cx, |setup, cx| setup.refresh(cx));
         }

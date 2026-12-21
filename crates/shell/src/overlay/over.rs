@@ -52,37 +52,48 @@ pub(super) async fn enter(
     })?;
     // Raised before GPUI's fullscreen, the layer's rect would be saved for the way back.
     fullscreen(true, cx).await?;
+    if !owns_window(layer, game, cx)? {
+        return leave(layer, hwnd, None, None, away, cx).await;
+    }
     // A HUD without the input would look open while the keys go to the game.
     if !topmost::raise(hwnd, game) {
         log::warn!("the overlay did not get the input");
-        return leave(layer, hwnd, game, None, away, cx).await;
+        return leave(layer, hwnd, Some(game), None, away, cx).await;
     }
     reveal(hwnd, cx).await
 }
 
-/// Back to the window, right behind `below`: the window now in front, with the overlay `armed` for the game,
-/// or the game itself, which gets the input back. A window hidden in the tray or minimized before (`away`) goes back so.
+// A fullscreen transition yields long enough for the game to close.
+fn owns_window(layer: &WeakEntity<Layer>, game: isize, cx: &mut AsyncWindowContext) -> Result<bool> {
+    let live = layer.read_with(cx, |layer, cx| layer.live(cx))?;
+    Ok(live.is_some_and(|pid| topmost::owner(game) == pid))
+}
+
+/// `below` is the game or the window in front of it. After the game leaves, neither gets focus from us.
 pub(super) async fn leave(
     layer: &WeakEntity<Layer>,
     hwnd: isize,
-    below: isize,
+    below: Option<isize>,
     armed: Option<isize>,
     away: Away,
     cx: &mut AsyncWindowContext,
 ) -> Result<()> {
     topmost::cloak(hwnd, true);
-    topmost::lower(hwnd, Some(below));
+    topmost::lower(hwnd, below);
     update_layer(layer, cx, |layer, window, cx| {
         layer.exclusive = false;
         layer.turn(Mode::Window { armed }, window, cx);
-        // The HUD's minimap is due as the window goes: told after the reveal, it would show a gap.
+        // The minimap needs the new foreground before the window is revealed.
         if armed.is_none() {
-            layer.seen(Some(below), cx);
+            layer.seen(below, cx);
         }
     })?;
     fullscreen(false, cx).await?;
-    if armed.is_none() {
-        topmost::give_back(below);
+    if armed.is_none()
+        && let Some(game) = below
+        && owns_window(layer, game, cx)?
+    {
+        topmost::give_back(game);
     }
     if away != Away::Shown {
         topmost::put_away(hwnd, away);

@@ -124,7 +124,7 @@ fn the_overlays_own_key_is_never_without_one() {
 }
 
 #[test]
-fn clashes_name_both_holders_and_never_another_trainers() {
+fn clashes_name_both_holders_and_only_include_other_trainers_while_live_together() {
     let dir = dir("clashes");
     let mut store = Store::load(&Paths::new(dir.clone()));
     let (g, h) = (Ref::parse("s:g").unwrap(), Ref::parse("s:h").unwrap());
@@ -136,12 +136,20 @@ fn clashes_name_both_holders_and_never_another_trainers() {
     let added = store.add_value(&g, "a", 3., None);
     store.choose(&added, Choice::Bound(f1));
     let values: Vec<_> = cheats.iter().map(|cheat| store.value_keys(&g, &cheat.id)).collect();
-    let clashes = store.clashes([(&g, &cheats[..], &slots[..], &values[..]), (&h, &other[..], &other_slots[..], &[Vec::new()][..])]);
+    let together = |live| {
+        store.clashes([(&g, &cheats[..], &slots[..], &values[..], true), (&h, &other[..], &other_slots[..], &[Vec::new()][..], live)])
+    };
+    let clashes = together(false);
     assert_eq!(clashes.of(&slot(&g, "a", 0)), [added.clone(), slot(&g, "b", 0)]);
     assert_eq!(clashes.of(&added), [slot(&g, "a", 0), slot(&g, "b", 0)], "a value key clashes as a slot does");
     assert_eq!(clashes.of(&slot(&g, "b", 1)), [Target::Global(Global::Minimap)], "Ctrl+Shift+M is the minimap's");
     assert_eq!(clashes.of(&Target::Global(Global::Minimap)), [slot(&g, "b", 1)]);
-    assert!(clashes.of(&slot(&h, "c", 0)).is_empty(), "two trainers never run together");
+    let sibling = slot(&h, "c", 0);
+    assert!(clashes.of(&sibling).is_empty());
+    let clashes = together(true);
+    assert_eq!(clashes.of(&sibling), [slot(&g, "a", 0), added.clone(), slot(&g, "b", 0)]);
+    assert!(clashes.of(&added).contains(&sibling));
+    assert!(clashes.of(&slot(&g, "a", 0)).contains(&sibling));
 
     store.choose(&Target::Global(Global::ZoomIn), Choice::Bound(ctrl_shift_m));
     let clashes = store.clashes([]);

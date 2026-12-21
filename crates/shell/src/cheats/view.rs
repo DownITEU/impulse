@@ -1,6 +1,6 @@
-//! Layout is a trainer preference. A filter belongs only to the open list.
+//! Layout and the Pinned tab are trainer preferences, Active is the run's. Typed text belongs only to the open list.
 
-use client::profile::ModLayout;
+use client::profile::{ModLayout, TrainerProfile};
 use gpui_kit::{App, Context, Div, IntoElement, SharedString, component::h_flex, div, prelude::*, px};
 use i18n::Arg;
 use tweak_ui::{
@@ -15,9 +15,8 @@ use crate::ui::{
     text::{t, tf},
 };
 
-#[derive(Default, Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum Scope {
-    #[default]
     All,
     Pinned,
     Active,
@@ -87,6 +86,34 @@ impl View {
 }
 
 impl CheatList {
+    /// Show them looks past the tab, which is back after it.
+    pub(super) fn scope(&self, profile: &TrainerProfile) -> Scope {
+        if self.only_refused {
+            Scope::All
+        } else if self.printed.as_ref().is_some_and(|printed| self.active_in.contains(&printed.run)) {
+            Scope::Active
+        } else if profile.pinned_only {
+            Scope::Pinned
+        } else {
+            Scope::All
+        }
+    }
+
+    pub(super) fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        let Some(game) = self.selected(cx) else { return };
+        if scope != Scope::Active {
+            self.trainers.update(cx, |trainers, cx| trainers.set_pinned_only(&game, scope == Scope::Pinned, cx));
+        }
+        let run = self.attempt(cx);
+        if scope == Scope::Active {
+            self.active_in.insert(run);
+        } else {
+            self.active_in.remove(&run);
+        }
+        (self.only_refused, self.shown) = (false, None);
+        cx.notify();
+    }
+
     pub(super) fn scopes(&self, shown: &Shown, cx: &Context<Self>) -> impl IntoElement + use<> {
         let counted = |label, n: usize| tf(cx, key::CHEATS_MATCH, &[("name", Arg::Str(&t(cx, label))), ("count", Arg::Num(n as f64))]);
         let choices = [
@@ -94,17 +121,15 @@ impl CheatList {
             (Scope::Pinned, counted(key::CHEATS_PINNED, shown.listing.pinned), Icon::Pin),
             (Scope::Active, counted(key::RUN_ACTIVE, if shown.running { shown.listing.active } else { 0 }), Icon::Zap),
         ];
-        let list = cx.weak_entity();
+        let owner = self.owner(cx);
         let scopes = choices.each_ref().map(|choice| choice.0);
         let icons = choices.each_ref().map(|choice| choice.2.path());
-        let selected = scopes.iter().position(|scope| *scope == self.scope).unwrap();
+        let selected = scopes.iter().position(|scope| *scope == shown.scope).unwrap();
         let captions = choices.map(|(_, caption, _)| caption);
         segmented("mod-filter", t(cx, key::CHEATS_FILTER), captions, selected, move |at, _, cx| {
-            _ = list.update(cx, |list, cx| {
-                list.scope = scopes[at];
-                list.shown = None;
+            owner.update(cx, |list, cx| {
+                list.set_scope(scopes[at], cx);
                 list.selection = None;
-                cx.notify();
             });
         })
         .size(Size::Sm)
@@ -119,7 +144,7 @@ impl CheatList {
         let label = t(cx, key::OVERLAY_MODS_NUMBERS);
         let numbers = icon_button("row-numbers", label.clone(), icon(Icon::Numbers.path(), 15., ink), 26., cx)
             .when(numbers, |b| b.bg(tk.color.accent.soft))
-            .on_press(cx.listener(move |list, _, _, cx| {
+            .on_press(self.action(cx, move |list, _, _, cx| {
                 if let Some(game) = list.selected(cx) {
                     list.trainers.update(cx, |trainers, cx| trainers.set_numbers(&game, !numbers, cx));
                 }
@@ -128,7 +153,7 @@ impl CheatList {
         let fold = |folded, label, glyph: Icon| {
             let said = t(cx, label);
             icon_button(glyph.path(), said.clone(), icon(glyph.path(), 14., tk.color.text_3), 26., cx)
-                .on_press(cx.listener(move |list, _, window, cx| {
+                .on_press(self.action(cx, move |list, _, window, cx| {
                     let Some(game) = list.selected(cx) else { return };
                     list.clear_filters(window, cx);
                     list.trainers.update(cx, |trainers, cx| trainers.fold_all(&game, folded, cx));

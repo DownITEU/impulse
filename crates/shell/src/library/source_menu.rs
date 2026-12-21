@@ -40,14 +40,17 @@ impl SourceMenu {
 }
 
 pub fn source_options(library: &Library, game: &Game, held: bool) -> SourceMenu {
-    let (entries, current, engine) = if held {
-        (GAME_SETTINGS.into(), usize::MAX, usize::MAX)
-    } else {
-        let import =
-            game.engine.as_ref().and_then(|engine| library.import_kind(engine)).map(|(source, kind)| (source.clone(), kind.name.clone()));
-        entries(game, import.as_ref())
-    };
-    SourceMenu { rows: entries, current, engine }
+    if held && library.held(&game.id) {
+        return SourceMenu { rows: GAME_SETTINGS.into(), current: usize::MAX, engine: usize::MAX };
+    }
+    let import =
+        game.engine.as_ref().and_then(|engine| library.import_kind(engine)).map(|(source, kind)| (source.clone(), kind.name.clone()));
+    let (mut rows, current, engine) = entries(game, import.as_ref());
+    if held {
+        rows.drain(..engine - GAME_SETTINGS.len());
+        return SourceMenu { rows, current: usize::MAX, engine: GAME_SETTINGS.len() };
+    }
+    SourceMenu { rows, current, engine }
 }
 
 fn option(label: &Label, cx: &App) -> (SharedString, &'static str) {

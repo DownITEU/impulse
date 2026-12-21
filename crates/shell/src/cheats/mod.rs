@@ -1,6 +1,7 @@
 //! The open game's cheat list: its rows, controls, collections and saved bar. The page and the HUD draw the same
 //! list; the collection editor it opens is a dialog of the window's host.
 
+mod actions;
 mod collections;
 mod controls;
 mod heads;
@@ -9,6 +10,7 @@ mod list;
 mod list_menu;
 mod navigation;
 mod notes;
+mod owner;
 mod printed;
 mod row;
 mod shown;
@@ -42,6 +44,7 @@ enum Menu {
     Collection(usize),
     List,
     Keys(usize, Option<Entity<keys::Adding>>),
+    Actions(usize),
 }
 
 /// The collection editor closed: whoever drew it takes the focus back.
@@ -65,7 +68,7 @@ pub struct CheatList {
     editor: Option<Entity<CollectionEditor>>,
     // In the HUD's MODS dock, which frames the list, with what its rows show; on the page, `None`.
     docked: Option<ModsChoices>,
-    scope: view::Scope,
+    active_in: std::collections::HashSet<Option<crate::run::RunId>>,
     narrow_depth: Option<usize>,
     reveal: Option<usize>,
     selection: Option<(usize, gpui_kit::SharedString)>,
@@ -100,7 +103,7 @@ impl CheatList {
             let runs = runs.read(cx);
             if list.only_refused {
                 list.shown = None;
-                list.only_refused = runs.live().and_then(|game| runs.refusals(game)).is_some();
+                list.only_refused = runs.live_game().and_then(|game| runs.refusals(game, cx)).is_some();
             }
             list.follow_readout(cx);
             cx.notify();
@@ -120,22 +123,36 @@ impl CheatList {
         cx.subscribe_in(&trainers, window, Self::trainer_changed).detach();
         // Categories are worded in the user's language.
         cx.observe_global::<Texts>(|list, cx| {
+            let of = |list: &Self| list.printed.as_ref().map(|printed| (printed.sheet, printed.run));
+            let (was, edition) = (of(list), list.edition);
             let picks = list.printed.as_mut().map(|printed| std::mem::take(&mut printed.picks));
             list.print(cx);
+            // The same rows in other words: an open menu or dialog still acts on them.
+            if of(list) == was {
+                list.edition = edition;
+            }
             if let (Some(printed), Some(picks)) = (&mut list.printed, picks) {
                 printed.picks = picks;
             }
         })
         .detach();
         cx.subscribe_in(&runs, window, |list, _, event: &RunEvent, window, cx| {
-            if event.changes_state()
-                && let Some(printed) = &mut list.printed
-            {
-                printed.picks.clear();
+            if event.changes_state() {
+                let runs = list.runs.read(cx);
+                list.active_in.retain(|run| run.is_none_or(|id| runs.live_slots().any(|slot| slot.id == id)));
+                if let Some(printed) = &mut list.printed {
+                    let run = runs.live_id(&printed.game, cx);
+                    if printed.run != run {
+                        printed.attempt(run);
+                        list.edition += 1;
+                        list.drop_state(window, cx);
+                    }
+                }
             }
             match event {
-                RunEvent::Pressed(index) if list.is_running(cx) => list.flash(*index, cx),
-                RunEvent::Written(index, text) => list.written(*index, text, window, cx),
+                RunEvent::Pressed(id, index) if list.attempt(cx) == Some(*id) => list.flash(*index, cx),
+                RunEvent::Written(id, index, text) if list.attempt(cx) == Some(*id) => list.written(*index, text, window, cx),
+                RunEvent::Refusals { run, .. } if list.attempt(cx) == Some(*run) => list.shown = None,
                 _ => {}
             }
         })
@@ -158,7 +175,7 @@ impl CheatList {
             flashed: None,
             editor: None,
             docked: None,
-            scope: view::Scope::All,
+            active_in: Default::default(),
             narrow_depth: None,
             reveal: None,
             selection: None,
@@ -222,9 +239,12 @@ impl CheatList {
         }
     }
 
-    /// Closes what belongs to the window it was drawn in.
+    /// Closes what belongs to the window it was drawn in; what the list shows stays.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.drop_state(window, cx);
+        (self.menu, self.flashed) = (None, None);
+        if let Some(editor) = self.editor.take() {
+            editor.update(cx, |editor, cx| editor.close(window, cx));
+        }
         cx.notify();
     }
 
@@ -234,7 +254,7 @@ impl CheatList {
 
     fn follow_readout(&mut self, cx: &mut Context<Self>) {
         let game = self.library.read(cx).open_id();
-        let readout = game.and_then(|game| self.runs.read(cx).readout(game)).cloned();
+        let readout = game.and_then(|game| self.runs.read(cx).readout(game, cx)).cloned();
         if self.reading.as_ref().map(|(held, ..)| held) == readout.as_ref() {
             return;
         }
@@ -250,7 +270,7 @@ impl CheatList {
     }
 
     fn is_running(&self, cx: &App) -> bool {
-        self.library.read(cx).open_id().is_some_and(|game| self.runs.read(cx).is_live(game))
+        self.attempt(cx).is_some()
     }
 
     /// The open game's cheat list as printed, made anew when another game opens or another copy shows.
@@ -261,7 +281,10 @@ impl CheatList {
         self.edition += 1;
         self.printed = self.selected(cx).and_then(|game| {
             let sheet = self.trainers.read(cx).sheet(&game)?;
-            Some(Printed::new(game, sheet, cx))
+            let run = self.runs.read(cx).live_id(&game, cx);
+            let mut printed = Printed::new(game, sheet, cx);
+            printed.attempt(run);
+            Some(printed)
         });
         cx.notify();
     }
@@ -276,17 +299,21 @@ impl CheatList {
             }
             TrainerEvent::Rebound(game) => {
                 if let Some(printed) = self.printed.as_mut().filter(|printed| printed.game == *game)
-                    && let Some(sheet) = trainers.read(cx).sheet(game)
+                    && let Some(sheet) = trainers.read(cx).sheet(game).filter(|s| s.id == printed.sheet)
                 {
                     printed.recap(sheet, cx);
                 }
             }
-            TrainerEvent::Set { game, index, value } => {
-                if let Some(printed) = self.printed.as_mut().filter(|printed| printed.game == *game) {
+            TrainerEvent::Set { sheet, index, value, .. } => {
+                if let Some(printed) = self.printed.as_mut().filter(|printed| printed.sheet == *sheet) {
                     printed.put(*index, *value, window, cx);
                 }
             }
-            TrainerEvent::Sent { game, index, value } => self.sent(game, *index, *value, window, cx),
+            TrainerEvent::Sent { game, sheet, index, value } => {
+                if self.printed.as_ref().is_some_and(|printed| printed.sheet == *sheet) {
+                    self.sent(game, *index, *value, window, cx);
+                }
+            }
             TrainerEvent::HotkeysSwitched(_) => {}
             TrainerEvent::Changed(game) => {
                 // A device may have deleted a collection: an open menu's index would mean another.
@@ -298,7 +325,7 @@ impl CheatList {
                     && let Some(printed) = self.printed.as_mut().filter(|printed| printed.game == *game)
                 {
                     trainers.update(cx, |trainers, cx| {
-                        if let Some(sheet) = trainers.sheet(game) {
+                        if let Some(sheet) = trainers.sheet(game).filter(|s| s.id == printed.sheet) {
                             printed.refill(&sheet.values, window, cx);
                         }
                     });
@@ -310,15 +337,12 @@ impl CheatList {
     /// The open menu, flash and editor are keyed by index, which means another cheat in another trainer; opened lines by
     /// the trainer's ids.
     fn drop_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.menu, self.flashed) = (None, None);
-        self.scope = view::Scope::All;
+        self.close(window, cx);
         self.only_refused = false;
+        self.active_in.remove(&None);
         self.reveal = None;
         self.selection = None;
         self.shown = None;
-        if let Some(editor) = self.editor.take() {
-            editor.update(cx, |editor, cx| editor.close(window, cx));
-        }
     }
 
     fn flash(&mut self, index: usize, cx: &mut Context<Self>) {

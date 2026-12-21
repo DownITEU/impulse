@@ -14,7 +14,7 @@ use model::{Cheat, Kind};
 use super::{Remote, State, views::listed_open};
 use crate::{
     cheats::DEFAULT_ICON,
-    run::State as Play,
+    run::RunId,
     ui::{
         key::{self, REMOTE_NOTE_CHANGED as CHANGED},
         text::t,
@@ -52,45 +52,57 @@ impl Remote {
                 let game = self.game(game, cx)?;
                 self.trainers.update(cx, |trainers, cx| trainers.toggle_favorite(&game, cx));
             }
-            Command::Start { game } => {
-                let game = self.game(game, cx)?;
-                if !self.library.read(cx).game(&game).is_some_and(|listed| self.runs.read(cx).can_start(listed, cx)) {
+            Command::Engine { sheet, engine } => {
+                let game = self.selected(sheet, cx)?;
+                let library = self.library.read(cx);
+                let id = self.handles.engines.get(engine as usize).ok_or(CHANGED)?;
+                let (tabs, _) = library.engines(cx).choices(library.game(&game).ok_or(CHANGED)?).ok_or(CHANGED)?;
+                if !tabs.iter().any(|tab| tab.id == *id) {
+                    return Err(CHANGED);
+                }
+                self.library.update(cx, |library, cx| library.activate(&game, id, cx));
+            }
+            Command::Start { sheet, acknowledged } => {
+                let (game, _) = self.sheet(sheet, cx)?;
+                let runs = self.runs.read(cx);
+                if runs.needs_warning() != acknowledged
+                    || !self.library.read(cx).game(&game).is_some_and(|listed| runs.can_start(listed, cx))
+                {
                     return Err(key::REMOTE_NOTE_BUSY);
                 }
-                // The window follows the panel.
-                if self.library.read(cx).open_id() != Some(&game) {
-                    self.library.update(cx, |library, cx| library.open(game.clone(), cx));
-                }
-                self.runs.update(cx, |runs, cx| runs.start(game, cx));
+                self.runs.update(cx, |runs, cx| {
+                    if acknowledged {
+                        runs.acknowledge();
+                    }
+                    runs.start(game, cx);
+                });
             }
-            Command::Stop { game } => {
-                let game = self.game(game, cx)?;
-                if !matches!(self.runs.read(cx).state(&game), Play::Starting(_) | Play::Live) {
-                    return Err(key::REMOTE_NOTE_NOT_LIVE);
-                }
-                self.runs.update(cx, |runs, cx| runs.stop(cx));
+            Command::Stop { run } => {
+                let State::On(on) = &self.state else { return Err(CHANGED) };
+                let id = on.shown.stopping(run, self, cx).ok_or(CHANGED)?;
+                self.runs.update(cx, |runs, cx| runs.stop(id, cx));
             }
             Command::Set { sheet, cheat, value } => {
                 let (game, index, cheat) = self.cheat(sheet, cheat, cx)?;
                 let value = settle(cheat, value).ok_or(CHANGED)?;
-                self.live(&game, cx)?;
-                self.runs.update(cx, |runs, cx| runs.set(index, value, cx));
+                let id = self.live(&game, cx)?;
+                self.runs.update(cx, |runs, cx| runs.set(id, index, value, cx));
             }
             Command::Press { sheet, cheat } => {
                 let (game, index, cheat) = self.cheat(sheet, cheat, cx)?;
                 if cheat.kind != Kind::Button {
                     return Err(CHANGED);
                 }
-                self.live(&game, cx)?;
-                self.runs.update(cx, |runs, cx| runs.press(index, cx));
+                let id = self.live(&game, cx)?;
+                self.runs.update(cx, |runs, cx| runs.press(id, index, cx));
             }
             Command::Write { sheet, cheat, text } => {
                 let (game, index, cheat) = self.cheat(sheet, cheat, cx)?;
                 if cheat.kind != Kind::Text {
                     return Err(CHANGED);
                 }
-                self.live(&game, cx)?;
-                self.runs.update(cx, |runs, cx| runs.write_text(index, text.into(), cx));
+                let id = self.live(&game, cx)?;
+                self.runs.update(cx, |runs, cx| runs.write_text(id, index, text.into(), cx));
             }
             Command::Pin { sheet, cheat } => {
                 let (game, sheet) = self.sheet(sheet, cx)?;
@@ -133,12 +145,18 @@ impl Remote {
         game.cloned().ok_or(CHANGED)
     }
 
-    /// The open game and its sheet, when `sheet` is the trainer view the panel was last sent.
-    fn sheet<'a>(&self, sheet: u32, cx: &'a App) -> Result<(GameId, &'a Sheet), Key> {
+    fn selected(&self, sheet: u32, cx: &App) -> Result<GameId, Key> {
         let State::On(on) = &self.state else { return Err(CHANGED) };
-        let game = listed_open(self.library.read(cx)).map(|game| &game.id).filter(|_| on.shown.sheet == sheet).ok_or(CHANGED)?;
-        let sheet = self.trainers.read(cx).sheet(game).ok_or(CHANGED)?;
-        Ok((game.clone(), sheet))
+        if !on.shown.matches(sheet, self, cx) {
+            return Err(CHANGED);
+        }
+        listed_open(self.library.read(cx)).map(|game| game.id.clone()).ok_or(CHANGED)
+    }
+
+    fn sheet<'a>(&self, sheet: u32, cx: &'a App) -> Result<(GameId, &'a Sheet), Key> {
+        let game = self.selected(sheet, cx)?;
+        let sheet = self.trainers.read(cx).sheet(&game).ok_or(CHANGED)?;
+        Ok((game, sheet))
     }
 
     pub(super) fn cheat<'a>(&self, sheet: u32, cheat: u32, cx: &'a App) -> Result<(GameId, usize, &'a Cheat), Key> {
@@ -150,11 +168,15 @@ impl Remote {
     /// The open game, when it still has the collection.
     fn collection(&self, sheet: u32, collection: u32, cx: &App) -> Result<GameId, Key> {
         let (game, _) = self.sheet(sheet, cx)?;
+        // Deleting a collection shifts indices before the next view gets published.
+        if matches!(&self.state, State::On(on) if on.dirty.has(super::views::Dirty::TRAINER)) {
+            return Err(CHANGED);
+        }
         let kept = self.trainers.read(cx).trainer_profile(&game).collections.len();
         ((collection as usize) < kept).then_some(game).ok_or(CHANGED)
     }
 
-    fn live(&self, game: &GameId, cx: &App) -> Result<(), Key> {
-        self.runs.read(cx).is_live(game).then_some(()).ok_or(key::REMOTE_NOTE_NOT_LIVE)
+    fn live(&self, game: &GameId, cx: &App) -> Result<RunId, Key> {
+        self.runs.read(cx).live_id(game, cx).ok_or(key::REMOTE_NOTE_NOT_LIVE)
     }
 }

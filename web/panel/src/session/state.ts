@@ -32,6 +32,7 @@ export type State = {
     locale: Of<'locale'> | null;
     games: Game[];
     trainer: Trainer | null;
+    engines: Of<'engines'> | null;
     values: Values | null;
     run: Run | null;
     /** The game with a map and its maps, as the desktop's tabs. */
@@ -49,6 +50,7 @@ export const initial: State = {
     locale: null,
     games: [],
     trainer: null,
+    engines: null,
     values: null,
     run: null,
     maps: null,
@@ -68,6 +70,8 @@ export function reduce(
             return { locale: view };
         case 'library':
             return { games: view.games };
+        case 'engines':
+            return { engines: view };
         case 'trainer':
             return { trainer: view };
         case 'values':
@@ -86,13 +90,18 @@ export function valuesOf(state: State): Values | null {
     return state.values?.sheet === state.trainer?.sheet ? state.values : null;
 }
 
-/** The shown trainer's game is live and the socket is open: its controls act. */
+export function runOf({ run, trainer }: State): Run | null {
+    return run && run.sheet === trainer?.sheet && run.game === trainer.game ? run : null;
+}
+
+/** Kept while a new sheet's views come one by one: tabs drawn anew lose the focus. A tap names the sheet they came with. */
+export function enginesOf({ engines, trainer }: State) {
+    return engines && engines.game === trainer?.game ? engines : null;
+}
+
 export function isLive(state: State): boolean {
-    return (
-        state.link === 'open' &&
-        state.run?.state === 'live' &&
-        state.run.game === state.trainer?.game
-    );
+    const run = runOf(state);
+    return isOnline(state) && run?.state === 'live' && run.run !== null;
 }
 
 /** This socket's app said hello in our protocol: commands may go. */

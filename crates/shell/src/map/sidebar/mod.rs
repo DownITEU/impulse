@@ -78,8 +78,7 @@ pub struct Sidebar {
     flat: bool,
     manage: bool,
     shown: usize,
-    // The list is ordered by distance from the player, and ordered again as the player moves.
-    nearest: bool,
+    // The player moved: a list by distance is ordered again.
     resort: bool,
     images: Images,
     // Images to drop from the atlas when the sidebar is next drawn.
@@ -129,7 +128,7 @@ impl Sidebar {
             BoardEvent::Moved { fix } => {
                 let board = sidebar.board.read(cx);
                 if sidebar.listing(board) {
-                    sidebar.resort |= *fix && sidebar.nearest;
+                    sidebar.resort |= *fix && super::MapScreen::get(cx).nearest;
                     cx.notify();
                 }
             }
@@ -168,7 +167,6 @@ impl Sidebar {
             flat: false,
             manage: false,
             shown: list::SHOWN,
-            nearest: false,
             resort: false,
             images: Images::default(),
             stale: Vec::new(),

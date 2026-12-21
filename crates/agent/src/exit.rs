@@ -13,8 +13,10 @@ use anyhow::{Result, ensure};
 use blocking::unblock;
 use model::{FailureKind, Process};
 use windows_sys::Win32::{
-    Foundation::{HANDLE, INVALID_HANDLE_VALUE},
-    System::Threading::{INFINITE, PROCESS_SYNCHRONIZE, RegisterWaitForSingleObject, UnregisterWaitEx, WT_EXECUTEONLYONCE},
+    Foundation::{HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0},
+    System::Threading::{
+        INFINITE, PROCESS_SYNCHRONIZE, RegisterWaitForSingleObject, UnregisterWaitEx, WT_EXECUTEONLYONCE, WaitForSingleObject,
+    },
 };
 
 use crate::{handle::Handle, process};
@@ -23,7 +25,7 @@ use crate::{handle::Handle, process};
 pub struct Exit {
     targets: Vec<Process>,
     shared: Arc<Mutex<Shared>>,
-    _waits: Vec<Wait>,
+    waits: Vec<Wait>,
 }
 
 #[derive(Default)]
@@ -35,7 +37,7 @@ struct Shared {
 /// One registered wait; unregistered before its process handle and callback context go.
 struct Wait {
     wait: HANDLE,
-    _process: Handle,
+    process: Handle,
     // Heap-pinned in a `Box`: moving `Wait` keeps `*mut Slot` valid until `Drop` finishes unregistering.
     _slot: Box<Slot>,
 }
@@ -75,9 +77,9 @@ pub fn exit(targets: &[Process]) -> Result<Exit> {
             )
         };
         ensure!(registered != 0, "cannot watch process {}: {}", target.pid, io::Error::last_os_error());
-        waits.push(Wait { wait, _process: process, _slot: slot });
+        waits.push(Wait { wait, process, _slot: slot });
     }
-    Ok(Exit { targets: targets.to_vec(), shared, _waits: waits })
+    Ok(Exit { targets: targets.to_vec(), shared, waits })
 }
 
 unsafe extern "system" fn exited(context: *mut c_void, _timed_out: bool) {
@@ -99,12 +101,29 @@ impl Future for Exit {
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Process> {
         let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
-        match shared.exited {
+        // The process may be gone before the pool has dispatched its callback.
+        let gone = shared.exited.or_else(|| {
+            self.waits.iter().position(|wait| {
+                // SAFETY: the owned process handle has SYNCHRONIZE. A zero timeout never blocks.
+                (unsafe { WaitForSingleObject(wait.process.0, 0) }) == WAIT_OBJECT_0
+            })
+        });
+        match gone {
             Some(index) => Poll::Ready(self.targets[index].clone()),
             None => {
                 shared.waker = Some(cx.waker().clone());
                 Poll::Pending
             }
+        }
+    }
+}
+
+impl Drop for Exit {
+    fn drop(&mut self) {
+        // Unregistering may wait for a callback. Keep its slot and process handle alive off the UI thread.
+        if !self.waits.is_empty() {
+            let waits = std::mem::take(&mut self.waits);
+            unblock(move || drop(waits)).detach();
         }
     }
 }
@@ -133,8 +152,12 @@ mod tests {
         let mut both = exit(&[me.clone(), target.clone()]).unwrap();
         assert_eq!((&mut both).now_or_never(), None, "both run");
         drop(exit(std::slice::from_ref(&me)).unwrap());
+        let mut delayed = exit(std::slice::from_ref(&target)).unwrap();
+        // The callback still writes to its original slot, so only the process handle can answer.
+        delayed.shared = Arc::default();
         ping.kill().unwrap();
         ping.wait().unwrap();
+        assert_eq!(delayed.now_or_never(), Some(target.clone()));
         assert_eq!(block_on(both), target);
         let reused = Process { created: me.created + 1, ..me };
         assert_eq!(block_on(exit(std::slice::from_ref(&reused)).unwrap()), reused, "its pid is another's now");

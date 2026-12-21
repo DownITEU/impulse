@@ -15,11 +15,14 @@ impl Board {
             (None, None) => true,
             _ => false,
         };
-        if !same {
-            self.run_id = Arc::new(*self.run_id + 1);
-            (self.player, self.bearing, self.here, self.fixed) = (None, None, false, false);
-            cx.emit(MapChange::Player);
+        // An event of no concern asks again for the session followed: no new lease, no pending move dropped.
+        if same {
+            return;
         }
+        // Moves made for the session before are dropped (`teleport`'s `valid`).
+        self.run_id = Arc::new(*self.run_id + 1);
+        (self.player, self.bearing, self.here, self.fixed) = (None, None, false, false);
+        cx.emit(MapChange::Player);
         self.run = run;
         self.abilities_changed(before, cx);
         self.watch(cx);

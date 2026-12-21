@@ -13,7 +13,6 @@ use crate::{
     library::Library,
     log_view::LogView,
     run::Runs,
-    trainer::Trainers,
     ui::{
         anchor,
         assets::Icon,
@@ -28,7 +27,6 @@ pub fn status_bar(
     updates: &Entity<Updates>,
     runs: &Runs,
     library: &Library,
-    trainers: &Trainers,
     hotkeys: &Hotkeys,
     cx: &App,
 ) -> impl IntoElement {
@@ -42,7 +40,7 @@ pub fn status_bar(
             .child(div().size(px(7.)).flex_none().bg(mark))
             .child(text(Text::Meta, count.to_string(), cx).text_color(ink))
     };
-    let running = runs.live().and_then(|live| library.game(live));
+    let running = runs.live_game().and_then(|live| library.game(live));
     let log_label = t(cx, key::PAGE_LOG);
     let log_hover = tk.color.text_1;
     let log_button = status_button("log", log_label.clone(), cx)
@@ -64,7 +62,8 @@ pub fn status_bar(
         .child(anchor(anchor::LINKS, links(cx)))
         .map(|bar| match running {
             Some(game) => {
-                let (active, total) = trainers.sheet(&game.id).map_or((0, 0), |sheet| (sheet.active(), sheet.cheats().len()));
+                let sheets = runs.live_sheets(cx).map(|(_, sheet)| sheet);
+                let (active, total) = sheets.fold((0, 0), |(active, total), sheet| (active + sheet.active(), total + sheet.cheats().len()));
                 bar.child(
                     h_flex()
                         .gap(tk.u(2.))

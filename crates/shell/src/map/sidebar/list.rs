@@ -29,6 +29,7 @@ use crate::{
         packs::pack_badge,
         plain,
         reading::Reading,
+        screen::MapScreen,
     },
     ui::{
         key,
@@ -152,13 +153,14 @@ impl Sidebar {
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let tk = tokens(cx);
+        let nearest = MapScreen::get(cx).nearest;
         let listed = self.listed.get_or_insert_with(|| {
             self.shown = SHOWN;
-            self.resort = self.nearest;
+            self.resort = nearest;
             Listed::new(results, board)
         });
         if mem::take(&mut self.resort) {
-            listed.order(board, self.nearest);
+            listed.order(board, nearest);
         }
         let places = listed.places.clone();
         let (count, drawn) = (places.len(), self.shown.min(places.len()));
@@ -206,12 +208,12 @@ impl Sidebar {
     fn sorting(&self, places: &Rc<[Place]>, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let (name, options) = (t(cx, key::MAP_SORT), [t(cx, key::MAP_SORT_DEFAULT), t(cx, key::MAP_SORT_NEAREST)]);
-        let sort = segmented("map-sort", name.clone(), options, usize::from(self.nearest), {
+        let sort = segmented("map-sort", name.clone(), options, usize::from(MapScreen::get(cx).nearest), {
             let sidebar = cx.weak_entity();
             move |at, _, cx| {
                 sidebar
                     .update(cx, |sidebar, cx| {
-                        sidebar.nearest = at == 1;
+                        MapScreen::edit(|screen| screen.nearest = at == 1, cx);
                         sidebar.resort = true;
                         sidebar.shown = SHOWN;
                         cx.notify();

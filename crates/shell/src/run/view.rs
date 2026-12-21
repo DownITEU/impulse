@@ -30,10 +30,10 @@ use crate::{
     },
 };
 
-fn label(stage: Stage, runs: &Runs, cx: &App) -> SharedString {
+fn label(stage: Stage, game: &GameId, runs: &Runs, cx: &App) -> SharedString {
     let key = match stage {
         Stage::Preparing => key::RUN_PREPARING,
-        Stage::WaitingForApp => return tf(cx, key::RUN_RIVAL_WAIT, &[("app", Arg::Str(&rival_name(runs, cx)))]),
+        Stage::WaitingForApp => return tf(cx, key::RUN_RIVAL_WAIT, &[("app", Arg::Str(&rival_name(game, runs, cx)))]),
         Stage::Launching => key::RUN_LAUNCHING,
         Stage::WaitingForGame => key::RUN_WAITING,
         Stage::Attaching => key::RUN_ATTACHING,
@@ -43,15 +43,15 @@ fn label(stage: Stage, runs: &Runs, cx: &App) -> SharedString {
 
 /// What a run of `game` is busy with while it starts or stops, when its cheats wait.
 pub fn busy(runs: &Runs, game: &GameId, cx: &App) -> Option<SharedString> {
-    match runs.state(game) {
-        State::Starting(stage) => Some(label(stage, runs, cx)),
+    match runs.state(game, cx) {
+        State::Starting(stage) => Some(label(stage, game, runs, cx)),
         State::Stopping => Some(t(cx, key::RUN_STOPPING)),
         _ => None,
     }
 }
 
-fn rival_name(runs: &Runs, cx: &App) -> SharedString {
-    runs.rival().map(|rival| texts::text(cx, &rival.name)).unwrap_or_default()
+fn rival_name(game: &GameId, runs: &Runs, cx: &App) -> SharedString {
+    runs.selected_id(game, cx).and_then(|id| runs.rival(id)).map(|rival| texts::text(cx, &rival.name)).unwrap_or_default()
 }
 
 /// LAUNCH + ATTACH (through `Ask`), the run's stage, or STOP; `covered`: it lies over art, so STOP
@@ -59,58 +59,89 @@ fn rival_name(runs: &Runs, cx: &App) -> SharedString {
 pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: bool, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
     let run = runs.read(cx);
-    let state = run.state(&game.id);
+    let state = run.state(&game.id, cx);
     let starting = match state {
         State::Starting(stage) => Some(stage),
         _ => None,
     };
-    let stoppable = starting.is_some() || matches!(state, State::Live);
     let stopping = matches!(state, State::Stopping);
+    let stoppable = run.selected_id(&game.id, cx).filter(|_| !stopping);
     let blocked = run.blocked(game, cx);
-    // A trainer the user starts: Attach, off while the game is seen not to run, Start game beside it until it is seen.
-    let (user, absent) = (run.user_starts(&game.id, cx), blocked == Some(Blocked::NotRunning));
-    let launchable = blocked.is_none() || absent;
-    let offer_start = user && launchable && !matches!(run.seen(&game.id), Some(Some(_)));
+    let joining = run.live_game() == Some(&game.id);
+    let user = joining || run.user_starts(&game.id, cx);
+    let launchable = matches!(blocked, None | Some(Blocked::NotRunning | Blocked::Incompatible | Blocked::MustStartFirst));
+    let offer_start = user && !joining && launchable && !matches!(run.seen(&game.id), Some(Some(_)));
     let stopping_text = t(cx, key::RUN_STOPPING);
     let stop_text = t(cx, key::RUN_STOP);
     let launch_text = t(cx, if user { key::RUN_ATTACH } else { key::RUN_LAUNCH });
     let enter_text = t(cx, key::RUN_ENTER);
-    let close = (starting == Some(Stage::WaitingForApp)).then(|| tf(cx, key::RUN_RIVAL_CLOSE, &[("app", Arg::Str(&rival_name(run, cx)))]));
+    let close = stoppable.filter(|_| starting == Some(Stage::WaitingForApp));
+    let selected = |runs: &Runs, cx: &App| runs.library.read(cx).open_id().and_then(|game| runs.selected_id(game, cx));
     let (stop, start, id, support) = (runs.clone(), ask.clone(), game.id.clone(), game.support);
     let (rival, starts_game, game_id) = (runs.clone(), runs.clone(), game.id.clone());
+    let target = run.trainers.read(cx).sheet(&id).map(|sheet| sheet.id);
+    let (owner, since, starts) = (runs.clone(), run.since(), run.starts);
     h_flex()
         .gap(tk.u(2.))
-        .when_some(starting, |bar, stage| bar.child(text(Text::Label, label(stage, run, cx), cx).text_color(tk.color.accent.ink)))
-        .when_some(close, |bar, caption| {
+        .when_some(starting, |bar, stage| bar.child(text(Text::Label, label(stage, &game.id, run, cx), cx).text_color(tk.color.accent.ink)))
+        .when_some(close, |bar, attempt| {
+            let caption = tf(cx, key::RUN_RIVAL_CLOSE, &[("app", Arg::Str(&rival_name(&game.id, run, cx)))]);
             bar.child(
                 pressable_on_media(covered, "close-rival", caption.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
-                    .on_press(move |_, _, cx| rival.update(cx, |runs, cx| runs.close_rival(cx)))
+                    .on_press(move |_, _, cx| {
+                        if selected(rival.read(cx), cx) == Some(attempt) {
+                            rival.update(cx, |runs, cx| runs.close_rival(attempt, cx));
+                        }
+                    })
                     .child(caption),
             )
         })
         .when(stopping, |bar| bar.child(text(Text::Label, stopping_text, cx).text_color(tk.color.accent.ink)))
-        .when(stoppable, |bar| {
+        .when_some(stoppable, |bar, attempt| {
+            let caption = if starting.is_some() { t(cx, key::RUN_ASK_CANCEL) } else { stop_text };
             bar.child(
-                pressable_on_media(covered, "stop", stop_text.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
-                    .on_press(move |_, _, cx| stop.update(cx, |runs, cx| runs.stop(cx)))
+                pressable_on_media(covered, "stop", caption.clone(), Variant::Outline, Role::Accent, Size::Lg, cx)
+                    .on_press(move |_, _, cx| {
+                        if selected(stop.read(cx), cx) == Some(attempt) {
+                            stop.update(cx, |runs, cx| runs.stop(attempt, cx));
+                        }
+                    })
                     .child(div().size(px(9.)).flex_none().bg(tk.color.accent.base))
-                    .child(stop_text),
+                    .child(caption),
             )
         })
         .when(offer_start, |bar| {
             let caption = t(cx, key::RUN_START_GAME);
             bar.child(
                 pressable_on_media(covered, "start-game", caption.clone(), Variant::Outline, Role::Neutral, Size::Lg, cx)
-                    .on_press(move |_, _, cx| starts_game.update(cx, |runs, cx| runs.start_game(game_id.clone(), cx)))
+                    .on_press(move |_, _, cx| {
+                        starts_game.update(cx, |runs, cx| {
+                            if runs.library.read(cx).open_id() == Some(&game_id)
+                                && runs.starts == starts
+                                && runs.trainers.read(cx).sheet(&game_id).map(|sheet| sheet.id) == target
+                            {
+                                runs.start_game(game_id.clone(), cx);
+                            }
+                        })
+                    })
                     .child(caption),
             )
         })
         .when(launchable, |bar| {
             let face = pressable("launch", launch_text.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
-                .on_press_unless(absent, move |_, window, cx| start.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx)))
+                .on_press_unless(blocked.is_some(), move |_, window, cx| {
+                    let runs = owner.read(cx);
+                    if runs.library.read(cx).open_id() == Some(&id)
+                        && runs.starts == starts
+                        && runs.since() == since
+                        && runs.trainers.read(cx).sheet(&id).map(|sheet| sheet.id) == target
+                    {
+                        start.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx));
+                    }
+                })
                 .when(!user, |face| face.pl(tk.u(4.)).gap(tk.u(3.)).child(icon(Icon::Play.path(), 13., tk.color.accent.fg)))
                 .child(launch_text);
-            match absent {
+            match blocked.is_some() {
                 true => bar.child(face),
                 false => bar.child(capped(face, "launch-key", enter_text, Variant::Solid, Role::Accent, Size::Lg, cx)),
             }
@@ -121,8 +152,8 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
 /// `strip`: all of it in one line that wraps.
 pub fn session_panel(runs: &Runs, trainers: &Trainers, game: &Game, strip: bool, scope: AnyElement, cx: &App) -> Div {
     let tk = tokens(cx);
-    let running = matches!(runs.state(&game.id), State::Live);
-    let live = runs.clock().filter(|_| running);
+    let running = runs.is_live(&game.id, cx);
+    let live = runs.clock().filter(|_| runs.live_game() == Some(&game.id));
     let last = trainers.game_profile(&game.id).last;
     let title = t(cx, if live.is_none() && last > 0 { key::RUN_LAST_SESSION } else { key::RUN_SESSION });
     let sheet = trainers.sheet(&game.id);
@@ -173,8 +204,15 @@ pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
     let line = |words: SharedString, color| text(Text::Meta, words, cx).text_color(color);
     let dotted =
         |words, color| h_flex().items_center().gap(tk.u(2.)).child(div().size(px(7.)).flex_none().bg(color)).child(line(words, color));
-    match (runs.state(game), runs.seen(game)) {
-        (State::Failed(error), _) if runs.ended_by_itself(game).is_some() => Some(dotted(why(cx, error), tk.color.danger.ink)),
+    if let Some(listed) = runs.library.read(cx).game(game) {
+        match runs.blocked(listed, cx) {
+            Some(Blocked::Incompatible) => return Some(line(t(cx, key::RUN_INCOMPATIBLE), tk.color.warning.ink)),
+            Some(Blocked::MustStartFirst) => return Some(line(t(cx, key::RUN_FIRST_ONLY), tk.color.warning.ink)),
+            _ => {}
+        }
+    }
+    match (runs.state(game, cx), runs.seen(game)) {
+        (State::Failed(error), _) if runs.ended_by_itself(game, cx).is_some() => Some(dotted(why(cx, error), tk.color.danger.ink)),
         (State::Failed(error), _) if error.kind != FailureKind::ExternalLaunch => Some(line(why(cx, error), tk.color.warning.ink)),
         (_, Some(Some(process))) => {
             let exe = process.path.file_name().unwrap_or_default().to_string_lossy();
@@ -188,7 +226,7 @@ pub fn run_note(runs: &Runs, game: &GameId, cx: &App) -> Option<Div> {
 
 /// Over the cheat list, until the next run: a live run that ended by itself, and that its mods may stay on.
 pub fn ended_callout(runs: &Runs, game: &GameId, cx: &App) -> Option<Callout> {
-    let error = runs.ended_by_itself(game)?;
+    let error = runs.ended_by_itself(game, cx)?;
     let title = tf(cx, key::RUN_ENDED, &[("why", Arg::Str(&why(cx, error)))]);
     Some(callout(Role::Danger, title).description(t(cx, key::RUN_UNSTOPPED)).glyph(Icon::Warn.path()))
 }

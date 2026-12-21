@@ -9,7 +9,7 @@ use tweak_ui::widgets::Item;
 
 use crate::{
     library::{Actions, Commands, Favorite, Library, Marks, Played},
-    run::{Ask, Runs, State},
+    run::{Ask, Runs},
     search,
     trainer::Trainers,
     ui::{
@@ -26,8 +26,8 @@ pub(super) fn marks(trainers: Entity<Trainers>, runs: Entity<Runs>) -> impl Fn(&
         let trainers = trainers.read(cx);
         let favorites = trainers.profiles().favorites().map(|(id, record)| (id.clone(), record)).collect();
         let runs = runs.read(cx);
-        let waiting = runs.game().filter(|game| matches!(runs.state(game), State::Starting(_))).cloned();
-        Marks { favorites, played: played(trainers), live: runs.live().cloned(), waiting }
+        let waiting = runs.waiting().cloned();
+        Marks { favorites, played: played(trainers), live: runs.live_game().cloned(), waiting }
     }
 }
 
@@ -117,8 +117,14 @@ fn commands(
         let trained = game.offer().is_some() && game.support != Support::NoTrainer;
         let (support, folder) = (game.support, game.location().map(Rc::<std::path::Path>::from));
         let launch: Run = {
-            let (ask, id) = (ask.clone(), id.clone());
-            Rc::new(move |window, cx| ask.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx)))
+            let (ask, id, library, runs) = (ask.clone(), id.clone(), library.clone(), runs.clone());
+            let stamp = game.stamp.clone();
+            Rc::new(move |window, cx| {
+                let Some(game) = library.read(cx).game(&id) else { return };
+                if game.stamp == stamp && runs.read(cx).barred(game).is_none() {
+                    ask.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx));
+                }
+            })
         };
         let start: Run = {
             let (runs, id) = (runs.clone(), id.clone());

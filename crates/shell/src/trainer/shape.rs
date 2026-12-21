@@ -25,6 +25,12 @@ impl Trainers {
         self.edit_view(game, |profile| profile.numbers = Some(show), cx);
     }
 
+    pub fn set_pinned_only(&mut self, game: &GameId, on: bool, cx: &mut Context<Self>) {
+        if self.trainer_profile(game).pinned_only != on {
+            self.edit_view(game, |profile| profile.pinned_only = on, cx);
+        }
+    }
+
     pub fn fold_all(&mut self, game: &GameId, folded: bool, cx: &mut Context<Self>) {
         if self.edit_sheet(game, |sheet, profile| sheet.fold_all(folded, profile)) {
             cx.notify();

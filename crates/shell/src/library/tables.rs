@@ -1,9 +1,11 @@
 //! What the user does with a game's trainers by engine and with an import: the engine a game uses, an import taken off
-//! a game and put back, a newer file in its place, an import deleted. Nothing changes for a game a run holds.
+//! a game and put back, a newer file in its place, an import deleted. A run occupies its engine of the game (its choices)
+//! and the exact trainer it uses (its file, its trust, wherever kept); the game's other engines stay open to edits.
+//! Its install is the game's (`Holds::holds`): nothing here changes it.
 
 use std::cell::Cell;
 
-use client::library::{GameId, Removed};
+use client::library::{Choice, GameId, Removed};
 use futures::{
     FutureExt,
     future::{self, BoxFuture},
@@ -60,22 +62,50 @@ pub fn remove_from_game(library: &Entity<Library>, game: &GameId, trainer: &Ref,
 }
 
 impl Library {
-    /// A run holds `game`: its trainers and engine do not change under it.
+    /// A run holds the engine in use of `game`: its trainers there do not change. Another engine's may.
     pub fn held(&self, game: &GameId) -> bool {
-        self.holds.holds(game)
+        let engine = self.game(game).and_then(|game| game.engine.as_ref());
+        engine.is_some_and(|engine| self.holds.holds_engine(game, engine))
     }
 
-    /// Uses `engine`'s trainer for `game`.
+    /// A run holds `engine` of `game`, whether it is the one in use or not.
+    pub fn engine_held(&self, game: &GameId, engine: &EngineId) -> bool {
+        self.holds.holds_engine(game, engine)
+    }
+
+    /// A run, in any game, uses exactly `trainer`: its file and its trust do not change.
+    pub fn in_a_run(&self, trainer: &Ref) -> bool {
+        self.holds.holds_trainer(trainer)
+    }
+
+    /// Uses `engine`'s trainer for `game`, a run's engine too: a run goes on in its own.
     pub fn activate(&mut self, game: &GameId, engine: &EngineId, cx: &mut Context<Self>) {
-        if !self.holds.holds(game) {
-            self.selections.activate(game, engine);
-            self.relink(cx);
+        self.selections.activate(game, engine);
+        self.relink(cx);
+    }
+
+    /// The user's choice of the trainer `id` uses: a catalog record's or an import's; `None` or its own is its own. `false`
+    /// when a run holds the engine it is for, or a list made meanwhile has let the game go.
+    pub fn set_trainer(&mut self, id: &GameId, choice: Option<Choice>, cx: &mut Context<Self>) -> bool {
+        let Some(game) = self.game(id) else { return false };
+        let own = game.record_id().cloned();
+        let own_engine = game.record.as_ref().and_then(|record| Some(record.trainer.as_ref()?.engine.clone()));
+        let choice = choice.filter(|choice| choice.instead_of(own.as_ref()));
+        let engine = choice.as_ref().map(|choice| choice.offer.engine.clone()).or(own_engine);
+        if engine.as_ref().is_some_and(|engine| self.holds.holds_engine(id, engine)) {
+            return false;
         }
+        match choice {
+            Some(choice) => self.selections.choose(id, &choice),
+            None => self.selections.own(id, engine.as_ref()),
+        }
+        self.relink(cx);
+        true
     }
 
     /// Takes `trainer` off `game`'s `engine`: in use, the one used before takes its place. What puts it back.
     pub fn remove(&mut self, game: &GameId, engine: &EngineId, trainer: &Ref, cx: &mut Context<Self>) -> Option<Removed> {
-        if self.holds.holds(game) {
+        if self.holds.holds_engine(game, engine) {
             return None;
         }
         let removed = self.selections.remove(game, engine, trainer)?;
@@ -83,8 +113,9 @@ impl Library {
         Some(removed)
     }
 
+    /// Puts a removed choice back, unless a run holds its engine by now.
     pub fn restore(&mut self, removed: Removed, cx: &mut Context<Self>) {
-        if !self.holds.holds(removed.game()) {
+        if removed.engine().is_some_and(|engine| !self.holds.holds_engine(removed.game(), &engine)) {
             self.selections.restore(removed);
             self.relink(cx);
         }
@@ -93,7 +124,7 @@ impl Library {
     /// Commits a checked file: the import keeps its id, so the games keeping it keep their pins, collections and keys.
     /// The import's new list brings the new revision to them.
     pub fn replace(&self, draft: Draft) -> BoxFuture<'static, Result<Imported, Failure>> {
-        if self.in_a_run(&draft.id) {
+        if self.holds.holds_trainer(&draft.id) {
             return future::ready(Err(held())).boxed();
         }
         self.registry.replace(draft)
@@ -102,7 +133,7 @@ impl Library {
     /// The user's answer to `trainer`'s code, as of the offer's `revision` they saw. The import's new revision reloads
     /// the games keeping it (`relink`).
     pub fn trust(&self, trainer: &Ref, revision: &str, trusted: bool) -> BoxFuture<'static, Result<(), Failure>> {
-        if self.in_a_run(trainer) {
+        if self.holds.holds_trainer(trainer) {
             return future::ready(Err(held())).boxed();
         }
         self.registry.trust(trainer, revision, trusted)
@@ -110,7 +141,7 @@ impl Library {
 
     /// Every game keeping the import lets it go once its file is deleted.
     pub fn delete(&mut self, offer: &model::Offer, cx: &mut Context<Self>) -> Task<Result<(), Failure>> {
-        if self.in_a_run(&offer.id) {
+        if self.holds.holds_trainer(&offer.id) {
             return Task::ready(Err(held()));
         }
         let trainer = offer.id.clone();
@@ -126,11 +157,6 @@ impl Library {
                 .ok();
             Ok(())
         })
-    }
-
-    /// A run holds a game keeping `trainer`.
-    fn in_a_run(&self, trainer: &Ref) -> bool {
-        self.list.as_ref().is_some_and(|list| list.keeping(trainer).any(|game| self.holds.holds(&game.id)))
     }
 }
 

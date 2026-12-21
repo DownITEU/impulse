@@ -24,6 +24,10 @@ use crate::run::busy;
 
 pub(super) struct Shown {
     pub listing: Listing,
+    pub scope: Scope,
+    /// By the text typed.
+    pub typed: bool,
+    /// By anything: the text, Show them or a tab other than All.
     pub filtering: bool,
     pub running: bool,
     pub active: bool,
@@ -65,7 +69,7 @@ impl CheatList {
     pub(super) fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let running = self.is_running(cx);
         let Some(printed) = self.printed.as_mut() else { return };
-        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return };
+        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game).filter(|s| s.id == printed.sheet) else { return };
         printed.recycle(Some(window), cx);
         if self.shown.is_none() {
             printed.filter(sheet, self.filter.read(cx).value());
@@ -83,7 +87,7 @@ impl CheatList {
         shown.follow_cap(cap, sheet);
         let lost_cap = cap.is_some() && shown.cap.is_none();
         let lost_menu = match self.menu {
-            Some(Menu::Cheat(i)) => !running || !shown.contains(i),
+            Some(Menu::Cheat(i) | Menu::Actions(i)) => !running || !shown.contains(i),
             Some(Menu::Keys(i, _)) => !caps || !shown.contains(i),
             _ => false,
         };
@@ -97,9 +101,11 @@ impl CheatList {
 
     fn project(&self, sheet: &Sheet, printed: &Printed, running: bool, caps: bool, cx: &App) -> Shown {
         let results = printed.results.as_ref();
-        let refused = self.runs.read(cx).refusals(&printed.game).filter(|_| self.only_refused);
+        let refused = self.runs.read(cx).refusals(&printed.game, cx).filter(|_| self.only_refused);
+        let profile = self.trainers.read(cx).trainer_profile(&printed.game);
+        let scope = self.scope(profile);
         let matches = |i: usize| {
-            let include = match self.scope {
+            let include = match scope {
                 Scope::All => true,
                 Scope::Pinned => sheet.pinned.contains(&i),
                 Scope::Active => running && sheet.lit(i),
@@ -108,8 +114,8 @@ impl CheatList {
                 && results.is_none_or(|(_, matches)| matches[i])
                 && refused.is_none_or(|marks| marks.contains_key(&i) || sheet.actions(i).any(|action| marks.contains_key(&action)))
         };
-        let filtering = results.is_some() || refused.is_some() || self.scope != Scope::All;
-        let profile = self.trainers.read(cx).trainer_profile(&printed.game);
+        let typed = results.is_some();
+        let filtering = typed || refused.is_some() || scope != Scope::All;
         let listing = sheet.listing(filtering.then_some(&matches as &dyn Fn(usize) -> bool), &profile.hidden);
         let layout = profile.layout.resolve(listing.total);
         let numbers = self.docked.map_or_else(|| profile.numbers.unwrap_or(layout == ModLayout::List), |dock| dock.numbers);
@@ -142,6 +148,8 @@ impl CheatList {
         let tabs = (0..keys.len()).collect();
         Shown {
             listing,
+            scope,
+            typed,
             filtering,
             running,
             active,
@@ -165,7 +173,7 @@ impl CheatList {
         let mut retain = Vec::new();
         retain.extend(shown.first_cap);
         retain.extend(self.selected_row().and_then(|i| shown.positions[i]));
-        if let Some(Menu::Cheat(i) | Menu::Keys(i, _)) = self.menu {
+        if let Some(Menu::Cheat(i) | Menu::Keys(i, _) | Menu::Actions(i)) = self.menu {
             retain.extend(shown.positions[i]);
         }
         if let Some((_, at)) = &shown.cap {

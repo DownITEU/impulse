@@ -4,8 +4,6 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::Bundled;
-
 /// A shipped language, as `languages.json` describes it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Language {
@@ -35,8 +33,8 @@ struct Written {
 
 /// Every language in `languages.json`'s order, English first.
 pub static LANGUAGES: LazyLock<Vec<Language>> = LazyLock::new(|| {
-    let json = Bundled::get("languages.json").expect("locales/languages.json is embedded");
-    let written: Vec<Written> = serde_json::from_slice(&json.data).expect("locales/languages.json parses");
+    let json = include_str!("../../../locales/languages.json");
+    let written: Vec<Written> = serde_json::from_str(json).expect("locales/languages.json parses");
     // Read once for the process: the `&'static` texts keep `Language` a plain copy.
     let kept = |text: String| &*Box::leak(text.into_boxed_str());
     let all = |texts: Vec<String>| &*Box::leak(texts.into_iter().map(kept).collect::<Vec<_>>().into_boxed_slice());

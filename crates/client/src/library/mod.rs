@@ -2,6 +2,7 @@
 
 mod choice;
 mod collection;
+mod engine;
 mod executable;
 mod facts;
 mod find;
@@ -109,7 +110,7 @@ impl Game {
 
     /// The trainer used there instead of its own, as the user chose (`Library::relink`).
     pub fn trainer_from(&self) -> Option<&Choice> {
-        self.active_tab()?.current.as_ref().filter(|from| from.instead_of(self.record_id()))
+        self.choice_for(self.engine.as_ref()?)
     }
 
     /// Its record's maps.
@@ -125,27 +126,6 @@ impl Game {
     /// What the trainer's record reads of the install in use.
     pub fn matched(&self) -> Option<&Match> {
         self.matched_in(self.install.as_ref()?)
-    }
-
-    /// The chosen record's match when `found` is one of its, else the shown one's.
-    fn matched_in<'a>(&self, found: &'a Found) -> Option<&'a Match> {
-        let chosen = self.trainer_from().and_then(|from| from.record.as_ref());
-        chosen.and_then(|record| found.matches.iter().find(|matched| matched.record == *record)).or(found.matches.first())
-    }
-
-    /// The launcher that starts `found` for the trainer's record; `None` for a picked executable.
-    fn launcher<'a>(&self, found: &'a Found) -> Option<&'a StoreId> {
-        self.matched_in(found).and_then(|matched| matched.via.as_ref()).or(found.install.origin.store_id())
-    }
-
-    /// What a run starts: the install in use, through the trainer's record's launcher, and what that record reads of it.
-    pub fn target(&self) -> Option<(Install, Option<Match>)> {
-        let found = self.install.as_ref()?;
-        let mut install = found.install.clone();
-        if let Some(id) = self.launcher(found) {
-            install.origin = Origin::Launcher(id.clone());
-        }
-        Some((install, self.matched_in(found).cloned()))
     }
 
     pub fn install_in_use(&self) -> Option<&Install> {
@@ -168,9 +148,9 @@ impl Game {
 
     /// The trainer in use: the chosen one, else its own when the engine in use is its own's.
     pub fn offer(&self) -> Option<&Offer> {
-        match self.trainer_from() {
-            Some(from) => Some(&from.offer),
-            None => self.record.as_ref()?.trainer.as_ref().filter(|own| self.engine.as_ref().is_none_or(|engine| *engine == own.engine)),
+        match &self.engine {
+            Some(engine) => self.offer_for(engine),
+            None => self.record.as_ref()?.trainer.as_ref(),
         }
     }
 
@@ -214,24 +194,7 @@ impl Game {
 
     /// What follows from the install and the trainer in use: the store, the build's support, the mods, the stamp.
     fn judge(&mut self) {
-        let build = self.matched().and_then(|matched| matched.build);
-        let (offer, borrowed) = (self.offer(), self.trainer_from().is_some());
-        let support = match (offer.map(|offer| offer.builds.as_deref()), build) {
-            (None, _) => Support::NoTrainer,
-            (Some(None), _) => Support::NotChecked,
-            (Some(Some(builds)), Some(build)) if builds.contains(&build) => Support::Ready,
-            // Another store's builds are not an update of this one.
-            (Some(_), Some(_)) if !borrowed => Support::UpdatePending,
-            (Some(_), _) => Support::Unverified,
-        };
-        let mods = offer.map_or(0, |offer| offer.cheats);
-        self.stamp = Stamp {
-            trainer: offer.map(|offer| offer.id.clone()),
-            revision: offer.and_then(|offer| offer.revision.clone()),
-            build,
-            version: None,
-        };
-        (self.support, self.mods) = (support, mods);
+        (self.support, self.mods, self.stamp) = self.verdict(self.offer(), self.trainer_from());
         let launcher = self.install.as_ref().map(|found| self.launcher(found));
         self.store = launcher.map_or_else(|| self.record.as_deref().map(|record| store_of(record).into()), |id| id.map(store_name));
         self.page = launcher.flatten().and_then(launchers::page);
@@ -352,7 +315,7 @@ impl Library {
     }
 
     /// Gives each game the engine and trainer `selections` chose of the engines `on`, an older build's link taking its
-    /// engine once its trainer is listed. The games whose trainer copy changed (`Stamp`).
+    /// engine once its trainer is listed. Returns games whose selected engine or trainer stamp changed.
     pub fn select(&mut self, selections: &mut Selections, imports: &[Imported], on: &[EngineId]) -> Vec<GameId> {
         selections.resolve(&self.catalog, imports);
         self.relink(|game| selections.chosen(game), imports, on)
@@ -368,10 +331,11 @@ impl Library {
             let (engine, tabs) = choice::resolve(game, selection, on, &find);
             if (&engine, &tabs) != (&game.engine, &game.tabs) {
                 let game = Arc::make_mut(game);
+                let switched = game.engine != engine;
                 let was = game.stamp.clone();
                 (game.engine, game.tabs) = (engine, tabs);
                 game.judge();
-                if game.stamp != was {
+                if switched || game.stamp != was {
                     changed.push(game.id.clone());
                 }
             }

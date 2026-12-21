@@ -19,6 +19,7 @@ number-decimal = .
 ## Tray: Windows menu words
 
 tray-open = Impulseを開く
+# outdated, English now: Stop all trainers
 tray-stop = トレーナーを停止
 tray-overlay = オーバーレイ
 tray-quit = 終了
@@ -80,7 +81,6 @@ page-menu-game = ゲーム
 page-engines = エンジン
 page-tab-none = なし
 page-tab-mods = { $count } 件のチート項目
-page-tabs-locked = 実行中はエンジンを変更できません
 page-tables = テーブル
 page-tables-yours = マイテーブル
 page-table-import = テーブルをインポート…
@@ -362,6 +362,7 @@ cheats-set = 設定
 # cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = 送信
+# cheats-actions = Actions
 cheats-sent = 送信済み
 cheats-game = ゲーム
 # cheats-game-tip = In the game: { $value }
@@ -476,7 +477,10 @@ trainer-played-hours = { $hours } 時間プレイ
 
 ## Run
 
-run-no-cheats = チート項目の一覧が読み込まれていません
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = エンジンのON/OFFを切り替え中です。少し待ってからもう一度お試しください
 run-preparing = トレーナーを準備中
 run-launching = ゲームを起動中
@@ -1515,6 +1519,7 @@ panel-run-live = トレーナー有効
 panel-run-stopping = 停止処理中
 panel-run-failed = 失敗
 panel-run-start = 開始
+# panel-run-attach = Attach
 panel-run-stop = 停止
 panel-session = セッション
 panel-session-on = { $on }/{ $toggles } 有効

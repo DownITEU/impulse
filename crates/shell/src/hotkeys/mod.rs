@@ -64,10 +64,9 @@ pub struct Hotkeys {
     /// Where the bound chords send: one for the app's life, so a release owed by keys bound before still arrives.
     presses: mpsc::UnboundedSender<Press>,
     _presses: Task<()>,
-    /// The live run's game, made anew per run: a press bound for an earlier run, of the same game too, is not taken.
-    session: Option<Arc<GameId>>,
+    /// Counts the arming: a press made under an earlier one is not taken.
     revision: u64,
-    armed: bool,
+    armed: Vec<(crate::run::RunId, Arc<[crate::input::Bound]>)>,
     capture: Option<Capturing>,
     clashes: HashMap<Target, Clash>,
     /// How many keys of each trainer held clash.
@@ -93,15 +92,16 @@ impl Hotkeys {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.subscribe(&runs, |hotkeys, _, event: &RunEvent, cx| {
-            if event.changes_state() {
-                hotkeys.arm(cx);
+            if matches!(event, RunEvent::Live | RunEvent::Stopping | RunEvent::Ended) {
+                hotkeys.follow(cx);
+                hotkeys.relate(cx);
             }
         })
         .detach();
         cx.subscribe(&trainers, |hotkeys, trainers, event: &TrainerEvent, cx| {
             let game = match event {
                 TrainerEvent::Installed(game) => game,
-                TrainerEvent::HotkeysSwitched(game) if hotkeys.runs.read(cx).live() == Some(game) => return hotkeys.arm(cx),
+                TrainerEvent::HotkeysSwitched(game) if hotkeys.runs.read(cx).live_game() == Some(game) => return hotkeys.arm(cx),
                 _ => return,
             };
             let Some(sheet) = trainers.read(cx).sheet(game) else { return };
@@ -115,7 +115,7 @@ impl Hotkeys {
         })
         .detach();
         cx.subscribe(library, |hotkeys, _, event: &LibraryEvent, cx| {
-            if matches!(event, LibraryEvent::Opened) {
+            if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
                 hotkeys.cancel(cx);
             }
         })
@@ -136,9 +136,8 @@ impl Hotkeys {
             input,
             presses,
             _presses,
-            session: None,
             revision: 0,
-            armed: false,
+            armed: Vec::new(),
             capture: None,
             clashes: HashMap::new(),
             clash_counts: HashMap::new(),
@@ -187,7 +186,7 @@ impl Hotkeys {
     }
 
     pub fn is_armed(&self) -> bool {
-        self.armed
+        !self.armed.is_empty()
     }
 
     pub fn capturing(&self) -> Option<&Target> {
@@ -284,7 +283,7 @@ impl Hotkeys {
     /// `rebound` for every sheet held, the app's keys read again with them.
     fn rebound_all(&mut self, cx: &mut Context<Self>) {
         let mut held: Vec<Ref> = Vec::new();
-        for sheet in self.trainers.read(cx).sheets() {
+        for sheet in self.sheets_with_live(cx).0 {
             if !held.contains(&sheet.trainer) {
                 held.push(sheet.trainer.clone());
             }
@@ -349,16 +348,25 @@ impl Hotkeys {
             }
         });
         self.relate(cx);
-        let live = self.runs.read(cx).live().and_then(|game| trainers.read(cx).sheet(game));
-        if live.is_some_and(|sheet| held.contains(&sheet.trainer)) {
+        let rearm = self.runs.read(cx).live_sheets(cx).any(|(_, sheet)| held.contains(&sheet.trainer));
+        if rearm {
             self.arm(cx);
         }
     }
 
+    /// The sheets whose keys show: those held, and every live run's, a hidden tab's too; then the live ones alone.
+    fn sheets_with_live<'a>(&self, cx: &'a App) -> (Vec<&'a Sheet>, Vec<&'a Sheet>) {
+        let trainers = self.trainers.read(cx);
+        let live: Vec<&Sheet> = self.runs.read(cx).live_sheets(cx).map(|(_, sheet)| sheet).collect();
+        let mut seen = std::collections::HashSet::new();
+        let sheets = live.iter().copied().chain(trainers.sheets()).filter(|sheet| seen.insert(&sheet.trainer)).collect();
+        (sheets, live)
+    }
+
     /// Finds the hotkeys that fire with another again, among the app's own and the sheets held.
     fn relate(&mut self, cx: &mut Context<Self>) {
-        let sheets: Vec<&Sheet> = self.trainers.read(cx).sheets().collect();
-        self.clashes = clash::relate(&self.store, &sheets, cx);
+        let (sheets, live) = self.sheets_with_live(cx);
+        self.clashes = clash::relate(&self.store, &sheets, &live, cx);
         let store = &self.store;
         let slots = sheets.iter().flat_map(|sheet| {
             let cheats = sheet.cheats().iter().zip(&sheet.hotkeys);

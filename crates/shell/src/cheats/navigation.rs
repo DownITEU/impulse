@@ -7,8 +7,11 @@ use super::{CheatList, view::Scope};
 
 impl CheatList {
     pub(super) fn clear_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.scope = Scope::All;
-        self.only_refused = false;
+        self.clear_text(window, cx);
+        self.set_scope(Scope::All, cx);
+    }
+
+    pub(super) fn clear_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.shown = None;
         self.filter.update(cx, |field, cx| field.set_value("", window, cx));
         cx.notify();
@@ -18,6 +21,20 @@ impl CheatList {
         let Some(game) = self.selected(cx) else { return };
         self.clear_filters(window, cx);
         self.trainers.update(cx, |trainers, cx| trainers.reveal(&game, index, cx));
+        self.select_row(index, window, cx);
+    }
+
+    /// Neither a tab nor Show them leaves rows out.
+    fn is_whole(&self) -> bool {
+        !self.only_refused && self.shown.as_ref().is_none_or(|shown| shown.scope == Scope::All)
+    }
+
+    /// A found row without the typed text: on its tab, or in its place in the whole list.
+    fn land(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_whole() {
+            return self.show_row(index, window, cx);
+        }
+        self.clear_text(window, cx);
         self.select_row(index, window, cx);
     }
 
@@ -36,7 +53,7 @@ impl CheatList {
 
     pub(super) fn pick_row(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.shown.as_ref().is_some_and(|s| s.filtering) {
-            return self.show_row(index, window, cx);
+            return self.land(index, window, cx);
         }
         self.select_row(index, window, cx);
         let Some(game) = self.selected(cx) else { return };
@@ -68,7 +85,8 @@ impl CheatList {
             _ => None,
         };
         match key {
-            "escape" if shown.filtering => self.clear_filters(window, cx),
+            "escape" if shown.typed => self.clear_text(window, cx),
+            "escape" if self.only_refused => (self.only_refused, self.shown) = (false, None),
             "down" | "up" | "home" | "end" | "enter" if typing || key != "enter" => {
                 let next = match key {
                     "up" => lines[..at.unwrap_or(lines.len())].iter().rev().find_map(row),
@@ -78,7 +96,7 @@ impl CheatList {
                 };
                 if let Some(index) = next {
                     if key == "enter" {
-                        self.show_row(index, window, cx);
+                        self.land(index, window, cx);
                     } else {
                         self.select_row(index, window, cx);
                     }
@@ -89,10 +107,12 @@ impl CheatList {
                 let parent = sheet.parent(i);
                 let branch = sheet.branch(i).map(|id| sheet.folded.contains(id));
                 match key {
-                    "enter" if shown.filtering => self.show_row(i, window, cx),
+                    "enter" if shown.filtering => self.land(i, window, cx),
                     "enter" if !sheet.unsupported(i) && sheet.waits(i) && parent.is_some() => self.show_row(parent.unwrap(), window, cx),
                     "left" | "right" if !shown.filtering && branch == Some(key == "right") => self.pick_row(i, window, cx),
-                    "left" if parent.is_some() => self.show_row(parent.unwrap(), window, cx),
+                    "left" if parent.is_some_and(|parent| self.is_whole() || shown.contains(parent)) => {
+                        self.land(parent.unwrap(), window, cx);
+                    }
                     "enter" if branch.is_some() => self.pick_row(i, window, cx),
                     _ => return,
                 }

@@ -25,7 +25,7 @@ const ASKS: usize = 64;
 const NOTES: usize = 16;
 /// Kept views, in the order a device needs them: Theme and Locale follow Hello, values name the sheet the trainer view
 /// brought.
-const KINDS: usize = 8;
+const KINDS: usize = 9;
 /// Cap on a serialized `Locale` frame so it stays well under `remote`'s 64 KB WebSocket limit.
 const LOCALE_LIMIT: usize = 32 * 1024;
 
@@ -180,6 +180,7 @@ impl Views {
             View::Values { .. } => 5,
             View::Run { .. } => 6,
             View::Maps { .. } => 7,
+            View::Engines { .. } => 8,
             View::MapState { .. } => return log::warn!("a map needs a watch: Views::map_state"),
             View::MapList { .. } | View::MapPlayer { .. } | View::MapResult { .. } => {
                 return log::warn!("a watch-specific view needs a watch");
@@ -344,7 +345,7 @@ mod tests {
     #[test]
     fn a_device_gets_the_newest_of_each_view_and_its_own_new_notes() {
         let (server, views, _) = link();
-        let run = |game| View::Run { state: RunState::Idle, game: Some(game), since: None, why: None };
+        let run = |game| View::Run { state: RunState::Idle, game: Some(game), sheet: 1, run: None, since: None, why: None, conflict: None };
         views.note(7, "before");
         let (_wake, mut seen) = server.feed().watch(7);
         views.publish(&run(1));

@@ -6,11 +6,12 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use model::{Engine, EngineId};
+use model::{Engine, EngineId, Launch};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Capabilities, Registry,
+    run::{self, Denied},
     storage::{Paths, Stored},
 };
 
@@ -51,6 +52,8 @@ pub enum Refused {
 pub struct Engines {
     registry: Arc<Registry>,
     slots: Vec<Slot>,
+    /// Engines known to serve one game together, in no order.
+    together: Vec<(EngineId, EngineId)>,
     state: Mutex<State>,
 }
 
@@ -79,8 +82,9 @@ impl Drop for Held {
 
 impl Engines {
     /// Builds and registers the engines on (blocking). None of those here on: the first one here, this run only.
-    /// Not `chosen` (a first start, before the user's `choose`): nothing is built.
-    pub fn start(paths: &Paths, registry: Arc<Registry>, slots: Vec<Slot>, chosen: bool) -> Arc<Self> {
+    /// Not `chosen` (a first start, before the user's `choose`): nothing is built. `together`: each pair of engines
+    /// that may serve one game at once.
+    pub fn start(paths: &Paths, registry: Arc<Registry>, slots: Vec<Slot>, together: Vec<(EngineId, EngineId)>, chosen: bool) -> Arc<Self> {
         let file = Stored::<File>::load(paths.engines());
         let here = || slots.iter().filter(|slot| slot.available);
         let mut wanted: Vec<&Slot> = here().filter(|slot| chosen && !file.off.contains(slot.engine.id.as_str())).collect();
@@ -89,7 +93,7 @@ impl Engines {
         }
         let on = wanted.into_iter().map(|slot| (slot.engine.id.clone(), register(&registry, slot))).collect();
         let state = Mutex::new(State { file, on, switching: false, holds: 0 });
-        let engines = Arc::new(Self { registry, slots, state });
+        let engines = Arc::new(Self { registry, slots, together, state });
         engines.report(&engines.state(), if chosen { "at start" } else { "at a first start, before the choice" });
         engines
     }
@@ -98,6 +102,12 @@ impl Engines {
     pub fn list(&self) -> Vec<(Engine, bool)> {
         let state = self.state();
         self.slots.iter().filter(|slot| slot.available).map(|slot| (slot.engine.clone(), state.is_on(&slot.engine.id))).collect()
+    }
+
+    /// Whether `candidate` may serve a game that `occupied` engines (pending and stopping too) already serve.
+    pub fn admit<'a>(&self, candidate: &EngineId, launch: Launch, occupied: impl Iterator<Item = &'a EngineId>) -> Result<(), Denied> {
+        let beside = |a: &EngineId, b: &EngineId| self.together.iter().any(|(x, y)| (x, y) == (a, b) || (x, y) == (b, a));
+        run::admit(candidate, launch, occupied, beside)
     }
 
     /// Holds every engine as it is; `None` while one switches.
@@ -268,7 +278,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("impulse-engines-{}", std::process::id()));
         let (paths, retired) = (Paths::new(dir.clone()), Arc::new(AtomicUsize::new(0)));
         let registry = Arc::new(Registry::default());
-        let engines = Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", true, &retired)], true);
+        let engines =
+            Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", true, &retired)], Vec::new(), true);
         assert!(registry.has(&SourceId::new("a").unwrap()) && registry.has(&SourceId::new("b").unwrap()));
 
         assert_eq!(engines.set(&id("a"), false), Ok(()));
@@ -282,7 +293,7 @@ mod tests {
         drop(held);
 
         let registry = Arc::new(Registry::default());
-        let again = Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", true, &retired)], true);
+        let again = Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", true, &retired)], Vec::new(), true);
         assert_eq!(on(&again), [("a".into(), false), ("b".into(), true)], "kept off");
         assert_eq!(again.set(&id("a"), true), Ok(()));
         assert!(registry.has(&SourceId::new("a").unwrap()));
@@ -294,11 +305,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("impulse-engines-here-{}", std::process::id()));
         let (paths, retired) = (Paths::new(dir.clone()), Arc::new(AtomicUsize::new(0)));
         let slots = || vec![slot("a", true, &retired), slot("b", true, &retired)];
-        Engines::start(&paths, Arc::new(Registry::default()), slots(), true).set(&id("a"), false).unwrap();
+        Engines::start(&paths, Arc::new(Registry::default()), slots(), Vec::new(), true).set(&id("a"), false).unwrap();
 
         // `b` is not here (Cheat Engine under Wine): `a` runs, still saved off.
         let registry = Arc::new(Registry::default());
-        let engines = Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", false, &retired)], true);
+        let engines =
+            Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", false, &retired)], Vec::new(), true);
         assert_eq!(on(&engines), [("a".into(), true)]);
         assert!(registry.has(&SourceId::new("a").unwrap()));
         assert!(std::fs::read_to_string(paths.engines()).unwrap().contains("\"a\""));
@@ -310,7 +322,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("impulse-engines-first-{}", std::process::id()));
         let (paths, retired) = (Paths::new(dir.clone()), Arc::new(AtomicUsize::new(0)));
         let registry = Arc::new(Registry::default());
-        let engines = Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", true, &retired)], false);
+        let engines =
+            Engines::start(&paths, registry.clone(), vec![slot("a", true, &retired), slot("b", true, &retired)], Vec::new(), false);
         assert_eq!(on(&engines), [("a".into(), false), ("b".into(), false)], "nothing before the choice");
         assert_eq!(engines.choose(&BTreeSet::new()), Err(Refused::Last));
 
@@ -320,8 +333,34 @@ mod tests {
         assert!(registry.has(&SourceId::new("a").unwrap()) && !registry.has(&SourceId::new("b").unwrap()));
         assert_eq!(retired.load(Ordering::Relaxed), 1);
 
-        let again = Engines::start(&paths, Arc::new(Registry::default()), vec![slot("a", true, &retired), slot("b", true, &retired)], true);
+        let again = Engines::start(
+            &paths,
+            Arc::new(Registry::default()),
+            vec![slot("a", true, &retired), slot("b", true, &retired)],
+            Vec::new(),
+            true,
+        );
         assert_eq!(on(&again), [("a".into(), true), ("b".into(), false)], "the choice stays");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn engines_serve_one_game_together_only_as_composed_in_either_order() {
+        let dir = std::env::temp_dir().join(format!("impulse-engines-admit-{}", std::process::id()));
+        let (paths, retired) = (Paths::new(dir.clone()), Arc::new(AtomicUsize::new(0)));
+        let slots = vec![slot("a", true, &retired), slot("b", true, &retired), slot("c", true, &retired)];
+        let engines = Engines::start(&paths, Arc::new(Registry::default()), slots, vec![(id("a"), id("b")), (id("c"), id("a"))], true);
+        let admit = |candidate: &str, launch, held: &[&str]| {
+            let held: Vec<EngineId> = held.iter().map(|name| id(name)).collect();
+            engines.admit(&id(candidate), launch, held.iter())
+        };
+        assert_eq!(admit("b", Launch::Required, &[]), Ok(()));
+        assert_eq!((admit("b", Launch::Start, &["a"]), admit("a", Launch::Start, &["b"])), (Ok(()), Ok(())));
+        assert_eq!((admit("c", Launch::User, &["a"]), admit("a", Launch::User, &["c"])), (Ok(()), Ok(())));
+        assert_eq!(admit("c", Launch::User, &["b"]), Err(Denied::Incompatible));
+        assert_eq!(admit("c", Launch::User, &["a", "b"]), Err(Denied::Incompatible));
+        assert_eq!(admit("a", Launch::User, &["a"]), Err(Denied::Occupied));
+        assert_eq!(admit("b", Launch::Required, &["a"]), Err(Denied::MustStartFirst));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

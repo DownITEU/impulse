@@ -1,5 +1,5 @@
 //! The open game's actions in the search: an import per kind whose engine is on, a switch to each other engine it shows
-//! as a tab; none while a run holds it. A chosen one runs only if still offered: the remote panel may open another game,
+//! as a tab. A chosen one runs only if still offered: the remote panel may open another game,
 //! an engine switch end or a run start while the search shows.
 
 use std::rc::Rc;
@@ -27,13 +27,15 @@ enum Act {
 
 /// The open game and its actions, each with its caption.
 fn offered<'a>(library: &'a Library, cx: &App) -> Option<(&'a Game, Vec<(Act, SharedString)>)> {
-    let game = library.opened().filter(|game| game.installed() && !library.held(&game.id))?;
+    let game = library.opened().filter(|game| game.installed())?;
     let engines = library.engines(cx);
     let on = |engine: &EngineId| engines.enabled().any(|on| on.id == *engine);
-    let imports = library.import_kinds().iter().filter(|(_, kind)| on(&kind.engine)).map(|(source, kind)| {
-        let name = tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, &kind.name)))]);
-        (Act::Import(source.clone()), name)
-    });
+    let imports = library.import_kinds().iter().filter(|(_, kind)| on(&kind.engine) && !library.engine_held(&game.id, &kind.engine)).map(
+        |(source, kind)| {
+            let name = tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, &kind.name)))]);
+            (Act::Import(source.clone()), name)
+        },
+    );
     let (choices, current) = engines.choices(game).unwrap_or_default();
     let switches = choices.into_iter().enumerate().filter(|&(at, _)| at != current).map(|(_, engine)| {
         let name = tf(cx, key::PICKER_SWITCH, &[("engine", Arg::Str(&text(cx, &engine.name)))]);

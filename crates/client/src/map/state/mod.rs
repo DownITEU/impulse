@@ -40,6 +40,7 @@ pub use self::{
     views::{CurrentView, SavedView},
 };
 // The sync's tests merge without a claim; the app goes through `Claim::merge`.
+pub(crate) use self::ident::last_look;
 #[cfg(test)]
 pub(crate) use self::replica::merge_files;
 pub(crate) use self::replica::{Replica, Unread, readable};

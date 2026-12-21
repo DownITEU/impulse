@@ -1,5 +1,5 @@
 //! The open game's import that runs its own code, not asked about yet: the question, once the startup notices settled,
-//! with no other dialog up and no run active. Closed unanswered, it waits until the game is left.
+//! with no other dialog up and no run holding this import.
 
 use client::library::GameId;
 use gpui_kit::{App, Context, Entity, Window};
@@ -16,7 +16,6 @@ type Subject = (GameId, Ref, Option<String>);
 
 pub(super) struct CodeNotice {
     library: Entity<Library>,
-    runs: Entity<Runs>,
     settled: bool,
     asking: Option<(DialogHandle, Subject)>,
     /// Closed unanswered: not asked again while their game stays open.
@@ -36,7 +35,7 @@ impl CodeNotice {
         if let Some(dialogs) = Dialogs::of(window, cx) {
             dialogs.observe(window, cx, |notice, window, cx| notice.reconcile(window, cx)).detach();
         }
-        Self { library, runs, settled: false, asking: None, dismissed: Vec::new() }
+        Self { library, settled: false, asking: None, dismissed: Vec::new() }
     }
 
     /// The startup notices are done: the question may open.
@@ -70,7 +69,7 @@ impl CodeNotice {
         let open = self.library.read(cx).open_id();
         self.dismissed.retain(|(game, ..)| Some(game) == open);
         let Some(due) = due.filter(|due| !self.dismissed.contains(due)) else { return };
-        let busy = Dialogs::of(window, cx).is_some_and(|dialogs| dialogs.any_open(cx)) || self.runs.read(cx).is_active();
+        let busy = Dialogs::of(window, cx).is_some_and(|dialogs| dialogs.any_open(cx)) || self.library.read(cx).in_a_run(&due.1);
         if !self.settled || busy {
             return;
         }

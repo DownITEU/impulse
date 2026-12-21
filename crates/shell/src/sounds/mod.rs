@@ -6,7 +6,7 @@ mod view;
 use std::path::PathBuf;
 
 use blocking::unblock;
-use client::library::GameId;
+use client::trainer::SheetId;
 use futures::{
     StreamExt,
     channel::mpsc::{self, UnboundedSender},
@@ -42,18 +42,20 @@ pub struct Cues {
 impl Cues {
     pub fn new(runs: &Entity<Runs>, trainers: &Entity<Trainers>, settings: &Entity<Settings>, cx: &mut Context<Self>) -> Self {
         cx.subscribe(trainers, |cues, _, event: &TrainerEvent, cx| {
-            if let TrainerEvent::Set { game, index, value } = event {
-                cues.cue(game, *index, *value, cx);
+            if let TrainerEvent::Set { sheet, index, value, .. } = event {
+                cues.cue(*sheet, *index, *value, cx);
             }
         })
         .detach();
         // A button keeps no value: its press is the change.
         cx.subscribe(runs, |cues, runs, event: &RunEvent, cx| {
-            if let RunEvent::Pressed(index) = event
-                && let Some(game) = runs.read(cx).live().cloned()
+            // The press's own run: its sheet may be a hidden tab's, and the game's selected one another.
+            if let RunEvent::Pressed(run, index) = event
+                && let Some(sheet) = runs.read(cx).live_slots().find(|slot| slot.id == *run).map(|slot| slot.sheet)
             {
-                cues.cue(&game, *index, 1., cx);
-            } else if matches!(event, RunEvent::Refusals { rejected: true }) && cues.settings.read(cx).prefs().cues.plays(Cue::Rejected) {
+                cues.cue(sheet, *index, 1., cx);
+            } else if matches!(event, RunEvent::Refusals { rejected: true, .. }) && cues.settings.read(cx).prefs().cues.plays(Cue::Rejected)
+            {
                 cues.play(Cue::Rejected, cx);
             }
         })
@@ -110,8 +112,8 @@ impl Cues {
         cx.notify();
     }
 
-    fn cue(&self, game: &GameId, index: usize, value: f64, cx: &App) {
-        let Some(cheat) = self.trainers.read(cx).sheet(game).and_then(|sheet| sheet.cheats().get(index)) else { return };
+    fn cue(&self, sheet: SheetId, index: usize, value: f64, cx: &App) {
+        let Some(cheat) = self.trainers.read(cx).exact(sheet).and_then(|sheet| sheet.cheats().get(index)) else { return };
         let cue = match cheat.kind {
             Kind::Toggle if value == 0. => Cue::ToggleOff,
             Kind::Toggle => Cue::ToggleOn,

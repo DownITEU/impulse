@@ -86,6 +86,7 @@ impl Board {
                 saved.set_title(&self.title);
                 saved
             }));
+            self.follow_look(cx);
         }
         // Titles an older build saved turn into ids once a copy names them.
         if !self.saved.view().hidden_labels.is_empty() {

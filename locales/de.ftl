@@ -32,6 +32,7 @@ number-decimal = ,
 ## Tray: Windows menu words
 
 tray-open = Impulse öffnen
+# outdated, English now: Stop all trainers
 tray-stop = Trainer stoppen
 tray-overlay = Overlay
 tray-quit = Beenden
@@ -96,7 +97,6 @@ page-tab-mods = { $count ->
     [one] { $count } Mod
    *[other] { $count } Mods
 }
-page-tabs-locked = Die Engine kann während einer Sitzung nicht gewechselt werden
 page-tables = Tabellen
 page-tables-yours = Deine Tabellen
 page-table-import = Tabelle importieren…
@@ -402,6 +402,7 @@ cheats-set = OK
 # cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = Senden
+# cheats-actions = Actions
 cheats-sent = Gesendet
 cheats-game = Spiel
 # cheats-game-tip = In the game: { $value }
@@ -532,7 +533,10 @@ trainer-played-hours = { $hours } h gespielt
 
 ## Run
 
-run-no-cheats = Cheatliste nicht geladen
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = eine Engine wird ein- oder ausgeschaltet, versuche es gleich noch einmal
 run-preparing = Trainer wird vorbereitet
 run-launching = Spiel startet
@@ -1596,6 +1600,7 @@ panel-run-live = Trainer aktiv
 panel-run-stopping = Stoppt
 panel-run-failed = Fehlgeschlagen
 panel-run-start = Starten
+# panel-run-attach = Attach
 panel-run-stop = Stoppen
 panel-session = Sitzung
 panel-session-on = { $on }/{ $toggles } an

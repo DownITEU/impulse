@@ -1,7 +1,11 @@
 //! The map's model: the open game's maps (its record's, then a linked or matched title's), the one chosen,
 //! loading it, and the live run both the map and the minimap follow.
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Weak},
+    time::Duration,
+};
 
 use blocking::unblock;
 use client::{
@@ -11,13 +15,14 @@ use client::{
     storage::Paths,
 };
 use gpui_kit::{App, AppContext, Context, Entity, SharedString, Task};
-use model::{Locale, MapOffer, Ref};
+use model::{Locale, MapOffer, Ref, Session};
 
 use super::{
     board::{Abilities, Board, KeptCamera, show},
     kept::KeptPictures,
     live::{LiveMap, LiveRun},
     player::PlayerMarker,
+    screen::MapScreen,
     titles::{Titles, TitlesEvent},
 };
 use crate::{
@@ -76,6 +81,8 @@ pub struct Maps {
     // The content locale last seen: a new `Texts` in the same language (a source's catalogs) reloads nothing.
     locale: Locale,
     chosen: usize,
+    // The game's map of last time, until it is listed or the user goes to another.
+    owed: Option<Ref>,
     // Data demand without a desktop window, camera or tracker.
     watched: bool,
     held_for: Option<GameId>,
@@ -83,6 +90,9 @@ pub struct Maps {
     wanted: bool,
     // The Nearby pin's name, from TELEPORT until the live board says it moved the player.
     teleporting: Option<SharedString>,
+    // The session the maps follow, and the moves made for it: a change of it ends them (`Maps::follow`).
+    followed: Option<Weak<dyn Session>>,
+    epoch: Arc<()>,
     back: Option<Back>,
     // The pin the player goes to; the boards hold it to draw.
     tracked: Option<Tracked>,
@@ -138,7 +148,11 @@ impl Maps {
         let art = Media::Pictures.dir(paths);
         let board = cx.new(|_| Board::new(paths.clone(), art.clone()));
         PlayerMarker::init(paths, cx);
+        MapScreen::init(paths, cx);
         let live_board = cx.new(|_| Board::live(paths.clone(), art));
+        for board in [&board, &live_board] {
+            board.update(cx, |_, cx| cx.observe_global::<MapScreen>(Board::look_changed).detach());
+        }
         Self::hear_boards(&board, &live_board, cx);
         let live_map = cx.new(|cx| LiveMap::new(registry.clone(), live_board, board.clone(), Media::Tiles.dir(paths), paths, cx));
         Self {
@@ -160,10 +174,13 @@ impl Maps {
             asked: None,
             locale: content_locale(cx),
             chosen: 0,
+            owed: None,
             watched: false,
             held_for: None,
             wanted: false,
             teleporting: None,
+            followed: None,
+            epoch: Arc::new(()),
             back: None,
             tracked: None,
             camera: None,
@@ -238,13 +255,26 @@ impl Maps {
 
     pub(super) fn close(&mut self, cx: &mut Context<Self>) {
         self.importing = None;
-        self.keep_view(cx);
-        self.board.update(cx, |board, cx| {
-            board.save(cx);
-            board.set_open(false, cx);
-        });
+        self.store(cx);
+        self.board.update(cx, |board, cx| board.set_open(false, cx));
         self.forget_later(cx);
         cx.notify();
+    }
+
+    /// The camera of an open map and what is typed on it reach the disk.
+    pub(super) fn store(&mut self, cx: &mut Context<Self>) {
+        self.keep_view(cx);
+        self.board.update(cx, |board, cx| board.save(cx));
+    }
+
+    /// The user goes to a tab, here or on a phone: the game's maps open on it from now on.
+    pub(super) fn pick(&mut self, index: usize, cx: &mut Context<Self>) {
+        let (Some(game), Some(offer)) = (&self.game, self.offers.get(index)) else { return };
+        self.trainers.update(cx, |trainers, _| trainers.set_map(game, &offer.id));
+        self.owed = None;
+        if index != self.chosen {
+            self.choose(index, cx);
+        }
     }
 
     /// The board saves the map it lets go of.
@@ -345,7 +375,20 @@ impl Maps {
 
     fn follow(&mut self, cx: &mut Context<Self>) {
         self.follow_board(cx);
-        let live = self.runs.read(cx).live().cloned();
+        let followed = self.runs.read(cx).live_run().map(|(_, run)| Arc::downgrade(&run.session));
+        let same = match (&self.followed, &followed) {
+            (Some(was), Some(now)) => Weak::ptr_eq(was, now),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            // A move on its way was for the session before, and so is the name it would toast.
+            self.followed = followed;
+            self.epoch = Arc::new(());
+            self.teleporting = None;
+            self.back = None;
+        }
+        let live = self.runs.read(cx).live_game().cloned();
         if self.live != live {
             self.live = live;
             self.forget_later(cx);

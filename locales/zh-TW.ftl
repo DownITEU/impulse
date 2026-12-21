@@ -19,6 +19,7 @@ number-decimal = .
 ## Tray: Windows menu words
 
 tray-open = 開啟 Impulse
+# outdated, English now: Stop all trainers
 tray-stop = 停止修改器
 tray-overlay = 重疊介面
 tray-quit = 結束
@@ -80,7 +81,6 @@ page-menu-game = 遊戲
 page-engines = 引擎
 page-tab-none = 無
 page-tab-mods = { $count } 個修改項目
-page-tabs-locked = 執行期間無法切換引擎
 page-tables = 修改表
 page-tables-yours = 您的修改表
 page-table-import = 匯入修改表…
@@ -362,6 +362,7 @@ cheats-set = 設定
 # cheats-choose = Choose…
 cheats-set-done = 確定
 cheats-send = 送出
+# cheats-actions = Actions
 cheats-sent = 已送出
 cheats-game = 遊戲內
 # cheats-game-tip = In the game: { $value }
@@ -476,7 +477,10 @@ trainer-played-hours = 已遊玩 { $hours } 小時
 
 ## Run
 
-run-no-cheats = 修改項目清單尚未載入
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = 正在開啟或關閉引擎，請稍後再試
 run-preparing = 正在準備修改器
 run-launching = 正在啟動遊戲
@@ -1515,6 +1519,7 @@ panel-run-live = 修改器已開啟
 panel-run-stopping = 停止中
 panel-run-failed = 失敗
 panel-run-start = 啟動
+# panel-run-attach = Attach
 panel-run-stop = 停止
 panel-session = 本次執行
 panel-session-on = { $on }/{ $toggles } 已開啟

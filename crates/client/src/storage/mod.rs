@@ -56,6 +56,7 @@ entries! {
     overlay: "overlay.json",
     minimap: "minimap.json",
     player: "player.json",
+    map_screen: "map.json",
     resources: "resources.json",
     sync: "sync.json",
     // The sealed sign-in to Google Drive (`drive`).

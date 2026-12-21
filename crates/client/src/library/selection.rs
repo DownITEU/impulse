@@ -137,6 +137,11 @@ impl Removed {
     pub fn game(&self) -> &GameId {
         &self.game
     }
+
+    /// The engine it was taken off.
+    pub fn engine(&self) -> Option<EngineId> {
+        EngineId::new(&self.engine)
+    }
 }
 
 pub struct Selections(Stored<File>);

@@ -8,10 +8,10 @@ mod languages;
 mod pseudo;
 mod sync;
 
-use std::sync::LazyLock;
+use std::{io::Read, sync::LazyLock};
 
+use flate2::read::GzDecoder;
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
-use rust_embed::RustEmbed;
 use unic_langid::LanguageIdentifier;
 
 pub use android::{ANDROID, android_qualifier, android_strings};
@@ -30,15 +30,15 @@ pub fn percent(tag: &str) -> Option<u32> {
     PERCENTS.iter().find(|(shipped, _)| *shipped == tag).map(|&(_, percent)| percent)
 }
 
-/// `locales/`: `languages.json` and a `<tag>.ftl` per language; `en.lock` is the sync's.
-#[derive(RustEmbed)]
-#[folder = "../../locales/"]
-#[exclude = "*.lock"]
-struct Bundled;
+/// Each language's tag and its `.ftl`, packed by `build.rs`.
+const PACKED: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 
 /// The shipped Fluent source of `tag`, English's for `en`.
 pub fn bundled(tag: &str) -> Option<String> {
-    Bundled::get(&format!("{tag}.ftl")).map(|file| String::from_utf8_lossy(&file.data).replace("\r\n", "\n"))
+    let (_, packed) = PACKED.iter().find(|(shipped, _)| *shipped == tag)?;
+    let mut source = String::new();
+    GzDecoder::new(*packed).read_to_string(&mut source).ok()?;
+    Some(source)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

@@ -30,7 +30,6 @@ pub type OpenSources = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct TableSelect {
     library: Entity<Library>,
     trainers: Entity<Trainers>,
-    runs: Entity<Runs>,
     open_sources: OpenSources,
     open: Option<(Arc<Game>, Rc<[SharedString]>)>,
 }
@@ -46,11 +45,11 @@ impl TableSelect {
         cx.observe(&library, |_, _, cx| cx.notify()).detach();
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
-        Self { library, trainers, runs, open_sources, open: None }
+        Self { library, trainers, open_sources, open: None }
     }
 
     fn available(&self, game: &Arc<Game>, cx: &App) -> bool {
-        self.library.read(cx).opened().is_some_and(|open| Arc::ptr_eq(open, game)) && !self.runs.read(cx).holds(&game.id)
+        self.library.read(cx).opened().is_some_and(|open| Arc::ptr_eq(open, game)) && !self.library.read(cx).held(&game.id)
     }
 
     fn select(&self, game: &Arc<Game>, current: Option<&Choice>, cx: &Context<Self>) -> Option<AnyElement> {
@@ -101,7 +100,7 @@ impl TableSelect {
         let current = if current.is_some() { 0 } else { usize::MAX };
         let name = t(cx, key::PAGE_TABLES);
         let Some((_, labels)) = &self.open else {
-            let held = self.runs.read(cx).holds(&game.id);
+            let held = self.library.read(cx).held(&game.id);
             let menu = Dropdown::new(move |_| trigger, name, [shown], current, on_event).disabled(held);
             return Some(if held { menu.tip(tip(t(cx, key::SOURCES_HELD))).into_any_element() } else { menu.into_any_element() });
         };

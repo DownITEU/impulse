@@ -4,11 +4,12 @@ import { computed, watch, watchEffect } from 'vue';
 
 import { scripted } from '@/i18n/fonts';
 import { provideTexts, texts } from '@/i18n/texts';
+import EngineTabs from '@/library/ui/EngineTabs.vue';
 import GameHeader from '@/library/ui/GameHeader.vue';
 import LibraryDrawer from '@/library/ui/LibraryDrawer.vue';
 import LibrarySidebar from '@/library/ui/LibrarySidebar.vue';
 import MapScreen from '@/map/MapScreen.vue';
-import { isLive, isOnline, valuesOf } from '@/session/state';
+import { enginesOf, isLive, isOnline, runOf, valuesOf } from '@/session/state';
 import { useSession } from '@/session/store';
 import { useDialogs } from '@/shared/dialogs';
 import { keepAwake, paintBars } from '@/shared/shell';
@@ -38,7 +39,9 @@ watchEffect(() => {
     paintBars(getComputedStyle(document.documentElement).getPropertyValue('--bar-fill').trim());
 });
 // The phone stays on while the game runs, as a screen on a desk should.
-watchEffect(() => keepAwake(isLive(state)));
+watchEffect(() => keepAwake(isOnline(state) && state.games.some((game) => game.live)));
+const run = computed(() => runOf(state));
+const engines = computed(() => enginesOf(state));
 const { add } = useToast();
 watch(
     () => state.note,
@@ -70,7 +73,7 @@ watch([game, blocked], () => {
     <div class="flex h-dvh flex-col" :inert="active !== null" :class="active !== null && 'invisible'" :style="!wide && '--toast-offset-bottom: calc(var(--control-h-lg) + var(--unit) * 5 + 1px)'">
         <TopBar :link="state.link" @connection="dialog = 'connection'" />
         <div class="flex min-h-0 flex-1">
-            <LibrarySidebar v-if="sidebar" :games="state.games" :run="state.run" :online />
+            <LibrarySidebar v-if="sidebar" :games="state.games" :run :online />
             <!-- The top padding clears the pulse's dip, in this scroll and the sidebar's. -->
             <main class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pt-u-2">
                 <div v-if="lost" :class="wide ? 'px-u-6 pt-u-4' : 'px-u-4 pt-u-3'">
@@ -78,21 +81,22 @@ watch([game, blocked], () => {
                 </div>
                 <Placeholder v-if="blocked" :why="blocked" />
                 <template v-else-if="game && state.trainer">
-                    <GameHeader :game :run="state.run" :trainer="state.trainer" :online @library="dialog = 'library'">
+                    <GameHeader :game :run :trainer="state.trainer" :online @library="dialog = 'library'">
                         <template #actions>
                             <TwButton v-if="online && state.maps?.game === game.game" variant="soft" tone="accent" icon="icon-[lucide--map]" :label="t('panel-map')" @click="active = game.game" />
                         </template>
                         <template #session>
                             <SessionStatus
                                 :game
-                                :run="state.run"
+                                :run
                                 :trainer="state.trainer"
                                 :values
                                 class="max-w-72 items-center self-stretch border-r border-stroke-1 pr-u-6 text-center" />
                         </template>
                     </GameHeader>
+                    <EngineTabs v-if="engines && engines.tabs.length > 1" :engines :online />
                     <TrainerSheet
-                        :key="game.game"
+                        :key="state.trainer.sheet"
                         :trainer="state.trainer"
                         :values
                         :online
@@ -103,7 +107,7 @@ watch([game, blocked], () => {
         <BottomBar
             v-if="!blocked && game && !wide"
             :game
-            :run="state.run"
+            :run
             :trainer="state.trainer"
             :values
             :online
@@ -128,7 +132,7 @@ watch([game, blocked], () => {
                 @click="dialog = 'library'" />
         </TwBar>
         <ConnectionDialog v-model:open="connection" :link="state.link" :since="state.opened" />
-        <LibraryDrawer v-if="!wide" v-model:open="library" :games="state.games" :run="state.run" :online />
+        <LibraryDrawer v-if="!wide" v-model:open="library" :games="state.games" :run :online />
         <TwToaster :aria-label="t('panel-notes')" :close-label="t('panel-note-dismiss')" />
     </div>
     <MapScreen v-if="kept !== null" :game="kept" :active="active !== null" :inert="active === null" :class="active === null && 'invisible'" v-model:detail="detail" v-model:confirming="confirming" @close="close" @gone="drop" />

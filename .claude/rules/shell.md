@@ -14,11 +14,12 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - A dialog is one of the window's `Dialogs`: its owner opens it and keeps the handle (`Kept`); the view draws the body only.
 - A caption is `t(cx, key::X)`. A kept text follows a language change; a new `Texts` in the same language reloads nothing.
 - Sources come only through `Arc<Registry>`, in `content_locale(cx)`: `Cached(Some)` shows at once, `Fresh(Err)` never empties a copy, a failure shows as `why`.
-- Cheat values go one way: `Runs` → `Trainers`, one writer per run, in order, each answered before the next. One run at a time.
+- Cheat values go one way: `Runs` → `Trainers`, one ordered writer per trainer. A row belongs to a sheet copy, a live command and its answer to an attempt. A tab selects a view, never a command target for a hidden trainer.
+- Input and the overlay follow the game, not trainer progress. The game session ends on process exit or when its last trainer leaves. STOP saves before reset and holds the install and engines through cleanup.
 - A hook handler only forwards to a channel: no GPUI call, no lock. `Hotkeys` owns every key, the app's and the trainers', and never names the overlay: `Layer` reads the app's on `GlobalsChanged`.
 - Two hotkeys that fire on one press are a clash shown on both caps, never refused: `model::Trigger::co_fires` is the one test, the same the matcher acts on.
 - A cheat's key hidden from the game (`Bound::hide`) is hidden only while the live game is in front, judged as it fires: another app in front still gets it.
-- A held toggle (`Bound::release`) goes off at its key's up, and at every rebind before the new keys: none stays on with no up to end it.
+- A held toggle keeps its release through a sibling joining or leaving. Key-up, capture or replacing its binding ends it. A late release belongs to the original attempt.
 - Speed: what repaints often is its own entity; nothing `notify`s the page per frame or per record; rows are made on input, never in `render`; nothing loops while a run lasts; only lifecycle events (`changes_state`) rearm or republish. `Remote` publishes on the owners' events, never their notifies, once per burst.
 - A map watch's screen (`remote::screen`) lists by its own `View`, never the desktop's, and starts over on another map copy (`base`). Each device keeps explicit layer switches across games and the style per map, never a preset's changes. The list counts the published content (scene and Found) and takes its views from the newest board state.
 - Personal and pack photo previews require the PC's opt-in. Changing it retires the scene and its grants before a replacement can publish.
@@ -50,6 +51,6 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 ## Decisions
 - `Trainers` loads the open game's trainer only: the API cuts a client off after about ten trainer requests.
 - Every header control calls `occlude()`: GPUI picks the window control area by the first hitbox.
-- Quit drops the tray icon first (quitting skips drops), stops a live trainer, then quits on `Ended` or after 5 s.
+- Quit drops the tray icon first (quitting skips drops), stops all trainers in parallel and waits for every cleanup or one 5 s deadline.
 - Game reports drive the display and relative inputs, never Reset, collections or Save Mods. A queued request wins until answered. The HUD and phone share the page's reads; neither starts polling.
 - Value keys set one value or switch between two explicit values, never hold: a held value would owe a release across rebinds and could be saved as the next run's start.

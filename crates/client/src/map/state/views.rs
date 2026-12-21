@@ -92,6 +92,11 @@ impl Saved {
         }
     }
 
+    /// The view on has layers of its own.
+    pub fn keeps_look(&self) -> bool {
+        self.active_view().is_some_and(|view| view.look.is_some())
+    }
+
     fn active(&self, view: &View) -> Option<usize> {
         let id = view.active.as_deref()?;
         self.views().iter().position(|saved| saved.id == id)

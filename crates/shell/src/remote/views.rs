@@ -45,7 +45,7 @@ impl Dirty {
     pub const PLAYER: Self = Self(256);
     pub const ALL: Self = Self(511);
 
-    fn has(self, other: Self) -> bool {
+    pub(super) fn has(self, other: Self) -> bool {
         self.0 & other.0 != 0
     }
 }
@@ -67,14 +67,54 @@ pub struct Shown {
     trainer: Option<View>,
     values: Option<View>,
     run: Option<View>,
-    /// The trainer view's generation: cheat commands name it.
-    pub sheet: u32,
+    engines: Option<View>,
+    owner: Option<Owner>,
+    attempt: u32,
+    sheet: u32,
     /// When the live run started, in Unix seconds: made once, so the panel's clock never jitters.
     since: Option<u64>,
     reading: Option<gpui_kit::Subscription>,
 }
 
+#[derive(PartialEq)]
+struct Owner {
+    game: client::library::GameId,
+    engine: Option<model::EngineId>,
+    copy: Option<client::trainer::SheetId>,
+    run: Option<crate::run::RunId>,
+    since: Option<Instant>,
+}
+
+impl Owner {
+    fn current(library: &Library, trainers: &Trainers, runs: &Runs, cx: &App) -> Option<Self> {
+        let game = listed_open(library)?;
+        Some(Self {
+            game: game.id.clone(),
+            engine: game.engine.clone(),
+            copy: trainers.sheet(&game.id).map(|s| s.id),
+            run: runs.selected_id(&game.id, cx),
+            since: runs.since(),
+        })
+    }
+}
+
 impl Shown {
+    pub(super) fn matches(&self, sheet: u32, remote: &Remote, cx: &App) -> bool {
+        let current = Owner::current(remote.library.read(cx), remote.trainers.read(cx), remote.runs.read(cx), cx);
+        self.accepts(sheet, current)
+    }
+
+    fn accepts(&self, sheet: u32, current: Option<Owner>) -> bool {
+        self.trainer.is_some() && self.sheet == sheet && current.is_some() && self.owner == current
+    }
+
+    pub(super) fn stopping(&self, handle: u32, remote: &Remote, cx: &App) -> Option<crate::run::RunId> {
+        if handle != self.attempt || !self.matches(self.sheet, remote, cx) {
+            return None;
+        }
+        self.owner.as_ref()?.run
+    }
+
     pub(super) fn offers_font(&self, id: u32) -> bool {
         matches!(&self.theme, Some(View::Theme { fonts, .. }) if fonts.iter().any(|face| face.id == id))
     }
@@ -131,9 +171,14 @@ impl Remote {
         if dirty.has(Dirty::LIBRARY) {
             send(&mut shown.library, games(handles, library, trainers, runs, cx));
         }
-        if dirty.has(Dirty::TRAINER) {
+        if dirty.has(Dirty::TRAINER | Dirty::RUN) {
+            let owner = Owner::current(library.read(cx), trainers.read(cx), runs.read(cx), cx);
+            if shown.owner != owner {
+                shown.attempt += 1;
+                shown.owner = owner;
+                shown.renew();
+            }
             let mut view = trainer(shown.sheet, handles, library, trainers, cx);
-            // An equal view keeps its generation: a command against it still means the rows the device shows.
             if shown.trainer.as_ref() != Some(&view) {
                 shown.sheet += 1;
                 if let View::Trainer { sheet, .. } = &mut view {
@@ -142,19 +187,18 @@ impl Remote {
                 views.publish(&view);
                 shown.trainer = Some(view);
             }
-        }
-        if dirty.has(Dirty::TRAINER | Dirty::RUN) {
-            let readout = library.read(cx).open_id().and_then(|game| runs.read(cx).readout(game)).cloned();
+            let readout = library.read(cx).open_id().and_then(|game| runs.read(cx).readout(game, cx)).cloned();
             shown.reading = readout
                 .map(|entity| cx.subscribe(&entity, |remote, _, _: &crate::run::ReadingsChanged, cx| remote.touch(Dirty::VALUES, cx)));
         }
-        if dirty.has(Dirty::TRAINER | Dirty::VALUES) {
+        if dirty.has(Dirty::TRAINER | Dirty::RUN | Dirty::VALUES) {
             let view = values(shown.sheet, library, trainers, runs, cx);
             send(&mut shown.values, view);
         }
-        if dirty.has(Dirty::RUN) {
-            let view = run(handles, runs, &mut shown.since, cx);
+        if dirty.has(Dirty::TRAINER | Dirty::RUN) {
+            let view = run(handles, library.read(cx), runs.read(cx), shown, cx);
             send(&mut shown.run, view);
+            send(&mut shown.engines, engines(shown.sheet, handles, library.read(cx), runs.read(cx), cx));
         }
     }
 }
@@ -193,7 +237,7 @@ fn games(handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Tra
         name: game.name.to_string(),
         favorite: trainers.game_profile(&game.id).favorite,
         open: library.open_id() == Some(&game.id),
-        live: runs.is_live(&game.id),
+        live: runs.live_game() == Some(&game.id),
         blocked: runs.blocked(game, cx).map(|reason| t(cx, blocked(reason)).to_string()),
         art: game.thumbnail.is_some(),
     });
@@ -203,6 +247,8 @@ fn games(handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Tra
 fn blocked(reason: Blocked) -> Key {
     match reason {
         Blocked::Busy => key::REMOTE_START_BUSY,
+        Blocked::Incompatible => key::RUN_INCOMPATIBLE,
+        Blocked::MustStartFirst => key::RUN_FIRST_ONLY,
         Blocked::NotInstalled => key::REMOTE_START_NOT_INSTALLED,
         Blocked::NotHosted => key::REMOTE_START_NOT_HOSTED,
         Blocked::NoTrainer => key::REMOTE_START_NO_TRAINER,
@@ -288,7 +334,7 @@ fn values(sheet: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, ru
             can_collect: false,
         };
     };
-    let readout = runs.read(cx).readout(game).map(|r| r.read(cx));
+    let readout = runs.read(cx).readout(game, cx).map(|r| r.read(cx));
     let values = open.values.clone();
     let mut waits = Vec::with_capacity(values.len());
     let (mut sent, mut reported) = (Vec::new(), Vec::new());
@@ -304,15 +350,41 @@ fn values(sheet: u32, library: &Entity<Library>, trainers: &Entity<Trainers>, ru
         }
     }
     let mut refused: Vec<(u32, String)> =
-        (runs.read(cx).refusals(game).into_iter().flatten()).map(|(&at, failure)| (at as u32, why(cx, failure).to_string())).collect();
+        (runs.read(cx).refusals(game, cx).into_iter().flatten()).map(|(&at, failure)| (at as u32, why(cx, failure).to_string())).collect();
     refused.sort_unstable_by_key(|(at, _)| *at);
     View::Values { sheet, values, waits, sent, refused, reported, can_reset: can_collect && open.can_reset(), can_collect }
 }
 
-fn run(handles: &mut Handles, runs: &Entity<Runs>, since: &mut Option<u64>, cx: &App) -> View {
-    let runs = runs.read(cx);
-    let game = runs.game();
-    let (state, reason) = match game.map(|game| (runs.state(game), runs.ended_by_itself(game).is_some())) {
+fn engines(sheet: u32, handles: &mut Handles, library: &Library, runs: &Runs, cx: &App) -> View {
+    let Some(game) = listed_open(library) else {
+        return View::Engines { sheet, game: None, tabs: vec![], chosen: 0 };
+    };
+    let (choices, chosen) = library.engines(cx).choices(game).unwrap_or_default();
+    let tabs = choices
+        .into_iter()
+        .map(|engine| {
+            let at = handles.engines.iter().position(|id| id == &engine.id).unwrap_or_else(|| {
+                handles.engines.push(engine.id.clone());
+                handles.engines.len() - 1
+            });
+            let badge = game
+                .offer_for(&engine.id)
+                .map_or_else(|| t(cx, key::PAGE_TAB_NONE), |offer| tf(cx, key::PAGE_TAB_MODS, &[("count", Arg::Num(offer.cheats.into()))]));
+            api::EngineTab {
+                engine: at as u32,
+                name: text(cx, &engine.name).to_string(),
+                badge: badge.to_string(),
+                live: runs.live_on(&game.id, &engine.id),
+            }
+        })
+        .collect();
+    View::Engines { sheet, game: Some(handles.of(&game.id)), tabs, chosen: chosen as u32 }
+}
+
+fn run(handles: &mut Handles, library: &Library, runs: &Runs, shown: &mut Shown, cx: &App) -> View {
+    let open = listed_open(library);
+    let game = open.map(|game| &game.id);
+    let (state, reason) = match game.map(|game| (runs.state(game, cx), runs.ended_by_itself(game, cx).is_some())) {
         Some((Play::Starting(_), _)) => (RunState::Starting, None),
         Some((Play::Live, _)) => (RunState::Live, None),
         Some((Play::Stopping, _)) => (RunState::Stopping, None),
@@ -322,8 +394,15 @@ fn run(handles: &mut Handles, runs: &Entity<Runs>, since: &mut Option<u64>, cx: 
         _ => (RunState::Idle, None),
     };
     let reason = reason.map(|reason| reason.to_string());
-    *since = runs.since().map(|live| since.unwrap_or_else(|| unix(live)));
-    View::Run { state, game: game.map(|game| handles.of(game)), since: *since, why: reason }
+    shown.since = runs.since().map(|live| shown.since.unwrap_or_else(|| unix(live)));
+    let since = shown.since.filter(|_| game == runs.live_game());
+    let run = shown.owner.as_ref().and_then(|o| o.run).map(|_| shown.attempt);
+    let conflict = (runs.needs_warning() && open.is_some_and(|game| runs.can_start(game, cx))).then(|| api::Conflict {
+        title: t(cx, key::RUN_CONFLICT_TITLE).to_string(),
+        body: t(cx, key::RUN_CONFLICT_BODY).to_string(),
+        confirm: t(cx, key::RUN_ATTACH).to_string(),
+    });
+    View::Run { state, game: game.map(|game| handles.of(game)), sheet: shown.sheet, run, since, why: reason, conflict }
 }
 
 fn unix(instant: Instant) -> u64 {
@@ -336,7 +415,30 @@ mod tests {
     use client::api::PanelScript;
     use i18n::Language;
 
-    use super::script;
+    use super::{Owner, Shown, View, script};
+
+    #[test]
+    fn a_rejoin_invalidates_the_phone_even_before_the_next_publication() {
+        let since = std::time::Instant::now();
+        let owner = |run| Owner {
+            game: client::library::GameId::parse(r"store:steam:1@c:\g").unwrap(),
+            engine: model::EngineId::new("a"),
+            copy: None,
+            run: Some(crate::run::RunId::test(run)),
+            since: Some(since),
+        };
+        let mut shown = Shown {
+            trainer: Some(View::Trainer { sheet: 4, game: Some(1), trainer: client::api::Sheet::None }),
+            sheet: 4,
+            owner: Some(owner(1)),
+            ..Shown::default()
+        };
+        assert!(shown.accepts(4, Some(owner(1))));
+        assert!(!shown.accepts(4, Some(owner(2))));
+        assert!(!shown.accepts(3, Some(owner(1))));
+        shown.renew();
+        assert!(!shown.accepts(4, Some(owner(1))));
+    }
 
     #[test]
     fn the_panel_gets_a_script_by_the_language() {
