@@ -94,10 +94,9 @@ export function runOf({ run, trainer }: State): Run | null {
     return run && run.sheet === trainer?.sheet && run.game === trainer.game ? run : null;
 }
 
+/** Kept while a new sheet's views come one by one: tabs drawn anew lose the focus. A tap names the sheet they came with. */
 export function enginesOf({ engines, trainer }: State) {
-    return engines && engines.sheet === trainer?.sheet && engines.game === trainer.game
-        ? engines
-        : null;
+    return engines && engines.game === trainer?.game ? engines : null;
 }
 
 export function isLive(state: State): boolean {

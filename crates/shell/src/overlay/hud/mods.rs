@@ -44,12 +44,15 @@ impl Mods {
     fn switcher(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         let (library, runs) = (self.library.read(cx), self.runs.read(cx));
         let game = library.opened()?;
-        let live = library.engines(cx).enabled().filter(|engine| runs.live_on(&game.id, &engine.id)).collect::<Vec<_>>();
-        if live.len() < 2 {
+        let shown = game.engine.as_ref()?;
+        // The phone can show a tab that is not live: the way back to a live one stays.
+        let offered = |id| id == shown || runs.live_on(&game.id, id);
+        let engines = library.engines(cx).enabled().filter(|engine| offered(&engine.id)).collect::<Vec<_>>();
+        if engines.len() < 2 {
             return None;
         }
-        let current = live.iter().position(|engine| Some(&engine.id) == game.engine.as_ref())?;
-        let ids = live.iter().map(|engine| engine.id.clone()).collect::<Vec<_>>();
+        let current = engines.iter().position(|engine| engine.id == *shown)?;
+        let ids = engines.iter().map(|engine| engine.id.clone()).collect::<Vec<_>>();
         let (library, runs, game) = (self.library.clone(), self.runs.clone(), game.id.clone());
         let pick = move |at: usize, _: &mut Window, cx: &mut App| {
             if let Some(engine) = ids.get(at)
@@ -60,7 +63,7 @@ impl Mods {
             }
         };
         Some(
-            tabs("hud-engines", t(cx, key::PAGE_ENGINES), live.iter().map(|engine| text(cx, &engine.name)), current, pick)
+            tabs("hud-engines", t(cx, key::PAGE_ENGINES), engines.iter().map(|engine| text(cx, &engine.name)), current, pick)
                 .boxed()
                 .flex_none(),
         )

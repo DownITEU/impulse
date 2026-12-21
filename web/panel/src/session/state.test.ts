@@ -63,7 +63,7 @@ describe('the session state', () => {
         expect(isLive({ ...shown, run: { ...run, state: 'starting' } })).toBe(false);
     });
 
-    it('rejects the previous run and tabs even for the same game and rows', () => {
+    it('rejects the previous run even for the same game and rows, and keeps the tabs of the game', () => {
         const both = apply(shown, {
             type: 'engines',
             game: 0,
@@ -76,7 +76,8 @@ describe('the session state', () => {
         });
         expect(enginesOf(both)?.tabs.filter((tab) => tab.live)).toHaveLength(2);
         const next = apply(both, { ...shown.trainer!, sheet: 3 });
-        expect(enginesOf(next)).toBeNull();
+        expect(enginesOf(next)?.sheet).toBe(2);
+        expect(enginesOf(apply(both, { ...shown.trainer!, game: 1 }))).toBeNull();
         expect(runOf(next)).toBeNull();
         expect(isLive(next)).toBe(false);
         expect(isLive(apply(next, { ...run, sheet: 3, run: 5 }))).toBe(true);

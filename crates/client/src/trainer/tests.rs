@@ -190,6 +190,31 @@ fn hidden_writes_and_refreshes_belong_to_the_held_copy() {
 }
 
 #[test]
+fn a_hidden_sheet_is_in_play_only_while_held_and_takes_new_keys_either_way() {
+    let mut shelf = Shelf::default();
+    let g = game("g");
+    let (a, b) = (model::EngineId::new("one").unwrap(), model::EngineId::new("two").unwrap());
+    let table = Ref::parse("table:1").unwrap();
+    shelf.select(&g, Some(a.clone()));
+    shelf.put(&g, &a, sheet(1));
+    shelf.put(&g, &b, Sheet { trainer: table.clone(), ..sheet(1) });
+    let in_play = |shelf: &Shelf| shelf.sheets().map(|sheet| sheet.trainer.clone()).collect::<std::collections::HashSet<_>>();
+    assert_eq!(in_play(&shelf), [trainer()].into());
+    shelf.select(&g, Some(b.clone()));
+    let hidden = shelf.sheet(&g).unwrap().id;
+    shelf.select(&g, Some(a));
+    shelf.hold(hidden);
+    assert_eq!(in_play(&shelf), [trainer(), table.clone()].into());
+    let key = model::Chord::from_vks(&[0x70]).unwrap();
+    assert!(shelf.rebind(&table, |_| (vec![vec![Some(key)]], vec![vec![]])).is_empty(), "no shown sheet changed");
+    assert_eq!(shelf.exact(hidden).unwrap().hotkeys, [[Some(key)]]);
+    shelf.release(hidden, &profiles("in-play", false));
+    assert_eq!(in_play(&shelf), [trainer()].into());
+    shelf.select(&g, Some(b));
+    assert_eq!(shelf.rebind(&table, |_| (vec![vec![]], vec![vec![]])), [g]);
+}
+
+#[test]
 fn a_failed_refresh_keeps_a_copy_stale_and_fails_without_one() {
     let mut shelf = Shelf::default();
     let (g, h, s) = (game("g"), game("h"), game("s"));

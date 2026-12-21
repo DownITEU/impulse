@@ -58,8 +58,8 @@ impl Runs {
             };
             runs.update(cx, |runs, cx| runs.attached(id, outcome, cx)).ok();
         });
-        let play = Play::Busy { stage: Stage::Preparing, rival, _run: task };
-        self.slots.push(Slot { id, game, engine, sheet, play, _hold: hold, _engines: engines, held });
+        let play = Play::Busy { stage: Stage::Preparing, rival };
+        self.slots.push(Slot { id, game, engine, sheet, play, _task: task, _hold: hold, _engines: engines, held });
         self.changed(RunEvent::Starting, cx);
         true
     }

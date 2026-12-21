@@ -37,8 +37,8 @@ impl Play {
     /// A started attach may already have applied mods. Keep its reservation through the reply and Stop.
     fn cancel_start(&mut self) -> bool {
         match self {
-            Self::Busy { stage: Stage::Attaching, _run, .. } => {
-                *self = Self::Stopping { _stop: std::mem::replace(_run, Task::ready(())) };
+            Self::Busy { stage: Stage::Attaching, .. } => {
+                *self = Self::Stopping;
                 true
             }
             Self::Busy { .. } => false,
@@ -50,7 +50,7 @@ impl Play {
 impl Runs {
     pub(super) fn attached(&mut self, id: RunId, outcome: Result<(Option<GameSession>, Live), Failure>, cx: &mut Context<Self>) {
         let Some(slot) = self.slot(id) else { return };
-        if matches!(slot.play, Play::Stopping { .. }) {
+        if matches!(slot.play, Play::Stopping) {
             match outcome {
                 Ok((game, live)) => self.cleanup(id, live.session.into(), game.as_ref(), cx),
                 Err(error) if error.kind == FailureKind::Cleanup => self.stopped(id, Err(error), cx),
@@ -139,7 +139,7 @@ impl Runs {
     pub fn stop(&mut self, id: RunId, cx: &mut Context<Self>) {
         let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == id) else { return };
         match &slot.play {
-            Play::Stopping { .. } => return,
+            Play::Stopping => return,
             Play::Busy { .. } => {
                 if !slot.play.cancel_start() {
                     self.remove(id, None, false);
@@ -163,7 +163,8 @@ impl Runs {
             let done = events::stop(cleanup, || exited.is_some_and(|exit| exit.now_or_never().is_some())).await;
             runs.update(cx, |runs, cx| runs.stopped(id, done, cx)).ok();
         });
-        self.slots.iter_mut().find(|slot| slot.id == id).unwrap().play = Play::Stopping { _stop: stop };
+        let slot = self.slots.iter_mut().find(|slot| slot.id == id).unwrap();
+        (slot.play, slot._task) = (Play::Stopping, stop);
     }
 
     pub fn stop_all(&mut self, cx: &mut Context<Self>) {
@@ -176,7 +177,7 @@ impl Runs {
     }
 
     fn stopped(&mut self, id: RunId, done: Result<(), Failure>, cx: &mut Context<Self>) {
-        if !matches!(self.slot(id).map(|slot| &slot.play), Some(Play::Stopping { .. })) {
+        if !matches!(self.slot(id).map(|slot| &slot.play), Some(Play::Stopping)) {
             return;
         }
         let failure = done.err().map(|e| Failure { detail: e.detail, ..Failure::new(FailureKind::Cleanup) });
@@ -233,10 +234,10 @@ mod tests {
 
     #[test]
     fn cancellation_releases_waiters_but_keeps_an_attach_reserved_for_cleanup() {
-        let busy = |stage| Play::Busy { stage, rival: None, _run: Task::ready(()) };
+        let busy = |stage| Play::Busy { stage, rival: None };
         let mut slots = vec![busy(Stage::Preparing), busy(Stage::WaitingForGame), busy(Stage::Attaching)];
         slots.retain_mut(Play::cancel_start);
-        assert!(matches!(slots.as_slice(), [Play::Stopping { .. }]));
+        assert!(matches!(slots.as_slice(), [Play::Stopping]));
         slots.retain_mut(Play::cancel_start);
         assert_eq!(slots.len(), 1);
     }

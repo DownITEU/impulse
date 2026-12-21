@@ -97,9 +97,9 @@ pub enum State<'a> {
 }
 
 enum Play {
-    Busy { stage: Stage, rival: Option<Rival>, _run: Task<()> },
+    Busy { stage: Stage, rival: Option<Rival> },
     Live(TrainerSession),
-    Stopping { _stop: Task<()> },
+    Stopping,
 }
 
 struct Slot {
@@ -108,6 +108,8 @@ struct Slot {
     engine: EngineId,
     sheet: SheetId,
     play: Play,
+    /// The start, then the stop: a cancelled attach goes on under `Stopping`.
+    _task: Task<()>,
     // All three guards outlive the writer and the asynchronous stop.
     _hold: Hold,
     _engines: engines::Held,
@@ -274,7 +276,7 @@ impl Runs {
     }
 
     pub fn is_stopping(&self) -> bool {
-        self.slots.iter().any(|slot| matches!(slot.play, Play::Stopping { .. }))
+        self.slots.iter().any(|slot| matches!(slot.play, Play::Stopping))
     }
 
     pub fn waiting(&self) -> Option<&GameId> {
@@ -314,7 +316,7 @@ impl Runs {
         match self.selected(game, cx).map(|slot| &slot.play) {
             Some(Play::Busy { stage, .. }) => State::Starting(*stage),
             Some(Play::Live(_)) => State::Live,
-            Some(Play::Stopping { .. }) => State::Stopping,
+            Some(Play::Stopping) => State::Stopping,
             None => self.failure(game, cx).map_or(State::Idle, |failed| State::Failed(&failed.error)),
         }
     }

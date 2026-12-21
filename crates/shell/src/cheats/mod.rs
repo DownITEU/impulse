@@ -68,7 +68,7 @@ pub struct CheatList {
     editor: Option<Entity<CollectionEditor>>,
     // In the HUD's MODS dock, which frames the list, with what its rows show; on the page, `None`.
     docked: Option<ModsChoices>,
-    active_in: std::collections::HashSet<crate::run::RunId>,
+    active_in: std::collections::HashSet<Option<crate::run::RunId>>,
     narrow_depth: Option<usize>,
     reveal: Option<usize>,
     selection: Option<(usize, gpui_kit::SharedString)>,
@@ -123,8 +123,14 @@ impl CheatList {
         cx.subscribe_in(&trainers, window, Self::trainer_changed).detach();
         // Categories are worded in the user's language.
         cx.observe_global::<Texts>(|list, cx| {
+            let of = |list: &Self| list.printed.as_ref().map(|printed| (printed.sheet, printed.run));
+            let (was, edition) = (of(list), list.edition);
             let picks = list.printed.as_mut().map(|printed| std::mem::take(&mut printed.picks));
             list.print(cx);
+            // The same rows in other words: an open menu or dialog still acts on them.
+            if of(list) == was {
+                list.edition = edition;
+            }
             if let (Some(printed), Some(picks)) = (&mut list.printed, picks) {
                 printed.picks = picks;
             }
@@ -133,7 +139,7 @@ impl CheatList {
         cx.subscribe_in(&runs, window, |list, _, event: &RunEvent, window, cx| {
             if event.changes_state() {
                 let runs = list.runs.read(cx);
-                list.active_in.retain(|id| runs.live_slots().any(|slot| slot.id == *id));
+                list.active_in.retain(|run| run.is_none_or(|id| runs.live_slots().any(|slot| slot.id == id)));
                 if let Some(printed) = &mut list.printed {
                     let run = runs.live_id(&printed.game, cx);
                     if printed.run != run {
@@ -333,6 +339,7 @@ impl CheatList {
     fn drop_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close(window, cx);
         self.only_refused = false;
+        self.active_in.remove(&None);
         self.reveal = None;
         self.selection = None;
         self.shown = None;

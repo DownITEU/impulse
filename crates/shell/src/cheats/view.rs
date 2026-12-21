@@ -90,7 +90,7 @@ impl CheatList {
     pub(super) fn scope(&self, profile: &TrainerProfile) -> Scope {
         if self.only_refused {
             Scope::All
-        } else if self.printed.as_ref().and_then(|p| p.run).is_some_and(|id| self.active_in.contains(&id)) {
+        } else if self.printed.as_ref().is_some_and(|printed| self.active_in.contains(&printed.run)) {
             Scope::Active
         } else if profile.pinned_only {
             Scope::Pinned
@@ -104,12 +104,11 @@ impl CheatList {
         if scope != Scope::Active {
             self.trainers.update(cx, |trainers, cx| trainers.set_pinned_only(&game, scope == Scope::Pinned, cx));
         }
-        if let Some(id) = self.attempt(cx) {
-            if scope == Scope::Active {
-                self.active_in.insert(id);
-            } else {
-                self.active_in.remove(&id);
-            }
+        let run = self.attempt(cx);
+        if scope == Scope::Active {
+            self.active_in.insert(run);
+        } else {
+            self.active_in.remove(&run);
         }
         (self.only_refused, self.shown) = (false, None);
         cx.notify();

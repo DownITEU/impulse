@@ -36,7 +36,9 @@ impl CheatList {
         let open = self.menu == Some(Menu::Actions(index));
         let lit = open || actions.iter().any(|&at| self.is_flashed(at));
         let ink = if lit { tk.color.accent.ink } else { tk.color.text_3 };
+        let actions: Vec<usize> = actions.into_iter().filter(|&at| !sheet.waits(at)).collect();
         let face = icon_button(("actions", index), label.clone(), icon(Icon::Zap.path(), 14., ink), 24., cx);
+        let idle = actions.is_empty();
         let captions: Vec<SharedString> = actions.iter().map(|&at| printed.rows[at].action_label()).collect();
         let owner = self.owner(cx);
         let on_event = move |event, _: &mut Window, cx: &mut App| {
@@ -59,7 +61,7 @@ impl CheatList {
             .align(Align::End)
             .width(px(200.))
             .open(open)
-            .disabled(!draw.live);
+            .disabled(!draw.live || idle);
         Some(menu.tip(tip(label)).into_any_element())
     }
 

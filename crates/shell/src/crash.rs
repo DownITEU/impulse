@@ -44,8 +44,13 @@ pub fn watch(runs: &Entity<Runs>, cx: &mut App) {
 
 fn follow<'a>(sessions: impl IntoIterator<Item = &'a Arc<dyn Session>>) {
     if let Ok(mut live) = LIVE.lock() {
-        live.clear();
-        live.extend(sessions.into_iter().map(Arc::downgrade));
+        // One still stopping is live no more, but its mods may be on until its last holder lets it go.
+        live.retain(|session| session.strong_count() > 0);
+        for session in sessions.into_iter().map(Arc::downgrade) {
+            if !live.iter().any(|kept| kept.ptr_eq(&session)) {
+                live.push(session);
+            }
+        }
     }
 }
 
@@ -118,14 +123,18 @@ mod tests {
     }
 
     #[test]
-    fn only_a_ui_panic_stops_every_trainer_even_when_the_first_waits_on_the_second() {
+    fn only_a_ui_panic_stops_every_trainer_a_stopping_one_too_even_when_the_first_waits_on_the_second() {
         install();
         let (signal, waiting) = mpsc::channel();
         let fake = Arc::new(Fake { waiting: Some(Mutex::new(waiting)), ..Fake::default() });
         let session: Arc<dyn Session> = fake.clone();
         let other = Arc::new(Fake { signal: Some(signal), ..Fake::default() });
         let sibling: Arc<dyn Session> = other.clone();
-        follow([&session, &sibling]);
+        let gone: Arc<dyn Session> = Arc::new(Fake::default());
+        follow([&session, &sibling, &gone]);
+        drop(gone);
+        follow([&sibling]);
+        assert_eq!(LIVE.lock().unwrap().len(), 2);
         thread::spawn(|| panic::catch_unwind(|| panic!("caught elsewhere"))).join().unwrap().unwrap_err();
         assert!(!fake.stopped.load(Ordering::SeqCst));
         panic::catch_unwind(|| panic!("on the UI thread")).unwrap_err();
