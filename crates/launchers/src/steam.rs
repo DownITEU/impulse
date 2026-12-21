@@ -83,13 +83,12 @@ fn describe(root: &Path, installs: &mut [Install]) {
     log::debug!("steam: metadata for {}/{} apps in {}", described.len(), ids.len(), root.display());
     for install in installs {
         let Some(app) = app(install) else { continue };
-        if let Some(about) = described.get(&app) {
+        let about = described.get(&app);
+        if let Some(about) = about {
             (install.kind, install.exe) = (about.kind, about.exe.clone());
             install.anti_cheat.clone_from(&about.anti_cheat);
-            install.art = art(root, app, &about.assets);
-        } else {
-            install.art = art(root, app, &steam_art::Assets::default());
         }
+        install.art = art(root, app, about.map_or(&steam_art::Assets::default(), |about| &about.assets));
     }
 }
 

@@ -6,7 +6,7 @@ use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Mutex, MutexGuard},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     engine::ANSWERS,
+    lock,
     mapping::{Records, map},
     texts::{CHANGED, TAKEN, TRUST_CHANGED, app_text},
 };
@@ -131,7 +132,7 @@ impl Index {
     }
 
     pub fn with_revision(&self, revision: &str) -> Option<Entry> {
-        self.state().saved.tables.iter().find(|entry| entry.revision == revision).cloned()
+        self.state().with_revision(revision).cloned()
     }
 
     /// Whether the files of `revision` are kept (blocking).
@@ -154,7 +155,7 @@ impl Index {
     /// no file behind.
     pub fn keep_records(&self, revision: &str, records: Records) -> Result<()> {
         let state = self.state();
-        if state.saved.tables.iter().any(|entry| entry.revision == revision) {
+        if state.with_revision(revision).is_some() {
             keep(&self.records_file(revision), records)?;
         }
         Ok(())
@@ -165,7 +166,7 @@ impl Index {
     /// the files written.
     pub fn add(&self, entry: Entry, text: &[u8], records: Records) -> Result<Entry> {
         let mut state = self.state();
-        if let Some(listed) = state.saved.tables.iter().find(|listed| listed.revision == entry.revision) {
+        if let Some(listed) = state.with_revision(&entry.revision) {
             return Ok(listed.clone());
         }
         disk::replace(&self.file(&entry.revision), text)?;
@@ -196,7 +197,7 @@ impl Index {
         if revision == base {
             return Ok(entry);
         }
-        if let Some(other) = state.saved.tables.iter().find(|entry| entry.revision == revision) {
+        if let Some(other) = state.with_revision(revision) {
             let taken = Failure::new(FailureKind::Refused).saying(app_text(TAKEN).arg("name", other.name.clone()));
             return Err(anyhow!("revision is table {}", other.id).context(taken));
         }
@@ -296,7 +297,7 @@ impl Index {
 
     /// The files of `revision`, unless an entry has it.
     fn drop_files(&self, state: &State, revision: &str) {
-        if state.saved.tables.iter().all(|entry| entry.revision != revision) {
+        if state.with_revision(revision).is_none() {
             let _ = fs::remove_file(self.file(revision));
             let _ = fs::remove_file(self.records_file(revision));
         }
@@ -319,7 +320,7 @@ impl Index {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.state)
     }
 }
 
@@ -339,6 +340,10 @@ fn keep(path: &Path, records: Records) -> Result<()> {
 impl State {
     fn find(&self, id: &str) -> Option<&Entry> {
         self.saved.tables.iter().find(|entry| entry.id == id)
+    }
+
+    fn with_revision(&self, revision: &str) -> Option<&Entry> {
+        self.saved.tables.iter().find(|entry| entry.revision == revision)
     }
 
     /// Puts `updated` in place of the entry of its id.

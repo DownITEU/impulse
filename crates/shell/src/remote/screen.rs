@@ -34,7 +34,7 @@ struct Screen {
 
 impl Screens {
     pub fn listed(&self, watch: Watch, scene: u32) -> bool {
-        self.0.get(&watch).is_some_and(|screen| screen.listed.0 == scene)
+        self.0.get(&watch).is_some_and(|screen| screen.lists(scene))
     }
 
     /// What every screen counts by changed.
@@ -60,15 +60,15 @@ impl Remote {
         let (Some(map), Some(progress)) = (&sharing.current, sharing.progress) else { return };
         let maps = self.maps.read(cx);
         let (catalog, teleports) = (map.catalog(maps, cx), maps.teleports(cx));
-        let (base, ids) = (sharing.base_id, (map.scene.id, progress));
+        let (base, scene) = (sharing.base_id, map.scene.id);
         for watch in watches {
-            let Some(device) = on.views.map_device(watch, ids.0) else { continue };
+            let Some(device) = on.views.map_device(watch, scene) else { continue };
             let fresh = || Screen::new(self.devices.map_view(device, &map.map_id, map.content.map()), base);
             let screen = sharing.screens.0.entry(watch).or_insert_with(fresh);
             if screen.base != base {
                 *screen = fresh();
             }
-            if let Some(list) = screen.update(ids, map, &catalog, teleports) {
+            if let Some(list) = screen.update((scene, progress), map, &catalog, teleports) {
                 on.views.map_list(watch, list.clone());
             }
         }
@@ -78,7 +78,7 @@ impl Remote {
     pub(super) fn screen_command(&mut self, watch: Watch, scene: u32, command: MapCommand, cx: &mut Context<Self>) {
         let State::On(on) = &mut self.state else { return };
         let Some(map) = on.map.current.as_ref().filter(|map| map.scene.id == scene) else { return };
-        let Some(screen) = on.map.screens.0.get_mut(&watch).filter(|screen| screen.listed.0 == scene) else { return };
+        let Some(screen) = on.map.screens.0.get_mut(&watch).filter(|screen| screen.lists(scene)) else { return };
         let Some(device) = on.views.map_device(watch, scene) else { return };
         let catalog = map.catalog(self.maps.read(cx), cx);
         if let Some(change) = screen.apply(command, map, &catalog) {
@@ -99,6 +99,11 @@ impl Published {
 }
 
 impl Screen {
+    /// Its last list was of `scene`: a command names the scene it was made on.
+    fn lists(&self, scene: u32) -> bool {
+        self.listed.0 == scene
+    }
+
     fn new(view: View, base: u32) -> Self {
         Self { search: Search::own(view), base, listed: (0, 0), cached: None }
     }

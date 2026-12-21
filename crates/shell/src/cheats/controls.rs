@@ -48,13 +48,17 @@ struct Widths {
     value: f32,
     select: f32,
     apply: f32,
+    /// A number's Set, Add or Send beside its field.
+    set: f32,
+    toggle: f32,
+    button: f32,
 }
 
 impl Widths {
     fn of(list: bool) -> Self {
         match list {
-            true => Self { field: 72., value: 60., select: 112., apply: 54. },
-            false => Self { field: 56., value: 48., select: 88., apply: 48. },
+            true => Self { field: 72., value: 60., select: 112., apply: 54., set: 60., toggle: 70., button: 100. },
+            false => Self { field: 56., value: 48., select: 88., apply: 48., set: 52., toggle: 56., button: 84. },
         }
     }
 }
@@ -73,22 +77,14 @@ fn sized_button(face: Stateful<gpui_kit::Div>, size: Size, tk: &Tokens) -> State
 
 /// All rows reserve the widest control, so their keycaps line up.
 pub(super) fn column(printed: &Printed, tk: &Tokens, size: Size) -> f32 {
-    let list = size == Size::Md;
-    let widths = Widths::of(list);
+    let widths = Widths::of(size == Size::Md);
     let gap = f32::from(gap(tk, size));
     let width = |&(kind, typed): &(Kind, bool)| match kind {
-        Kind::Toggle if list => 70.,
-        Kind::Toggle => 56.,
+        Kind::Toggle => widths.toggle,
         Kind::Slider => TICKS + f32::from(tk.u(1.25)) + widths.value,
-        Kind::Number if typed => widths.field + gap + if list { 60. } else { 52. },
+        Kind::Number if typed => widths.field + gap + widths.set,
         Kind::Number => 2. * height(tk, size) + widths.field + 2. * gap,
-        Kind::Button | Kind::Unknown => {
-            if list {
-                100.
-            } else {
-                84.
-            }
-        }
+        Kind::Button | Kind::Unknown => widths.button,
         Kind::Selection if typed => widths.select + gap + widths.apply,
         Kind::Text => widths.select + gap + widths.apply,
         Kind::Selection | Kind::Readout => widths.select,
@@ -196,7 +192,7 @@ impl CheatList {
         let (cheat, _) = self.current(game, index, cx)?;
         let printed = self.printed.as_ref().filter(|printed| printed.game == *game && cheat.args.once)?;
         match printed.input(index) {
-            Some(input) => typed_value(input, cheat, cx),
+            Some(input) => parsed(&input.read(cx).value(), cheat),
             None => parsed(&printed.drafts.get(&index)?.text, cheat),
         }
     }
@@ -413,11 +409,9 @@ impl CheatList {
     /// A button with no state of its own: it confirms the press for a moment.
     fn press(&self, draw: &Draw, index: usize, label: Key, done: Key, running: bool, cx: &Context<Self>) -> Stateful<gpui_kit::Div> {
         let (game, size) = (draw.printed.game.clone(), draw.size());
-        let flashed = self.is_flashed(index);
-        let (caption, variant, role) =
-            if flashed { (t(cx, done), Variant::Outline, Role::Accent) } else { (t(cx, label), Variant::Outline, Role::Neutral) };
+        let (caption, role) = if self.is_flashed(index) { (t(cx, done), Role::Accent) } else { (t(cx, label), Role::Neutral) };
         let tk = tokens(cx);
-        button(("press", index), caption, variant, role, size, cx).map(|face| sized_button(face, size, tk)).on_press_unless(
+        button(("press", index), caption, Variant::Outline, role, size, cx).map(|face| sized_button(face, size, tk)).on_press_unless(
             !running,
             cx.listener(move |list, _, _, cx| {
                 // A cheat with a text field takes its value from it; a button cheat sends its own and
@@ -459,16 +453,10 @@ impl CheatList {
 /// The value the field's text means: an untouched one is the value itself, even off the step.
 fn field_value(input: &Entity<InputState>, cheat: &Cheat, now: f64, cx: &App) -> Option<f64> {
     let text = input.read(cx).value();
-    let text = text.trim();
-    if text == number(now) {
+    if text.trim() == number(now) {
         return Some(now);
     }
-    typed_value(input, cheat, cx)
-}
-
-/// The value the field's text means, as typed.
-fn typed_value(input: &Entity<InputState>, cheat: &Cheat, cx: &App) -> Option<f64> {
-    parsed(&input.read(cx).value(), cheat)
+    parsed(&text, cheat)
 }
 
 fn parsed(text: &str, cheat: &Cheat) -> Option<f64> {

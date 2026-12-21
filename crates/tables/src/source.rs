@@ -34,7 +34,6 @@ pub struct Tables {
 impl Tables {
     pub const SOURCE: &str = crate::SOURCE;
 
-    /// Keeps its files under `root` (blocking: drops what no table names).
     /// What the user turns on or off as an engine.
     pub fn engine() -> model::Engine {
         let (name, tag, hint, about) = (app_text(ENGINE), app_text(ENGINE_TAG), app_text(ENGINE_HINT), app_text(ENGINE_ABOUT));
@@ -42,6 +41,7 @@ impl Tables {
         model::Engine { id: crate::engine(), source: crate::source(), name, tag, hint, about, needs }
     }
 
+    /// Keeps its files under `root` (blocking: drops what no table names).
     pub fn new(root: &Path) -> Self {
         Self { index: Arc::new(Index::load(root)), ce: Arc::new(CheatEngine::load(root)) }
     }

@@ -101,9 +101,9 @@ fn manifest(item: &Value, location: &Path, uplay: &impl Fn(&str) -> Option<PathB
     {
         return None;
     }
-    let mut categories = item["AppCategories"].as_array().into_iter().flatten().filter_map(Value::as_str);
-    let game = categories.clone().any(|c| c.eq_ignore_ascii_case("games"));
-    if categories.clone().any(|c| c.eq_ignore_ascii_case("dlc") || c.eq_ignore_ascii_case("addons")) {
+    let categories = || item["AppCategories"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    let listed = |name: &str| categories().any(|category| category.eq_ignore_ascii_case(name));
+    if listed("dlc") || listed("addons") {
         return None;
     }
     let redirected = redirect(item, uplay);
@@ -111,7 +111,7 @@ fn manifest(item: &Value, location: &Path, uplay: &impl Fn(&str) -> Option<PathB
     let location = redirected.unwrap_or_else(|| location.to_owned());
     let mut install = install(app, text(item, "CatalogNamespace"), text(item, "CatalogItemId"), location)?;
     let start = || exe.as_ref().is_some_and(|exe| install.location.join(exe).is_file());
-    if game || (categories.next().is_none() && (!main.is_empty() || start())) {
+    if listed("games") || (categories().next().is_none() && (!main.is_empty() || start())) {
         install.kind = AppKind::Game;
     }
     install.label = Some(text(item, "DisplayName")).filter(|name| !name.is_empty()).map(str::to_owned);

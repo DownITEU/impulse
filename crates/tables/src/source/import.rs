@@ -187,11 +187,7 @@ pub fn check(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, path: PathBuf)
             };
             let records = match kept {
                 Some(records) => records,
-                None => {
-                    let (index, base) = (index.clone(), base.clone());
-                    let table = unblock(move || table::for_ce(&index.text(&base)?, false).with_context(sheet::unread)).await?;
-                    reader.read(table).await?
-                }
+                None => reader.read(sheet::stripped(index.clone(), base.clone()).await?).await?,
             };
             listed(&records, trusted)
         };

@@ -25,6 +25,11 @@ fn engine() -> model::EngineId {
     model::EngineId::new(ENGINE).expect("a valid engine id")
 }
 
+/// The value behind `mutex`, also once a thread panicked while holding it: a copy, a list or a choice goes on.
+fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// A file removed once dropped.
 struct Temporary(std::path::PathBuf);
 

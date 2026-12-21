@@ -78,12 +78,12 @@ fn superseded_progress_is_neither_announced_nor_served_under_an_older_revision()
     let first = make(1, input(&saved), None);
     let scene = first.scene.clone();
     saved.toggle_found_mine(&pin);
-    let mut feed = Sharing { dirty: true, ..Sharing::default() };
+    let mut feed = Sharing { stale: true, ..Sharing::default() };
     let failed = || panic!("the scene is usable");
     assert_eq!(feed.install(Some(first), 1, failed), None);
     assert!(Rc::ptr_eq(&scene, &feed.current.as_ref().unwrap().scene));
     assert_eq!(feed.progress, None, "a candidate is not listed");
-    feed.dirty = false;
+    feed.stale = false;
     let marked = make(2, input(&saved), Some(scene.clone()));
     let published = marked.found.clone();
     assert_eq!(
@@ -93,7 +93,7 @@ fn superseded_progress_is_neither_announced_nor_served_under_an_older_revision()
     saved.toggle_found_mine(&pin);
     let undone = make(3, input(&saved), Some(scene));
     assert_ne!(undone.found, published);
-    feed.dirty = true;
+    feed.stale = true;
     assert_eq!(feed.install(Some(undone), 3, failed), None);
     assert_eq!(published, feed.current.unwrap().found);
 }
@@ -137,9 +137,9 @@ fn notes_during_a_found_pass_reuse_the_scene_and_publish_only_the_matched_revisi
     let counting = make(2, input(&saved), Some(prior));
     saved.edit_pin(&pin, PinEdit::Description("West".into()));
     feed.pending_notes.push(pin);
-    feed.dirty = true;
+    feed.stale = true;
     assert!(feed.install(Some(counting), 2, || panic!()).is_none());
-    let recount = std::mem::take(&mut feed.dirty);
+    let recount = std::mem::take(&mut feed.stale);
     feed.refresh_notes(&input(&saved), recount).unwrap();
     assert!(feed.ready().is_none());
     let scene = feed.current.as_ref().unwrap().scene.clone();

@@ -6,12 +6,11 @@ use std::collections::HashMap;
 use futures::channel::oneshot;
 
 use super::{Ask, Board, Feed, Seen, Slot, View, Views, lock};
-use crate::api::map::{BULK_PER_DEVICE, LIST_BYTES, MapCommand, MapError, MapList, MapResource, MapStatus, PER_DEVICE, encode};
+use crate::api::map::{
+    BULK_PER_DEVICE, BULK_READS, LIST_BYTES, MapCommand, MapError, MapList, MapResource, MapStatus, PER_DEVICE, READS, encode,
+};
 
 mod actions;
-
-const READS: usize = 8;
-const BULK: usize = 6;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct MapDemand {
@@ -69,10 +68,11 @@ impl Watches {
     fn admit(&mut self, device: u32, resource: MapResource) -> Result<oneshot::Receiver<()>, MapError> {
         self.reads.retain(|read| !read.expiry.is_canceled());
         let reads = &self.reads;
-        let count = |bulk: bool, ours: bool| reads.iter().filter(|r| (!bulk || r.resource.bulk()) && (!ours || r.device == device)).count();
+        let ours = || reads.iter().filter(|read| read.device == device);
+        let bulk = |read: &&Read| read.resource.bulk();
         if reads.len() >= READS
-            || count(false, true) >= PER_DEVICE
-            || resource.bulk() && (count(true, false) >= BULK || count(true, true) >= BULK_PER_DEVICE)
+            || ours().count() >= PER_DEVICE
+            || resource.bulk() && (reads.iter().filter(bulk).count() >= BULK_READS || ours().filter(bulk).count() >= BULK_PER_DEVICE)
         {
             return Err(MapError::Busy);
         }
@@ -116,7 +116,7 @@ impl Seen {
     /// A repeated watch sends the state and the list again.
     pub fn watch_map(&mut self, game: Option<u32>) {
         let mut board = lock(&self.board);
-        if game.is_none() || game != board.maps.game || board.closed.contains(&self.device) || board.changes.is_none() {
+        if game.is_none() || game != board.maps.game || board.ended(self.device) {
             board.unwatch(|id, _| id == self.socket);
             return;
         }
@@ -181,8 +181,7 @@ impl Views {
             maps.sockets.values_mut().for_each(Watcher::suspend);
         }
         maps.ready = ready;
-        maps.state.json = Some(json.into());
-        maps.state.version += 1;
+        maps.state.set(Some(json.into()));
         board.wake();
     }
 
@@ -216,8 +215,7 @@ impl Views {
         if watcher.list.json.as_deref() == Some(&json) {
             return;
         }
-        watcher.list.json = Some(json.into());
-        watcher.list.version += 1;
+        watcher.list.set(Some(json.into()));
         board.wake();
     }
 

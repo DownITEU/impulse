@@ -56,10 +56,7 @@ pub fn trainer(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: Op
 
 /// Reads the table again and keeps what CE answered.
 async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: String, trusted: bool) -> Result<Trainer> {
-    let table = {
-        let (index, revision) = (index.clone(), revision.clone());
-        blocking::unblock(move || table::for_ce(&index.text(&revision)?, false).with_context(unread)).await?
-    };
+    let table = stripped(index.clone(), revision.clone()).await?;
     let copy = {
         let ce = ce.clone();
         blocking::unblock(move || ce.copy()).await?
@@ -74,6 +71,11 @@ async fn fresh(index: Arc<Index>, ce: Arc<CheatEngine>, id: String, revision: St
         Ok(sheet(mapped, index, ce, revision, trusted))
     })
     .await
+}
+
+/// The kept file of `revision` as a sheet's read gives it to CE: without its start script, trusted or not.
+pub async fn stripped(index: Arc<Index>, revision: String) -> Result<ForCe> {
+    blocking::unblock(move || table::for_ce(&index.text(&revision)?, false).with_context(unread)).await
 }
 
 /// CE's records of `table`, read by `copy`, our copy of the user's CE, with no start script run.

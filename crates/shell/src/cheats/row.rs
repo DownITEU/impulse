@@ -227,35 +227,41 @@ impl CheatList {
         }
         line = line.child(div().flex_1());
         if sheet.pinnable(index) {
-            let pinned = sheet.pinned.contains(&index);
-            let label = t(cx, if pinned { key::CHEATS_UNPIN } else { key::CHEATS_PIN });
-            let ink = if pinned { tk.color.accent.ink } else { tk.color.text_3 };
-            let pin = icon_button(("pin", index), label.clone(), icon(Icon::Pin.path(), 13., ink), 22., cx)
-                .when(!pinned, |pin| {
-                    pin.absolute()
-                        .right_0()
-                        .opacity(0.)
-                        .group_hover(GROUP, |s| s.relative().opacity(1.))
-                        .focus(|s| s.relative().opacity(1.))
-                })
-                .on_press(cx.listener(move |list, _, _, cx| list.toggle_pin(index, cx)))
-                .tip(tip(label));
-            line = line.child(pin);
+            line = line.child(self.pin(sheet, index, cx));
         }
         if let Some(at) = row.freeze {
-            let active = draw.on(at);
-            let label = draw.printed.rows[at].action_label();
-            let game = draw.printed.game.clone();
-            let (variant, ink) = if active { (Variant::Soft, tk.color.info.ink) } else { (Variant::Ghost, tk.color.text_2) };
-            let freeze = pressable(("freeze", at), label.clone(), variant, Role::Info, Size::Sm, cx)
-                .px_0()
-                .w(px(tk.character.controls[Size::Sm as usize].height))
-                .aria_toggled(if active { Toggled::True } else { Toggled::False })
-                .child(icon(Icon::Snowflake.path(), 15., ink))
-                .on_press_unless(!draw.live || sheet.waits(at), cx.listener(move |list, _, _, cx| list.flip(&game, at, cx)))
-                .tip(tip(label));
-            line = h_flex().min_w_0().gap(tk.u(1.)).child(line.flex_1()).child(freeze);
+            line = h_flex().min_w_0().gap(tk.u(1.)).child(line.flex_1()).child(self.freeze(draw, at, cx));
         }
         line
+    }
+
+    /// Pins the row, or takes the pin back; shown on hover or focus until pinned.
+    fn pin(&self, sheet: &Sheet, index: usize, cx: &Context<Self>) -> impl IntoElement {
+        let tk = tokens(cx);
+        let pinned = sheet.pinned.contains(&index);
+        let label = t(cx, if pinned { key::CHEATS_UNPIN } else { key::CHEATS_PIN });
+        let ink = if pinned { tk.color.accent.ink } else { tk.color.text_3 };
+        icon_button(("pin", index), label.clone(), icon(Icon::Pin.path(), 13., ink), 22., cx)
+            .when(!pinned, |pin| {
+                pin.absolute().right_0().opacity(0.).group_hover(GROUP, |s| s.relative().opacity(1.)).focus(|s| s.relative().opacity(1.))
+            })
+            .on_press(cx.listener(move |list, _, _, cx| list.toggle_pin(index, cx)))
+            .tip(tip(label))
+    }
+
+    /// The freeze of a value, cheat `at`: a toggle drawn as a snowflake at the end of the value's line.
+    fn freeze(&self, draw: &Draw, at: usize, cx: &Context<Self>) -> impl IntoElement {
+        let tk = tokens(cx);
+        let active = draw.on(at);
+        let label = draw.printed.rows[at].action_label();
+        let game = draw.printed.game.clone();
+        let (variant, ink) = if active { (Variant::Soft, tk.color.info.ink) } else { (Variant::Ghost, tk.color.text_2) };
+        pressable(("freeze", at), label.clone(), variant, Role::Info, Size::Sm, cx)
+            .px_0()
+            .w(px(tk.character.controls[Size::Sm as usize].height))
+            .aria_toggled(if active { Toggled::True } else { Toggled::False })
+            .child(icon(Icon::Snowflake.path(), 15., ink))
+            .on_press_unless(!draw.live || draw.sheet.waits(at), cx.listener(move |list, _, _, cx| list.flip(&game, at, cx)))
+            .tip(tip(label))
     }
 }

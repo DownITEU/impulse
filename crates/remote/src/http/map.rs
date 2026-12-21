@@ -55,16 +55,8 @@ pub(super) async fn serve(stream: &mut TcpStream, request: &Request, side: &Serv
     let work = async {
         let asked = ask(side, |reply| Ask::MapRead { device, scene, resource, reply });
         let reply = if matches!(resource, MapResource::Picture { .. }) {
-            let mut byte = [0];
-            let mut asked = std::pin::pin!(asked.fuse());
-            // A reset cancels a skipped preview. A half-close still expects the response.
-            select_biased! {
-                read = stream.read(&mut byte).fuse() => match read {
-                    Ok(0) => asked.await,
-                    _ => return,
-                },
-                reply = asked => reply,
-            }
+            let Some(reply) = unless_reset(stream, asked).await else { return };
+            reply
         } else {
             asked.await
         };
@@ -72,21 +64,9 @@ pub(super) async fn serve(stream: &mut TcpStream, request: &Request, side: &Serv
             Ok(bytes) => bytes,
             Err(err) => return refuse(stream, status(err)).await,
         };
-        let Some((kind, body, mut headers)) = body(resource, &bytes) else { return refuse(stream, StatusCode::NOT_FOUND).await };
-        // Only a reader that checks the decoded length asks for gzip.
+        let Some((kind, body, headers)) = payload(resource, &bytes) else { return refuse(stream, StatusCode::NOT_FOUND).await };
         if matches!(resource, MapResource::Scene(_)) {
-            if request.packed
-                && request.encoding.gzip()
-                && body.len() >= PACK_MIN
-                && let Some(packed) = pack(body).await
-                && packed.len() < body.len()
-            {
-                headers.push_str(GZIP);
-                return answer(stream, StatusCode::OK, kind, &packed, &headers).await;
-            }
-            if !request.encoding.identity() {
-                return refuse(stream, StatusCode::NOT_ACCEPTABLE).await;
-            }
+            return answer_page(stream, request, kind, body, headers).await;
         }
         answer(stream, StatusCode::OK, kind, body, &headers).await;
     };
@@ -95,6 +75,37 @@ pub(super) async fn serve(stream: &mut TcpStream, request: &Request, side: &Serv
         _ = expired.fuse() => (),
         () = work.fuse() => (),
     }
+}
+
+/// `asked`'s answer, unless the reader resets first: a reset cancels a skipped preview. A half-close still expects the
+/// response.
+async fn unless_reset<T>(stream: &mut TcpStream, asked: impl Future<Output = T>) -> Option<T> {
+    let mut byte = [0];
+    let mut asked = std::pin::pin!(asked.fuse());
+    select_biased! {
+        read = stream.read(&mut byte).fuse() => match read {
+            Ok(0) => Some(asked.await),
+            _ => None,
+        },
+        reply = asked => Some(reply),
+    }
+}
+
+/// A scene's page, gzipped only for a reader that checks the decoded length.
+async fn answer_page(stream: &mut TcpStream, request: &Request, kind: &str, page: &[u8], mut headers: String) {
+    if request.packed
+        && request.encoding.gzip()
+        && page.len() >= PACK_MIN
+        && let Some(packed) = pack(page).await
+        && packed.len() < page.len()
+    {
+        headers.push_str(GZIP);
+        return answer(stream, StatusCode::OK, kind, &packed, &headers).await;
+    }
+    if !request.encoding.identity() {
+        return refuse(stream, StatusCode::NOT_ACCEPTABLE).await;
+    }
+    answer(stream, StatusCode::OK, kind, page, &headers).await;
 }
 
 /// Off the executor, within the deadline; `None`: it failed or took too long.
@@ -109,7 +120,8 @@ async fn pack(part: &[u8]) -> Option<Vec<u8>> {
     .flatten()
 }
 
-fn body(resource: MapResource, bytes: &[u8]) -> Option<(&'static str, &[u8], String)> {
+/// What a resource's bytes are sent as: their type, the part sent and its headers; `None` for bytes it cannot be.
+fn payload(resource: MapResource, bytes: &[u8]) -> Option<(&'static str, &[u8], String)> {
     const JSON: &str = "application/json";
     if bytes.is_empty() {
         return None;
@@ -155,15 +167,15 @@ mod tests {
     #[test]
     fn pages_split_bytes_even_in_the_middle_of_a_character() {
         let text = format!("{}я", "a".repeat(PAGE_BYTES - 1));
-        let page = |n| body(MapResource::Scene(n), text.as_bytes());
+        let page = |n| payload(MapResource::Scene(n), text.as_bytes());
         let (_, first, headers) = page(0).unwrap();
         let (_, last, _) = page(1).unwrap();
         assert_eq!(first.len(), PAGE_BYTES);
         assert_eq!(headers, format!("X-Map-Bytes: {}\r\nX-Map-Pages: 2\r\n", text.len()));
         assert_eq!([first, last].concat(), text.as_bytes());
         assert!(page(2).is_none());
-        assert!(body(MapResource::Scene(1), first).is_none());
-        assert!(body(MapResource::Pin(1), first).is_none());
-        assert!(body(MapResource::Symbol(0), b"<svg/>").is_none());
+        assert!(payload(MapResource::Scene(1), first).is_none());
+        assert!(payload(MapResource::Pin(1), first).is_none());
+        assert!(payload(MapResource::Symbol(0), b"<svg/>").is_none());
     }
 }

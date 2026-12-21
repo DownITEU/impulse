@@ -12,6 +12,10 @@ use crate::map::{
 
 const MOST_PINS: usize = 100_000;
 const MOST_GROUPS: usize = 4096;
+const MOST_SETS: usize = 8;
+const MOST_LABELS: usize = 20_000;
+const MOST_REGIONS: usize = 10_000;
+const MOST_VERTICES: usize = 2_000_000;
 
 /// The local half of one scene. Only the scene itself crosses the wire.
 pub struct MapIndex {
@@ -54,88 +58,24 @@ impl MapIndex {
     ) -> Result<(Self, MapScene, String)> {
         let map = content.map();
         let saved = content.saved();
-        ensure!(map.tile_sets.len() <= 8 && map.labels.len() <= 20_000 && map.regions.len() <= 10_000, "too many map layers");
+        ensure!(
+            map.tile_sets.len() <= MOST_SETS && map.labels.len() <= MOST_LABELS && map.regions.len() <= MOST_REGIONS,
+            "too many map layers"
+        );
         ensure!(map.categories.len() + saved.categories().take(MOST_GROUPS + 1).count() <= MOST_GROUPS, "too many categories");
         let groups = map.categories.iter().map(|category| category.groups.len()).sum::<usize>();
         ensure!(groups + saved.groups().take(MOST_GROUPS + 1).count() <= MOST_GROUPS, "too many groups");
         let layers = Rc::new(Layers::for_listing(map, saved));
         let mut budget = Budget(SCENE_BYTES);
         budget.take(name.len())?;
-        let mut sets = Vec::new();
-        for set in &map.tile_sets {
-            let name = translate(&set.name);
-            budget.take(name.len())?;
-            let tiles = &set.tiles;
-            sets.push(MapSet {
-                name,
-                size: tiles.size,
-                min: tiles.min_zoom,
-                max: tiles.max_zoom,
-                bounds: match tiles.bounds {
-                    Some([low, high]) => Some([point(low)?, point(high)?]),
-                    None => None,
-                },
-            });
-        }
+        let sets = tile_sets(map, translate, &mut budget)?;
         let mut icons = Icons::default();
-        let mut categories = Vec::new();
-        for category in &layers.categories {
-            let mut groups = Vec::new();
-            for group in &category.groups {
-                groups.push(MapGroup { name: budget.text(&group.name)?, color: group.color, icon: icons.handle(group.face.as_ref()) });
-            }
-            categories.push(MapCategory { name: budget.text(&category.name)?, groups });
-        }
-        let mut labels = Vec::new();
+        let categories = categories(&layers, &mut icons, &mut budget)?;
         let mut batch = Batch::default();
-        for label in &map.labels {
-            batch.step().await;
-            ensure!(label.size.is_finite() && label.zoom.0.is_finite() && label.zoom.1.is_finite(), "invalid map label");
-            labels.push(MapLabel {
-                text: budget.text(&label.text)?,
-                at: point(label.at)?,
-                color: label.color,
-                size: label.size,
-                zoom: label.zoom,
-            });
-        }
-        let mut regions = Vec::new();
-        let mut kept = Vec::new();
-        let mut vertices = Budget(2_000_000);
-        for (at, region) in map.regions.iter().enumerate() {
-            let mut outlines = Vec::new();
-            for ring in &region.outlines {
-                batch.step().await;
-                if ring.len() < 3 {
-                    continue;
-                }
-                vertices.take(ring.len())?;
-                let mut outline = Vec::with_capacity(ring.len());
-                for &at in ring {
-                    batch.step().await;
-                    outline.push(point(at)?);
-                }
-                outlines.push(outline);
-            }
-            if outlines.is_empty() {
-                continue;
-            }
-            ensure!(region.thickness.is_finite() && region.zoom.0.is_finite() && region.zoom.1.is_finite(), "invalid map region");
-            kept.push(at);
-            regions.push(MapRegion { color: region.color, thickness: region.thickness, zoom: region.zoom, outlines });
-        }
+        let labels = labels(map, &mut budget, &mut batch).await?;
+        let (regions, kept) = regions(map, &mut batch).await?;
         let (index, pins, progress) = Self::pins(content, layers, kept, &categories, icons, local_media, &mut budget).await?;
-        let icons = index
-            .icons
-            .iter()
-            .map(|face| match *face {
-                Face::Mine(_) => MapIcon::Local,
-                Face::Map((category, group)) => match &map.categories[category].groups[group].icon {
-                    Some(model::Icon::Glyph(_)) => MapIcon::Glyph,
-                    _ => MapIcon::Picture,
-                },
-            })
-            .collect();
+        let icons = index.icons.iter().map(|face| icon_kind(map, face)).collect();
         let scene = MapScene { name, background: map.background, sets, categories, icons, pins, labels, regions };
         Ok((index, scene, progress))
     }
@@ -213,8 +153,13 @@ impl MapIndex {
         Some(self.resolve(content, handle)?.0)
     }
 
+    /// Whether `content` is of the map this scene was made from: a handle means nothing in another.
+    fn is_of(&self, content: &Content) -> bool {
+        Rc::ptr_eq(&self.map, content.map())
+    }
+
     pub(super) fn resolve<'a>(&self, content: &'a Content, handle: u32) -> Option<(&Place, PinRef<'a>)> {
-        if !Rc::ptr_eq(&self.map, content.map()) {
+        if !self.is_of(content) {
             return None;
         }
         let (place, stamp) = self.places.get(handle as usize)?;
@@ -224,7 +169,7 @@ impl MapIndex {
 
     /// Only for a committed note: the pin's stamp changed, but none of its scene fields did.
     pub fn refresh_note(&mut self, content: &Content, id: &Rc<str>) -> Option<()> {
-        if !Rc::ptr_eq(&self.map, content.map()) {
+        if !self.is_of(content) {
             return None;
         }
         let handle = self.handle(&Place::Mine(id.clone()))?;
@@ -234,7 +179,7 @@ impl MapIndex {
 
     /// A changed or hidden place needs a new scene; never shift the remaining handles.
     pub async fn progress(&self, content: &Content) -> Option<String> {
-        if !Rc::ptr_eq(&self.map, content.map()) {
+        if !self.is_of(content) {
             return None;
         }
         let mut found = Bits::default();
@@ -274,6 +219,99 @@ impl Batch {
             .await;
         }
     }
+}
+
+fn tile_sets(map: &Map, translate: impl Fn(&Text) -> String, budget: &mut Budget) -> Result<Vec<MapSet>> {
+    map.tile_sets
+        .iter()
+        .map(|set| {
+            let name = translate(&set.name);
+            budget.take(name.len())?;
+            let tiles = &set.tiles;
+            let bounds = match tiles.bounds {
+                Some([low, high]) => Some([point(low)?, point(high)?]),
+                None => None,
+            };
+            Ok(MapSet { name, size: tiles.size, min: tiles.min_zoom, max: tiles.max_zoom, bounds })
+        })
+        .collect()
+}
+
+/// The listing's categories, each group's face given a handle in `icons`.
+fn categories(layers: &Layers, icons: &mut Icons, budget: &mut Budget) -> Result<Vec<MapCategory>> {
+    layers
+        .categories
+        .iter()
+        .map(|category| {
+            let groups = category
+                .groups
+                .iter()
+                .map(|group| Ok(MapGroup { name: budget.text(&group.name)?, color: group.color, icon: icons.handle(group.face.as_ref()) }))
+                .collect::<Result<_>>()?;
+            Ok(MapCategory { name: budget.text(&category.name)?, groups })
+        })
+        .collect()
+}
+
+async fn labels(map: &Map, budget: &mut Budget, batch: &mut Batch) -> Result<Vec<MapLabel>> {
+    let mut labels = Vec::with_capacity(map.labels.len());
+    for label in &map.labels {
+        batch.step().await;
+        ensure!(label.size.is_finite() && finite(label.zoom), "invalid map label");
+        labels.push(MapLabel {
+            text: budget.text(&label.text)?,
+            at: point(label.at)?,
+            color: label.color,
+            size: label.size,
+            zoom: label.zoom,
+        });
+    }
+    Ok(labels)
+}
+
+/// The regions with a ring to draw, and the map's region at each: a ring of fewer than three points is left out.
+async fn regions(map: &Map, batch: &mut Batch) -> Result<(Vec<MapRegion>, Vec<usize>)> {
+    let mut regions = Vec::new();
+    let mut kept = Vec::new();
+    let mut vertices = Budget(MOST_VERTICES);
+    for (at, region) in map.regions.iter().enumerate() {
+        let mut outlines = Vec::new();
+        for ring in &region.outlines {
+            batch.step().await;
+            if ring.len() < 3 {
+                continue;
+            }
+            vertices.take(ring.len())?;
+            let mut outline = Vec::with_capacity(ring.len());
+            for &at in ring {
+                batch.step().await;
+                outline.push(point(at)?);
+            }
+            outlines.push(outline);
+        }
+        if outlines.is_empty() {
+            continue;
+        }
+        ensure!(region.thickness.is_finite() && finite(region.zoom), "invalid map region");
+        kept.push(at);
+        regions.push(MapRegion { color: region.color, thickness: region.thickness, zoom: region.zoom, outlines });
+    }
+    Ok((regions, kept))
+}
+
+/// How the panel draws an icon handle's face.
+fn icon_kind(map: &Map, face: &Face) -> MapIcon {
+    match *face {
+        Face::Mine(_) => MapIcon::Local,
+        Face::Map((category, group)) => match &map.categories[category].groups[group].icon {
+            Some(model::Icon::Glyph(_)) => MapIcon::Glyph,
+            _ => MapIcon::Picture,
+        },
+    }
+}
+
+fn finite((low, high): (f32, f32)) -> bool {
+    low.is_finite() && high.is_finite()
 }
 
 fn point(at: Point) -> Result<(f64, f64)> {

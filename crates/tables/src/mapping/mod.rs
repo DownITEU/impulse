@@ -90,13 +90,14 @@ pub fn map(records: &Records, trusted: bool) -> Mapped {
     let unique: Vec<&Record> = records.list.iter().filter(|record| seen.insert(record.id)).collect();
     let by_id: HashMap<i64, &Record> = unique.iter().map(|&record| (record.id, record)).collect();
     let runs = lua(&unique, &by_id);
+    let places: Vec<Option<Place>> = unique.iter().map(|record| place(record, &by_id)).collect();
     // A hook something waits on keeps its state, even one that switches itself off.
-    let waited: HashSet<i64> = unique.iter().filter_map(|record| place(record, &by_id)?.parent).collect();
+    let waited: HashSet<i64> = places.iter().flatten().filter_map(|place| place.parent).collect();
     let kids = kids(&unique);
     let mut blocks = blocks(&kids);
     let mut mapped = Mapped { cheats: Vec::new(), bindings: HashMap::new(), lua: Vec::new(), script: records.script };
-    for &record in &unique {
-        let Some(place) = place(record, &by_id) else { continue };
+    for (&record, place) in unique.iter().zip(places) {
+        let Some(place) = place else { continue };
         let (runs_lua, valued) = (runs.contains(&record.id), lua_values(record));
         if runs_lua || valued {
             mapped.lua.push(author_name(record));
@@ -141,16 +142,13 @@ impl Mapped {
         let (toggle, switched) = (action(record, "mrhToggleActivation"), switcher(record, mapping.by_id).is_some());
         if record.hook {
             // One its parent switches has no toggle of its own.
-            if switched {
-            } else if record.once && !mapping.waited {
-                let press = Cheat {
-                    args: Args { pressed: 1., ..Args::default() },
-                    hotkeys: vec![chord(toggle)],
-                    ..place.cheat(id, name, Kind::Button)
+            if !switched {
+                let (cheat, binding) = if record.once && !mapping.waited {
+                    (Cheat { args: pressed(), ..place.cheat(id, name, Kind::Button) }, Binding::Press(record.id))
+                } else {
+                    (place.cheat(id, name, Kind::Toggle), Binding::Active(record.id))
                 };
-                self.add(press, Binding::Press(record.id));
-            } else {
-                self.add(Cheat { hotkeys: vec![chord(toggle)], ..place.cheat(id, name, Kind::Toggle) }, Binding::Active(record.id));
+                self.add(Cheat { hotkeys: vec![chord(toggle)], ..cheat }, binding);
             }
             return true;
         }
@@ -173,7 +171,7 @@ impl Mapped {
     fn buttons(&mut self, record: &Record, place: &Place, name: &str, plain: Plain) {
         let mut ids = HashSet::new();
         let first = record.hotkeys.iter().filter(|hotkey| ids.insert(hotkey.id));
-        let taken = first.filter(|hotkey| plain.take(&hotkey.value).is_some());
+        let taken = first.filter(|hotkey| plain.accepts(&hotkey.value));
         // A text is set, never stepped.
         let writing = |hotkey: &Hotkey| writes(&hotkey.action).filter(|&sign| sign == '=' || !matches!(plain, Plain::Text));
         for (hotkey, sign) in taken.filter_map(|hotkey| Some((hotkey, writing(hotkey)?))) {
@@ -187,9 +185,8 @@ impl Mapped {
             };
             let button = place.cheat(format!("{}/hotkey/{}", record.id, hotkey.id), named, Kind::Button);
             let button = acting(button, &record.id.to_string(), Text::Plain(label));
-            let args = Args { pressed: 1., ..Args::default() };
             let binding = Binding::Hotkey { record: record.id, hotkey: hotkey.id };
-            self.add(Cheat { args, hotkeys: vec![chord(Some(hotkey))], ..button }, binding);
+            self.add(Cheat { args: pressed(), hotkeys: vec![chord(Some(hotkey))], ..button }, binding);
         }
     }
 
@@ -227,14 +224,19 @@ enum Plain {
 }
 
 impl Plain {
-    fn take(self, value: &str) -> Option<String> {
+    fn accepts(self, value: &str) -> bool {
         match self {
-            Self::Text => Some(value.to_owned()),
-            Self::Number { float, hex, trusted } => {
-                let lua = || (trusted && !value.trim().is_empty()).then(|| value.trim().to_owned());
-                literal(value, float, hex).or_else(lua)
-            }
+            Self::Text => true,
+            Self::Number { float, hex, trusted } => literal(value, float, hex) || trusted && !value.trim().is_empty(),
         }
+    }
+
+    /// `value` as CE takes it: a text whole, a number trimmed.
+    fn take(self, value: &str) -> Option<String> {
+        self.accepts(value).then(|| match self {
+            Self::Text => value.to_owned(),
+            Self::Number { .. } => value.trim().to_owned(),
+        })
     }
 }
 
@@ -255,6 +257,11 @@ impl Place {
             shown: Shown { groups: self.groups.clone(), ..Shown::default() },
         }
     }
+}
+
+/// A button's: what it sends pressed.
+fn pressed() -> Args {
+    Args { pressed: 1., ..Args::default() }
 }
 
 /// `cheat` drawn on the row of the value `value`, as `label`.
@@ -403,20 +410,19 @@ fn lua_values(record: &Record) -> bool {
         return record.recursive;
     }
     let Some((_, float)) = number(record) else { return false };
-    let lua = |value: &str| !value.trim().is_empty() && literal(value, float, record.hex).is_none();
+    let lua = |value: &str| !value.trim().is_empty() && !literal(value, float, record.hex);
     record.choices.iter().any(|choice| lua(&choice.value))
         || record.hotkeys.iter().any(|hotkey| writes(&hotkey.action).is_some() && lua(&hotkey.value))
 }
 
-/// `text` if a plain number of the record's type: CE runs a value with math or brackets as Lua.
-fn literal(text: &str, float: bool, hex: bool) -> Option<String> {
+/// Whether `text` is a plain number of the record's type: CE runs a value with math or brackets as Lua.
+fn literal(text: &str, float: bool, hex: bool) -> bool {
     let text = text.trim();
-    let plain = match (float, hex) {
+    match (float, hex) {
         (true, _) => text.parse::<f64>().is_ok_and(f64::is_finite),
         (false, true) => i64::from_str_radix(text, 16).is_ok(),
         (false, false) => text.parse::<i64>().is_ok(),
-    };
-    plain.then(|| text.to_owned())
+    }
 }
 
 /// A hotkey that writes the value, as its button's name tells it: CE runs it on the value in the game.
