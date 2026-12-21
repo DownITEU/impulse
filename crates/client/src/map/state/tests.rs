@@ -276,6 +276,12 @@ fn a_kept_view_comes_back_tells_a_change_and_survives_a_round_trip() {
     let mut back = Saved::load(&paths, &id("v"), &map);
     assert_eq!((back.views()[0].name.as_str(), back.views()[0].filters.teleport_only), ("Bosses", true));
     assert_eq!(back.current(&map, &layers, false), CurrentView::Own { at: 0, changed: false });
+    assert!(!back.keeps_look());
+    back.save_view("Bare".to_owned(), true);
+    assert!(back.keeps_look());
+    back.delete_view();
+    assert!(!back.keeps_look());
+    back.apply_view(0);
     back.delete_view();
     assert!(back.views().is_empty() && back.view().active.is_none() && back.view().filters.teleport_only, "the filters stay");
     fs::remove_dir_all(dir).unwrap();

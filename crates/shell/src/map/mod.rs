@@ -18,6 +18,7 @@ mod panel;
 mod picture;
 mod player;
 mod reading;
+mod screen;
 mod sidebar;
 mod stage;
 mod titles;
@@ -64,6 +65,7 @@ use panel::{linkable, linked, unlink};
 pub use panel::{map_panel, paneled};
 pub use picture::{faint, fill, picture};
 pub use reading::reading;
+use screen::MapScreen;
 use sidebar::Sidebar;
 use stage::Stage;
 use views::Reminder;
@@ -199,7 +201,7 @@ impl MapView {
             compare,
             more,
             linker,
-            sidebar_open: true,
+            sidebar_open: !MapScreen::get(cx).sidebar_hidden,
             docked: false,
             up: None,
             focus,
@@ -250,6 +252,10 @@ impl MapView {
     }
 
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A search or a tour opens it for one visit only.
+        if !self.maps.read(cx).is_open(cx) {
+            self.sidebar_open = !MapScreen::get(cx).sidebar_hidden;
+        }
         self.stage.update(cx, |stage, cx| stage.take_focus(window, cx));
         self.maps.update(cx, |maps, cx| maps.open(cx));
         self.tell_up(cx);
@@ -344,6 +350,8 @@ impl MapView {
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, window: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_open ^= true;
+        let hidden = !self.sidebar_open;
+        MapScreen::edit(|screen| screen.sidebar_hidden = hidden, cx);
         // A focused search leaving the tree would take the map's keys with it.
         if !self.sidebar_open && self.sidebar.read(cx).has_focus(window, cx) {
             self.stage.update(cx, |stage, cx| stage.take_focus(window, cx));

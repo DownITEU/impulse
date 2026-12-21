@@ -19,7 +19,7 @@ use std::{path::PathBuf, rc::Rc, time::Duration};
 use client::{
     map::{
         heading::Bearing,
-        state::{Face, Layers, Saved, View},
+        state::{Face, Layers, Look, Saved, View},
     },
     storage::Paths,
 };
@@ -36,7 +36,7 @@ pub use teleport::Abilities;
 
 use client::map::listing::Search;
 
-use super::{icons::Icons, markers::GroupIcon};
+use super::{icons::Icons, markers::GroupIcon, screen::MapScreen};
 use crate::{
     Load,
     run::{Lease, Run},
@@ -278,10 +278,36 @@ impl Board {
         }
     }
 
-    /// Changes what the user set (filters, layers) and keeps it.
+    /// Changes what the user set of this map (filters, its style) and keeps it.
     pub fn filter(&mut self, change: impl FnOnce(&mut View), cx: &mut Context<Self>) {
         change(self.saved_mut().view_mut());
         self.filtered(cx);
+    }
+
+    /// One of SHOW ON MAP's switches: every map's, or this one's alone under a view that keeps its layers.
+    pub fn set_layer(&mut self, layer: fn(&mut Look) -> &mut bool, on: bool, cx: &mut Context<Self>) {
+        if !self.saved.keeps_look() {
+            MapScreen::edit(|screen| *layer(&mut screen.look) = on, cx);
+        }
+        self.filter(|view| *layer(&mut view.look) = on, cx);
+    }
+
+    /// A switch was set on another map's board.
+    pub fn look_changed(&mut self, cx: &mut Context<Self>) {
+        if self.follow_look(cx) {
+            cx.emit(BoardEvent::Filtered);
+            cx.notify();
+        }
+    }
+
+    /// Takes every map's layers, unless the view on keeps its own; whether they changed.
+    fn follow_look(&mut self, cx: &App) -> bool {
+        let look = MapScreen::get(cx).look;
+        let changes = !self.saved.keeps_look() && self.saved.view().look != look;
+        if changes {
+            self.saved_mut().view_mut().look = look;
+        }
+        changes
     }
 
     /// Changes the user's views or applies one, and keeps it.
@@ -293,6 +319,7 @@ impl Board {
     }
 
     fn filtered(&mut self, cx: &mut Context<Self>) {
+        self.follow_look(cx);
         self.save(cx);
         cx.emit(BoardEvent::Filtered);
         cx.notify();

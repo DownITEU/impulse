@@ -18,6 +18,7 @@ use super::{
     kept::KeptPictures,
     live::{LiveMap, LiveRun},
     player::PlayerMarker,
+    screen::MapScreen,
     titles::{Titles, TitlesEvent},
 };
 use crate::{
@@ -138,7 +139,11 @@ impl Maps {
         let art = Media::Pictures.dir(paths);
         let board = cx.new(|_| Board::new(paths.clone(), art.clone()));
         PlayerMarker::init(paths, cx);
+        MapScreen::init(paths, cx);
         let live_board = cx.new(|_| Board::live(paths.clone(), art));
+        for board in [&board, &live_board] {
+            board.update(cx, |_, cx| cx.observe_global::<MapScreen>(Board::look_changed).detach());
+        }
         Self::hear_boards(&board, &live_board, cx);
         let live_map = cx.new(|cx| LiveMap::new(registry.clone(), live_board, board.clone(), Media::Tiles.dir(paths), paths, cx));
         Self {

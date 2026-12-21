@@ -56,7 +56,7 @@ pub struct Filters {
     pub teleport_only: bool,
 }
 
-/// SHOW ON MAP's layers.
+/// SHOW ON MAP's layers: `screen::Screen`'s for every map, a map's own under a view that keeps them.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {

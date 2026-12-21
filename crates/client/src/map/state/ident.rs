@@ -9,7 +9,8 @@ use std::{
 use model::Ref;
 use serde::{Deserialize, Serialize};
 
-use crate::storage::{MapFiles, Paths, Stored, text_of};
+use super::{Look, View};
+use crate::storage::{self, MapFiles, Paths, Stored, text_of};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -61,6 +62,19 @@ pub fn known(paths: &Paths) -> io::Result<Vec<Known>> {
         }
     }
     Ok(known)
+}
+
+/// The layers of the map whose view was written last (blocking: a folder scan). Under a view they may be the view's:
+/// that map is passed over.
+pub(crate) fn last_look(paths: &Paths) -> Option<Look> {
+    let maps = folders(&paths.map_data()).ok()?.into_iter().flat_map(|source| folders(&source).unwrap_or_default());
+    let shown = |map| {
+        let file = MapFiles::at(map).view();
+        Some((fs::metadata(&file).ok()?.modified().ok()?, file))
+    };
+    let mut views: Vec<_> = maps.filter_map(shown).collect();
+    views.sort_unstable_by(|a, b| b.cmp(a));
+    views.into_iter().filter_map(|(_, file)| storage::read::<View>(&file)).find(|view| view.active.is_none()).map(|view| view.look)
 }
 
 /// The folders in `dir`; none when it is missing.
