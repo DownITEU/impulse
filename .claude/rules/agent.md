@@ -24,6 +24,8 @@ The game's process: find it, check what may enter it, load a DLL into it, start 
 - Image paths compare case-insensitively; creation time is in 100 ns ticks.
 - Capture `last_os_error` and restore a stripped stub before dropping the protection guard (`VirtualProtect` and `FlushInstructionCache` overwrite `GetLastError`); map negative `NTSTATUS` with `RtlNtStatusToDosError` so `STATUS_ACCESS_DENIED` marks `Protected`.
 - `x64` asks the process, never its exe: a GDK game's is unreadable. System executables are catalog-signed, so a `Program` must carry an embedded signature.
+- Wine has no `ProcessCommandLineInformation`: `command_line` fails for every process there, so a target with arguments (Wand's `cliArgs`) never matches under Proton.
+- A pure new-WoW64 Wine (no `i386-unix`) fails `EnumProcessModulesEx` on a 32-bit process (`ERROR_PARTIAL_COPY`), so `load` cannot reach one; Proton's split WoW64 lists its modules.
 
 ## Decisions
 - Revocation is not checked: it needs the network, and a trainer must start offline.
