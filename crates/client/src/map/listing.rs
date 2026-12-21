@@ -323,6 +323,11 @@ impl Marks {
         self.matches(pin) && self.passes(pin, self.saved.found_mine(pin), false)
     }
 
+    /// Snapshot in paint order before filtering, including packs that may be switched on later.
+    pub fn inventory(&self, map: &Map) -> impl Iterator<Item = (&UserPin, u32, Option<super::state::Face>, bool)> {
+        self.saved.inventory(map, &self.layers)
+    }
+
     /// The selected mark draws last, regardless of its filters.
     pub fn order<'a>(&'a self, open: Option<&'a str>) -> impl DoubleEndedIterator<Item = &'a UserPin> {
         let saved = &self.saved;

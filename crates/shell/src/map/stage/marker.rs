@@ -12,7 +12,7 @@ use crate::map::{
     markers::{Look, Marker, TIP},
 };
 
-type Sprite = (Point<Pixels>, Arc<RenderImage>);
+pub(super) type Sprite = (Point<Pixels>, Arc<RenderImage>);
 
 pub(super) struct Sprites<'a> {
     board: &'a Board,

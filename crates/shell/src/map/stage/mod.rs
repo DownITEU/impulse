@@ -47,7 +47,7 @@ use super::{
     player::PlayerMarker,
 };
 use crate::{Load, ui::Look};
-use buffer::Projection;
+use buffer::Snapshot;
 use camera::{Camera, Glide, Pixel};
 pub(super) use download::DownloadView;
 use input::Drag;
@@ -58,7 +58,8 @@ use tiles::Tiles;
 /// What was worked out from the shown map's pins or points at them: forgotten with the map.
 #[derive(Default)]
 struct Shown {
-    markers: Option<Projection>,
+    markers: Option<(pins::Grouping, Rc<Vec<pins::Marker>>)>,
+    snapshot: Option<Snapshot>,
     // Made once, not per frame: each label's line, each region ring's extent (a frame skips those off the view), group
     // counts, rises.
     labels: Vec<SharedString>,
@@ -166,51 +167,71 @@ impl Stage {
         cx.observe(&board, |stage, board, cx| {
             if !matches!(board.read(cx).map, Load::Ready(_)) {
                 stage.shown.markers = None;
+                stage.shown.snapshot = None;
                 stage.clear_download(cx);
+            } else if let Some(snapshot) = &mut stage.shown.snapshot {
+                // The board forwards icon completions, unlike camera and player motion.
+                snapshot.wake_icons();
             }
             stage.followed(board.read(cx));
             cx.notify();
         })
         .detach();
-        cx.subscribe(&board, |stage, board, event: &BoardEvent, cx| match event {
-            BoardEvent::Installed { first, retiled } => {
-                stage.installed(*first, *retiled, board.read(cx));
-                stage.refresh_download(*first, cx);
+        cx.subscribe(&board, |stage, _, event: &super::MapChange, _| {
+            // Recoloring or changing an icon need not affect sidebar membership.
+            if matches!(event, super::MapChange::Content)
+                && let Some(snapshot) = &mut stage.shown.snapshot
+            {
+                snapshot.invalidate();
             }
-            BoardEvent::Moved { .. } => {
-                stage.followed(board.read(cx));
-                cx.notify();
+        })
+        .detach();
+        cx.subscribe(&board, |stage, board, event: &BoardEvent, cx| {
+            if event.changes_places()
+                && let Some(snapshot) = &mut stage.shown.snapshot
+            {
+                snapshot.invalidate();
             }
-            BoardEvent::Filtered => {
-                stage.shown.markers = None;
-                stage.hover(None, cx);
-            }
-            BoardEvent::Selected => {
-                if stage.menu == Menu::Media {
-                    cx.emit(download::Changed);
+            match event {
+                BoardEvent::Installed { first, retiled } => {
+                    stage.installed(*first, *retiled, board.read(cx));
+                    stage.refresh_download(*first, cx);
                 }
-                (stage.shown.target, stage.shown.hovered_mark) = (None, None);
-                let board = board.read(cx);
-                if let Load::Ready(map) = &board.map {
-                    let at = board.selected.map(|pin| map.pins[pin].at).or_else(|| board.open_mark().map(|mark| plane(mark.at)));
-                    if let Some(at) = at {
-                        stage.clear_card(at, &board.saved.view().tile_set_of(map).1.tiles);
+                BoardEvent::Moved { .. } => {
+                    stage.followed(board.read(cx));
+                    cx.notify();
+                }
+                BoardEvent::Filtered => {
+                    stage.shown.markers = None;
+                    stage.hover(None, cx);
+                }
+                BoardEvent::Selected => {
+                    if stage.menu == Menu::Media {
+                        cx.emit(download::Changed);
+                    }
+                    (stage.shown.target, stage.shown.hovered_mark) = (None, None);
+                    let board = board.read(cx);
+                    if let Load::Ready(map) = &board.map {
+                        let at = board.selected.map(|pin| map.pins[pin].at).or_else(|| board.open_mark().map(|mark| plane(mark.at)));
+                        if let Some(at) = at {
+                            stage.clear_card(at, &board.saved.view().tile_set_of(map).1.tiles);
+                        }
                     }
                 }
-            }
-            BoardEvent::MarkAdded
-            | BoardEvent::MarkMoved
-            | BoardEvent::Teleported { .. }
-            | BoardEvent::Found(_)
-            | BoardEvent::MarkDeleted
-            | BoardEvent::Track(_)
-            | BoardEvent::TrackNext
-            | BoardEvent::Relisted
-            | BoardEvent::Edited => {}
-            BoardEvent::Bring { to, close } => {
-                let board = board.read(cx);
-                if let Load::Ready(map) = &board.map {
-                    stage.bring(*to, *close, &board.saved.view().tile_set_of(map).1.tiles);
+                BoardEvent::MarkAdded
+                | BoardEvent::MarkMoved
+                | BoardEvent::Teleported { .. }
+                | BoardEvent::Found(_)
+                | BoardEvent::MarkDeleted
+                | BoardEvent::Track(_)
+                | BoardEvent::TrackNext
+                | BoardEvent::Relisted
+                | BoardEvent::Edited => {}
+                BoardEvent::Bring { to, close } => {
+                    let board = board.read(cx);
+                    if let Load::Ready(map) = &board.map {
+                        stage.bring(*to, *close, &board.saved.view().tile_set_of(map).1.tiles);
+                    }
                 }
             }
         })
@@ -278,7 +299,7 @@ impl Stage {
         self.clear_download(cx);
         self.shown.target = None;
         self.shown.hovered_region = None;
-        // Markers are grouped again on the next frame.
+        self.shown.snapshot = None;
         (self.drag, self.menu, self.shown.markers, self.player) = (None, Menu::Closed, None, None);
         self.drop_tiles();
         self.stale.extend(self.images.clear());

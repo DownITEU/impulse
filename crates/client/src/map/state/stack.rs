@@ -153,7 +153,24 @@ impl Saved {
 
     /// The pins that show, bottom to top: the packs', by pack, then My map's; each oldest first.
     pub fn pins(&self) -> impl DoubleEndedIterator<Item = &UserPin> {
-        self.packs_on().flat_map(|pack| &pack.layer.pins).chain(self.my_pins())
+        self.stacked(self.packs_on())
+    }
+
+    fn stacked<'a>(&'a self, packs: impl DoubleEndedIterator<Item = &'a Pack>) -> impl DoubleEndedIterator<Item = &'a UserPin> {
+        packs.flat_map(Pack::pins).chain(self.my_pins())
+    }
+
+    pub(in crate::map) fn inventory(&self, map: &Map, layers: &Rc<Layers>) -> impl Iterator<Item = (&UserPin, u32, Option<Face>, bool)> {
+        let layers = if self.packs.iter().any(|pack| self.original || !self.pack_on(&pack.about.id)) {
+            let mut all = self.clone();
+            all.original = false;
+            all.view.get_mut().hidden_presets.clear();
+            Rc::new(Layers::layout(map, &all))
+        } else {
+            layers.clone()
+        };
+        self.stacked(self.packs.iter().map(AsRef::as_ref))
+            .map(move |pin| (pin, layers.color_of(pin), layers.face_of(pin).cloned(), self.found_mine(pin)))
     }
 
     pub fn pin(&self, id: &str) -> Option<&UserPin> {

@@ -7,15 +7,15 @@ use crate::map::{
     },
 };
 
-#[test]
-fn a_shared_route_stays_in_the_pack_group_during_original_comparison() {
+use model::{Frame, Point};
+
+fn with_pack() -> (Map, Saved) {
     use crate::map::state::{PackFile, PackInfo, PackShare, tests::id};
-    use model::{Frame, Point};
     let mut source = map();
     let at = Point { x: 0.5, y: 0.5 };
     source.frame = Some(Frame { axes: [0, 2, 1], origin: at, scale: (1., -1.) });
     let mut author = Saved::default();
-    let category = author.add_category("Camp".into(), 0);
+    let category = author.add_category("Camp".into(), 0x123456);
     let group = author.add_group("Tents".into(), Link::Own(category.to_string()), None, None);
     for name in ["First", "Second"] {
         author.add_pin(Point { x: 0.7, y: 0.5 }, None, name.into(), Some(Link::Own(group.to_string())));
@@ -24,6 +24,33 @@ fn a_shared_route_stays_in_the_pack_group_during_original_comparison() {
     let pack = PackFile::new(Default::default(), export.json, None, |_| None).unwrap();
     let mut saved = Saved::default();
     saved.add_pack(&source, &pack, false).unwrap();
+    (source, saved)
+}
+
+#[test]
+fn the_inventory_keeps_disabled_pack_styles_and_order_without_switching_them_on() {
+    let (source, mut saved) = with_pack();
+    saved.add_pin(Point { x: 0.4, y: 0.5 }, None, "Mine".into(), None);
+    let pack = saved.packs()[0].about.id.clone();
+    for original in [true, false] {
+        saved.set_original(original);
+        if !original {
+            saved.toggle_pack(&pack);
+        }
+        let saved = Rc::new(saved.clone());
+        let layers = Rc::new(Layers::new(&source, &saved));
+        let marks = Search::default().listing(&source, &saved, &layers, false).marks();
+        let all: Vec<_> = marks.inventory(&source).map(|(pin, color, _, _)| (pin.name.as_str(), color)).collect();
+        assert_eq!(&all[..2], &[("First", 0x123456), ("Second", 0x123456)]);
+        assert_eq!(all[2].0, "Mine");
+        assert_eq!(marks.order(None).map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
+    }
+}
+
+#[test]
+fn a_shared_route_stays_in_the_pack_group_during_original_comparison() {
+    let (source, mut saved) = with_pack();
+    let at = Point { x: 0.5, y: 0.5 };
     let pins = saved.packs()[0].pins();
     let first = Place::Mine(pins[0].id.clone());
     let next = Place::Mine(pins[1].id.clone());

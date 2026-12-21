@@ -103,7 +103,7 @@ impl Layers {
         layers
     }
 
-    fn layout(map: &Map, saved: &Saved) -> Self {
+    pub(super) fn layout(map: &Map, saved: &Saved) -> Self {
         let group = |id: Link, name: &str, color, face| {
             let (tally, diff) = (Tally::default(), GroupDiff::default());
             Group { id, name: name.to_owned(), color, tally, mine: false, face, diff }

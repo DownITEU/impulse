@@ -15,7 +15,8 @@ use gpui_kit::{
 use model::{Map, Point, Tiles};
 
 use super::{
-    PaintLook, Projection, Stage, Walk,
+    PaintLook, Snapshot, Stage, Walk,
+    buffer::{Batch, Frame},
     camera::{Camera, Pixel},
     label::{LabelStyle, text},
     marks::drawn_at,
@@ -118,10 +119,24 @@ impl Stage {
             self.paint_regions(&map, prefs, &camera, zoom, window);
             // The minimap of a tracked pin shows it alone.
             if !(self.live.is_some() && shot.route.is_some()) {
-                let markers = self.markers(&map, &camera, cx);
-                self.paint_pins(&shot, &markers, &camera, window, cx);
+                let mut snapshot = Snapshot::get(
+                    self.shown.snapshot.take(),
+                    &map,
+                    &shot.marks,
+                    self.board.read(cx),
+                    paint_look.palette,
+                    window.scale_factor(),
+                );
+                let markers = self.markers(&map, &camera, Some(&snapshot), cx);
+                let mut gpu = snapshot.prepare(self, camera, &shot.marks, cx);
+                let mut frame = Frame { bounds, area, camera, palette: paint_look.palette, window, declined: false };
+                self.paint_pins(&shot, &markers, gpu.as_deref_mut(), &mut frame, cx);
                 let (open, moving) = (shot.mark.as_deref(), self.moving(&camera));
-                self.paint_marks(&shot.marks, open, moving.as_ref(), &camera, paint_look.palette, window, cx);
+                self.paint_marks(&shot.marks, shot.mark.as_ref(), moving.as_ref(), gpu, &mut frame, cx);
+                if frame.declined {
+                    snapshot.decline();
+                }
+                self.shown.snapshot = Some(snapshot);
                 if let Some(changed) = &shot.changed {
                     self.paint_changes(&map, changed, &shot.marks, (open, moving.as_ref()), &camera, paint_look, window, cx);
                 }
@@ -218,11 +233,17 @@ impl Stage {
 
     /// The map's pins on the view, and their groups with a count; the hovered pin over the rest, and over all the selected
     /// one, which shows even when a filter or a group hides it.
-    fn paint_pins(&mut self, shot: &Shot, markers: &[pins::Marker], camera: &Camera, window: &mut Window, cx: &mut App) {
+    fn paint_pins(&mut self, shot: &Shot, markers: &[pins::Marker], batch: Option<&mut Batch>, frame: &mut Frame, cx: &mut App) {
         let lifted = pins::lifted(&shot.map.pins, markers, shot.selected, self.shown.hovered);
-        if !self.buffered(&shot.map, *camera, shot.look.palette, lifted, window, cx) {
-            self.paint_groups(shot, markers, lifted, camera, window, cx);
+        if let Some(batch) = batch
+            && batch.retains_pins()
+            && matches!(self.shown.markers, Some((pins::Grouping::Apart, _)))
+        {
+            batch.draw_pins(self, &shot.map, lifted, frame, cx);
+        } else {
+            self.paint_groups(shot, markers, lifted, &frame.camera, frame.window, cx);
         }
+        let (camera, window) = (&frame.camera, &mut *frame.window);
         for pin in lifted.into_iter().rev().flatten() {
             let tip = camera.to_view(shot.map.pins[pin].at, self.size());
             self.paint_lifted(shot, pin, tip, Look::of(pin, lifted[0], lifted[1]), window, cx);
@@ -296,19 +317,27 @@ impl Stage {
         let _ = window.paint_svg(disc(center, PLAYER * marker.size.scale()), icon.path().into(), None, turn(angle), color, cx);
     }
 
-    pub(super) fn markers(&mut self, map: &Map, camera: &Camera, cx: &App) -> Rc<Vec<pins::Marker>> {
+    pub(super) fn markers(&mut self, map: &Map, camera: &Camera, snapshot: Option<&Snapshot>, cx: &App) -> Rc<Vec<pins::Marker>> {
         let board = self.board.read(cx);
         let view = board.saved.view();
         let clusters = view.look.clusters && (self.live.is_none() || view.look.mini_clusters);
         let deepest = view.tile_set_of(map).1.tiles.max_zoom;
         let grouping = pins::Grouping::at(camera.span, clusters, self.tile * 2f64.powi(deepest.into()));
-        if let Some(held) = self.shown.markers.as_ref().filter(|held| held.grouping == grouping) {
-            return held.markers.clone();
+        if let Some((held, markers)) = &self.shown.markers
+            && *held == grouping
+        {
+            return markers.clone();
         }
-        let found = |index: usize| board.saved.found(&map.pins[index].id);
-        let listing = board.listing(map);
-        let markers = Rc::new(pins::markers(&map.pins, |index| listing.shows(index), found, grouping));
-        self.shown.markers = Some(Projection::new(grouping, markers.clone()));
+        let sorted = match (snapshot.or(self.shown.snapshot.as_ref()), grouping) {
+            (Some(snapshot), pins::Grouping::Apart) => snapshot.singles(map, board),
+            _ => None,
+        };
+        let markers = Rc::new(sorted.unwrap_or_else(|| {
+            let found = |index: usize| board.saved.found(&map.pins[index].id);
+            let listing = board.listing(map);
+            pins::markers(&map.pins, |index| listing.shows(index), found, grouping)
+        }));
+        self.shown.markers = Some((grouping, markers.clone()));
         markers
     }
 

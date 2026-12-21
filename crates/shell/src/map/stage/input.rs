@@ -308,7 +308,7 @@ impl Stage {
     }
 
     fn hit(&mut self, map: &Map, camera: &Camera, pixel: Pixel, cx: &App) -> Option<pins::Marker> {
-        let markers = self.markers(map, camera, cx);
+        let markers = self.markers(map, camera, None, cx);
         let lifted = pins::lifted(&map.pins, &markers, self.board.read(cx).selected, self.shown.hovered);
         let heads = lifted.into_iter().flatten().map(|pin| (pin, map.pins[pin].at, Look::of(pin, lifted[0], lifted[1]).scale()));
         pins::hit(&markers, heads, camera, self.size(), pixel)

@@ -3,39 +3,48 @@
 use std::rc::Rc;
 
 use client::map::state::UserPin;
-use gpui_kit::{App, Window};
+use gpui_kit::App;
 use model::Point;
 
 use super::{
     Stage,
+    buffer::{Batch, Frame},
     camera::{Camera, Pixel},
     input::{Grip, Moving},
 };
 use crate::map::{
     board::{Marks, plane},
-    markers::{Look, MarkerPalette},
+    markers::Look,
 };
 
 impl Stage {
-    #[expect(clippy::too_many_arguments, reason = "the marks, the moving one, the camera and the palette over the window")]
     pub(super) fn paint_marks(
         &mut self,
         marks: &Marks,
-        open: Option<&str>,
+        open: Option<&Rc<str>>,
         moving: Option<&Held>,
-        camera: &Camera,
-        palette: MarkerPalette,
-        window: &mut Window,
+        batch: Option<&mut Batch>,
+        frame: &mut Frame,
         cx: &App,
     ) {
-        let area = self.size();
+        let board = self.board.read(cx);
+        let (camera, area) = (frame.camera, frame.area);
         let hovered = self.shown.hovered_mark.clone();
-        let mut sprites = self.sprites(palette, window, cx);
-        window.paint_ordered_sprites(marks.order(open).filter_map(|mark| {
+        let mut sprites = self.sprites(frame.palette, frame.window, cx);
+        let mut sprite = |mark: &UserPin| {
             let tip = camera.to_view(drawn_at(mark, moving), area);
-            let look = Look::of(mark.id.as_ref(), open, hovered.as_deref());
+            let look = Look::of(&mark.id, open, hovered.as_ref());
             sprites.mark(marks, mark, tip, look)
-        }));
+        };
+        if let Some(batch) = batch.filter(|b| b.retains_marks()) {
+            let transient = [hovered.clone(), moving.map(|m| m.0.clone())];
+            batch.draw_marks(frame, open.cloned(), transient, |id| sprite(board.saved.pin(id)?));
+            if let Some(pin) = open.and_then(|id| board.saved.pin(id)) {
+                frame.window.paint_ordered_sprites(sprite(pin));
+            }
+        } else {
+            frame.window.paint_ordered_sprites(marks.order(open.map(AsRef::as_ref)).filter_map(sprite));
+        }
     }
 
     /// The user's pin on its way, and where it is now.
