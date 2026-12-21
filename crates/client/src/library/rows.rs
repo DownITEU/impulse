@@ -236,7 +236,7 @@ pub(super) fn game(id: GameId, entry: Option<model::Game>, install: Option<Found
     }
     let mut game = Game {
         id,
-        name: facts.name.to_uppercase().into(),
+        name: facts.name.into(),
         search,
         store: None,
         support: Support::NoTrainer,

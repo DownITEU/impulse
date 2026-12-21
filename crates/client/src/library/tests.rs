@@ -424,7 +424,7 @@ fn an_install_no_record_names_is_a_game_by_its_launchers_name_but_a_tool_is_not_
     let installs = vec![steam("steam:9", "Unnamed Game", AppKind::Game), steam("steam:10", "Redist", AppKind::Extra)];
     let list = list(&Arc::new(catalog()), installs, Vec::new(), Vec::new(), &paths());
     let shown: Vec<_> = list.games.iter().map(|game| (game.name.as_ref(), game.record_id())).collect();
-    assert_eq!(shown, [("UNNAMED GAME", None)]);
+    assert_eq!(shown, [("Unnamed Game", None)]);
     assert!(list.games[0].support == Support::NoTrainer);
     assert_eq!(list.games[0].hero, Some(model::Image::Url(launchers::steam_hero(9))), "Steam's art by the app's own id");
     let finds = list.finds();

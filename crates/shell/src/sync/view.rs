@@ -259,56 +259,42 @@ impl SyncView {
     /// No account, or the browser has the sign-in: what this is and what it takes, one button.
     fn disconnected(&self, status: Status, refused: Option<FailureKind>, page: Div, cx: &mut Context<Self>) -> Div {
         let tk = tokens(cx);
-        let tone = tk.color.tone(Role::Accent);
-        let controls = if status == Status::Waiting {
-            let wait = h_flex()
-                .gap(tk.u(2.))
-                .items_center()
-                .child(spinner(Icon::Sync.path(), 14., tk.color.tone(Role::Info).ink, cx))
-                .child(hint(t(cx, key::SYNC_WAITING), cx));
+        let mut card = callout(Role::Accent, t(cx, key::SYNC_TITLE)).glyph(Icon::Cloud.path()).w_full();
+        let mut body = v_flex().gap(tk.u(2.)).child(drawn(Text::Hint, t(cx, key::SYNC_INTRO), cx)).when_some(refused, |body, kind| {
+            let message = match kind {
+                FailureKind::Refused => key::SYNC_REFUSED,
+                FailureKind::Offline => key::SYNC_UNREACHABLE,
+                _ => key::SYNC_NOT_CONNECTED,
+            };
+            body.child(hint(t(cx, message), cx).text_color(tk.color.warning.ink))
+        });
+        if status == Status::Waiting {
+            let wait = h_flex().gap(tk.u(2.)).child(spinner(Icon::Sync.path(), 14., tk.color.info.ink, cx)).child(drawn(
+                Text::Hint,
+                t(cx, key::SYNC_WAITING),
+                cx,
+            ));
             let again = button("sync-again", t(cx, key::SYNC_OPEN_AGAIN), Variant::Ghost, Role::Neutral, Size::Sm, cx)
                 .on_press(cx.listener(|view, _, _, cx| view.sync.update(cx, |sync, cx| sync.reopen(cx))));
             let cancel = button("sync-cancel", t(cx, key::SYNC_CANCEL), Variant::Outline, Role::Neutral, Size::Sm, cx)
                 .on_press(cx.listener(|view, _, _, cx| view.sync.update(cx, |sync, cx| sync.cancel(cx))));
-            v_flex().gap(tk.u(3.)).child(wait).child(h_flex().gap(tk.u(2.)).child(again).child(cancel))
+            body = body.child(h_flex().flex_wrap().gap(tk.u(2.)).child(wait).child(again).child(cancel));
         } else {
-            let connect = button("sync-connect", t(cx, key::SYNC_CONNECT), Variant::Solid, Role::Accent, Size::Lg, cx);
-            v_flex().child(connect.on_press(cx.listener(|view, _, _, cx| view.sync.update(cx, |sync, cx| sync.connect(cx)))))
-        };
-        let said = |text: SharedString| hint(text, cx).text_color(tk.color.warning.ink);
-        let head =
-            h_flex().gap(tk.u(4.)).items_start().child(tile(Role::Accent, 48., cx).child(icon(Icon::Cloud.path(), 22., tone.ink))).child(
-                v_flex()
-                    .gap(tk.u(1.))
-                    .min_w_0()
-                    .child(title(t(cx, key::SYNC_TITLE), cx))
-                    .child(hint(t(cx, key::SYNC_INTRO), cx))
-                    .when_some(refused, |column, kind| {
-                        let text = match kind {
-                            FailureKind::Refused => key::SYNC_REFUSED,
-                            FailureKind::Offline => key::SYNC_UNREACHABLE,
-                            _ => key::SYNC_NOT_CONNECTED,
-                        };
-                        column.child(said(t(cx, text)))
-                    })
-                    .child(controls.mt(tk.u(3.))),
-            );
-        // Each a promise the sync keeps: a check before it.
-        let facts = v_flex().gap(tk.u(2.)).py(tk.u(3.)).children(
-            [key::SYNC_NOTE_FOLDER, key::SYNC_NOTE_NEWEST, key::SYNC_NOTE_DISCONNECT].map(|text| {
-                h_flex()
-                    .gap(tk.u(2.5))
-                    .items_start()
-                    .child(icon(Icon::Check.path(), 14., tone.ink).mt(px(2.)))
-                    .child(drawn(Text::Hint, t(cx, text), cx).text_color(tk.color.text_3))
-            }),
-        );
+            let connect = button("sync-connect", t(cx, key::SYNC_CONNECT), Variant::Solid, Role::Accent, Size::Sm, cx)
+                .child(icon(Icon::External.path(), 12., tk.color.accent.fg))
+                .on_press(cx.listener(|view, _, _, cx| view.sync.update(cx, |sync, cx| sync.connect(cx))));
+            card = card.action(connect);
+        }
+        let card = card.body(body).points([
+            (Icon::Shield.path(), t(cx, key::SYNC_NOTE_FOLDER)),
+            (Icon::Clock.path(), t(cx, key::SYNC_NOTE_NEWEST)),
+            (Icon::Unlink.path(), t(cx, key::SYNC_NOTE_DISCONNECT)),
+        ]);
         let kind = |shade, setting: Setting| {
             let (name, about) = setting.texts(cx);
             anchor(setting.anchor(), entry(Some(shade), name, about, SharedString::default(), cx))
         };
-        page.child(head)
-            .child(facts)
+        page.child(card)
             .child(drawn(Text::Eyebrow, t(cx, key::SYNC_KEPT), cx).text_color(tk.color.text_4).pt(tk.u(2.)))
             .child(kind(maps_shade(cx), MAPS))
             .child(kind(files_shade(cx), FILES).border_b_0())

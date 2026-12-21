@@ -189,7 +189,7 @@ impl Sidebar {
             .gap(tk.u(1.5))
             .text_color(if shown { tk.color.text_2 } else { tk.color.text_4 })
             .child(glyph)
-            .child(clipped(("map-group-name", key), Text::Name, group.name.clone()).flex_1().min_w_0())
+            .child(clipped(("map-group-name", key), tk.character.compact_name, group.name.clone()).flex_1().min_w_0())
             .when(!shown, |row| row.child(icon(Icon::EyeOff.path(), 12., dim)))
             .when(group.mine, |row| row.child(mine_dot(cx)))
             .when_some(group.id.pack().and_then(|pack| board.saved.pack(pack)), |row, pack| row.child(pack_badge(pack)))

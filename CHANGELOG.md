@@ -5,6 +5,12 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ## [Unreleased]
 
+### Appearance
+
+- The Soft style now uses 14 px body text by default, down from 15 px. List entries use regular weight and section headings use semibold. Dialog titles follow the selected style on the PC and in the remote panel.
+- Game names keep their original capitalization unless your style calls for all caps. In Soft, the library and map sidebars use 13 px text for game and group names by default.
+- Trainer notes and the cloud sync setup now use the same card layout. You can still fold the notes and follow links in them.
+
 ### Maps
 
 - The GPU now positions ungrouped pins as you pan, zoom or rotate the desktop map or minimap. In a Direct3D 11 test in Parallels with 5,000 simulated pins, the median time to draw the pin layer fell from 0.672 ms per frame with batched sprites to 0.285 ms with the GPU buffer (58% less).

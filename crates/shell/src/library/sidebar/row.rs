@@ -160,8 +160,7 @@ impl Sidebar {
             (false, false) => tk.color.text_2,
         };
         let text_marks = self.look == Badges::Text;
-        // 13 px, not the role's 14: a list of names reads tighter.
-        let name = clipped("game-name", Text::Name, face.name.clone()).text_size(tk.text(13.)).flex_1().min_w_0().text_color(name_color);
+        let name = clipped("game-name", tk.character.compact_name, face.name.clone()).flex_1().min_w_0().text_color(name_color);
         let words = (text_marks && !face.marks.is_empty()).then(|| {
             let words = face.marks.iter().map(|mark| {
                 let word = badge(mark.word.clone(), mark.role).small();

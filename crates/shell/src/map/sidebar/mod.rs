@@ -355,7 +355,7 @@ pub(super) fn section(
         .h_full()
         .gap(tk.u(2.))
         .children(badge)
-        .child(clipped((id.clone(), "title"), Text::Name, title.clone()).flex_1().min_w_0().text_color(tk.color.text_1))
+        .child(clipped((id.clone(), "title"), Text::Group, title.clone()).flex_1().min_w_0().text_color(tk.color.text_1))
         .child(note)
         .child(icon(
             if open { Icon::ChevronDown } else { Icon::ChevronRight }.path(),

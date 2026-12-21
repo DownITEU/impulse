@@ -439,7 +439,7 @@ pub fn label(title: impl Into<SharedString>, about: impl Into<SharedString>, cx:
 /// `after`: a mark of the caller's after the name.
 fn described(title: impl Into<SharedString>, about: SharedString, cut: bool, after: Option<AnyElement>, cx: &App) -> Div {
     let tk = tokens(cx);
-    let title = text(Text::Label, title, cx).text_color(tk.color.text_1);
+    let title = text(Text::Name, title, cx).text_color(tk.color.text_1);
     let label = div().flex().flex_col().gap(px(3.)).child(h_flex().gap(tk.u(1.5)).child(title).children(after));
     if about.is_empty() {
         return label;

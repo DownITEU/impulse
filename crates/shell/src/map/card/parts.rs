@@ -149,7 +149,7 @@ pub(super) fn title(name: impl IntoElement, kind: impl Into<SharedString>, cx: &
 
 /// A name that is no field, as tight as a title line.
 pub(super) fn name(words: impl Into<SharedString>, cx: &App) -> Div {
-    text(Text::Lead, words, cx).line_height(relative(1.2)).text_color(tokens(cx).color.text_1)
+    text(Text::Lead, words, cx).text_color(tokens(cx).color.text_1)
 }
 
 /// A form row: its name in a column of its own, so every control starts at the same place; `control` fills the rest.

@@ -137,8 +137,7 @@ impl CheatList {
         let (shown, listing, filtering) = (projection.listing.shown, &projection.listing, projection.filtering);
         let toolbar = h_flex()
             .min_h(px(40.))
-            .px(tk.u(3.))
-            .py(tk.u(1.))
+            .p(tk.u(3.))
             .gap(tk.u(2.))
             .flex_wrap()
             .justify_end()

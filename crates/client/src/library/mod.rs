@@ -61,7 +61,7 @@ pub struct Stamp {
 #[derive(Clone)]
 pub struct Game {
     pub id: GameId,
-    /// Upper case, as the app prints it.
+    /// Original spelling; the text role controls capitalization.
     pub name: Arc<str>,
     /// Lower-case display name, then the launcher's label if different, one per line.
     pub search: String,
