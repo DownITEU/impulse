@@ -188,6 +188,13 @@ impl MapView {
         // The camera lives with the stage.
         let camera = stage.downgrade();
         maps.update(cx, |maps, _| maps.set_camera(move |cx| camera.upgrade().and_then(|stage| stage.read(cx).view())));
+        // Quitting skips drops; the last window's close drops the view before the app quits.
+        cx.on_app_quit(|view, cx| {
+            view.store(cx);
+            async {}
+        })
+        .detach();
+        cx.on_release(|view, cx| view.store(cx)).detach();
         let library = library.clone();
         Self {
             maps,
@@ -261,6 +268,14 @@ impl MapView {
         self.tell_up(cx);
     }
 
+    fn store(&self, cx: &mut App) {
+        self.maps.update(cx, |maps, cx| {
+            if maps.is_open(cx) {
+                maps.store(cx);
+            }
+        });
+    }
+
     /// Lets go of what only an open map needs.
     pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.maps.read(cx).is_open(cx) {
@@ -280,9 +295,7 @@ impl MapView {
         let chosen = maps.chosen();
         let tab = |(index, offer): (usize, &MapOffer)| {
             toggle(("map-tab", index), offer.name.clone(), index == chosen, Size::Sm, cx).on_press(cx.listener(move |view, _, _, cx| {
-                if view.maps.read(cx).chosen() != index {
-                    view.maps.update(cx, |maps, cx| maps.choose(index, cx));
-                }
+                view.maps.update(cx, |maps, cx| maps.pick(index, cx));
             }))
         };
         bar(Edge::Bottom, cx)

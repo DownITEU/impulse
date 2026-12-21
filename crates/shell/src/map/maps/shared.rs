@@ -30,9 +30,7 @@ impl Maps {
         if self.game.as_ref() != Some(game) || self.offers.get(index).is_none_or(|offer| offer.name != name) {
             return false;
         }
-        if index != self.chosen {
-            self.choose(index, cx);
-        }
+        self.pick(index, cx);
         true
     }
 

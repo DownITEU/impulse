@@ -77,6 +77,8 @@ pub struct Maps {
     // The content locale last seen: a new `Texts` in the same language (a source's catalogs) reloads nothing.
     locale: Locale,
     chosen: usize,
+    // The game's map of last time, until it is listed or the user goes to another.
+    owed: Option<Ref>,
     // Data demand without a desktop window, camera or tracker.
     watched: bool,
     held_for: Option<GameId>,
@@ -165,6 +167,7 @@ impl Maps {
             asked: None,
             locale: content_locale(cx),
             chosen: 0,
+            owed: None,
             watched: false,
             held_for: None,
             wanted: false,
@@ -243,13 +246,26 @@ impl Maps {
 
     pub(super) fn close(&mut self, cx: &mut Context<Self>) {
         self.importing = None;
-        self.keep_view(cx);
-        self.board.update(cx, |board, cx| {
-            board.save(cx);
-            board.set_open(false, cx);
-        });
+        self.store(cx);
+        self.board.update(cx, |board, cx| board.set_open(false, cx));
         self.forget_later(cx);
         cx.notify();
+    }
+
+    /// The camera of an open map and what is typed on it reach the disk.
+    pub(super) fn store(&mut self, cx: &mut Context<Self>) {
+        self.keep_view(cx);
+        self.board.update(cx, |board, cx| board.save(cx));
+    }
+
+    /// The user goes to a tab, here or on a phone: the game's maps open on it from now on.
+    pub(super) fn pick(&mut self, index: usize, cx: &mut Context<Self>) {
+        let (Some(game), Some(offer)) = (&self.game, self.offers.get(index)) else { return };
+        self.trainers.update(cx, |trainers, _| trainers.set_map(game, &offer.id));
+        self.owed = None;
+        if index != self.chosen {
+            self.choose(index, cx);
+        }
     }
 
     /// The board saves the map it lets go of.

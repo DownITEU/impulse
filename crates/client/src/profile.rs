@@ -68,6 +68,9 @@ pub struct GameProfile {
     /// Game units added to the height of a map's teleports (TELEPORT HEIGHT); `None` is 0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub teleport_lift: Option<f64>,
+    /// The map its maps open on, the one the user picked last, as `source:id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    map: Option<String>,
     /// The source's game it showed as when starred: a favorite's while its install is gone.
     #[serde(skip_serializing_if = "Option::is_none")]
     record: Option<String>,
@@ -80,6 +83,14 @@ impl GameProfile {
             (true, _) => Some(OverlayMode::Off),
             (false, in_game) => in_game.map(|in_game| if in_game { OverlayMode::InGame } else { OverlayMode::Over }),
         }
+    }
+
+    pub fn map(&self) -> Option<Ref> {
+        Ref::parse(self.map.as_deref()?)
+    }
+
+    pub fn set_map(&mut self, map: &Ref) {
+        self.map = Some(map.to_string());
     }
 
     /// Stars or unstars the game, shown as `record` while not listed.
@@ -104,6 +115,7 @@ impl GameProfile {
         }
         self.hotkeys = self.hotkeys.or(other.hotkeys);
         self.teleport_lift = self.teleport_lift.or(other.teleport_lift);
+        self.map = self.map.take().or(other.map);
         self.record = self.record.take().or(other.record);
     }
 
@@ -325,7 +337,9 @@ mod tests {
         let record = |id: &str| GameId::record(&Ref::parse(id).unwrap());
         let row = GameId::parse("store:steam:1@c:\\g").unwrap();
         let mut profiles = Profiles::load(&paths);
+        let map = Ref::parse("m:isle").unwrap();
         profiles.edit_game(&record("s:1"), |game| (game.sessions, game.played, game.last, game.teleport_lift) = (2, 60, 10, Some(1.)));
+        profiles.edit_game(&record("s:2"), |game| game.set_map(&map));
         profiles.edit_game(&record("s:2"), |game| {
             (game.favorite, game.sessions, game.played, game.last, game.teleport_lift) = (true, 1, 5, 5, Some(2.));
             game.set_overlay(Some(OverlayMode::Off));
@@ -344,7 +358,7 @@ mod tests {
         let moved = Profiles::load(&paths);
         let game = moved.game(&row);
         assert_eq!((game.favorite, game.sessions, game.played, game.last, game.teleport_lift), (true, 3, 65, 10, Some(1.)));
-        assert_eq!(game.overlay(), Some(OverlayMode::Off));
+        assert_eq!((game.overlay(), game.map()), (Some(OverlayMode::Off), Some(map)));
         let favorites: HashMap<_, _> = moved.favorites().map(|(id, record)| (id.clone(), record)).collect();
         assert_eq!(favorites[&row], Ref::parse("s:1"), "the first record's, in key order");
         assert!(paths.games().with_extension("v2.json").exists());
