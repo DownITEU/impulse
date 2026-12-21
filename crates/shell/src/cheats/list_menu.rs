@@ -97,7 +97,7 @@ impl CheatList {
         }
         let (picks, options): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
         let captions = options.iter().map(|&(key, _)| t(cx, key));
-        let mut menu = Dropdown::new(move |_| trigger, label.clone(), captions, usize::MAX, on_pick(game, picks, cx))
+        let mut menu = Dropdown::new(move |_| trigger, label.clone(), captions, usize::MAX, on_pick(game, self.owner(cx), picks))
             .commands()
             .align(Align::End)
             .width(px(MENU))
@@ -135,17 +135,27 @@ impl CheatList {
             false => (key::CHEATS_MENU_RESET_HOTKEYS, key::CHEATS_RESET_HOTKEYS_ASK, key::CHEATS_RESET),
             true => (key::CHEATS_MENU_UNSET_HOTKEYS, key::CHEATS_UNSET_HOTKEYS_ASK, key::HOTKEYS_UNSET),
         };
-        ask(words, &game.name, move |_, cx| hotkeys.update(cx, |hotkeys, cx| hotkeys.renew_game(&id, unset, cx)), window, cx);
+        let owner = self.owner(cx);
+        ask(
+            words,
+            &game.name,
+            move |_, cx| {
+                if owner.current(cx).is_some() {
+                    hotkeys.update(cx, |hotkeys, cx| hotkeys.renew_game(&id, unset, cx));
+                }
+            },
+            window,
+            cx,
+        );
     }
 }
 
 /// The menu's answers for `game`, the list's open game: the menu closes when another opens.
-fn on_pick(game: &GameId, picks: Vec<Pick>, cx: &Context<CheatList>) -> impl Fn(MenuEvent, &mut Window, &mut App) + 'static {
-    let (list, game) = (cx.weak_entity(), game.clone());
+fn on_pick(game: &GameId, owner: super::owner::Owner, picks: Vec<Pick>) -> impl Fn(MenuEvent, &mut Window, &mut App) + 'static {
+    let game = game.clone();
     move |event, window, cx| {
-        list.update(cx, |list, cx| {
-            // A press drawn before another game opened, or the menu closed, lands after it: it picks nothing.
-            let stale = list.menu != Some(Menu::List) || list.selected(cx).as_ref() != Some(&game);
+        owner.update(cx, |list, cx| {
+            let stale = list.menu != Some(Menu::List);
             match event {
                 MenuEvent::Open(open) => list.menu = open.then_some(Menu::List),
                 MenuEvent::Pick(_) | MenuEvent::PickIn(..) if stale => {}
@@ -170,7 +180,6 @@ fn on_pick(game: &GameId, picks: Vec<Pick>, cx: &Context<CheatList>) -> impl Fn(
                 }
             }
             cx.notify();
-        })
-        .ok();
+        });
     }
 }

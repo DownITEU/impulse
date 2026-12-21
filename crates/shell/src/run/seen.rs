@@ -7,7 +7,7 @@ use futures::StreamExt;
 use gpui_kit::{App, Context, Task};
 use model::{Launch, Process, Rule};
 
-use super::{Play, RunEvent, Runs};
+use super::{Failed, RunEvent, Runs};
 
 pub(super) struct Seen {
     game: GameId,
@@ -84,16 +84,19 @@ impl Runs {
     /// Start game: the game alone through its launcher, as the user would start it. A failure shows as the run's line
     /// unless a run came since; an older one goes as the user tries again.
     pub fn start_game(&mut self, game: GameId, cx: &mut Context<Self>) {
-        let Some((install, matched)) = self.library.read(cx).game(&game).and_then(|listed| listed.target()) else { return };
-        if matches!(self.play, Play::Failed { .. }) {
-            self.stop(cx);
-        }
+        let Some(listed) = self.library.read(cx).game(&game).filter(|listed| self.barred(listed).is_none()) else { return };
+        let Some((install, matched)) = listed.target() else { return };
+        let trainer = listed.stamp.trainer.clone();
+        self.failures.clear();
+        self.starts += 1;
+        cx.notify();
         let starts = self.starts;
         cx.spawn(async move |runs, cx| {
             if let Err(e) = unblock(move || run::start_game(&install, matched.as_ref())).await {
                 runs.update(cx, |runs, cx| {
                     if runs.starts == starts && !runs.is_active() {
-                        runs.fail(game, e, cx)
+                        runs.failures.push(Failed { game, trainer, error: e, may_remain: false });
+                        runs.changed(RunEvent::Failed, cx);
                     }
                 })
                 .ok();

@@ -62,7 +62,9 @@ fn main() {
     let prefs = shell::PrefsFile::open(&paths);
     // Built here, before the window, when on (a first start: after the user's choice): Wand's browser bridge takes a
     // moment to come up.
-    let engines = Engines::start(&paths, registry.clone(), vec![wand(&data_dir), tables(&paths)], !prefs.first_start());
+    // Wand's trainer and a table may serve one game together; no other pair is known.
+    let together = vec![(Wand::engine().id, Tables::engine().id)];
+    let engines = Engines::start(&paths, registry.clone(), vec![wand(&data_dir), tables(&paths)], together, !prefs.first_start());
     let drive = Arc::new(::drive::Drive::open(paths.drive()));
     let cloud = CloudSync { store: drive.clone(), account: drive };
     let store = ::plugins::Store::new(paths.plugins(), paths.plugin_lock(), paths.plugin_cache());

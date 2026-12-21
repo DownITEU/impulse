@@ -285,6 +285,7 @@ fn kind(kind: FailureKind) -> Key {
         FailureKind::Architecture { needs_x64: false } => key::FAILURE_NEEDS_32,
         FailureKind::LoadFailed => key::FAILURE_LOAD_FAILED,
         FailureKind::TrainerFailed => key::FAILURE_TRAINER_FAILED,
+        FailureKind::Cleanup => key::RUN_UNSTOPPED,
         FailureKind::Restart => key::FAILURE_RESTART,
         FailureKind::Internal => key::FAILURE_INTERNAL,
     }

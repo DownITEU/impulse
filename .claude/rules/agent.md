@@ -18,7 +18,7 @@ The game's process: find it, check what may enter it, load a DLL into it, start 
 
 ## Traps
 - After a loader timeout `load` leaves the remote path buffer and keeps the file lock until exit (`keep_locked`): the remote thread may still open the file. The argument copy stays in the target: the thread reads it after `load` returns.
-- `exit`'s wake goes through the blocking pool: one inline in the wait callback could drop the `Exit` there and deadlock its unregister.
+- `exit` wakes and unregisters off the callback thread. Unregister can wait for that callback, so the slot and process handle travel with it to the blocking pool.
 - The module is found by its full path through `EnumProcessModulesEx`: a Toolhelp snapshot fails when any module path exceeds MAX_PATH. The remote thread's exit code is only half the module handle.
 - `LoadLibraryW`'s address is ours in an x64 target (kernel32 maps at one address per boot). A WOW64 target's is its 32-bit kernel32's base plus the RVA in the SysWOW64 file, recorded under System32 (redirected), so found by file name.
 - Image paths compare case-insensitively; creation time is in 100 ns ticks.

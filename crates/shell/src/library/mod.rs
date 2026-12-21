@@ -22,7 +22,7 @@ use std::{
 use blocking::unblock;
 use client::{
     Registry,
-    library::{self as listing, Choice, Forgotten, Game, GameId, Holds, Links, Picked, Selections, sources},
+    library::{self as listing, Forgotten, Game, GameId, Holds, Links, Picked, Selections, sources},
     storage::Paths,
 };
 use futures::channel::oneshot;
@@ -80,7 +80,7 @@ pub struct Library {
     settings: Entity<Settings>,
     /// Which engines are on: a game's choice of one off gives way.
     engines: Entity<Engines>,
-    /// The games a run holds: their trainer is not changed under it.
+    /// What the runs occupy: a game's install, an engine's trainers, a trainer's file (`tables.rs`).
     holds: Holds,
     paths: Paths,
     picked: Picked,
@@ -331,9 +331,9 @@ impl Library {
         }));
     }
 
-    /// Uses the game's other install.
+    /// Uses the game's other install, unless a run occupies the game.
     pub fn switch(&mut self, id: &GameId, cx: &mut Context<Self>) {
-        let Some(list) = &mut self.list else { return };
+        let Some(list) = self.list.as_mut().filter(|_| !self.holds.holds(id)) else { return };
         if list.switch(id, &mut self.picked) {
             switched(cx);
         }
@@ -358,32 +358,19 @@ impl Library {
         }
     }
 
-    /// The user's choice of the trainer `id` uses: a catalog record's or an import's; `None` or its own is its own.
-    pub fn set_trainer(&mut self, id: &GameId, choice: Option<Choice>, cx: &mut Context<Self>) -> bool {
-        // A list replaced meanwhile may have let the game go.
-        let Some(game) = self.game(id) else { return false };
-        let (own, engine) =
-            (game.record_id().cloned(), game.record.as_ref().and_then(|record| Some(record.trainer.as_ref()?.engine.clone())));
-        if self.holds.holds(id) {
-            return false;
-        }
-        match choice.filter(|choice| choice.instead_of(own.as_ref())) {
-            Some(choice) => self.selections.choose(id, &choice),
-            None => self.selections.own(id, engine.as_ref()),
-        }
-        self.relink(cx);
-        true
-    }
-
-    /// Makes `exe` the source of a listed game, read as the catalog record `record` (its own when `None`).
+    /// Makes `exe` the source of a listed game, read as the catalog record `record` (its own when `None`). A run may take
+    /// the game while the executable is read: it is asked again then.
     pub fn pick(&mut self, id: GameId, exe: PathBuf, record: Option<&Ref>, cx: &mut Context<Self>) {
-        let Some(game) = self.game(&id) else { return };
+        let Some(game) = self.game(&id).filter(|_| !self.holds.holds(&id)) else { return };
         let chosen = record.and_then(|record| self.list.as_ref()?.catalog.iter().find(|game| game.id == *record));
         let source = chosen.map_or_else(|| game.record.clone(), |record| Some(Arc::new(record.clone())));
         cx.spawn(async move |library, cx| {
             let Some(install) = unblock(move || sources::install(source.as_deref(), &exe)).await else { return };
             library
                 .update(cx, |library, cx| {
+                    if library.holds.holds(&id) {
+                        return;
+                    }
                     match &mut library.list {
                         Some(list) => list.pick(&id, install, &mut library.picked),
                         None => library.picked.keep(&id, &install),
@@ -395,8 +382,11 @@ impl Library {
         .detach();
     }
 
-    /// Forgets the game's picked executable; a game the user added leaves the list with it.
+    /// Forgets the game's picked executable; a game the user added leaves the list with it. A run occupying it keeps it.
     pub fn forget(&mut self, id: &GameId, cx: &mut Context<Self>) {
+        if self.holds.holds(id) {
+            return;
+        }
         let Some(list) = &mut self.list else {
             self.picked.forget(id);
             return;

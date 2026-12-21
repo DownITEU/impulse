@@ -21,7 +21,7 @@ pub use event::signaled;
 pub use exit::{Exit, exit};
 pub use image::{Image, Program};
 pub use pause::{idle, resume, suspend};
-pub use process::{all, end, of, settled, wait, x64};
+pub use process::{all, end, of, settled, wait, wait_pinned, x64};
 pub use trust::check as signed;
 pub use watch::{Watch, watch};
 

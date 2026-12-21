@@ -14,7 +14,7 @@ use crate::{
 
 pub(super) struct Resume {
     game: Pending,
-    opened: Option<GameId>,
+    opened: Option<(GameId, Option<model::Ref>)>,
     _watch: [Subscription; 2],
 }
 
@@ -54,11 +54,8 @@ impl Runs {
     /// LAUNCH: starts `game` when it is open and can start, else opens it and starts it once it can; nothing for a game
     /// not listed or `barred`.
     pub fn launch(&mut self, game: GameId, cx: &mut Context<Self>) {
-        let library = self.library.read(cx);
-        let Some(listed) = library.game(&game).filter(|listed| self.barred(listed).is_none()) else { return };
-        match library.open_id() == Some(&game) && self.can_start(listed, cx) {
-            true => self.start(game, cx),
-            false => self.resume(Pending::Game(game), cx),
+        if !self.try_start(&game, cx) && self.library.read(cx).game(&game).is_some_and(|game| self.barred(game).is_none()) {
+            self.resume(Pending::Game(game), cx);
         }
     }
 
@@ -113,7 +110,8 @@ impl Runs {
         };
         let Some(game) = game else { return };
         let open = library.open_id() == Some(&game);
-        resume.opened = Some(game.clone());
+        let trainer = library.game(&game).and_then(|listed| listed.stamp.trainer.clone());
+        resume.opened = Some((game.clone(), trainer));
         match open {
             // Opened again, the page would drop what it shows of the game: the cheats' filter, a map.
             true => self.resume_start(cx),
@@ -124,14 +122,15 @@ impl Runs {
 
     /// Starts the game once, when it can. The user opening another game drops the request.
     pub(super) fn resume_start(&mut self, cx: &mut Context<Self>) {
-        let Some(Resume { game: request, opened: Some(game), .. }) = &self.resume else { return };
-        let game = game.clone();
+        let Some(Resume { game: request, opened: Some((game, trainer)), .. }) = &self.resume else { return };
         let library = self.library.read(cx);
-        let changed = matches!(request, Pending::Exe(_)) && self.hosted.as_slice() != std::slice::from_ref(&game);
-        if changed || library.open_id() != Some(&game) {
+        let changed = matches!(request, Pending::Exe(_)) && self.hosted.as_slice() != std::slice::from_ref(game);
+        let listed = library.game(game);
+        let replaced = trainer.as_ref().is_some_and(|id| listed.and_then(|game| game.stamp.trainer.as_ref()) != Some(id));
+        if changed || replaced || library.open_id() != Some(game) || self.is_active() {
             self.resume = None;
-        } else if library.game(&game).is_some_and(|listed| self.can_start(listed, cx)) {
-            self.start(game, cx);
+        } else {
+            self.start(game.clone(), cx);
         }
     }
 }

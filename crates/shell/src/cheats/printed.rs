@@ -5,15 +5,18 @@ use std::collections::HashMap;
 use client::{
     bindings::{self, ValueKey},
     library::GameId,
-    trainer::Sheet,
+    trainer::{Sheet, SheetId},
 };
 use gpui_kit::{App, Context, Entity, Focusable, SharedString, Subscription, Window, component::input::InputState};
 use i18n::Arg;
 use model::{Cheat, Chord, Kind};
 
-use crate::ui::{
-    key,
-    text::{number, text, tf},
+use crate::{
+    run::RunId,
+    ui::{
+        key,
+        text::{number, text, tf},
+    },
 };
 
 // Room for the largest amounts trainers take.
@@ -85,6 +88,9 @@ impl Draft {
 
 pub struct Printed {
     pub game: GameId,
+    pub sheet: SheetId,
+    /// The attempt its fields and staged picks were made under.
+    pub run: Option<RunId>,
     pub rows: Vec<Row>,
     pub(super) results: Option<(SharedString, Vec<bool>)>,
     pub(super) fields: HashMap<usize, Field>,
@@ -119,6 +125,8 @@ impl Printed {
         index_rows(&mut rows, sheet);
         Self {
             game,
+            sheet: sheet.id,
+            run: None,
             unsupported: kinds_of(rows.iter().filter_map(|r| r.unsupported.as_deref())),
             nested: (0..rows.len()).any(|i| sheet.branch(i).is_some()),
             results: None,
@@ -152,6 +160,13 @@ impl Printed {
             let matches = sheet.search(&words, |i| &self.rows[i].section, |i| &self.rows[i].search);
             self.results = Some((query, matches));
         }
+    }
+
+    pub fn attempt(&mut self, run: Option<RunId>) {
+        self.run = run;
+        self.fields.clear();
+        self.picks.clear();
+        self.drafts.clear();
     }
 
     pub fn recap(&mut self, sheet: &Sheet, cx: &App) {

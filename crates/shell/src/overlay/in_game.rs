@@ -16,7 +16,7 @@ use gpui_kit::{App, AsyncApp, Context, CursorStyle, Entity, EventEmitter, Mirror
 use model::{Canvas, CanvasEvent, Cursor, Failure, FailureKind, Layers, Process, Rect, Texture};
 
 use crate::{
-    run::{RunEvent, Runs},
+    run::{GameEvent, Runs},
     settings::Settings,
     trainer::{TrainerEvent, Trainers},
 };
@@ -127,20 +127,16 @@ impl InGame {
     ) -> Self {
         cx.observe(settings, |in_game, _, cx| in_game.rewant(cx)).detach();
         cx.subscribe(trainers, |in_game, _, event: &TrainerEvent, cx| {
-            if matches!(event, TrainerEvent::Changed(game) if in_game.runs.read(cx).is_live(game)) {
+            if matches!(event, TrainerEvent::Changed(game) if in_game.runs.read(cx).live_game() == Some(game)) {
                 in_game.rewant(cx);
             }
         })
         .detach();
-        cx.subscribe(runs, |in_game, _, event: &RunEvent, cx| match event {
-            RunEvent::Live => {
-                in_game.remode(cx);
-                in_game.enter(cx);
-            }
-            RunEvent::Pressed(_) | RunEvent::Written(..) | RunEvent::Seen | RunEvent::Refusals { .. } => {}
-            RunEvent::Starting | RunEvent::Failed | RunEvent::Stopping | RunEvent::Ended => {
-                in_game.remode(cx);
-                in_game.leave(cx)
+        cx.subscribe(runs, |in_game, _, event: &GameEvent, cx| {
+            in_game.remode(cx);
+            match event {
+                GameEvent::Live => in_game.enter(cx),
+                GameEvent::Left => in_game.leave(cx),
             }
         })
         .detach();
@@ -168,7 +164,7 @@ impl InGame {
 
     /// The live game's overlay: its own mode, else the app's; under Wine never over the game, where no window works.
     fn mode(&self, cx: &App) -> OverlayMode {
-        let own = self.runs.read(cx).live().and_then(|game| self.trainers.read(cx).game_profile(game).overlay());
+        let own = self.runs.read(cx).live_game().and_then(|game| self.trainers.read(cx).game_profile(game).overlay());
         Self::preferred(own, self.settings.read(cx))
     }
 
@@ -188,7 +184,7 @@ impl InGame {
 
     /// OFF for the live game from now on.
     pub(super) fn turn_off(&self, cx: &mut Context<Self>) {
-        if let Some(game) = self.runs.read(cx).live().cloned() {
+        if let Some(game) = self.runs.read(cx).live_game().cloned() {
             self.trainers.update(cx, |trainers, cx| trainers.set_overlay(&game, Some(OverlayMode::Off), cx));
         }
     }

@@ -102,8 +102,16 @@ impl Prepared {
             engine.load(self.table).await.context(Failure::new(FailureKind::TrainerFailed))?;
             unblock(move || agent::exit(&[watched, agent::of(ce).context("Cheat Engine is gone")?])).await
         };
-        let exit = loaded.await?;
+        let result = loaded.await;
         let engine = loading.0.take().expect("held until the load ends");
+        let exit = match result {
+            Ok(exit) => exit,
+            Err(error) => {
+                // A retry must not race the previous table switching its records off.
+                engine.stop().await.context(Failure::new(FailureKind::Cleanup))?;
+                return Err(error);
+            }
+        };
         let ending = Arc::<AtomicBool>::default();
         let engine = Arc::new(engine);
         // Weak: the events must not keep CE alive past the session.

@@ -31,7 +31,6 @@ pub type Covered = Box<dyn Fn(&Window, &App) -> bool>;
 
 pub struct Drops {
     library: Entity<Library>,
-    runs: Entity<Runs>,
     picker: Entity<GamePicker>,
     covered: Covered,
     /// The files over the window, or the last ones: the target fades out still saying what it said.
@@ -66,7 +65,7 @@ impl Drops {
     pub fn new(library: Entity<Library>, runs: Entity<Runs>, picker: Entity<GamePicker>, covered: Covered, cx: &mut Context<Self>) -> Self {
         // Another game may open under the file (from a phone) or start a run: the words follow.
         let _open = [cx.observe(&library, |drops, _, cx| drops.reword(cx)), cx.observe(&runs, |drops, _, cx| drops.reword(cx))];
-        Self { library, runs, picker, covered, hover: None, over: false, _open }
+        Self { library, picker, covered, hover: None, over: false, _open }
     }
 
     fn moved(&mut self, event: &DragMoveEvent<ExternalPaths>, _: &mut Window, cx: &mut Context<Self>) {
@@ -123,7 +122,7 @@ impl Drops {
         }
         match kind(paths.paths(), self.library.read(cx).import_kinds()) {
             Kind::Import(source, file) => {
-                if let Ok(game) = self.target(cx) {
+                if let Ok(game) = self.target(&source, cx) {
                     import(&self.library, Some(game.id.clone()), source, Some(file), cx);
                 }
             }
@@ -146,10 +145,10 @@ impl Drops {
 
     /// The listed game open now, or what keeps a table from it: none is (a catalog game only browsed takes none), or
     /// a run holds it, as the hero's menu.
-    fn target(&self, cx: &App) -> Result<Arc<Game>, Key> {
+    fn target(&self, source: &SourceId, cx: &App) -> Result<Arc<Game>, Key> {
         let library = self.library.read(cx);
         let game = library.opened().filter(|game| library.game(&game.id).is_some()).ok_or(key::DROP_OPEN)?;
-        if self.runs.read(cx).holds(&game.id) {
+        if library.import_kinds().iter().any(|(id, kind)| id == source && library.engine_held(&game.id, &kind.engine)) {
             return Err(key::DROP_BUSY);
         }
         Ok(game.clone())
@@ -161,7 +160,7 @@ impl Drops {
             Kind::Import(source, _) => {
                 let name = imports.iter().find(|(id, _)| id == source).map(|(_, kind)| text(cx, &kind.name)).unwrap_or_default();
                 let named = |key, game: &str| tf(cx, key, &[("kind", Arg::Str(&name)), ("game", Arg::Str(game))]);
-                match self.target(cx) {
+                match self.target(source, cx) {
                     Ok(game) => {
                         look(Icon::FileImport, Role::Accent, t(cx, key::DROP_IMPORT), Some(named(key::DROP_IMPORT_FOR, &game.name)))
                     }

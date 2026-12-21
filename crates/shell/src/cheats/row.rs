@@ -14,7 +14,7 @@ use gpui_kit::{
 use i18n::Arg;
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Rows, Size, Variant, WithTip, anchor, badge, button, clipped, icon, icon_button, indent, pressable, text, tip},
+    widgets::{Press, Rows, Size, Variant, WithTip, anchor, badge, clipped, icon, icon_button, indent, pressable, text, tip},
 };
 
 use super::{CheatList, Printed, controls::column, printed::Bindings, view::View};
@@ -84,28 +84,18 @@ impl CheatList {
         };
         let selected = self.selected_row() == Some(index);
         let runs = self.runs.read(cx);
-        let refused =
-            draw.live.then(|| std::iter::once(index).chain(sheet.actions(index)).find_map(|i| runs.refusal(&printed.game, i))).flatten();
+        let refused = draw
+            .live
+            .then(|| std::iter::once(index).chain(sheet.actions(index)).find_map(|i| runs.refusal(&printed.game, i, cx)))
+            .flatten();
         let mut name = v_flex().flex_1().min_w_0().child(self.name_line(draw, index, ink, refused.map(|failure| why(cx, failure)), cx));
         if let Some(trail) = &draw.trail
             && view.narrow_depth.is_some()
         {
             name = name.child(clipped(("trail", index), Text::Hint, trail.clone()).min_w_0().text_color(tk.color.text_3));
         }
-        let buttons = sheet.actions(index).filter(|&at| Some(at) != row.freeze).map(|at| {
-            let label = printed.rows[at].action_label();
-            let role = if self.is_flashed(at) { Role::Accent } else { Role::Neutral };
-            button(("action", at), label, Variant::Outline, role, Size::Sm, cx).on_press_unless(
-                !draw.live || sheet.waits(at),
-                cx.listener(move |list, _, _, cx| {
-                    list.runs.update(cx, |runs, cx| runs.press(at, cx));
-                }),
-            )
-        });
-        if !unsupported && sheet.actions(index).any(|at| Some(at) != row.freeze) {
-            name = name.child(h_flex().flex_wrap().gap(tk.u(1.)).children(buttons));
-        }
         let report = self.report(draw, index, cx);
+        let actions = if unsupported { None } else { self.actions_button(draw, index, cx) };
         let depth = if draw.trail.is_some() { 0 } else { view.indent(level + usize::from(!draw.list())) };
         let face = h_flex()
             .id(("cheat", index))
@@ -143,6 +133,7 @@ impl CheatList {
             // A table keeps one line: its badge clips the name instead.
             if view.narrow_depth.is_some() && draw.list() { body.child(name.children(report)) } else { body.child(name).children(report) }
         });
+        body = body.children(actions);
         if draw.caps && row.bindings != Bindings::None {
             let trigger = self.keys_button(draw, index, cx);
             let trigger = if draw.first_cap { anchor(anchor::CAP, trigger).into_any_element() } else { trigger };
@@ -172,14 +163,14 @@ impl CheatList {
             let label = t(cx, key::CHEATS_REVEAL);
             line = line.child(
                 icon_button(("reveal", index), label.clone(), icon(Icon::ChevronRight.path(), 14., tk.color.text_3), 20., cx)
-                    .on_press(cx.listener(move |list, _, window, cx| list.show_row(index, window, cx)))
+                    .on_press(self.action(cx, move |list, _, window, cx| list.show_row(index, window, cx)))
                     .tip(tip(label)),
             );
         } else if let Some(id) = sheet.branch(index) {
             let glyph = if sheet.folded.contains(id) { Icon::ChevronRight } else { Icon::ChevronDown };
             let branch = icon_button(("branch", index), row.name.clone(), icon(glyph.path(), 14., tk.color.text_2), step.into(), cx)
                 .aria_expanded(!sheet.folded.contains(id))
-                .on_press(cx.listener(move |list, _, window, cx| list.pick_row(index, window, cx)));
+                .on_press(self.action(cx, move |list, _, window, cx| list.pick_row(index, window, cx)));
             if draw.list() {
                 after = Some(branch);
             } else {
@@ -196,7 +187,7 @@ impl CheatList {
             .justify_start()
             .no_hover()
             .child(title)
-            .on_press(cx.listener(move |list, _, window, cx| list.pick_row(index, window, cx)));
+            .on_press(self.action(cx, move |list, _, window, cx| list.pick_row(index, window, cx)));
         line = line.child(name).children(after);
         // Beside the name and never shrunk, so the name is cut before it.
         let note = if refused.is_some() { tk.color.warning.ink } else { tk.color.text_3 };
@@ -211,7 +202,7 @@ impl CheatList {
             let said = tf(cx, key::CHEATS_WAITS, &[("name", Arg::Str(&draw.printed.rows[parent].name))]);
             line = line.child(
                 icon_button(("lock", index), said.clone(), icon(Icon::Lock.path(), 13., tk.color.text_3), 18., cx)
-                    .on_press(cx.listener(move |list, _, window, cx| list.show_row(parent, window, cx)))
+                    .on_press(self.action(cx, move |list, _, window, cx| list.show_row(parent, window, cx)))
                     .tip(tip(said)),
             );
         }
@@ -245,7 +236,7 @@ impl CheatList {
             .when(!pinned, |pin| {
                 pin.absolute().right_0().opacity(0.).group_hover(GROUP, |s| s.relative().opacity(1.)).focus(|s| s.relative().opacity(1.))
             })
-            .on_press(cx.listener(move |list, _, _, cx| list.toggle_pin(index, cx)))
+            .on_press(self.action(cx, move |list, _, _, cx| list.toggle_pin(index, cx)))
             .tip(tip(label))
     }
 
@@ -261,7 +252,7 @@ impl CheatList {
             .w(px(tk.character.controls[Size::Sm as usize].height))
             .aria_toggled(if active { Toggled::True } else { Toggled::False })
             .child(icon(Icon::Snowflake.path(), 15., ink))
-            .on_press_unless(!draw.live || draw.sheet.waits(at), cx.listener(move |list, _, _, cx| list.flip(&game, at, cx)))
+            .on_press_unless(!draw.live || draw.sheet.waits(at), self.action(cx, move |list, _, _, cx| list.flip(&game, at, cx)))
             .tip(tip(label))
     }
 }

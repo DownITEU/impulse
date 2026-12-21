@@ -385,6 +385,7 @@ impl Remote {
 struct Handles {
     games: Vec<GameId>,
     by_game: HashMap<GameId, u32>,
+    engines: Vec<model::EngineId>,
 }
 
 impl Handles {

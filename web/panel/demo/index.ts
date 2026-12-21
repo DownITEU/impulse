@@ -1,9 +1,9 @@
-import type { CheatRow, Command, Game, Line, PanelScript, RunState, Section } from '@/api';
+import type { CheatRow, Command, Game, Line, PanelScript, Section } from '@/api';
 import { VERSION } from '@/api';
-
 import { demoMaps } from '@/session/map';
 import type { Ready } from '@/session/state';
 import { answerLocally, receive, useSession } from '@/session/store';
+import { engines } from './engines';
 import { demoFound, demoList, demoReader, demoReady, demoWatch } from './map';
 import themes from './themes.json';
 import './fonts.css';
@@ -65,7 +65,7 @@ const games: Game[] = [
 ];
 
 // Indexes matter: 4 waits on 3; 8 (Money) has the actions 9, 10 and 11; 15 and 16 are the unsupported line's.
-const cheats: CheatRow[] = [
+let cheats: CheatRow[] = [
     row('Unlimited Health', { kind: 'toggle' }, { pinned: true, keys: ['F1'] }),
     row(
         'Unlimited Stamina',
@@ -143,7 +143,7 @@ const cheats: CheatRow[] = [
     row('Weather', { kind: 'readout', options: ['Clear', 'Rain', 'Storm'] }, { pinnable: false }),
 ];
 
-const ready: Ready = {
+let ready: Ready = {
     state: 'ready',
     sections: [],
     cheats,
@@ -164,12 +164,14 @@ const defaults = new Map<number, number>([
     [17, 1],
 ]);
 // What the game holds, where the app can read it: a sparse projection beside `values`.
-const reported = new Map<number, number>();
-// A once write is not a value: the run takes it and the app shows what it took.
-const sent = new Map<number, number>();
-const refused = new Map<number, string>();
+let reported = new Map<number, number>();
+let sent = new Map<number, number>();
+let refused = new Map<number, string>();
 let sheet = 1;
-let since: number | null = null;
+const runs = engines(sendTrainer);
+const snapshot = () => ({ ready, values, sent, refused, reported });
+const trainers = [snapshot(), structuredClone(snapshot())];
+trainers[1]!.ready.cheats[0]!.name = 'Extra armor';
 let chosenMap = 0;
 
 const line = (cheat: number, level = 0): Line => ({ line: 'row', cheat, level });
@@ -275,7 +277,10 @@ function sendTrainer(): void {
     sheet += 1;
     const game = games.find((one) => one.open)?.game ?? null;
     const trainer = game === 0 ? sectioned() : ({ state: 'none' } as const);
+    for (const one of games) one.live = one.game === 0 && runs.live;
+    library();
     receive({ type: 'trainer', sheet, game, trainer });
+    runs.publish(game, sheet, `${cheats.length} mods`);
     sendMaps(game);
     sendValues();
 }
@@ -291,15 +296,7 @@ function sendMaps(game: number | null): void {
 function open(game: number): void {
     for (const one of games) one.open = one.game === game;
     chosenMap = 0;
-    library();
     sendTrainer();
-}
-
-function sendRun(state: RunState, game: number | null): void {
-    since = state === 'live' ? Math.floor(Date.now() / 1000) : state === 'idle' ? null : since;
-    for (const one of games) one.live = state === 'live' && one.game === game;
-    library();
-    receive({ type: 'run', state, game, since, why: null });
 }
 
 const isOnce = (cheat: number) => {
@@ -371,22 +368,20 @@ function answer(command: Command): void {
                 if (game.game === command.game) game.favorite = !game.favorite;
             library();
             break;
+        case 'engine':
+            trainers[runs.selected] = snapshot();
+            ({ ready, values, sent, refused, reported } = trainers[command.engine]!);
+            cheats = ready.cheats;
+            runs.switch(command.engine);
+            break;
         case 'start':
-            sent.clear();
-            refused.clear();
-            reported.clear();
-            // The app opens the game it starts.
-            open(command.game);
-            sendRun('starting', command.game);
-            setTimeout(() => sendRun('live', command.game), 1200);
+            runs.start(false);
             break;
         case 'stop':
             sent.clear();
             refused.clear();
             reported.clear();
-            sendValues();
-            sendRun('stopping', command.game);
-            setTimeout(() => sendRun('idle', null), 800);
+            runs.stop(command);
             break;
         case 'set':
             refused.delete(command.cheat);
@@ -452,6 +447,6 @@ export function play(): void {
         reported.set(5, 1200).set(18, 1);
         refused.set(3, 'The game did not take the write: its address moved.');
     }
-    sendRun(live ? 'live' : 'idle', live ? 0 : null);
-    sendTrainer();
+    if (live) runs.start(true);
+    else sendTrainer();
 }

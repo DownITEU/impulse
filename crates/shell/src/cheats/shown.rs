@@ -69,7 +69,7 @@ impl CheatList {
     pub(super) fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let running = self.is_running(cx);
         let Some(printed) = self.printed.as_mut() else { return };
-        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return };
+        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game).filter(|s| s.id == printed.sheet) else { return };
         printed.recycle(Some(window), cx);
         if self.shown.is_none() {
             printed.filter(sheet, self.filter.read(cx).value());
@@ -87,7 +87,7 @@ impl CheatList {
         shown.follow_cap(cap, sheet);
         let lost_cap = cap.is_some() && shown.cap.is_none();
         let lost_menu = match self.menu {
-            Some(Menu::Cheat(i)) => !running || !shown.contains(i),
+            Some(Menu::Cheat(i) | Menu::Actions(i)) => !running || !shown.contains(i),
             Some(Menu::Keys(i, _)) => !caps || !shown.contains(i),
             _ => false,
         };
@@ -101,9 +101,9 @@ impl CheatList {
 
     fn project(&self, sheet: &Sheet, printed: &Printed, running: bool, caps: bool, cx: &App) -> Shown {
         let results = printed.results.as_ref();
-        let refused = self.runs.read(cx).refusals(&printed.game).filter(|_| self.only_refused);
+        let refused = self.runs.read(cx).refusals(&printed.game, cx).filter(|_| self.only_refused);
         let profile = self.trainers.read(cx).trainer_profile(&printed.game);
-        let scope = self.scope(&printed.game, profile);
+        let scope = self.scope(profile);
         let matches = |i: usize| {
             let include = match scope {
                 Scope::All => true,
@@ -173,7 +173,7 @@ impl CheatList {
         let mut retain = Vec::new();
         retain.extend(shown.first_cap);
         retain.extend(self.selected_row().and_then(|i| shown.positions[i]));
-        if let Some(Menu::Cheat(i) | Menu::Keys(i, _)) = self.menu {
+        if let Some(Menu::Cheat(i) | Menu::Keys(i, _) | Menu::Actions(i)) = self.menu {
             retain.extend(shown.positions[i]);
         }
         if let Some((_, at)) = &shown.cap {

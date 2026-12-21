@@ -13,7 +13,7 @@ day fa0b30eed7bf9409
 number-group 6705580d696252d9
 number-decimal a0d1cd48f107e063
 tray-open 0e382cce20b14ed8
-tray-stop de1bea62b963982a
+tray-stop 5ec62a04db33bfb6
 tray-overlay 5fc9294f1a8b6b5b
 tray-quit 9bebfb49dea5e29f
 failure-offline 77b4bf8d80cb6a0d
@@ -68,7 +68,6 @@ page-menu-game 132455d08c770c64
 page-engines bbe7f1ba47449b82
 page-tab-none 9d76e5018d07898a
 page-tab-mods 7b69ff8c674a52f1
-page-tabs-locked d075f96b2590ce8c
 page-tables fefd64f040b1c032
 page-tables-yours c1625132a1271d74
 page-table-import 8b461266777e462f
@@ -336,6 +335,7 @@ cheats-apply ab46e4b2b8e01d0f
 cheats-choose aa07e7b1b3cc0939
 cheats-set-done 28e2d867d79d99fc
 cheats-send 96f2b27da4c97119
+cheats-actions a9364ea5627c5b47
 cheats-sent 4f70825d0a410439
 cheats-game af04d260dbab6671
 cheats-game-tip b3b7b3a2887726ea
@@ -436,7 +436,10 @@ trainer-update-pending bf5cf9a73acd0e99
 trainer-sessions 3acb0152064f866c
 trainer-played-min 91aad07379911634
 trainer-played-hours e5a3b03bccc056b1
-run-no-cheats 5c5060619aa4f412
+run-conflict-title 530092c4e163f406
+run-conflict-body fe40f6c31d5ae487
+run-incompatible dc02dadac065e777
+run-first-only 8edd1eda088ac411
 run-switching 69f003fe10f91042
 run-preparing fd722c7dc8ebe2e0
 run-launching 6ec34918d8d24e1c
@@ -1414,6 +1417,7 @@ panel-run-live 4c8e149a9b27da89
 panel-run-stopping a1dfde99dc74b789
 panel-run-failed cb92b2f2dc00249b
 panel-run-start e48cb842f45b7dcb
+panel-run-attach 4070c96716290a83
 panel-run-stop ae07727720554a85
 panel-session 071e5a9e80ab51e3
 panel-session-on 0624a85681103c4b

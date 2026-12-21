@@ -123,7 +123,7 @@ fn pairing_needs_the_host_the_origin_and_the_code() {
 #[test]
 fn a_paired_socket_gets_the_views_sends_commands_and_ends_on_revoke() {
     with_server(async |address, views, commands| {
-        views.publish(&View::Run { state: RunState::Live, game: Some(3), since: None, why: None });
+        views.publish(&View::Run { state: RunState::Live, game: Some(3), sheet: 2, run: Some(5), since: None, why: None, conflict: None });
         let socket = async |cookie: &str| {
             let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
             request.headers_mut().insert("Origin", format!("http://{address}").parse().unwrap());
@@ -135,9 +135,9 @@ fn a_paired_socket_gets_the_views_sends_commands_and_ends_on_revoke() {
         for kind in [r#""type":"hello""#, r#""type":"run""#] {
             assert!(socket.next().await.unwrap().unwrap().to_text().unwrap().contains(kind));
         }
-        socket.send(Message::text(r#"{ "type": "stop", "game": 3 }"#)).await.unwrap();
+        socket.send(Message::text(r#"{ "type": "stop", "run": 5 }"#)).await.unwrap();
         assert!(socket.next().await.unwrap().unwrap().to_text().unwrap().contains("library"));
-        assert_eq!(commands.borrow().as_slice(), [Command::Stop { game: 3 }]);
+        assert_eq!(commands.borrow().as_slice(), [Command::Stop { run: 5 }]);
         views.close(1);
         assert!(matches!(socket.next().await, Some(Ok(Message::Close(_))) | None));
     });

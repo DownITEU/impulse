@@ -1,6 +1,8 @@
 //! TELEPORT BACK: to where the player stood before the live run's last teleport, on either board, and forth again; the
 //! live run's own, whichever game the page shows and whether or not a board follows the run.
 
+use std::sync::Arc;
+
 use gpui_kit::{App, Context, Entity, EntityId};
 
 use super::{Maps, MapsEvent, Went};
@@ -18,8 +20,9 @@ impl Maps {
         let Some((_, run)) = self.runs.read(cx).live_run() else { return };
         let Some(back) = self.back.filter(|back| run.tracker.as_ref().map(Entity::entity_id) == Some(back.run)) else { return };
         let session = run.session.clone();
+        let epoch = Arc::downgrade(&self.epoch);
         cx.spawn(async move |maps, cx| {
-            if let Err(e) = session.teleport(back.from, &|| true).await {
+            if let Err(e) = session.teleport(back.from, &move || epoch.strong_count() > 0).await {
                 return log::warn!("teleport back: {e:#}");
             }
             maps.update(cx, |maps, cx| {

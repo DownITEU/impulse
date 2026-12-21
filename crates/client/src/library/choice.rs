@@ -1,4 +1,4 @@
-//! The trainer a game uses: its own record's, another record's or an import, one engine at a time.
+//! A game's choice per engine: its own record's trainer, another record's or an import.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -55,14 +55,13 @@ impl Tab {
 /// `game`'s engine in use and what it has of each engine. The engine in use is one that is on: the chosen one, else its
 /// own trainer's, else the first with a trainer, else the first.
 pub(super) fn resolve(game: &Game, chosen: Chosen, on: &[EngineId], choices: &Choices) -> (Option<EngineId>, Vec<Tab>) {
-    let find = |id: &Ref| choices.get(id);
     let mut tabs: Vec<Tab> = chosen
         .engines
         .into_iter()
-        .map(|(engine, current, kept)| Tab {
-            engine,
-            current: current.as_ref().and_then(find),
-            kept: kept.iter().filter_map(find).collect(),
+        .map(|(engine, current, kept)| {
+            // A saved link cannot assign an offer to a different runtime.
+            let find = |id: &Ref| choices.get(id).filter(|choice| choice.offer.engine == engine);
+            Tab { current: current.as_ref().and_then(find), kept: kept.iter().filter_map(find).collect(), engine }
         })
         .collect();
     let own = game.record.as_deref().and_then(Choice::record);

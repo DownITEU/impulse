@@ -13,7 +13,8 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ### Mods
 
-- The Pinned tab stays selected when you reopen the overlay, switch games or restart Impulse, separately for each trainer. Active stays until the game session ends. Clicking a mod's name no longer throws you out of the tab. (#104)
+- You can use a Wand trainer and a Cheat Engine table in the same game. Switch between them on the PC, in the overlay or on your phone. Hotkeys work for both, and stopping one leaves the other running. (#105)
+- The Pinned tab stays selected when you reopen the overlay, switch games or restart Impulse, separately for each trainer. Active stays until that trainer stops. Clicking a mod's name no longer throws you out of the tab. (#104)
 
 ### Settings
 

@@ -157,47 +157,63 @@ fn profiles(name: &str, pinned: bool) -> Profiles {
 }
 
 #[test]
-fn a_held_game_shows_its_newer_copy_once_every_hold_is_released() {
+fn hidden_writes_and_refreshes_belong_to_the_held_copy() {
     let mut shelf = Shelf::default();
-    let (g, h) = (game("g"), game("h"));
-    assert!(shelf.put(g.clone(), sheet(1)));
-    shelf.hold(g.clone());
-    shelf.hold(g.clone());
-    assert!(!shelf.put(g.clone(), sheet(2)));
-    assert_eq!(shelf.sheet(&g).unwrap().stamp, stamp(1));
+    let g = game("g");
+    let (a, b) = (model::EngineId::new("one").unwrap(), model::EngineId::new("two").unwrap());
     let pinned = profiles("held", true);
-    shelf.hold(h.clone());
-    assert!(!shelf.put(h.clone(), sheet(3)));
-    assert!(!shelf.release(&g, &pinned));
-    assert!(shelf.release(&h, &pinned));
-    assert_eq!(shelf.sheet(&g).unwrap().stamp, stamp(1));
-    assert!(shelf.release(&g, &pinned));
+    shelf.select(&g, Some(a.clone()));
+    assert!(shelf.put(&g, &a, sheet(1)));
+    let first = shelf.sheet(&g).unwrap().id;
+    shelf.hold(first);
+    shelf.hold(first);
+    let write = shelf.exact_mut(first).unwrap().set(0, 1.).unwrap();
+    shelf.select(&g, Some(b.clone()));
+    assert!(shelf.put(&g, &b, sheet(1)));
+    let second = shelf.sheet(&g).unwrap().id;
+    shelf.hold(second);
+    assert!(!shelf.put(&g, &a, sheet(2)));
+    assert!(!shelf.put(&g, &b, sheet(3)));
+    shelf.exact_mut(first).unwrap().answered(0, write, 1., true);
+    assert_eq!(shelf.exact(first).unwrap().values[0], 1.);
+    assert_eq!(shelf.sheet(&g).unwrap().values[0], 0.);
+    assert!(shelf.release(first, &pinned).is_none());
+    assert!(shelf.release(second, &pinned).is_some());
+    assert_eq!(shelf.sheet(&g).unwrap().stamp, stamp(3));
+    assert_eq!(shelf.exact(first).unwrap().stamp, stamp(1));
+    assert!(shelf.release(first, &pinned).is_some());
+    assert!(shelf.exact(first).is_none() && shelf.exact(second).is_none());
+    shelf.select(&g, Some(a));
     let shown = shelf.sheet(&g).unwrap();
     assert!(shown.stamp == stamp(2) && shown.pinned.contains(&0));
-    assert!(!shelf.release(&g, &pinned));
+    assert!(shelf.release(first, &pinned).is_none());
 }
 
 #[test]
 fn a_failed_refresh_keeps_a_copy_stale_and_fails_without_one() {
     let mut shelf = Shelf::default();
     let (g, h, s) = (game("g"), game("h"), game("s"));
-    shelf.put(s.clone(), sheet(1));
-    assert!(shelf.is_current(&s, &stamp(1)));
-    shelf.failed(s.clone(), Failure::new(FailureKind::Offline));
-    assert!(!shelf.is_current(&s, &stamp(1)));
+    let engine = model::EngineId::new("one").unwrap();
+    for id in [&s, &g, &h] {
+        shelf.select(id, Some(engine.clone()));
+    }
+    shelf.put(&s, &engine, sheet(1));
+    assert!(shelf.is_current(&s, &engine, &stamp(1)));
+    shelf.failed(&s, &engine, Failure::new(FailureKind::Offline));
+    assert!(!shelf.is_current(&s, &engine, &stamp(1)));
     assert!(shelf.sheet(&s).is_some_and(|sheet| sheet.stale));
-
-    shelf.put(g.clone(), sheet(1));
-    shelf.hold(g.clone());
-    shelf.put(g.clone(), sheet(2));
-    assert!(shelf.is_current(&g, &stamp(2)));
-    shelf.failed(g.clone(), Failure::new(FailureKind::Offline));
-    assert!(!shelf.is_current(&g, &stamp(2)));
+    shelf.put(&g, &engine, sheet(1));
+    let held = shelf.sheet(&g).unwrap().id;
+    shelf.hold(held);
+    shelf.put(&g, &engine, sheet(2));
+    assert!(shelf.is_current(&g, &engine, &stamp(2)));
+    shelf.failed(&g, &engine, Failure::new(FailureKind::Offline));
+    assert!(!shelf.is_current(&g, &engine, &stamp(2)));
     assert!(shelf.sheet(&g).is_some_and(|sheet| sheet.stale));
-    shelf.release(&g, &profiles("stale", false));
+    shelf.release(held, &profiles("stale", false));
     assert!(shelf.sheet(&g).is_some_and(|sheet| sheet.stale));
-    shelf.pending(h.clone());
-    shelf.failed(h.clone(), Failure::new(FailureKind::Offline));
+    shelf.pending(&h, &engine);
+    shelf.failed(&h, &engine, Failure::new(FailureKind::Offline));
     assert!(matches!(shelf.get(&h), Some(Load::Failed(_))));
 }
 
@@ -205,16 +221,19 @@ fn a_failed_refresh_keeps_a_copy_stale_and_fails_without_one() {
 fn another_language_outdates_every_copy_shown_or_waiting() {
     let mut shelf = Shelf::default();
     let (g, h) = (game("g"), game("h"));
-    shelf.put(g.clone(), sheet(1));
-    shelf.put(h.clone(), sheet(1));
-    shelf.hold(h.clone());
-    shelf.put(h.clone(), sheet(2));
-    shelf.outdate(Some(&g));
-    // The waiting copy is the newest: it decides.
-    assert!(!shelf.is_current(&g, &stamp(1)) && shelf.is_current(&h, &stamp(2)));
+    let engine = model::EngineId::new("one").unwrap();
+    for id in [&g, &h] {
+        shelf.select(id, Some(engine.clone()));
+        shelf.put(id, &engine, sheet(1));
+    }
+    let held = shelf.sheet(&h).unwrap().id;
+    shelf.hold(held);
+    shelf.put(&h, &engine, sheet(2));
+    shelf.outdate(Some((&g, &engine)));
+    assert!(!shelf.is_current(&g, &engine, &stamp(1)) && shelf.is_current(&h, &engine, &stamp(2)));
     shelf.outdate(None);
-    assert!(!shelf.is_current(&h, &stamp(2)));
-    shelf.release(&h, &profiles("outdated", false));
+    assert!(!shelf.is_current(&h, &engine, &stamp(2)));
+    shelf.release(held, &profiles("outdated", false));
     assert!(shelf.sheet(&h).is_some_and(|sheet| sheet.stale && sheet.stamp == stamp(2)));
 }
 
@@ -222,13 +241,18 @@ fn another_language_outdates_every_copy_shown_or_waiting() {
 fn another_trainer_drops_the_copies_but_a_held_one() {
     let mut shelf = Shelf::default();
     let (g, h) = (game("g"), game("h"));
-    shelf.put(g.clone(), sheet(1));
-    shelf.put(h.clone(), sheet(1));
-    shelf.hold(h.clone());
-    shelf.put(h.clone(), sheet(2));
-    assert!(shelf.forget(&g) && !shelf.forget(&h));
+    let engine = model::EngineId::new("one").unwrap();
+    for id in [&g, &h] {
+        shelf.select(id, Some(engine.clone()));
+        shelf.put(id, &engine, sheet(1));
+    }
+    let held = shelf.sheet(&h).unwrap().id;
+    shelf.hold(held);
+    shelf.put(&h, &engine, sheet(2));
+    assert!(shelf.forget(&g, &engine) && !shelf.forget(&h, &engine));
     assert!(shelf.get(&g).is_none());
-    assert!(shelf.is_current(&h, &stamp(1)) && !shelf.release(&h, &profiles("forgotten", false)));
+    shelf.drop_unheld();
+    assert!(shelf.is_current(&h, &engine, &stamp(1)) && shelf.release(held, &profiles("forgotten", false)).is_none());
 }
 
 #[test]
@@ -353,8 +377,11 @@ fn pin_and_fold_edits_sync_shared_trainer_sheets_without_erasing_other_pins() {
     };
     let mut shelf = Shelf::default();
     let (g1, g2) = (game("g1"), game("g2"));
-    shelf.put(g1.clone(), two_cheat_sheet(1));
-    shelf.put(g2.clone(), two_cheat_sheet(2));
+    let engine = model::EngineId::new("one").unwrap();
+    for (id, build) in [(&g1, 1), (&g2, 2)] {
+        shelf.select(id, Some(engine.clone()));
+        shelf.put(id, &engine, two_cheat_sheet(build));
+    }
     let mut profile = TrainerProfile::default();
     shelf.sheet(&g1).unwrap().toggle_pin(0, &mut profile);
     shelf.sheet(&g2).unwrap().toggle_pin(1, &mut profile);

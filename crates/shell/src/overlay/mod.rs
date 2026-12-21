@@ -44,9 +44,9 @@ use model::{Key, Trigger};
 
 use crate::{
     hotkeys::{GlobalsChanged, Hotkeys},
-    input::{self, Action, Bound, Input, Owner, Scope},
+    input::{self, Action, Bound, Input, Scope},
     placement::reveal,
-    run::{RunEvent, Runs},
+    run::{GameEvent, Runs},
     settings::Settings,
 };
 
@@ -66,8 +66,10 @@ enum Ask {
     Enter,
     Leave,
     Foreground,
-    /// A run started or ended.
+    /// The game went live, or the foreground watch started.
     Recheck,
+    /// The game left: an overlay over it or armed for it goes, without the focus going to its window.
+    Left,
     Extra(Global),
     /// Inside: Impulse's window was asked for (the taskbar, the tray).
     Shown,
@@ -184,7 +186,8 @@ impl Layer {
             // OFF for the live game: its keys go to the game, and an overlay up leaves.
             if matches!(event, InGameEvent::Off) {
                 layer.bind_keys(cx);
-                if layer.is_over() {
+                // The game gone: `Ask::Left` leaves without the game's window getting the input.
+                if layer.is_over() && layer.live(cx).is_some() {
                     layer.leave();
                 }
                 cx.notify();
@@ -192,15 +195,16 @@ impl Layer {
             layer.in_game_event(*event)
         })
         .detach();
-        cx.subscribe(runs, |layer, _, event: &RunEvent, _| {
-            if !event.changes_state() {
-                return;
-            }
-            // A wait for the canvas is its run's: the next run's canvas must not open the overlay unasked.
-            if !matches!(event, RunEvent::Live) {
-                layer.waiting = false;
-            }
-            let _ = layer.asks.unbounded_send(Ask::Recheck);
+        cx.subscribe(runs, |layer, _, event: &GameEvent, _| {
+            let ask = match event {
+                GameEvent::Live => Ask::Recheck,
+                // A wait for the canvas is its run's: the next run's canvas must not open the overlay unasked.
+                GameEvent::Left => {
+                    layer.waiting = false;
+                    Ask::Left
+                }
+            };
+            let _ = layer.asks.unbounded_send(ask);
         })
         .detach();
         let switches = cx.spawn_in(window, async move |layer, cx| {
@@ -283,7 +287,7 @@ impl Layer {
     /// they taken from the other apps.
     fn bind_keys(&self, cx: &mut Context<Self>) {
         if self.in_game.read(cx).off() {
-            return self.input.update(cx, |input, cx| input.bind(Owner::Overlay, Vec::new(), cx));
+            return self.input.update(cx, |input, cx| input.bind_overlay(Vec::new(), cx));
         }
         let extras = self.keys.iter().filter(|(global, _)| !global.required()).map(|&(global, key)| (key, Ask::Extra(global)));
         let bound = iter::once((self.hotkey(), Ask::Toggle)).chain(extras).map(|(key, ask)| {
@@ -294,7 +298,7 @@ impl Layer {
             Bound { trigger: Trigger::Key(key), scope: Scope::Hud, hide: false, action: press, release: None }
         });
         let bound = bound.collect();
-        self.input.update(cx, |input, cx| input.bind(Owner::Overlay, bound, cx));
+        self.input.update(cx, |input, cx| input.bind_overlay(bound, cx));
     }
 
     fn set(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -385,7 +389,7 @@ async fn switch(layer: WeakEntity<Layer>, hwnd: isize, mut asked: mpsc::Unbounde
                 }
             }
             // A loss asked before an earlier leave finds another mode and is dropped.
-            (Mode::Over { game, inside: true, away }, Ask::Toggle | Ask::Leave | Ask::Lost) => {
+            (Mode::Over { game, inside: true, away }, Ask::Toggle | Ask::Leave | Ask::Lost | Ask::Left) => {
                 inside::leave(&layer, hwnd, game, Some(away), cx).await?
             }
             // A focus taken by our own calls is no ask.
@@ -393,11 +397,16 @@ async fn switch(layer: WeakEntity<Layer>, hwnd: isize, mut asked: mpsc::Unbounde
                 inside::leave(&layer, hwnd, game, None, cx).await?
             }
             (Mode::Over { game, inside: true, .. }, Ask::Refit) => inside::fit(hwnd, game, size),
-            (Mode::Over { game, inside: false, away }, Ask::Toggle | Ask::Leave) => leave(&layer, hwnd, game, None, away, cx).await?,
+            (Mode::Over { game, inside: false, away }, Ask::Toggle | Ask::Leave) => {
+                leave(&layer, hwnd, of_live(game).then_some(game), None, away, cx).await?
+            }
+            (Mode::Over { inside: false, away, .. }, Ask::Left) => leave(&layer, hwnd, None, None, away, cx).await?,
+            (Mode::Window { armed: Some(_) }, Ask::Left) => layer.update(cx, |layer, cx| layer.set(Mode::Window { armed: None }, cx))?,
             (Mode::Over { game, inside: false, away }, Ask::Foreground) => match front.filter(|&front| front != hwnd) {
                 // Alt-Tab to the game itself: back to it, as with the hotkey.
-                Some(front) if front == game => leave(&layer, hwnd, game, None, away, cx).await?,
-                Some(front) => leave(&layer, hwnd, front, Some(game), away, cx).await?,
+                Some(_) if !of_live(game) => leave(&layer, hwnd, None, None, away, cx).await?,
+                Some(front) if front == game => leave(&layer, hwnd, Some(game), None, away, cx).await?,
+                Some(front) => leave(&layer, hwnd, Some(front), Some(game), away, cx).await?,
                 None => {}
             },
             (Mode::Window { armed: Some(game) }, Ask::Foreground) => {

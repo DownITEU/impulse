@@ -23,7 +23,6 @@ impl Board {
             let before = self.abilities();
             self.abilities = abilities;
             self.abilities_changed(before, cx);
-            cx.emit(BoardEvent::Filtered);
             cx.notify();
         }
     }
@@ -31,6 +30,7 @@ impl Board {
     /// Other screens filter by them too.
     pub(super) fn abilities_changed(&self, before: Abilities, cx: &mut Context<Self>) {
         if self.abilities() != before {
+            cx.emit(BoardEvent::Filtered);
             cx.emit(super::MapChange::Abilities);
         }
     }

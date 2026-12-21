@@ -96,7 +96,6 @@ pub const PAGE_MENU_GAME: Key = Key("page-menu-game");
 pub const PAGE_ENGINES: Key = Key("page-engines");
 pub const PAGE_TAB_NONE: Key = Key("page-tab-none");
 pub const PAGE_TAB_MODS: Key = Key("page-tab-mods");
-pub const PAGE_TABS_LOCKED: Key = Key("page-tabs-locked");
 pub const PAGE_TABLES: Key = Key("page-tables");
 pub const PAGE_TABLES_YOURS: Key = Key("page-tables-yours");
 pub const PAGE_TABLE_IMPORT: Key = Key("page-table-import");

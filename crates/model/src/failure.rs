@@ -38,6 +38,8 @@ pub enum FailureKind {
     },
     LoadFailed,
     TrainerFailed,
+    /// A failed attach or stop could not confirm that it undid its changes.
+    Cleanup,
     /// The game runs, but only one the run starts itself may be used: close it and start again.
     Restart,
     Internal,

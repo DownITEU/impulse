@@ -38,7 +38,7 @@ function update(patch: Partial<State>): void {
 function unlink(link: State['link']): void {
     mapFeed?.('offline');
     themeFonts([]);
-    update({ link, opened: null, values: null, run: null, maps: null });
+    update({ link, opened: null, values: null, run: null, engines: null, maps: null });
 }
 
 /** The newest of each view, read only. */

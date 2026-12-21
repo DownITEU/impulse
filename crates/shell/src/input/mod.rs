@@ -17,14 +17,7 @@ use keyhook::{Binding, Capture, Hook, Matcher, Step, Stroke};
 use model::{Modifiers, Trigger, mouse};
 use topmost::Held;
 
-use crate::run::{RunEvent, Runs};
-
-/// Who binds here; each one's bindings are replaced as a whole.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Owner {
-    Trainer,
-    Overlay,
-}
+use crate::run::{GameEvent, Runs};
 
 /// Where a binding acts, judged as it is pressed.
 #[derive(Clone, Copy, PartialEq)]
@@ -69,7 +62,8 @@ pub struct HudKey {
 
 pub struct Input {
     shared: Arc<Shared>,
-    bound: [Vec<Bound>; 2],
+    trainers: Vec<Arc<[Bound]>>,
+    overlay: Vec<Bound>,
     capture: Option<mpsc::UnboundedSender<Step>>,
     // The hook thread sends to `typing`; the HUD takes `typed` once.
     typing: mpsc::UnboundedSender<HudKey>,
@@ -123,17 +117,16 @@ struct Config {
 
 impl Input {
     pub fn new(runs: &Entity<Runs>, cx: &mut Context<Self>) -> Self {
-        cx.subscribe(runs, |input, runs, event: &RunEvent, cx| {
-            if event.changes_state() {
-                input.shared.live.store(runs.read(cx).pid().unwrap_or(0), Relaxed);
-                input.sync(cx);
-            }
+        cx.subscribe(runs, |input, runs, _: &GameEvent, cx| {
+            input.shared.live.store(runs.read(cx).pid().unwrap_or(0), Relaxed);
+            input.sync(cx);
         })
         .detach();
         let (typing, typed) = mpsc::unbounded();
         Self {
             shared: Arc::default(),
-            bound: [Vec::new(), Vec::new()],
+            trainers: Vec::new(),
+            overlay: Vec::new(),
             capture: None,
             typing,
             typed: Some(typed),
@@ -143,9 +136,22 @@ impl Input {
         }
     }
 
-    pub fn bind(&mut self, owner: Owner, bound: Vec<Bound>, cx: &mut Context<Self>) {
-        self.bound[owner as usize] = bound;
+    pub fn bind_overlay(&mut self, bound: Vec<Bound>, cx: &mut Context<Self>) {
+        self.overlay = bound;
         self.sync(cx);
+    }
+
+    pub fn bind_trainers(&mut self, bound: impl Iterator<Item = Arc<[Bound]>>, cx: &mut Context<Self>) {
+        let next: Vec<_> = bound.collect();
+        if self.trainers.len() == next.len() && self.trainers.iter().zip(&next).all(|(old, new)| Arc::ptr_eq(old, new)) {
+            return;
+        }
+        self.trainers = next;
+        self.sync(cx);
+    }
+
+    fn bindings(&self) -> impl Iterator<Item = &Bound> {
+        self.trainers.iter().flat_map(|keys| keys.iter()).chain(&self.overlay)
     }
 
     pub fn set_hud(&mut self, hud: Hud, cx: &mut Context<Self>) {
@@ -217,13 +223,12 @@ impl Input {
     }
 
     fn mouse(&self) -> bool {
-        self.capture.is_some()
-            || self.bound.iter().flatten().any(|bound| matches!(bound.trigger, Trigger::Chord(chord) if chord.uses_mouse()))
+        self.capture.is_some() || self.bindings().any(|bound| matches!(bound.trigger, Trigger::Chord(chord) if chord.uses_mouse()))
     }
 
     /// Every owner's bindings and the capture, for the hook thread.
     fn config(&self) -> Config {
-        let bound = self.bound.iter().flatten();
+        let bound = self.bindings();
         Config {
             bound: bound
                 .map(|Bound { trigger, scope, hide, action, release }| {
@@ -374,13 +379,60 @@ impl Judge {
     }
 
     fn apply(&mut self, Config { bound, capture }: Config) {
-        // Their bindings may be gone: nothing is left on that no up will end.
-        self.holding.drain(..).for_each(|(_, release)| release());
+        // A capture consumes key-up. Otherwise a surviving binding still owns its release.
+        self.holding.retain(|(_, release)| {
+            let keep =
+                capture.is_none() && bound.iter().any(|(_, binding)| binding.action.3.as_ref().is_some_and(|up| Arc::ptr_eq(up, release)));
+            if !keep {
+                release();
+            }
+            keep
+        });
         self.matcher.replace(bound);
         // The same capture keeps what it holds so far.
         let same = matches!((&self.capture, &capture), (Some((_, old)), Some(new)) if old.same_receiver(new));
         if !same {
             self.capture = capture.map(|steps| (Capture::default(), steps));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sibling_changing_does_not_release_a_held_key_but_a_rebind_does() {
+        let mut judge = Judge {
+            matcher: Matcher::default(),
+            capture: None,
+            typing: mpsc::unbounded().0,
+            shared: Arc::default(),
+            configs: sync::channel().1,
+            holding: Vec::new(),
+            typed: [false; 256],
+        };
+        let (sent, released) = sync::channel();
+        let up: Action = Arc::new(move || sent.send(()).unwrap());
+        let key = |vk, release| {
+            let trigger = Trigger::Chord(model::Chord::from_vks(&[vk]).unwrap());
+            let action: Act = (Scope::Anywhere, false, Arc::new(|| {}), release);
+            (trigger, Binding { action, block: false })
+        };
+        let a = || key(65, Some(up.clone()));
+        let b = || key(66, None);
+        let press = |down| Stroke { vk: 65, down, repeat: false, held: false, scan: 0 };
+        judge.apply(Config { bound: vec![a()], capture: None });
+        judge.stroke(press(true));
+        judge.apply(Config { bound: vec![a(), b()], capture: None });
+        judge.apply(Config { bound: vec![a()], capture: None });
+        assert!(released.try_recv().is_err());
+        judge.stroke(press(false));
+        assert!(released.try_recv().is_ok());
+        judge.stroke(press(true));
+        judge.apply(Config { bound: vec![b()], capture: None });
+        assert!(released.try_recv().is_ok());
+        judge.stroke(press(false));
+        assert!(released.try_recv().is_err());
     }
 }

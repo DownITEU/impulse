@@ -28,15 +28,12 @@ use tweak_ui::{
 };
 
 use super::{CheatList, EditorClosed, Menu};
-use crate::{
-    trainer::Trainers,
-    ui::{
-        assets::Icon,
-        dialog::{Kept, headed, show},
-        input::input,
-        key,
-        text::{t, tf},
-    },
+use crate::ui::{
+    assets::Icon,
+    dialog::{Kept, headed, show},
+    input::input,
+    key,
+    text::{t, tf},
 };
 
 /// By the key `games.json` keeps; an unknown key shows the first.
@@ -78,7 +75,7 @@ impl CheatList {
         )
         .gap(tk.u(1.5))
         .px(tk.u(2.))
-        .on_press_unless(!addable, cx.listener(|list, _, window, cx| list.edit_collection(None, window, cx)))
+        .on_press_unless(!addable, self.action(cx, |list, _, window, cx| list.edit_collection(None, window, cx)))
         .tip(tip(add_tip));
         let bar = h_flex().mr_auto().child(add);
         if collections.is_empty() {
@@ -105,16 +102,15 @@ impl CheatList {
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
             .text_color(ink)
             .when(!running, |chip| chip.cursor_default().no_hover())
-            .when(running, |chip| chip.on_press(cx.listener(move |list, _, _, cx| list.toggle_collection(at, cx))))
+            .when(running, |chip| chip.on_press(self.action(cx, move |list, _, _, cx| list.toggle_collection(at, cx))))
             .child(icon(listed(&collection.icon).1.path(), 13., ink))
             .child(text(Text::Tag, collection.name.clone(), cx));
-        let (list, opened) = (cx.weak_entity(), cx.weak_entity());
+        let (owner, opened) = (self.owner(cx), cx.weak_entity());
         let pick = move |item: usize, window: &mut Window, cx: &mut App| {
-            list.update(cx, |list, cx| match item {
+            owner.update(cx, |list, cx| match item {
                 0 => list.edit_collection(Some(at), window, cx),
                 _ => list.delete_collection(at, cx),
-            })
-            .ok();
+            });
         };
         let on_open = move |open: bool, _: &mut Window, cx: &mut App| {
             opened
@@ -158,8 +154,8 @@ impl CheatList {
         if mods.is_empty() {
             return;
         }
-        let trainers = self.trainers.clone();
-        let editor = cx.new(|cx| CollectionEditor::new(trainers, game, was, mods, key, title, window, cx));
+        let owner = self.owner(cx);
+        let editor = cx.new(|cx| CollectionEditor::new(owner, game, was, mods, key, title, window, cx));
         cx.subscribe(&editor, |list, _, _: &EditorClosed, cx| {
             list.editor = None;
             cx.emit(EditorClosed);
@@ -174,7 +170,7 @@ impl CheatList {
 
 /// The dialog that names a collection and picks its icon.
 pub struct CollectionEditor {
-    trainers: Entity<Trainers>,
+    owner: super::owner::Owner,
     game: GameId,
     /// The collection being changed; `None` makes one of `mods`.
     was: Option<Collection>,
@@ -191,7 +187,7 @@ impl EventEmitter<EditorClosed> for CollectionEditor {}
 impl CollectionEditor {
     #[expect(clippy::too_many_arguments, reason = "the collection's game, old self, mods, icon and name")]
     fn new(
-        trainers: Entity<Trainers>,
+        owner: super::owner::Owner,
         game: GameId,
         was: Option<Collection>,
         mods: Values,
@@ -210,7 +206,7 @@ impl CollectionEditor {
             _ => cx.notify(),
         });
         let typed = Subscription::join(typed, relabel);
-        Self { trainers, game, was, mods, icon, name, dialog: None, _typed: typed }
+        Self { owner, game, was, mods, icon, name, dialog: None, _typed: typed }
     }
 
     /// Opens the dialog; `EditorClosed` is sent however it ends.
@@ -241,7 +237,8 @@ impl CollectionEditor {
     fn keep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(collection) = Collection::new(&self.name.read(cx).value(), self.icon, self.mods.clone()) else { return };
         let (game, was) = (self.game.clone(), self.was.clone());
-        self.trainers.update(cx, |trainers, cx| trainers.keep_collection(&game, was.as_ref(), collection, cx));
+        let Some(list) = self.owner.current(cx) else { return };
+        list.read(cx).trainers.clone().update(cx, |trainers, cx| trainers.keep_collection(&game, was.as_ref(), collection, cx));
         self.close(window, cx);
     }
 

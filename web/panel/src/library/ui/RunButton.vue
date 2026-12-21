@@ -1,55 +1,69 @@
 <script setup lang="ts">
 import { TwButton } from '@tweak/ui';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import type { Game } from '@/api';
 import { useT } from '@/i18n/texts';
 import { isRunning, type Run } from '@/session/state';
 import { send } from '@/session/store';
+import ConfirmDialog from '@/shared/ConfirmDialog.vue';
 import { hapticTap } from '@/shared/haptics';
 
-/** Start, Stop (a starting run too: the app abandons it), or busy while stopping; `square`: the glyph alone. A
- *  `size` falls through to the button. */
-const props = defineProps<{ game: Game; run: Run | null; online: boolean; square?: boolean }>();
-
+const props = defineProps<{ game: Game; run: Run | null; online: boolean; square?: boolean; size?: 'lg' }>();
 const t = useT();
-const stopping = computed(() => props.run?.game === props.game.game && props.run.state === 'stopping');
-const stoppable = computed(() => isRunning(props.run, props.game));
+const current = computed(() => props.run?.game === props.game.game ? props.run : null);
+const stoppable = computed(() => isRunning(current.value, props.game));
+const cancel = computed(() => current.value?.state === 'starting');
+const confirming = ref(false);
+let asked: number | undefined;
+watch([current, () => props.online], () => { confirming.value = false; });
 
 function act(): void {
+    const run = current.value;
+    if (!run || !props.online) return;
     hapticTap();
-    send({ type: stoppable.value ? 'stop' : 'start', game: props.game.game });
+    if (stoppable.value && run.run !== null) send({ type: 'stop', run: run.run });
+    else if (run.conflict) {
+        asked = run.sheet;
+        confirming.value = true;
+    } else send({ type: 'start', sheet: run.sheet, acknowledged: false });
+}
+
+function confirm(): void {
+    if (confirming.value && asked !== undefined && asked === current.value?.sheet && props.online)
+        send({ type: 'start', sheet: asked, acknowledged: true });
 }
 </script>
 
 <template>
     <TwButton
-        v-if="stopping"
+        v-if="current?.state === 'stopping'"
         variant="outline"
-        :square
-        loading
+        :size :square loading
         :label="square ? undefined : t('panel-run-stopping')"
         :aria-label="t('panel-run-stopping')" />
     <TwButton
         v-else-if="stoppable"
         variant="outline"
         tone="danger"
-        :square
+        :size :square
         icon="icon-[lucide--square]"
         solid
-        :label="square ? undefined : t('panel-run-stop')"
-        :aria-label="t('panel-game-stop')"
+        :label="square ? undefined : cancel ? t('panel-cancel') : t('panel-run-stop')"
+        :aria-label="cancel ? t('panel-cancel') : t('panel-game-stop')"
         :disabled="!online"
         @click="act" />
     <TwButton
         v-else
         :variant="square ? 'outline' : 'solid'"
         :tone="square ? 'neutral' : 'accent'"
-        :square
+        :size :square
         icon="icon-[lucide--play]"
         solid
-        :label="square ? undefined : t('panel-run-start')"
-        :aria-label="t('panel-game-start')"
-        :disabled="!online || game.blocked !== null"
+        :label="square ? undefined : game.live ? t('panel-run-attach') : t('panel-run-start')"
+        :aria-label="game.live ? t('panel-run-attach') : t('panel-game-start')"
+        :disabled="!online || !current || game.blocked !== null"
         @click="act" />
+    <ConfirmDialog v-if="confirming && current?.conflict" v-model:open="confirming" :title="current.conflict.title"
+        :description="current.conflict.body" :confirm="current.conflict.confirm" @confirm="confirm" />
 </template>

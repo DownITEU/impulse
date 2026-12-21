@@ -85,6 +85,18 @@ impl GameProfile {
         }
     }
 
+    /// Counts a play at `now` (Unix seconds).
+    pub fn opened(&mut self, now: u64) {
+        self.sessions += 1;
+        self.played_at = now;
+    }
+
+    /// Keeps a run's `secs` live.
+    pub fn closed(&mut self, secs: u64) {
+        self.played += secs;
+        self.last = secs;
+    }
+
     pub fn map(&self) -> Option<Ref> {
         Ref::parse(self.map.as_deref()?)
     }
@@ -178,6 +190,18 @@ impl TrainerProfile {
     /// A trainer's before the user keeps anything.
     pub fn blank() -> &'static Self {
         &BLANK_TRAINER
+    }
+
+    /// The mods a run starts with, as kept; `None` unless the trainer saves them.
+    pub fn saved(&self) -> Option<&Values> {
+        self.save_mods.then_some(&self.values)
+    }
+
+    /// Keeps what a run `left` on, asked for only when the trainer saves mods.
+    pub fn keep(&mut self, left: impl FnOnce() -> Values) {
+        if self.save_mods {
+            self.values = left();
+        }
     }
 
     /// Adds `collection`, or updates `was` in place; `false` when adding past `COLLECTIONS_LIMIT`.
@@ -275,11 +299,6 @@ impl Profiles {
     pub fn edit_trainer<R>(&mut self, trainer: &Ref, change: impl FnOnce(&mut TrainerProfile) -> R) -> R {
         self.kept.edit(|kept| change(kept.trainers.entry(trainer.clone()).or_default()))
     }
-
-    /// Changes both, as a run does, and saves once.
-    pub fn edit_run<R>(&mut self, game: &GameId, trainer: &Ref, change: impl FnOnce(&mut GameProfile, &mut TrainerProfile) -> R) -> R {
-        self.kept.edit(|kept| change(kept.games.entry(game.clone()).or_default(), kept.trainers.entry(trainer.clone()).or_default()))
-    }
 }
 
 #[cfg(test)]
@@ -304,8 +323,8 @@ mod tests {
         assert!(profiles.trainer(&trainer).folded_labels.contains("PLAYER") && profiles.trainer(&trainer).pinned.is_none());
         let new = GameId::record(&Ref::parse("s:new").unwrap());
         assert!(!profiles.game(&new).favorite);
-        profiles.edit_run(&new, &trainer, |game, trainer| {
-            game.sessions += 1;
+        profiles.edit_game(&new, |game| game.sessions += 1);
+        profiles.edit_trainer(&trainer, |trainer| {
             trainer.collections.push(Collection {
                 name: "Boss".to_owned(),
                 icon: "skull".to_owned(),
@@ -367,6 +386,32 @@ mod tests {
         starred.toggle_favorite(Ref::parse("s:9").as_ref());
         assert_eq!((starred.favorite, starred.record.as_deref()), (true, Some("s:9")));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_game_counts_each_run_and_its_time() {
+        let mut game = GameProfile::default();
+        game.opened(100);
+        game.closed(30);
+        game.opened(200);
+        game.closed(12);
+        assert_eq!((game.sessions, game.played, game.last, game.played_at), (2, 42, 12, 200));
+    }
+
+    #[test]
+    fn one_game_history_serves_trainers_with_their_own_save_settings() {
+        let values = |value| Values::from([("a".to_owned(), value)]);
+        let mut on = TrainerProfile { save_mods: true, values: values(1.), ..Default::default() };
+        let mut off = TrainerProfile { values: values(2.), ..Default::default() };
+        let mut game = GameProfile::default();
+        game.opened(5);
+        assert_eq!(on.saved(), Some(&values(1.)));
+        assert!(off.saved().is_none());
+        on.keep(|| values(3.));
+        off.keep(|| panic!("saving is off"));
+        game.closed(20);
+        assert_eq!((game.sessions, game.played, game.last), (1, 20, 20));
+        assert_eq!((on.values, off.values), (values(3.), values(2.)));
     }
 
     #[test]

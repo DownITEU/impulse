@@ -28,7 +28,7 @@ impl Hud {
 
     /// Only a live game with a map has a minimap to toggle.
     pub(super) fn minimap_key(&mut self, cx: &mut Context<Self>) {
-        let live = self.runs.read(cx).live().and_then(|live| self.library.read(cx).game(live));
+        let live = self.runs.read(cx).live_game().and_then(|live| self.library.read(cx).game(live));
         if live.is_some_and(|game| !game.maps().is_empty()) {
             self.docks.update(cx, |docks, cx| docks.toggle(&MINIMAP_DOCK, cx));
         }

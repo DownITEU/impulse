@@ -13,7 +13,7 @@ import SessionClock from './SessionClock.vue';
 const props = defineProps<{ game: Game; run: Run | null; trainer: Trainer | null; values: Values | null }>();
 
 const t = useT();
-const since = computed(() => (props.run?.state === 'live' && props.run.game === props.game.game ? props.run.since : null));
+const since = computed(() => (props.run?.game === props.game.game ? props.run.since : null));
 const on = computed(() => {
     const sheet = props.trainer?.trainer;
     if (sheet?.state !== 'ready') return null;

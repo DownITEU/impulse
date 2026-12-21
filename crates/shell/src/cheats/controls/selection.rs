@@ -27,12 +27,9 @@ impl CheatList {
             let value = draw.sheet.current(index, draw.game.and_then(|game| game.value(index)));
             cheat.args.option_index(value).unwrap_or(row.options.len())
         });
-        let (list, edition) = (cx.weak_entity(), self.edition);
+        let owner = self.owner(cx);
         let on_event = move |event, _: &mut Window, cx: &mut App| {
-            _ = list.update(cx, |list, cx| {
-                if list.edition != edition {
-                    return;
-                }
+            owner.update(cx, |list, cx| {
                 match event {
                     MenuEvent::Pick(option) => {
                         list.menu = None;
@@ -69,14 +66,7 @@ impl CheatList {
                 .h(height)
                 .px(tk.u(1.))
                 .child(clipped(("apply-label", index), Text::Label, label).min_w_0())
-                .on_press_unless(
-                    !ready,
-                    cx.listener(move |list, _, _, cx| {
-                        if list.edition == edition {
-                            list.choose(index, current, None, cx);
-                        }
-                    }),
-                );
+                .on_press_unless(!ready, self.action(cx, move |list, _, _, cx| list.choose(index, current, None, cx)));
         h_flex().gap(gap(tk, size)).child(menu).child(apply).into_any_element()
     }
 

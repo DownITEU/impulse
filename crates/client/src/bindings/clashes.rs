@@ -33,17 +33,17 @@ impl Clashes {
 }
 
 impl Store {
-    /// The app's own keys among themselves and with each of `sheets` (a trainer, its cheats, their slots and their value
-    /// keys as they fire), a sheet's among its own: two trainers' never meet, one runs at a time.
+    /// A sheet clashes with itself and the app. Only live sheets also clash with one another.
     pub fn clashes<'a>(
         &self,
-        sheets: impl IntoIterator<Item = (&'a Ref, &'a [Cheat], &'a [Vec<Option<Chord>>], &'a [Vec<ValueKey>])>,
+        sheets: impl IntoIterator<Item = (&'a Ref, &'a [Cheat], &'a [Vec<Option<Chord>>], &'a [Vec<ValueKey>], bool)>,
     ) -> Clashes {
         let globals: Vec<_> =
             Global::ALL.into_iter().filter_map(|global| Some((Target::Global(global), Trigger::Key(self.global(global)?)))).collect();
         let mut clashes = Clashes::default();
         clashes.among(&globals, &globals, true);
-        for (trainer, cheats, slots, values) in sheets {
+        let mut armed = Vec::new();
+        for (trainer, cheats, slots, values, live) in sheets {
             let bound: Vec<_> = cheats
                 .iter()
                 .zip(slots.iter().zip(values))
@@ -61,6 +61,10 @@ impl Store {
                 .collect();
             clashes.among(&bound, &bound, true);
             clashes.among(&bound, &globals, false);
+            if live {
+                clashes.among(&bound, &armed, false);
+                armed.extend(bound);
+            }
         }
         clashes
     }

@@ -1,5 +1,4 @@
-//! The hotkeys that fire with another on their press, among the app's own and the sheets held: each one's holders by
-//! name, for its tip and its menu.
+//! Names and tips for the bindings that fire together.
 
 use std::collections::HashMap;
 
@@ -18,14 +17,15 @@ use crate::ui::{
 
 pub struct Clash {
     pub tip: SharedString,
-    /// What else fires, and its name.
     pub with: Vec<(Target, SharedString)>,
 }
 
-pub(super) fn relate(store: &Store, sheets: &[&Sheet], cx: &App) -> HashMap<Target, Clash> {
-    let clashes = store.clashes(sheets.iter().map(|sheet| (&sheet.trainer, sheet.cheats(), &sheet.hotkeys[..], &sheet.value_keys[..])));
+pub(super) fn relate(store: &Store, sheets: &[&Sheet], live: &[&Sheet], cx: &App) -> HashMap<Target, Clash> {
+    let held = sheets.iter().map(|sheet| {
+        let armed = live.iter().any(|other| other.id == sheet.id);
+        (&sheet.trainer, sheet.cheats(), &sheet.hotkeys[..], &sheet.value_keys[..], armed)
+    });
     let name = |target: &Target| match target {
-        // Its caption is only "Hotkey", under the overlay's own heading.
         Target::Global(Global::Overlay) => t(cx, key::SETTINGS_OVERLAY),
         Target::Global(global) => t(cx, caption(*global)),
         Target::Cheat { trainer, cheat, .. } | Target::Value { trainer, cheat, .. } => {
@@ -34,7 +34,8 @@ pub(super) fn relate(store: &Store, sheets: &[&Sheet], cx: &App) -> HashMap<Targ
             cheat.map(|cheat| SharedString::from(cheat.name.clone())).unwrap_or_default()
         }
     };
-    clashes
+    store
+        .clashes(held)
         .iter()
         .map(|(target, others)| {
             let with: Vec<_> = others.iter().map(|other| (other.clone(), name(other))).collect();

@@ -3,17 +3,28 @@ import { describe, expect, it } from 'vitest';
 import { VERSION } from '@/api';
 
 import {
+    enginesOf,
     initial,
     isLive,
     isOnline,
     isRunning,
     type Run,
     reduce,
+    runOf,
     type State,
     valuesOf,
 } from './state';
 
-const run: Run = { type: 'run', state: 'live', game: 0, since: 0, why: null };
+const run: Run = {
+    type: 'run',
+    state: 'live',
+    game: 0,
+    sheet: 2,
+    run: 4,
+    since: 0,
+    why: null,
+    conflict: null,
+};
 const shown: State = {
     ...initial,
     link: 'open',
@@ -50,6 +61,26 @@ describe('the session state', () => {
         expect(isLive({ ...shown, link: 'connecting' })).toBe(false);
         expect(isLive({ ...shown, run: { ...run, game: 1 } })).toBe(false);
         expect(isLive({ ...shown, run: { ...run, state: 'starting' } })).toBe(false);
+    });
+
+    it('rejects the previous run and tabs even for the same game and rows', () => {
+        const both = apply(shown, {
+            type: 'engines',
+            game: 0,
+            sheet: 2,
+            chosen: 1,
+            tabs: [
+                { engine: 0, name: 'A', badge: '1', live: true },
+                { engine: 1, name: 'B', badge: '1', live: true },
+            ],
+        });
+        expect(enginesOf(both)?.tabs.filter((tab) => tab.live)).toHaveLength(2);
+        const next = apply(both, { ...shown.trainer!, sheet: 3 });
+        expect(enginesOf(next)).toBeNull();
+        expect(runOf(next)).toBeNull();
+        expect(isLive(next)).toBe(false);
+        expect(isLive(apply(next, { ...run, sheet: 3, run: 5 }))).toBe(true);
+        expect(isLive(apply(next, { ...run, sheet: 3, run: null, state: 'idle' }))).toBe(false);
     });
 
     it('is online only on a link whose app speaks this protocol', () => {

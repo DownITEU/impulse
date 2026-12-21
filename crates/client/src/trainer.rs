@@ -9,7 +9,10 @@ mod values;
 pub use values::initial;
 use values::{defaults, step};
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use model::{Args, Cheat, Chord, Kind, Plan, Ref, Trainer};
 use outline::Outline;
@@ -36,7 +39,20 @@ pub struct Counts {
     pub unsupported: usize,
 }
 
+/// One sheet's identity: made with it, never reused, so another copy of the same trainer is never taken for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SheetId(u64);
+
+impl SheetId {
+    fn fresh() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 pub struct Sheet {
+    /// Fresh for each `new`, even for the same trainer, stamp and cheats: what a run holds and writes to.
+    pub id: SheetId,
     /// Its profile's key.
     pub trainer: Ref,
     /// Fixed from `new`: `parents` is made from it.
@@ -98,6 +114,7 @@ impl Sheet {
         let outline = Outline::new(&cheats, &at, &parents);
         let counts = tally(&cheats, &outline);
         let mut sheet = Self {
+            id: SheetId::fresh(),
             trainer: id,
             values: cheats.iter().map(initial).collect(),
             taken: cheats.iter().map(initial).collect(),

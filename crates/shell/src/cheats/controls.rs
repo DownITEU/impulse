@@ -94,7 +94,8 @@ pub(super) fn column(printed: &Printed, tk: &Tokens, size: Size) -> f32 {
 
 impl CheatList {
     fn set_value(&mut self, index: usize, value: f64, cx: &mut Context<Self>) {
-        self.runs.update(cx, |runs, cx| runs.set(index, value, cx));
+        let Some(id) = self.attempt(cx) else { return };
+        self.runs.update(cx, |runs, cx| runs.set(id, index, value, cx));
     }
 
     /// The cheat and its value in the live sheet, for the game a handler was drawn for: a render may be behind the
@@ -138,7 +139,7 @@ impl CheatList {
         let (text, args) =
             (cheat.kind == Kind::Text, model::Args { size: cheat.args.size, bytes: cheat.args.bytes, ..model::Args::default() });
         let value = if cheat.kind == Kind::Slider {
-            let report = self.runs.read(cx).readout(&printed.game).and_then(|r| r.read(cx).value(index));
+            let report = self.runs.read(cx).readout(&printed.game, cx).and_then(|r| r.read(cx).value(index));
             sheet.current(index, report)
         } else {
             sheet.values[index]
@@ -200,7 +201,8 @@ impl CheatList {
     fn send(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
         if self.current(game, index, cx).is_some_and(|(cheat, _)| cheat.kind == Kind::Text) {
             if let Some(text) = self.typed_text(game, index, cx) {
-                self.runs.update(cx, |runs, cx| runs.write_text(index, text, cx));
+                let Some(id) = self.attempt(cx) else { return };
+                self.runs.update(cx, |runs, cx| runs.write_text(id, index, text, cx));
             }
         } else if let Some(value) = self.draft(game, index, cx) {
             self.set_value(index, value, cx);
@@ -219,7 +221,7 @@ impl CheatList {
 
     /// The live run took a text: its field empties, unless the user typed another since.
     pub(super) fn written(&mut self, index: usize, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(game) = self.runs.read(cx).live().cloned() else { return };
+        let Some(game) = self.runs.read(cx).live_game().cloned() else { return };
         if self.typed_text(&game, index, cx).as_deref() == Some(text) {
             self.clear_draft(index, window, cx);
         }
@@ -282,7 +284,7 @@ impl CheatList {
             .disabled(!running)
             .on_press({
                 let game = printed.game.clone();
-                cx.listener(move |list, _, _, cx| {
+                self.action(cx, move |list, _, _, cx| {
                     if running {
                         list.flip(&game, index, cx);
                     }
@@ -375,7 +377,7 @@ impl CheatList {
             .child(
                 button(("send", index), t(cx, key::CHEATS_SEND), variant, role, size, cx)
                     .map(|face| sized_button(face, size, tk))
-                    .on_press_unless(!staged, cx.listener(move |list, _, _, cx| list.send(&game, index, cx))),
+                    .on_press_unless(!staged, self.action(cx, move |list, _, _, cx| list.send(&game, index, cx))),
             )
             .into_any_element()
     }
@@ -391,16 +393,16 @@ impl CheatList {
         cx: &Context<Self>,
     ) -> Stateful<gpui_kit::Div> {
         let tk = tokens(cx);
-        let (game, size) = (draw.printed.game.clone(), draw.size());
+        let size = draw.size();
         pressable((id, index), t(cx, label), Variant::Outline, Role::Neutral, size, cx)
             .size(px(height(tk, size)))
             .px_0()
             .child(icon(glyph.path(), 12., tk.color.text_2))
             .on_press_unless(
                 !running,
-                cx.listener(move |list, _, _, cx| {
-                    if list.runs.read(cx).is_live(&game) && list.current(&game, index, cx).is_some() {
-                        list.runs.update(cx, |runs, cx| runs.step(index, slot, cx));
+                self.action(cx, move |list, _, _, cx| {
+                    if let Some(id) = list.attempt(cx) {
+                        list.runs.update(cx, |runs, cx| runs.step(id, index, slot, cx));
                     }
                 }),
             )
@@ -413,7 +415,7 @@ impl CheatList {
         let tk = tokens(cx);
         button(("press", index), caption, Variant::Outline, role, size, cx).map(|face| sized_button(face, size, tk)).on_press_unless(
             !running,
-            cx.listener(move |list, _, _, cx| {
+            self.action(cx, move |list, _, _, cx| {
                 // A cheat with a text field takes its value from it; a button cheat sends its own and
                 // keeps no state. A control drawn for another game does nothing.
                 let Some((cheat, now)) = list.current(&game, index, cx) else { return };
@@ -425,7 +427,8 @@ impl CheatList {
                 }
                 // A press flashes on `RunEvent::Pressed`, as a hotkey's does.
                 if button {
-                    list.runs.update(cx, |runs, cx| runs.press(index, cx));
+                    let Some(id) = list.attempt(cx) else { return };
+                    list.runs.update(cx, |runs, cx| runs.press(id, index, cx));
                 } else {
                     list.flash(index, cx);
                 }
@@ -434,12 +437,12 @@ impl CheatList {
     }
 
     fn ticks(&self, game: &GameId, sheet: &Sheet, index: usize, running: bool, live: bool, cx: &Context<Self>) -> impl IntoElement {
-        let report = self.runs.read(cx).readout(game).and_then(|r| r.read(cx).value(index));
+        let report = self.runs.read(cx).readout(game, cx).and_then(|r| r.read(cx).value(index));
         let (cheat, value) = (&sheet.cheats()[index], sheet.current(index, report));
         let span = Span::of(&cheat.args);
-        let (list, game) = (cx.weak_entity(), game.clone());
+        let (owner, game) = (self.owner(cx), game.clone());
         let set = move |at: f32, _: &mut Window, cx: &mut App| {
-            list.update(cx, |list, cx| list.change_value(&game, index, |_, _| span.value(at), cx)).ok();
+            owner.update(cx, |list, cx| list.change_value(&game, index, |_, _| span.value(at), cx));
         };
         let last = f32::from(span.stops() - 1);
         Slider::new(("cheat-slider", index), cheat.name.clone(), span.position(value), (0., last), set)

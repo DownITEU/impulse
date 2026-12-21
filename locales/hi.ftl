@@ -32,6 +32,7 @@ number-decimal = .
 ## Tray: Windows menu words
 
 tray-open = Impulse खोलें
+# outdated, English now: Stop all trainers
 tray-stop = ट्रेनर रोकें
 tray-overlay = ओवरले
 tray-quit = बाहर निकलें
@@ -93,7 +94,6 @@ page-menu-game = गेम
 page-engines = इंजन
 page-tab-none = कोई नहीं
 page-tab-mods = { $count } मॉड
-page-tabs-locked = सेशन के दौरान इंजन नहीं बदला जा सकता
 page-tables = टेबल
 page-tables-yours = आपकी टेबल
 page-table-import = टेबल इम्पोर्ट करें…
@@ -390,6 +390,7 @@ cheats-set = सेट करें
 # cheats-choose = Choose…
 cheats-set-done = ठीक
 cheats-send = भेजें
+# cheats-actions = Actions
 cheats-sent = भेजा गया
 cheats-game = गेम
 # cheats-game-tip = In the game: { $value }
@@ -511,7 +512,10 @@ trainer-played-hours = { $hours } घंटे खेला
 
 ## Run
 
-run-no-cheats = चीट सूची लोड नहीं है
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = कोई इंजन चालू या बंद हो रहा है, थोड़ी देर में फिर कोशिश करें
 run-preparing = ट्रेनर तैयार हो रहा है
 run-launching = गेम शुरू हो रहा है
@@ -1573,6 +1577,7 @@ panel-run-live = ट्रेनर चालू
 panel-run-stopping = रुक रहा है
 panel-run-failed = विफल
 panel-run-start = शुरू करें
+# panel-run-attach = Attach
 panel-run-stop = रोकें
 panel-session = सेशन
 panel-session-on = { $on }/{ $toggles } चालू

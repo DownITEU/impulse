@@ -42,7 +42,7 @@ use crate::{
     hotkeys::{Hotkeys, hotkeys_scope},
     library::{GamePicker, Library, LibraryEvent, vacant},
     map::{MapView, Maps, MapsEvent, Minimap, Spot},
-    run::{Ask, AskClosed, Runs, run_button, session_panel},
+    run::{Ask, AskClosed, RunEvent, Runs, run_button, session_panel},
     settings::Settings,
     trainer::{Trainers, title},
     ui::{assets::Icon, key, text::t},
@@ -152,6 +152,12 @@ impl Hud {
         .detach();
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&runs, |hud, _, event: &RunEvent, cx| {
+            if hud.over && matches!(event, RunEvent::Stopping | RunEvent::Ended) {
+                hud.show_live_mods(cx);
+            }
+        })
+        .detach();
         cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
         cx.observe(&cheat_list, |_, _, cx| cx.notify()).detach();
         cx.observe_in(&layer, window, |hud, layer, window, cx| {
@@ -213,6 +219,7 @@ impl Hud {
             }
         })
         .detach();
+        let mods = cx.new(|_| Mods { list: cheat_list.clone(), library: library.clone(), runs: runs.clone() });
         let hud = Self {
             layer,
             library,
@@ -222,7 +229,7 @@ impl Hud {
             hotkeys,
             maps,
             map,
-            mods: cx.new(|_| Mods(cheat_list.clone())),
+            mods,
             cheat_list,
             docks,
             settings: settings.clone(),
@@ -258,12 +265,13 @@ impl Hud {
         self.cheat_list.update(cx, |list, cx| list.close(window, cx));
         self.hotkeys.update(cx, |hotkeys, cx| hotkeys.cancel(cx));
         cx.emit(Entered);
-        let live = self.runs.read(cx).live().filter(|&live| self.library.read(cx).open_id() != Some(live)).cloned();
+        let live = self.runs.read(cx).live_game().filter(|&live| self.library.read(cx).open_id() != Some(live)).cloned();
         match live {
             // Its `Opened` places the map.
             Some(live) => self.library.update(cx, |library, cx| library.open(live, cx)),
             None => self.place_map(window, cx),
         }
+        self.show_live_mods(cx);
         // An open map keeps the focus: its Escape closes its own things first, then leaves.
         if !self.maps.read(cx).is_open(cx) {
             self.take_focus(window, cx);

@@ -60,7 +60,7 @@ impl CheatList {
                 return column.child(head.child(card));
             }
         };
-        let Some(printed) = self.printed.as_ref().filter(|printed| printed.game == game.id) else {
+        let Some(printed) = self.printed.as_ref().filter(|printed| printed.sheet == sheet.id) else {
             return column.when(has_ended, |column| column.child(head));
         };
         let above = [
@@ -212,7 +212,7 @@ impl CheatList {
 
     /// One for the run's refusals, not a toast each: the rows are marked, and Show them keeps only those.
     fn refusals_callout(&self, game: &Game, cx: &Context<Self>) -> Option<impl IntoElement> {
-        let count = self.runs.read(cx).refusals(&game.id)?.len();
+        let count = self.runs.read(cx).refusals(&game.id, cx)?.len();
         let title = tf(cx, key::CHEATS_REFUSED, &[("count", Arg::Num(count as f64))]);
         let caption = t(cx, if self.only_refused { key::CHEATS_REFUSED_ALL } else { key::CHEATS_REFUSED_SHOW });
         let show =

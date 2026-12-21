@@ -32,6 +32,7 @@ number-decimal = ,
 ## Tray: Windows menu words
 
 tray-open = Открыть Impulse
+# outdated, English now: Stop all trainers
 tray-stop = Остановить трейнер
 tray-overlay = Оверлей
 tray-quit = Выйти
@@ -98,7 +99,6 @@ page-tab-mods = { $count ->
     [many] { $count } модов
    *[other] { $count } мода
 }
-page-tabs-locked = Нельзя сменить движок во время работы
 page-tables = Таблицы
 page-tables-yours = Ваши таблицы
 page-table-import = Импортировать таблицу…
@@ -420,6 +420,7 @@ cheats-set = Ввод
 # cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = Задать
+# cheats-actions = Actions
 cheats-sent = Задано
 cheats-game = В игре
 # cheats-game-tip = In the game: { $value }
@@ -562,7 +563,10 @@ trainer-played-hours = { $hours } ч в игре
 
 ## Run
 
-run-no-cheats = список читов не загружен
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = движок сейчас включается или выключается, попробуйте через секунду
 run-preparing = Подготовка трейнера
 run-launching = Запуск игры
@@ -1644,6 +1648,7 @@ panel-run-live = Трейнер работает
 panel-run-stopping = Остановка
 panel-run-failed = Сбой
 panel-run-start = Запустить
+# panel-run-attach = Attach
 panel-run-stop = Остановить
 panel-session = Сессия
 panel-session-on = Вкл: { $on }/{ $toggles }

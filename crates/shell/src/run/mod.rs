@@ -1,4 +1,4 @@
-//! Running the open game's trainer: LAUNCH + ATTACH, the cheat values going to it, STOP, and what a run keeps.
+//! One game process, with independent trainer attempts and cleanup per engine.
 
 mod ask;
 mod blocked;
@@ -9,31 +9,28 @@ mod events;
 mod readout;
 mod resume;
 mod seen;
+mod session;
+mod start;
 mod tracker;
 mod view;
 
-use crate::ui::{
-    key,
-    text::{app_text, text},
-};
-use std::{collections::HashMap, mem, sync::Arc, time::Instant};
+use std::{sync::Arc, time::Instant};
 
 pub use ask::{Ask, Closed as AskClosed};
 pub use blocked::Blocked;
-use blocking::unblock;
-use cheats::Write;
 use client::{
     engines::{self, Engines},
     library::{self, Game, GameId, Holds},
-    run::{self, Stage},
+    run::Stage,
+    trainer::SheetId,
 };
 use clock::Clock;
 pub use elevation::{Elevation, Hosted, Pending};
-use futures::channel::mpsc::UnboundedSender;
-use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
-use model::{Failure, FailureKind, Install, Live, Match, Plan, Process, Ref, Rival, Session};
+use gpui_kit::{App, Context, Entity, EventEmitter, Task};
+use model::{EngineId, Failure, Process, Ref, Rival, Session};
 pub use readout::{ReadLease, ReadingsChanged, Readout};
 use resume::Resume;
+use session::{Playing, TrainerSession};
 pub use tracker::{Fix, Lease, Tracked, Tracker};
 pub use view::{busy, ended_callout, run_button, run_note, session_panel};
 
@@ -42,38 +39,55 @@ use crate::{
     trainer::{Hold, TrainerEvent, Trainers},
 };
 
-pub enum RunEvent {
-    Starting,
-    /// A start failed; `state` says why until the next one.
-    Failed,
+pub enum GameEvent {
     Live,
-    /// STOP: the trainer is being taken down.
-    Stopping,
-    /// No run any more: it ended by itself, its stop returned, its start was abandoned or its failure cleared. One that
-    /// failed says why in `state` until the next.
-    Ended,
-    /// A hotkey pressed a button cheat.
-    Pressed(usize),
-    /// A text cheat's text was taken.
-    Written(usize, Arc<str>),
-    /// The open game's program came or went, for a trainer the user starts (`Runs::seen`).
-    Seen,
-    /// The live run's refusals changed (`Runs::refusals`).
-    Refusals {
-        rejected: bool,
-    },
+    Left,
 }
 
-/// A live run as the map follows it.
+/// A restart of the very same sheet still has a different address.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct RunId(u64);
+
+#[cfg(test)]
+impl RunId {
+    pub(crate) fn test(id: u64) -> Self {
+        Self(id)
+    }
+}
+
+pub enum RunEvent {
+    Starting,
+    Failed,
+    Live,
+    Stopping,
+    Ended,
+    Pressed(RunId, usize),
+    Written(RunId, usize, Arc<str>),
+    Seen,
+    Refusals { run: RunId, rejected: bool },
+}
+
+impl RunEvent {
+    pub fn changes_state(&self) -> bool {
+        !matches!(self, Self::Pressed(..) | Self::Written(..) | Self::Seen | Self::Refusals { .. })
+    }
+}
+
+/// The capabilities the map follows, independent of the visible trainer.
 #[derive(Clone)]
 pub struct Run {
     pub session: Arc<dyn Session>,
-    /// When the trainer can tell where the player is.
     pub tracker: Option<Entity<Tracker>>,
     pub teleport: bool,
 }
 
-/// A game's run, as its button and note show it.
+pub struct LiveRun<'a> {
+    pub id: RunId,
+    pub sheet: SheetId,
+    pub engine: &'a EngineId,
+    pub run: &'a Run,
+}
+
 pub enum State<'a> {
     Idle,
     Starting(Stage),
@@ -83,57 +97,38 @@ pub enum State<'a> {
 }
 
 enum Play {
-    Idle,
-    /// Dropping the task abandons the run.
-    Busy {
-        game: GameId,
-        stage: Stage,
-        /// The app the run may wait for.
-        rival: Option<Rival>,
-        // The run's variables come from the shown cheat list.
-        hold: Hold,
-        // No engine turns on or off while a run lasts, its stop included.
-        held: Held,
-        _run: Task<()>,
-    },
-    Live {
-        game: GameId,
-        /// The game's process: its pid for hotkeys that fire only while it is in front, and what a source's overlay enters.
-        process: Process,
-        since: Instant,
-        /// Its time and mods are kept.
-        closed: bool,
-        run: Run,
-        clock: Entity<Clock>,
-        _hold: Hold,
-        held: Held,
-        _events: Task<()>,
-        /// The values on their way to the trainer (`cheats::writer`).
-        writes: UnboundedSender<Write>,
-        _writer: Task<()>,
-        /// By cheat: why its last write was refused, until one is taken.
-        refused: HashMap<usize, Failure>,
-        readout: Option<Entity<Readout>>,
-    },
-    /// The trainer is being taken down: a new run waits until it is gone.
-    Stopping {
-        game: GameId,
-        _stop: Task<()>,
-        _held: Held,
-    },
-    /// Stays until the next run, so the reason is still there when the user looks.
-    Failed {
-        game: GameId,
-        error: Failure,
-        /// A live run ended by itself: its trainer may have left mods on.
-        live: bool,
-    },
+    Busy { stage: Stage, rival: Option<Rival>, _run: Task<()> },
+    Live(TrainerSession),
+    Stopping { _stop: Task<()> },
 }
 
-/// While a run lasts, its stop included: no engine turns on or off, and its game's trainer stays.
-struct Held {
+struct Slot {
+    id: RunId,
+    game: GameId,
+    engine: EngineId,
+    sheet: SheetId,
+    play: Play,
+    // All three guards outlive the writer and the asynchronous stop.
+    _hold: Hold,
     _engines: engines::Held,
-    _game: library::Hold,
+    held: library::Hold,
+}
+
+impl Slot {
+    fn live(&self) -> Option<&TrainerSession> {
+        match &self.play {
+            Play::Live(trainer) => Some(trainer),
+            _ => None,
+        }
+    }
+}
+
+struct Failed {
+    game: GameId,
+    // A refresh replaces the sheet, not the trainer whose mods may still be on.
+    trainer: Option<Ref>,
+    error: Failure,
+    may_remain: bool,
 }
 
 pub struct Runs {
@@ -141,25 +136,19 @@ pub struct Runs {
     trainers: Entity<Trainers>,
     engines: Arc<Engines>,
     holds: Holds,
-    play: Play,
-    // Counts starts: a late answer to an older one changes nothing.
+    playing: Option<Playing>,
+    slots: Vec<Slot>,
+    failures: Vec<Failed>,
     starts: u64,
+    warned: bool,
     resume: Option<Resume>,
     restart: fn(&GameId) -> anyhow::Result<bool>,
-    /// A restart as administrator waits on UAC's prompt: nothing starts or restarts meanwhile.
     handing_over: bool,
-    /// Only the games sharing the hosted executable may start in this Proton prefix.
     hosted: Vec<GameId>,
     seen: Option<seen::Seen>,
 }
 
-impl RunEvent {
-    /// The run's state changed: not a press, the program seen or a refusal.
-    pub fn changes_state(&self) -> bool {
-        !matches!(self, Self::Pressed(_) | Self::Written(..) | Self::Seen | Self::Refusals { .. })
-    }
-}
-
+impl EventEmitter<GameEvent> for Runs {}
 impl EventEmitter<RunEvent> for Runs {}
 
 impl Runs {
@@ -174,7 +163,7 @@ impl Runs {
     ) -> Self {
         cx.subscribe(&library, |runs, library, event: &LibraryEvent, cx| {
             if matches!(event, LibraryEvent::Listed) && runs.game().is_some_and(|game| library.read(cx).game(game).is_none()) {
-                runs.stop(cx);
+                runs.stop_all(cx);
             }
             runs.follow_seen(cx);
         })
@@ -185,7 +174,6 @@ impl Runs {
             }
         })
         .detach();
-        // A run's time and mods are kept when it ends, and so do closing the window and quitting.
         cx.on_app_quit(|runs, cx| {
             runs.close(cx);
             async {}
@@ -197,8 +185,11 @@ impl Runs {
             trainers,
             engines,
             holds,
-            play: Play::Idle,
+            playing: None,
+            slots: Vec::new(),
+            failures: Vec::new(),
             starts: 0,
+            warned: false,
             resume: None,
             restart,
             handing_over: false,
@@ -211,24 +202,55 @@ impl Runs {
         runs
     }
 
-    pub fn live(&self) -> Option<&GameId> {
-        self.live_run().map(|(game, _)| game)
+    pub fn live_game(&self) -> Option<&GameId> {
+        self.playing.as_ref().map(|game| &game.id)
     }
 
-    /// The live game's record, as its source knows it.
     pub fn live_record(&self, cx: &App) -> Option<Ref> {
-        self.library.read(cx).game(self.live()?)?.record_id().cloned()
+        self.library.read(cx).game(self.live_game()?)?.record_id().cloned()
     }
 
-    pub fn is_live(&self, game: &GameId) -> bool {
-        self.live() == Some(game)
+    pub fn live_slots(&self) -> impl Iterator<Item = LiveRun<'_>> {
+        self.slots.iter().filter_map(|slot| Some(LiveRun { id: slot.id, sheet: slot.sheet, engine: &slot.engine, run: &slot.live()?.run }))
+    }
+
+    pub fn live_sheets<'a>(&self, cx: &'a App) -> impl Iterator<Item = (RunId, &'a client::trainer::Sheet)> {
+        let trainers = self.trainers.read(cx);
+        self.live_slots().filter_map(move |slot| Some((slot.id, trainers.exact(slot.sheet)?)))
+    }
+
+    pub fn live_on(&self, game: &GameId, engine: &EngineId) -> bool {
+        self.live_game() == Some(game) && self.live_slots().any(|slot| slot.engine == engine)
     }
 
     pub fn live_run(&self) -> Option<(&GameId, &Run)> {
-        match &self.play {
-            Play::Live { game, run, .. } => Some((game, run)),
-            _ => None,
-        }
+        let game = self.playing.as_ref()?;
+        Some((&game.id, &self.trainer(game.map)?.run))
+    }
+
+    fn slot(&self, id: RunId) -> Option<&Slot> {
+        self.slots.iter().find(|slot| slot.id == id)
+    }
+
+    fn trainer(&self, id: RunId) -> Option<&TrainerSession> {
+        self.slot(id)?.live()
+    }
+
+    fn selected(&self, game: &GameId, cx: &App) -> Option<&Slot> {
+        let sheet = self.trainers.read(cx).sheet(game)?.id;
+        self.slots.iter().find(|slot| slot.sheet == sheet)
+    }
+
+    pub fn selected_id(&self, game: &GameId, cx: &App) -> Option<RunId> {
+        Some(self.selected(game, cx)?.id)
+    }
+
+    pub fn live_id(&self, game: &GameId, cx: &App) -> Option<RunId> {
+        Some(self.selected(game, cx).filter(|slot| slot.live().is_some())?.id)
+    }
+
+    pub fn is_live(&self, game: &GameId, cx: &App) -> bool {
+        self.live_id(game, cx).is_some()
     }
 
     pub fn pid(&self) -> Option<u32> {
@@ -236,256 +258,64 @@ impl Runs {
     }
 
     pub fn process(&self) -> Option<&Process> {
-        match &self.play {
-            Play::Live { process, .. } => Some(process),
-            _ => None,
-        }
+        self.playing.as_ref().map(|game| &game.session.process)
     }
 
     pub fn since(&self) -> Option<Instant> {
-        match self.play {
-            Play::Live { since, .. } => Some(since),
-            _ => None,
-        }
+        self.playing.as_ref().map(|game| game.session.since)
     }
 
     fn clock(&self) -> Option<&Entity<Clock>> {
-        match &self.play {
-            Play::Live { clock, .. } => Some(clock),
-            _ => None,
-        }
+        self.playing.as_ref().map(|game| &game.clock)
     }
 
-    /// A run is under way, in place or ending, or Impulse is handing over to its restart: another cannot start.
     pub fn is_active(&self) -> bool {
-        self.handing_over || matches!(self.play, Play::Busy { .. } | Play::Live { .. } | Play::Stopping { .. })
+        self.handing_over || !self.slots.is_empty()
     }
 
     pub fn is_stopping(&self) -> bool {
-        matches!(self.play, Play::Stopping { .. })
+        self.slots.iter().any(|slot| matches!(slot.play, Play::Stopping { .. }))
     }
 
-    /// An active run of `game`: it keeps its install.
+    pub fn waiting(&self) -> Option<&GameId> {
+        self.slots.iter().find(|slot| matches!(slot.play, Play::Busy { .. })).map(|slot| &slot.game)
+    }
+
+    pub fn game(&self) -> Option<&GameId> {
+        self.slots.first().map(|slot| &slot.game)
+    }
+
     pub fn holds(&self, game: &GameId) -> bool {
-        self.is_active() && self.game() == Some(game)
+        self.game() == Some(game)
     }
 
     pub fn can_start(&self, game: &Game, cx: &App) -> bool {
         self.blocked(game, cx).is_none()
     }
 
-    pub fn state(&self, game: &GameId) -> State<'_> {
-        if self.game() != Some(game) {
-            return State::Idle;
+    pub fn needs_warning(&self) -> bool {
+        self.playing.is_some() && !self.warned
+    }
+
+    pub fn acknowledge(&mut self) {
+        self.warned = true;
+    }
+
+    fn failure(&self, game: &GameId, cx: &App) -> Option<&Failed> {
+        let trainer = self.library.read(cx).game(game)?.stamp.trainer.as_ref();
+        self.failures.iter().find(|failed| failed.game == *game && failed.trainer.as_ref() == trainer)
+    }
+
+    pub fn ended_by_itself(&self, game: &GameId, cx: &App) -> Option<&Failure> {
+        self.failure(game, cx).filter(|failed| failed.may_remain).map(|failed| &failed.error)
+    }
+
+    pub fn state(&self, game: &GameId, cx: &App) -> State<'_> {
+        match self.selected(game, cx).map(|slot| &slot.play) {
+            Some(Play::Busy { stage, .. }) => State::Starting(*stage),
+            Some(Play::Live(_)) => State::Live,
+            Some(Play::Stopping { .. }) => State::Stopping,
+            None => self.failure(game, cx).map_or(State::Idle, |failed| State::Failed(&failed.error)),
         }
-        match &self.play {
-            Play::Busy { stage, .. } => State::Starting(*stage),
-            Play::Live { .. } => State::Live,
-            Play::Stopping { .. } => State::Stopping,
-            Play::Failed { error, .. } => State::Failed(error),
-            Play::Idle => State::Idle,
-        }
-    }
-
-    pub fn start(&mut self, game: GameId, cx: &mut Context<Self>) {
-        if self.is_active() {
-            return;
-        }
-        // Any start, the user's own too, ends a restart's pending launch.
-        self.resume = None;
-        self.starts += 1;
-        let (install, matched, plan) = match self.request(&game, cx) {
-            Ok(request) => request,
-            Err(e) => return self.fail(game, e, cx),
-        };
-        let Some(held) = self.engines.hold().map(|engines| Held { _engines: engines, _game: self.holds.hold(game.clone()) }) else {
-            return self.fail(game, Failure::new(FailureKind::Refused).saying(app_text(key::RUN_SWITCHING)), cx);
-        };
-        let rival = plan.rival.clone();
-        let hold = self.trainers.update(cx, |trainers, cx| trainers.hold(game.clone(), cx));
-        let id = game.clone();
-        let task = cx.spawn(async move |runs, cx| {
-            let outcome = {
-                let (progress, mut progress_cx) = (runs.clone(), cx.clone());
-                run::start(install, matched, plan, move |stage| {
-                    progress.update(&mut progress_cx, |runs, cx| runs.staged(stage, cx)).ok();
-                })
-                .await
-            };
-            runs.update(cx, |runs, cx| runs.attached(id, outcome, cx)).ok();
-        });
-        self.play = Play::Busy { game, stage: Stage::Preparing, rival, hold, held, _run: task };
-        cx.emit(RunEvent::Starting);
-        self.follow_seen(cx);
-        cx.notify();
-    }
-
-    /// The app a starting run is waiting on, as long as it is.
-    pub fn rival(&self) -> Option<&Rival> {
-        match &self.play {
-            Play::Busy { stage: Stage::WaitingForApp, rival, .. } => rival.as_ref(),
-            _ => None,
-        }
-    }
-
-    /// CLOSE: ends the rival's processes; the run goes on by itself once they have exited. A failure ends the run.
-    pub fn close_rival(&mut self, cx: &mut Context<Self>) {
-        let (Some(rival), Some(game)) = (self.rival().cloned(), self.game().cloned()) else { return };
-        let (starts, name) = (self.starts, text(cx, &rival.name).to_string());
-        cx.spawn(async move |runs, cx| {
-            let Err(mut e) = unblock(move || run::close(&rival)).await else { return };
-            // One run as administrator denies a plain Impulse: the user closes it.
-            if e.kind == FailureKind::Protected {
-                e = e.saying(app_text(key::RUN_RIVAL_ELEVATED).arg("app", name));
-            }
-            runs.update(cx, |runs, cx| {
-                if runs.starts == starts && runs.rival().is_some() {
-                    runs.fail(game, e, cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// A live run stays active until the session stops. Cancelling startup drops the session.
-    pub fn stop(&mut self, cx: &mut Context<Self>) {
-        self.close(cx);
-        match mem::replace(&mut self.play, Play::Idle) {
-            Play::Live { game, run: Run { session, .. }, held, .. } => {
-                self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
-                let stop = cx.spawn(async move |runs, cx| {
-                    let done = session.stop().await;
-                    runs.update(cx, |runs, cx| runs.stopped(done, cx)).ok();
-                });
-                self.play = Play::Stopping { game, _stop: stop, _held: held };
-                cx.emit(RunEvent::Stopping);
-            }
-            // Already on its way out.
-            stopping @ Play::Stopping { .. } => self.play = stopping,
-            Play::Busy { game, .. } => {
-                self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
-                cx.emit(RunEvent::Ended);
-            }
-            Play::Failed { .. } => cx.emit(RunEvent::Ended),
-            Play::Idle => {}
-        }
-        self.follow_seen(cx);
-        cx.notify();
-    }
-
-    /// The run's game, whatever its state.
-    pub fn game(&self) -> Option<&GameId> {
-        match &self.play {
-            Play::Idle => None,
-            Play::Busy { game, .. } | Play::Live { game, .. } | Play::Stopping { game, .. } | Play::Failed { game, .. } => Some(game),
-        }
-    }
-
-    fn request(&self, game: &GameId, cx: &App) -> Result<(Install, Option<Match>, Plan), Failure> {
-        let listed = self.library.read(cx).game(game).ok_or(Failure::new(FailureKind::GameNotFound))?;
-        let no_cheats = || Failure::new(FailureKind::NotFound).saying(app_text(key::RUN_NO_CHEATS));
-        let sheet = self.trainers.read(cx).sheet(game).ok_or_else(no_cheats)?;
-        let (install, matched) = listed.target().ok_or(Failure::new(FailureKind::GameNotFound))?;
-        Ok((install, matched, sheet.plan.clone()))
-    }
-
-    fn staged(&mut self, stage: Stage, cx: &mut Context<Self>) {
-        if let Play::Busy { stage: current, .. } = &mut self.play {
-            *current = stage;
-            cx.notify();
-        }
-    }
-
-    fn attached(&mut self, game: GameId, outcome: Result<(Process, Live), Failure>, cx: &mut Context<Self>) {
-        let Play::Busy { hold, held, .. } = mem::replace(&mut self.play, Play::Idle) else { return };
-        let (process, Live { session, events }) = match outcome {
-            Ok(attached) => attached,
-            Err(e) => return self.fail(game, e, cx),
-        };
-        log::info!("trainer is live in {game}");
-        let session: Arc<dyn Session> = Arc::from(session);
-        let (writes, writer) = cheats::writer(session.clone(), cx);
-        let readout =
-            self.trainers.read(cx).sheet(&game).and_then(|sheet| Readout::of(sheet, session.clone())).map(|readout| cx.new(|_| readout));
-        let reports = readout.as_ref().map(Entity::downgrade);
-        let watcher = cx.spawn(async move |runs, cx| {
-            let failure = events::watch(events, reports, cx).await;
-            runs.update(cx, |runs, cx| runs.ended(failure, cx)).ok();
-        });
-        let since = Instant::now();
-        let clock = cx.new(|cx| Clock::new(since, cx));
-        let (location, teleport) = self.trainers.read(cx).sheet(&game).map_or((false, false), |sheet| (sheet.location, sheet.teleport));
-        let tracker = location.then(|| cx.new(|_| Tracker::new(session.clone())));
-        self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
-        self.play = Play::Live {
-            game: game.clone(),
-            process,
-            since,
-            closed: false,
-            run: Run { session, tracker, teleport },
-            clock,
-            _hold: hold,
-            held,
-            _events: watcher,
-            writes,
-            _writer: writer,
-            refused: HashMap::new(),
-            readout,
-        };
-        if let Some(kept) = self.trainers.update(cx, |trainers, cx| trainers.run_opened(&game, cx)) {
-            self.apply(&kept, cx);
-        }
-        cx.emit(RunEvent::Live);
-        cx.notify();
-    }
-
-    /// The session ended by itself: the game closed, the service left, or the trainer failed.
-    fn ended(&mut self, failure: Option<Failure>, cx: &mut Context<Self>) {
-        let Some(game) = self.live().cloned() else { return };
-        log::info!("trainer session ended");
-        self.close(cx);
-        self.trainers.update(cx, |trainers, cx| trainers.reset(&game, cx));
-        self.over(game, failure, true, cx);
-    }
-
-    fn fail(&mut self, game: GameId, error: Failure, cx: &mut Context<Self>) {
-        log::warn!("run failed: {error}");
-        self.play = Play::Failed { game, error, live: false };
-        cx.emit(RunEvent::Failed);
-        self.follow_seen(cx);
-        cx.notify();
-    }
-
-    /// STOP returned; `Err`: the trainer may be left on.
-    fn stopped(&mut self, done: Result<(), Failure>, cx: &mut Context<Self>) {
-        let Play::Stopping { game, .. } = &self.play else { return };
-        let failure = done.err().map(|e| e.saying(app_text(key::RUN_UNSTOPPED)));
-        self.over(game.clone(), failure, false, cx);
-    }
-
-    /// No run any more; a `failure` stays in its place until the next one. `live`: the run ended by itself.
-    fn over(&mut self, game: GameId, failure: Option<Failure>, live: bool, cx: &mut Context<Self>) {
-        self.play = match failure {
-            Some(error) => {
-                log::warn!("run ended: {error}");
-                Play::Failed { game, error, live }
-            }
-            None => Play::Idle,
-        };
-        cx.emit(RunEvent::Ended);
-        self.follow_seen(cx);
-        cx.notify();
-    }
-
-    /// Keeps the live run's time and what it leaves on, once: a run ends in several ways, and the window closing
-    /// or the app quitting may come after any of them.
-    fn close(&mut self, cx: &mut App) {
-        let Play::Live { game, since, closed, .. } = &mut self.play else { return };
-        if mem::replace(closed, true) {
-            return;
-        }
-        let (game, secs) = (game.clone(), since.elapsed().as_secs());
-        self.trainers.update(cx, |trainers, cx| trainers.run_closed(&game, secs, cx));
     }
 }

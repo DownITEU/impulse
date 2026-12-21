@@ -32,6 +32,7 @@ number-decimal = ,
 ## Tray: Windows menu words
 
 tray-open = Impulse'u aç
+# outdated, English now: Stop all trainers
 tray-stop = Trainerı durdur
 tray-overlay = Overlay
 tray-quit = Çık
@@ -93,7 +94,6 @@ page-menu-game = Oyun
 page-engines = Motorlar
 page-tab-none = Yok
 page-tab-mods = { $count } hile
-page-tabs-locked = Oturum sürerken motor değiştirilemez
 page-tables = Tablolar
 page-tables-yours = Tabloların
 page-table-import = Tablo içe aktar…
@@ -390,6 +390,7 @@ cheats-set = Ata
 # cheats-choose = Choose…
 cheats-set-done = OK
 cheats-send = Gönder
+# cheats-actions = Actions
 cheats-sent = Gönderildi
 cheats-game = Oyun
 # cheats-game-tip = In the game: { $value }
@@ -511,7 +512,10 @@ trainer-played-hours = { $hours } sa
 
 ## Run
 
-run-no-cheats = hile listesi yüklenmedi
+# run-conflict-title = Use both trainers?
+# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
+# run-incompatible = These engines can’t run together.
+# run-first-only = Start this trainer first. It needs to launch the game.
 run-switching = bir motor açılıyor veya kapanıyor, birazdan tekrar dene
 run-preparing = Trainer hazırlanıyor
 run-launching = Oyun açılıyor
@@ -1569,6 +1573,7 @@ panel-run-live = Trainer açık
 panel-run-stopping = Trainer kapanıyor
 panel-run-failed = Başarısız
 panel-run-start = Başlat
+# panel-run-attach = Attach
 panel-run-stop = Durdur
 panel-session = Oturum
 panel-session-on = { $on }/{ $toggles } açık

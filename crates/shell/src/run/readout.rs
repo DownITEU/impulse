@@ -11,7 +11,7 @@ use client::{library::GameId, trainer::Sheet};
 use gpui_kit::{Context, Entity, SharedString, Task};
 use model::{Failure, FailureKind, Kind, Session};
 
-use super::{Play, Runs};
+use super::{RunId, Runs};
 use crate::ui::text::number;
 
 const EVERY: Duration = Duration::from_secs(1);
@@ -21,16 +21,16 @@ const BURST: Duration = Duration::from_millis(150);
 impl Runs {
     /// A relative input cannot wait for the display burst to end.
     pub fn latest(&self, game: &GameId, index: usize, cx: &gpui_kit::App) -> Option<f64> {
-        let key = self.trainers.read(cx).sheet(game)?.cheats().get(index)?.key.as_deref()?;
-        self.readout(game)?.read(cx).latest(index, key)
+        self.report(self.live_id(game, cx)?, index, cx)
     }
 
-    /// The game's values while `game`'s run is live.
-    pub fn readout(&self, game: &GameId) -> Option<&Entity<Readout>> {
-        match &self.play {
-            Play::Live { game: live, readout, .. } if live == game => readout.as_ref(),
-            _ => None,
-        }
+    pub(super) fn report(&self, id: RunId, index: usize, cx: &gpui_kit::App) -> Option<f64> {
+        let key = self.live_sheet(id, cx)?.cheats().get(index)?.key.as_deref()?;
+        self.trainer(id)?.readout.as_ref()?.read(cx).latest(index, key)
+    }
+
+    pub fn readout(&self, game: &GameId, cx: &gpui_kit::App) -> Option<&Entity<Readout>> {
+        self.selected(game, cx)?.live()?.readout.as_ref()
     }
 }
 

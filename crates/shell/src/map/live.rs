@@ -148,6 +148,10 @@ impl LiveMap {
 
     pub(super) fn set_run(&mut self, run: Option<LiveRun>, cx: &mut Context<Self>) {
         let Some(LiveRun { offers, run }) = run else {
+            // No run followed, none to follow: an unrelated event leaves the board as it is.
+            if self.following.is_none() && self.offers.is_empty() {
+                return;
+            }
             (self.offers, self.following, self.placed, self._tracked, self._load) = (Vec::new(), None, false, None, Task::ready(()));
             self.nearby.update(cx, |nearby, cx| nearby.dismiss(cx));
             self.board.update(cx, |board, cx| {

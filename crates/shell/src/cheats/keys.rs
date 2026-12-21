@@ -32,7 +32,7 @@ use super::{
     row::Draw,
 };
 use crate::{
-    hotkeys::{Hotkeys, slot, value_cap},
+    hotkeys::{slot, value_cap},
     ui::{assets::Icon, key, select::select_face, text::t},
 };
 
@@ -60,18 +60,12 @@ impl CheatList {
             .when(clash, |face| face.child(dot(tk.color.warning.ink, 4., cx).absolute().top(px(2.)).right_0()))
             .when(flagged, |face| face.child(dot(tk.color.info.ink, 4., cx).absolute().bottom(px(2.)).right_0()));
         let open = matches!(self.menu, Some(Menu::Keys(at, _)) if at == index);
-        let (list, opened, edition) = (cx.entity(), cx.weak_entity(), self.edition);
+        let (list, owner) = (cx.entity(), self.owner(cx));
         let keys = popover(row.name.clone(), face, move |_, _, cx| list.read(cx).keys(index, cx))
             .align(Align::End)
             .width(px(320.))
             .open(open)
-            .on_open_change(move |open, window, cx| {
-                _ = opened.update(cx, |list, cx| {
-                    if list.edition == edition {
-                        list.open_keys(index, open, window, cx);
-                    }
-                });
-            });
+            .on_open_change(move |open, window, cx| owner.update(cx, |list, cx| list.open_keys(index, open, window, cx)));
         keys.tip(tip(label)).into_any_element()
     }
 
@@ -89,8 +83,8 @@ impl CheatList {
             picked: [cheat.args.option_index(now), None],
             open: None,
         });
-        let adding =
-            takes_value_keys(cheat.kind).then(|| cx.new(|cx| Adding::new(self.hotkeys.clone(), game, index, option, now, window, cx)));
+        let owner = self.owner(cx);
+        let adding = takes_value_keys(cheat.kind).then(|| cx.new(|cx| Adding::new(owner, game, index, option, now, window, cx)));
         self.menu = Some(Menu::Keys(index, adding));
         self.hotkeys.update(cx, |hotkeys, cx| hotkeys.cancel(cx));
         cx.notify();
@@ -100,7 +94,7 @@ impl CheatList {
         let Some(Menu::Keys(at, adding)) = &self.menu else { return div().into_any_element() };
         let Some(printed) = self.printed.as_ref().filter(|_| index == *at) else { return div().into_any_element() };
         let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return div().into_any_element() };
-        if printed.rows.len() != sheet.cheats().len() || index >= printed.rows.len() {
+        if sheet.id != printed.sheet || index >= printed.rows.len() {
             return div().into_any_element();
         }
         let tk = tokens(cx);
@@ -147,7 +141,7 @@ impl CheatList {
 }
 
 pub(super) struct Adding {
-    hotkeys: Entity<Hotkeys>,
+    owner: super::owner::Owner,
     game: GameId,
     index: usize,
     toggle: bool,
@@ -161,7 +155,7 @@ enum Fields {
 
 impl Adding {
     fn new(
-        hotkeys: Entity<Hotkeys>,
+        owner: super::owner::Owner,
         game: GameId,
         index: usize,
         option: Option<Fields>,
@@ -183,7 +177,7 @@ impl Adding {
                 (input, typed)
             }))
         });
-        Self { hotkeys, game, index, toggle: false, fields }
+        Self { owner, game, index, toggle: false, fields }
     }
 
     fn values(&self, cx: &App) -> Option<(f64, Option<f64>)> {
@@ -199,7 +193,8 @@ impl Adding {
 
     fn submit(&self, window: &Window, cx: &mut App) {
         let Some((first, second)) = self.values(cx) else { return };
-        self.hotkeys.update(cx, |keys, cx| keys.add_value_key(&self.game, self.index, first, second, window, cx));
+        let Some(list) = self.owner.current(cx) else { return };
+        list.read(cx).hotkeys.clone().update(cx, |keys, cx| keys.add_value_key(&self.game, self.index, first, second, window, cx));
     }
 
     fn editor(draft: &Entity<Self>, cheat: &Cheat, row: &Row, cx: &App) -> Div {
