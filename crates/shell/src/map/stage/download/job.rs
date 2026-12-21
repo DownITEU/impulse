@@ -43,6 +43,11 @@ pub(super) fn percent(step: Progress) -> usize {
     step.done * 100 / step.total
 }
 
+/// How much of the transfer is done, for a bar.
+pub(super) fn fraction(step: Progress) -> f32 {
+    step.done as f32 / step.total as f32
+}
+
 impl Draft {
     fn new(map: Rc<Map>, limit: Option<u64>, ids: &[String], include: Include, cx: &App) -> Option<Self> {
         let groups = named_regions(&map);
@@ -135,7 +140,11 @@ impl Stage {
 
     pub(in crate::map::stage) fn refresh_download(&mut self, first: bool, cx: &mut Context<Self>) {
         let Some(job) = &mut self.download else { return };
-        let Some((map, paths)) = self.board.read(cx).pin_media().filter(|_| !first) else { return self.clear_download(cx) };
+        // A download is of the map it began on.
+        if first {
+            return self.clear_download(cx);
+        }
+        let Some((map, paths)) = self.board.read(cx).pin_media() else { return self.clear_download(cx) };
         if let Phase::Draft(draft) = &mut job.phase {
             if same_media(&draft.map, &map) {
                 draft.map = map;

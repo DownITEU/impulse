@@ -66,6 +66,11 @@ pub(super) fn read<'de, D: Deserializer<'de>>(data: D) -> Result<Choices, D::Err
     Ok(choices)
 }
 
+/// What a map's style is kept under: a read and a save must agree, or a saved style is lost.
+fn map_key(id: &Ref) -> String {
+    name(&id.to_string())
+}
+
 impl Devices {
     pub fn map_view(&self, device: u32, id: &Ref, map: &Map) -> View {
         let mut view = View::first(map);
@@ -73,7 +78,7 @@ impl Devices {
         for change in &device.choices.layers {
             change.apply(&mut view);
         }
-        if let Some([style]) = device.choices.maps.get(&name(&id.to_string())) {
+        if let Some([style]) = device.choices.maps.get(&map_key(id)) {
             style.apply(&mut view);
         }
         view
@@ -84,7 +89,7 @@ impl Devices {
         let Some(at) = devices.list.iter().position(|d| d.id == device) else { return };
         let saved = &devices.list[at].choices;
         if matches!(change, LayerChange::Style(_)) {
-            let key = name(&id.to_string());
+            let key = map_key(id);
             let style = [change];
             if saved.maps.get(&key) != Some(&style) {
                 devices.get_mut().list[at].choices.maps.insert(key, style);

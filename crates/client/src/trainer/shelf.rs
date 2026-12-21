@@ -59,12 +59,17 @@ impl Shelf {
 
     /// The newest copy's trainer, waiting or shown.
     pub fn trainer(&self, game: &GameId) -> Option<&Ref> {
-        self.waiting.get(game).or_else(|| self.sheet(game)).map(|sheet| &sheet.trainer)
+        self.newest(game).map(|sheet| &sheet.trainer)
     }
 
     /// The newest copy, waiting or shown, is of `stamp` and needs no refresh.
     pub fn is_current(&self, game: &GameId, stamp: &Stamp) -> bool {
-        self.waiting.get(game).or_else(|| self.sheet(game)).is_some_and(|sheet| !sheet.stale && sheet.stamp == *stamp)
+        self.newest(game).is_some_and(|sheet| !sheet.stale && sheet.stamp == *stamp)
+    }
+
+    /// The copy waiting for a run to end, else the one shown.
+    fn newest(&self, game: &GameId) -> Option<&Sheet> {
+        self.waiting.get(game).or_else(|| self.sheet(game))
     }
 
     /// Shows `sheet` unless a run holds the game: it then waits. `true` when shown.

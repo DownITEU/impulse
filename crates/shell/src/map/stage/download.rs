@@ -31,8 +31,12 @@ use crate::{
     },
 };
 pub(super) use job::{Changed, Download};
-use job::{Counts, Details, Display, percent};
+use job::{Counts, Details, Display, fraction, percent};
 use tweak_ui::widgets::MultiSelection;
+
+/// The popover's width, and its padding in units: a field inside is as wide, less the padding on both sides.
+const POPOVER: f32 = 300.;
+const PADDING: f32 = 3.;
 
 fn file_count(n: usize, cx: &App) -> SharedString {
     let mut value = n.to_string();
@@ -92,10 +96,10 @@ impl DownloadView {
         let tk = tokens(cx);
         let (glyph, role) = Self::status(step);
         let ink = tk.color.tone(role).ink;
-        let percent = tf(cx, key::MAP_DOWNLOAD_PERCENT, &[("percent", Arg::Num(percent(step) as f64))]);
+        let percent = Self::percent(step, cx);
         let line =
             h_flex().justify_between().child(icon(glyph.path(), 13., ink)).child(text(Text::Code, percent.clone(), cx).text_color(ink));
-        let bar = progress("pin-download-bar", percent, step.done as f32 / step.total as f32).role(role).thin();
+        let bar = progress("pin-download-bar", percent, fraction(step)).role(role).thin();
         let open = pressable("pin-download-chip", t(cx, key::MAP_DOWNLOAD_TITLE), Variant::Ghost, role, Size::Sm, cx)
             .size_full()
             .px(tk.u(2.))
@@ -106,6 +110,10 @@ impl DownloadView {
                 stage.set_menu(Menu::Media, window, cx);
             }));
         pop(cx).rounded(tk.radius(Radius::Base)).w(px(84.)).h(px(BUTTON)).child(open)
+    }
+
+    fn percent(step: Progress, cx: &App) -> SharedString {
+        tf(cx, key::MAP_DOWNLOAD_PERCENT, &[("percent", Arg::Num(percent(step) as f64))])
     }
 
     fn parallel(&self, value: u8, cx: &App) -> Div {
@@ -202,7 +210,8 @@ impl DownloadView {
                 _ => {}
             });
         };
-        let menu = Dropdown::windowed_multi("download-regions", label, field, px(276.), on_event, cx)
+        let width = px(POPOVER) - tokens(cx).u(PADDING) * 2.;
+        let menu = Dropdown::windowed_multi("download-regions", label, field, width, on_event, cx)
             .open(self.regions_open)
             .when(self.regions_open, |menu| menu.key_context(KEY_CONTEXT))
             .w_full();
@@ -288,10 +297,9 @@ impl DownloadView {
                     key::MAP_DOWNLOAD_PROGRESS,
                     &[("done", Arg::Str(&file_count(step.done, cx))), ("total", Arg::Str(&file_count(step.total, cx)))],
                 );
-                let percent = tf(cx, key::MAP_DOWNLOAD_PERCENT, &[("percent", Arg::Num(percent(step) as f64))]);
                 let (_, role) = Self::status(step);
-                let bar = progress("pin-download-detail", stats.clone(), step.done as f32 / step.total as f32).role(role);
-                let row = h_flex().justify_between().child(text(Text::Body, stats, cx)).child(badge(percent, role));
+                let bar = progress("pin-download-detail", stats.clone(), fraction(step)).role(role);
+                let row = h_flex().justify_between().child(text(Text::Body, stats, cx)).child(badge(Self::percent(step, cx), role));
                 let label = if step.finished() { key::DONE } else { key::CANCEL };
                 let action = button("pin-download-stop", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(
                     window.listener_for(&self.stage, |stage, _, window, cx| {
@@ -309,7 +317,7 @@ impl DownloadView {
                     .child(action)
             }
         };
-        pop(cx).w(px(300.)).p(tk.u(3.)).child(content)
+        pop(cx).w(px(POPOVER)).p(tk.u(PADDING)).child(content)
     }
 }
 

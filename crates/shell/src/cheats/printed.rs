@@ -124,18 +124,14 @@ impl Printed {
             results: None,
             rows,
             // Actions sit on their value's body line, and what cannot be set has no control.
-            shapes: sheet
-                .cheats()
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| sheet.primary(i) && !sheet.unsupported(i))
-                .map(|(_, cheat)| (cheat.kind, cheat.args.button.is_some() || (cheat.kind == Kind::Number && cheat.args.once)))
-                .fold(Vec::new(), |mut shapes, shape| {
-                    if !shapes.contains(&shape) {
-                        shapes.push(shape);
-                    }
-                    shapes
-                }),
+            shapes: distinct(
+                sheet
+                    .cheats()
+                    .iter()
+                    .enumerate()
+                    .filter(|&(i, _)| sheet.primary(i) && !sheet.unsupported(i))
+                    .map(|(_, cheat)| (cheat.kind, cheat.args.button.is_some() || (cheat.kind == Kind::Number && cheat.args.once))),
+            ),
             fields: HashMap::new(),
             drafts: HashMap::new(),
             picks: HashMap::new(),
@@ -277,13 +273,18 @@ fn values(cheat: &Cheat, keys: &[ValueKey], cx: &App) -> Vec<(SharedString, Shar
 
 /// An unsupported line's kinds ("Lua, text"): each once, in the order its rows come.
 pub fn kinds_of<'a>(said: impl Iterator<Item = &'a str>) -> String {
-    let mut kinds: Vec<&str> = Vec::new();
-    for kind in said {
-        if !kinds.contains(&kind) {
-            kinds.push(kind);
+    distinct(said).join(", ")
+}
+
+/// Each of `items` once, in the order they first come: for the few kinds of a sheet.
+fn distinct<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
+    let mut kept = Vec::new();
+    for item in items {
+        if !kept.contains(&item) {
+            kept.push(item);
         }
     }
-    kinds.join(", ")
+    kept
 }
 
 /// A cheat's section as printed: its first group, else the source's worded category, else its id.

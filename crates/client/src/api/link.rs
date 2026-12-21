@@ -117,6 +117,23 @@ struct Slot {
     version: u64,
 }
 
+impl Slot {
+    /// Keeps `json` as the newest: every socket sends it again.
+    fn set(&mut self, json: Option<Arc<str>>) {
+        self.json = json;
+        self.version += 1;
+    }
+
+    /// The newest when `seen` is behind it, which then catches up.
+    fn unseen(&self, seen: &mut u64) -> Option<Arc<str>> {
+        if *seen == self.version {
+            return None;
+        }
+        *seen = self.version;
+        self.json.clone()
+    }
+}
+
 #[derive(Default)]
 struct Board {
     slots: [Slot; KINDS],
@@ -182,8 +199,7 @@ impl Views {
         if let View::Theme { vars, .. } = view {
             board.style = Some(style(vars).into());
         }
-        board.slots[kind].json = Some(json.into());
-        board.slots[kind].version += 1;
+        board.slots[kind].set(Some(json.into()));
         board.wake();
     }
 
@@ -242,29 +258,19 @@ impl Seen {
     /// Unsent views in order; `None` after revocation or shutdown.
     pub fn pending(&mut self) -> Option<Vec<Arc<str>>> {
         let board = lock(&self.board);
-        if board.closed.contains(&self.device) || board.changes.is_none() {
+        if board.ended(self.device) {
             return None;
         }
-        let mut out = Vec::new();
-        for (version, slot) in self.versions.iter_mut().zip(&board.slots) {
-            if *version != slot.version {
-                *version = slot.version;
-                out.extend(slot.json.clone());
-            }
-        }
+        let mut out: Vec<_> = self.versions.iter_mut().zip(&board.slots).filter_map(|(seen, slot)| slot.unseen(seen)).collect();
         if let Some(watcher) = board.maps.sockets.get(&self.socket) {
             // The state names the scene a list is of.
-            for (version, slot) in [
+            let slots = [
                 (&mut self.map_version, &board.maps.state),
                 (&mut self.list_version, &watcher.list),
                 (&mut self.player_version, &watcher.player),
                 (&mut self.result_version, &watcher.result),
-            ] {
-                if *version != slot.version {
-                    *version = slot.version;
-                    out.extend(slot.json.clone());
-                }
-            }
+            ];
+            out.extend(slots.into_iter().filter_map(|(seen, slot)| slot.unseen(seen)));
         }
         let notes = board.notes.iter().filter(|(number, to, _)| *number > self.note && *to == self.device);
         out.extend(notes.map(|(_, _, json)| json.clone()));
@@ -319,6 +325,11 @@ fn lock(board: &Mutex<Board>) -> MutexGuard<'_, Board> {
 }
 
 impl Board {
+    /// The device was revoked, or the server shut down: its sockets close.
+    fn ended(&self, device: u32) -> bool {
+        self.closed.contains(&device) || self.changes.is_none()
+    }
+
     fn wake(&mut self) {
         // A closed socket's receiver is gone: its sender goes too.
         self.wakes.retain_mut(|wake| !matches!(wake.try_send(()), Err(e) if e.is_disconnected()));

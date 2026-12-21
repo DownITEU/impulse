@@ -20,6 +20,9 @@ pub const CARD_BYTES: usize = 256 << 10;
 pub const TILE_BYTES: usize = 16 << 20;
 /// A list goes over the socket: well under its write buffer.
 pub const LIST_BYTES: usize = 256 << 10;
+/// The most reads in flight, and of them bulk ones: the server's grants and the app's cold reads alike.
+pub const READS: usize = 8;
+pub const BULK_READS: usize = 6;
 pub(super) const PER_DEVICE: usize = 4;
 pub(super) const BULK_PER_DEVICE: usize = 3;
 

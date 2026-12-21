@@ -7,7 +7,7 @@ use std::{
     env, fs, io, mem,
     path::{Path, PathBuf},
     sync::{
-        Mutex, MutexGuard, PoisonError,
+        Mutex, MutexGuard,
         atomic::{AtomicU64, Ordering},
     },
     time::UNIX_EPOCH,
@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     engine::EXE,
+    lock,
     texts::{FOLDER, FOLDER_EMPTY, FOLDER_HINT, FOLDER_OLD, FOLDER_OURS, PART_ABOUT, PART_SITE, text},
 };
 
@@ -64,7 +65,7 @@ struct Ending<'a>(&'a Mutex<Progress>);
 
 impl Drop for Ending<'_> {
     fn drop(&mut self) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Progress::default();
+        *lock(self.0) = Progress::default();
     }
 }
 
@@ -167,7 +168,7 @@ impl CheatEngine {
         let installer = get::Installer::download(&self.setup, progress)?;
         ensure!(installing(), "nobody is waiting for Cheat Engine");
         // Held until the new install is chosen: no copy reads an install being written, and one waiting reads the new.
-        let _copying = self.copying.lock().unwrap_or_else(PoisonError::into_inner);
+        let _copying = lock(&self.copying);
         installer.run()?;
         drop(installer);
         let found = installs().into_iter().next().filter(|install| install.version >= get::VERSION);
@@ -187,7 +188,7 @@ impl CheatEngine {
     /// comes when no copy follows.
     pub fn subscribe(&self) -> UnboundedReceiver<(u64, u64)> {
         let (tx, rx) = mpsc::unbounded();
-        let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut progress = lock(&self.progress);
         if let Some(last) = progress.last {
             let _ = tx.unbounded_send(last);
         }
@@ -196,7 +197,7 @@ impl CheatEngine {
     }
 
     fn report(&self, done: u64, total: u64) {
-        let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut progress = lock(&self.progress);
         progress.last = Some((done, total));
         progress.watchers.retain(|tx| tx.unbounded_send((done, total)).is_ok());
     }
@@ -205,7 +206,7 @@ impl CheatEngine {
     /// the other copies: no CE of this session ran from them, and one of another keeps its files open.
     pub fn copy(&self) -> Result<PathBuf> {
         // Taken first: the install is read and stamped after any installer that was running.
-        let mut swept = self.copying.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut swept = lock(&self.copying);
         let _ending = Ending(&self.progress);
         let install = self.install().ok_or_else(|| anyhow!("no Cheat Engine").context(missing()))?;
         install.usable().map_err(|old| {
@@ -251,7 +252,7 @@ impl CheatEngine {
     }
 
     fn chosen(&self) -> MutexGuard<'_, Stored<Saved>> {
-        self.chosen.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.chosen)
     }
 }
 

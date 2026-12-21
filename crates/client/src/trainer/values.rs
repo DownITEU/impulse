@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use model::{Cheat, Kind};
 
-use super::{Outline, Sheet, Step, Values, round_to, settle};
+use super::{Outline, Sheet, Step, Values, in_options, round_to, settle};
 
 /// Where the control starts. Not necessarily a value that may be written.
 pub fn initial(cheat: &Cheat) -> f64 {
@@ -123,20 +123,15 @@ impl Sheet {
         self.cheats.iter().enumerate().filter_map(|(i, cheat)| {
             self.defaults[i]?;
             let value = *values.get(&cheat.id)?;
-            if cheat.kind == Kind::Selection {
-                cheat.args.option_index(value)?;
+            if !in_options(cheat, value) {
+                return None;
             }
             Some((i, settle(cheat, value)?))
         })
     }
 
     fn reset_value(&self, index: usize) -> Option<f64> {
-        let value = self.defaults[index]?;
-        let cheat = &self.cheats[index];
-        if cheat.kind == Kind::Selection {
-            cheat.args.option_index(value)?;
-        }
-        Some(value)
+        self.defaults[index].filter(|&value| in_options(&self.cheats[index], value))
     }
 
     pub fn can_reset(&self) -> bool {

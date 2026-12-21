@@ -10,7 +10,7 @@ use client::{
     Load,
     api::{
         MapDemand, View,
-        map::{MapError, MapIndex, MapReply, MapResource, MapStatus, TILE_BYTES},
+        map::{BULK_READS, MapError, MapIndex, MapReply, MapResource, MapStatus, READS, TILE_BYTES},
     },
     map::Content,
     media::{self, Fetched},
@@ -68,7 +68,8 @@ pub(super) struct Sharing {
     notes: u32,
     pending_notes: Vec<Rc<str>>,
     files: u32,
-    dirty: bool,
+    /// A build is owed: none was made yet, or Found, a note or the content changed since the last one began.
+    stale: bool,
     pub screens: Screens,
 }
 
@@ -110,16 +111,16 @@ impl Remote {
             MapChange::Note(id) if on.map.current.is_some() => {
                 on.map.pending_notes.push(id);
                 // The worker holds the scene until it finishes. Count its replacement against the latest notes.
-                on.map.dirty |= self.map_work.building.is_some();
+                on.map.stale |= self.map_work.building.is_some();
             }
             MapChange::Progress if on.map.demand.is_none() => return,
-            MapChange::Progress => on.map.dirty = true,
+            MapChange::Progress => on.map.stale = true,
             MapChange::Content | MapChange::Note(_) => {
                 let Some(demand) = on.map.demand else { return };
                 self.map_work.cancel();
                 on.map.current = None;
                 on.map.pending_notes.clear();
-                on.map.dirty = true;
+                on.map.stale = true;
                 on.views.map_state(demand, MapStatus::Loading);
             }
         }
@@ -141,17 +142,17 @@ impl Remote {
         let demand = on.views.map_demand();
         if demand != on.map.demand {
             self.map_work.cancel();
-            on.map = Sharing { demand, dirty: demand.is_some(), ..Sharing::default() };
+            on.map = Sharing { demand, stale: demand.is_some(), ..Sharing::default() };
             self.maps.update(cx, |maps, cx| maps.set_watched(demand.is_some(), cx));
             if let Some(demand) = demand {
                 on.views.map_state(demand, MapStatus::Loading);
             }
         }
         let Some(demand) = demand else { return };
-        if self.map_work.building.is_some() || !on.map.dirty && on.map.pending_notes.is_empty() {
+        if self.map_work.building.is_some() || !on.map.stale && on.map.pending_notes.is_empty() {
             return;
         }
-        let recount = std::mem::take(&mut on.map.dirty);
+        let recount = std::mem::take(&mut on.map.stale);
         let (offer, content) = match self.maps.read(cx).snapshot(cx) {
             Load::Ready((offer, content)) => (offer.clone(), content),
             Load::Pending => return on.views.map_state(demand, MapStatus::Loading),
@@ -176,29 +177,30 @@ impl Remote {
                 cx.update(|cx| text(cx, label).to_string())
             })
             .await;
-            remote
-                .update(cx, |remote, cx| {
-                    remote.map_work.building = None;
-                    let State::On(on) = &mut remote.state else { return };
-                    let mut dirty = Dirty::default();
-                    if !cancel.is_aborted()
-                        && on.views.map_demand() == Some(demand)
-                        && on.map.demand == Some(demand)
-                        && let Some(status) = on.map.install(result, id, || unavailable(cx))
-                    {
-                        on.views.map_state(demand, status);
-                        dirty = Dirty::LISTS;
-                    }
-                    if on.map.dirty {
-                        dirty = dirty | Dirty::MAP;
-                    }
-                    if dirty != Dirty::default() {
-                        remote.touch(dirty, cx);
-                    }
-                })
-                .ok();
+            remote.update(cx, |remote, cx| remote.built(result, id, demand, &cancel, cx)).ok();
         })
         .detach();
+    }
+
+    /// Build `id` ended: installed while it is still the one asked for, then whatever changed meanwhile is published.
+    fn built(&mut self, result: Option<Published>, id: u32, demand: MapDemand, cancel: &AbortHandle, cx: &mut Context<Self>) {
+        self.map_work.building = None;
+        let State::On(on) = &mut self.state else { return };
+        let mut dirty = Dirty::default();
+        if !cancel.is_aborted()
+            && on.views.map_demand() == Some(demand)
+            && on.map.demand == Some(demand)
+            && let Some(status) = on.map.install(result, id, || unavailable(cx))
+        {
+            on.views.map_state(demand, status);
+            dirty = Dirty::LISTS;
+        }
+        if on.map.stale {
+            dirty = dirty | Dirty::MAP;
+        }
+        if dirty != Dirty::default() {
+            self.touch(dirty, cx);
+        }
     }
 
     pub(super) fn map_read(&mut self, device: u32, scene: u32, resource: MapResource, reply: Reply, cx: &mut Context<Self>) {
@@ -226,10 +228,10 @@ impl Remote {
             waiters.push((device, reply));
             return;
         }
-        if work.reads.len() >= 8 || resource.bulk() && work.reads.keys().filter(|(_, _, r)| r.bulk()).count() >= 6 {
+        if work.reads.len() >= READS || resource.bulk() && work.reads.keys().filter(|(_, _, r)| r.bulk()).count() >= BULK_READS {
             return drop(reply.send(Err(MapError::Busy)));
         }
-        let read = match map.read(self.maps.read(cx), resource, work, cx) {
+        let read = match map.read(self.maps.read(cx), resource, &work.paths, cx) {
             Ok(read) => read,
             Err(error) => return drop(reply.send(Err(error))),
         };
@@ -252,13 +254,22 @@ impl Remote {
     }
 }
 
+/// A fetch as a phone's read answers it: one to try again later is busy.
+fn served<T>(fetched: Fetched<T>) -> Result<T, MapError> {
+    match fetched {
+        Fetched::Ready(value) => Ok(value),
+        Fetched::Retry => Err(MapError::Busy),
+        Fetched::Absent => Err(MapError::Missing),
+    }
+}
+
 fn unavailable(cx: &App) -> MapStatus {
     MapStatus::Failed { why: t(cx, key::MAP_FAILED).to_string() }
 }
 
 impl Sharing {
     fn install(&mut self, result: Option<Published>, progress: u32, failed: impl FnOnce() -> MapStatus) -> Option<MapStatus> {
-        if self.dirty {
+        if self.stale {
             // Found changed mid-build. Reuse a first scene, but never replace bytes under an advertised progress id.
             if self.current.is_none() {
                 (self.current, self.progress) = (result, None);
@@ -330,7 +341,7 @@ impl Published {
         Some(Self { map_id: offer.id, content, scene, found })
     }
 
-    fn read(&self, maps: &Maps, resource: MapResource, work: &Work, cx: &App) -> Result<Read, MapError> {
+    fn read(&self, maps: &Maps, resource: MapResource, paths: &Paths, cx: &App) -> Result<Read, MapError> {
         let index = &self.scene.index;
         Ok(match resource {
             MapResource::Pin(pin) => {
@@ -339,29 +350,20 @@ impl Published {
             }
             MapResource::Tile { set, z, x, y } => {
                 let url = index.tile(set, z, x, y).ok_or(MapError::Missing)?;
-                let (dir, registry) = (work.paths.tiles(), Router::registry(cx));
-                Box::new(move || match media::panel_tile(&dir, &url, &registry, TILE_BYTES) {
-                    Fetched::Ready(bytes) if media::panel_raster(&bytes).is_some() => Ok(Arc::new(bytes)),
-                    Fetched::Retry => Err(MapError::Busy),
-                    _ => Err(MapError::Missing),
+                let (dir, registry) = (paths.tiles(), Router::registry(cx));
+                Box::new(move || {
+                    let bytes = served(media::panel_tile(&dir, &url, &registry, TILE_BYTES))?;
+                    media::panel_raster(&bytes).is_some().then(|| Arc::new(bytes)).ok_or(MapError::Missing)
                 })
             }
             MapResource::Picture { pin, item } => {
                 let read = index.picture(&self.content, pin, item).ok_or(MapError::Missing)?;
-                let (paths, registry) = (work.paths.clone(), Router::registry(cx));
-                Box::new(move || match read(&paths, &registry) {
-                    Fetched::Ready(bytes) => Ok(Arc::new(bytes)),
-                    Fetched::Retry => Err(MapError::Busy),
-                    Fetched::Absent => Err(MapError::Missing),
-                })
+                let (paths, registry) = (paths.clone(), Router::registry(cx));
+                Box::new(move || served(read(&paths, &registry)).map(Arc::new))
             }
             MapResource::Symbol(key) => {
                 let face = index.icon(key).ok_or(MapError::Missing)?;
-                let draw = match maps.symbol(self.content.map(), face, cx) {
-                    Fetched::Ready(draw) => draw,
-                    Fetched::Retry => return Err(MapError::Busy),
-                    Fetched::Absent => return Err(MapError::Missing),
-                };
+                let draw = served(maps.symbol(self.content.map(), face, cx))?;
                 Box::new(move || draw().map(Arc::new).ok_or(MapError::Missing))
             }
             MapResource::Scene(_) => return Err(MapError::Missing),

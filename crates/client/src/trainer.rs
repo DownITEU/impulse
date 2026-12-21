@@ -243,7 +243,7 @@ impl Sheet {
         if self.unsupported(index)
             || !value.is_finite()
             || matches!(cheat.kind, Kind::Button | Kind::Readout | Kind::Text)
-            || cheat.kind == Kind::Selection && cheat.args.option_index(value).is_none()
+            || !in_options(cheat, value)
             || self.defaults[index] != Some(value) && !self.ready(index)
         {
             return None;
@@ -341,6 +341,11 @@ impl Span {
 /// Whether a cheat of `kind` takes value keys: a toggle already flips, a button already applies.
 pub fn takes_value_keys(kind: Kind) -> bool {
     matches!(kind, Kind::Number | Kind::Slider | Kind::Selection)
+}
+
+/// A selection takes only its options' exact values; any other kind takes any value here.
+fn in_options(cheat: &Cheat, value: f64) -> bool {
+    cheat.kind != Kind::Selection || cheat.args.option_index(value).is_some()
 }
 
 /// A typed or a device's `value` for `cheat`, as its control could set it; `None` when it cannot be one.

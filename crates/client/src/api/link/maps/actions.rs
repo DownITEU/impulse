@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{Ask, Seen, View, Views, Watch, Watcher, lock};
+use super::{Ask, Seen, View, Views, Watch, Watcher, Watches, lock};
 use crate::api::map::{MapAction, MapPlayer};
 
 impl Watcher {
@@ -15,6 +15,16 @@ impl Watcher {
 
     fn waiting(&self, watch: Watch, request: u32) -> bool {
         self.watch == watch && self.active && self.pending && self.request == request
+    }
+}
+
+impl Watches {
+    /// The watcher still waiting on `request` of `watch` on `scene`: only it may complete the request.
+    fn requester(&mut self, watch: Watch, scene: u32, request: u32) -> Option<&mut Watcher> {
+        if self.ready != Some(scene) {
+            return None;
+        }
+        self.sockets.values_mut().find(|watcher| watcher.waiting(watch, request))
     }
 }
 
@@ -57,22 +67,14 @@ impl Views {
     }
 
     pub fn map_request(&self, watch: Watch, scene: u32, request: u32) -> Option<u32> {
-        let board = lock(&self.0);
-        if board.maps.ready? != scene {
-            return None;
-        }
-        Some(board.maps.sockets.values().find(|w| w.waiting(watch, request))?.device)
+        Some(lock(&self.0).maps.requester(watch, scene, request)?.device)
     }
 
     pub fn map_result(&self, watch: Watch, scene: u32, request: u32, ok: bool, progress: Option<u32>) {
         let mut board = lock(&self.0);
-        if board.maps.ready != Some(scene) {
-            return;
-        }
-        let Some(watcher) = board.maps.sockets.values_mut().find(|w| w.waiting(watch, request)) else { return };
+        let Some(watcher) = board.maps.requester(watch, scene, request) else { return };
         watcher.pending = false;
-        watcher.result.json = serde_json::to_string(&View::MapResult { scene, request, ok, progress }).ok().map(Into::into);
-        watcher.result.version += 1;
+        watcher.result.set(serde_json::to_string(&View::MapResult { scene, request, ok, progress }).ok().map(Into::into));
         board.wake();
     }
 
@@ -86,8 +88,7 @@ impl Views {
         }
         let mut changed = false;
         for watcher in board.maps.sockets.values_mut().filter(|w| w.active && w.player.json.as_ref() != Some(&json)) {
-            watcher.player.json = Some(json.clone());
-            watcher.player.version += 1;
+            watcher.player.set(Some(json.clone()));
             changed = true;
         }
         if changed {

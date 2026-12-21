@@ -11,8 +11,6 @@ use model::{Cheat, Kind};
 use super::{PINNED, Sheet};
 use tree::Tree;
 
-const BIG: usize = 50;
-
 pub(super) struct Outline {
     depth: Vec<usize>,
     root: Vec<usize>,
@@ -33,15 +31,16 @@ impl Outline {
         }
         let (mut depth, mut root, mut unsupported) =
             (vec![0; cheats.len()], (0..cheats.len()).collect::<Vec<_>>(), vec![false; cheats.len()]);
-        let mut nested = parents.to_vec();
+        let mut nested = Vec::with_capacity(cheats.len());
         for (index, cheat) in cheats.iter().enumerate() {
             let required = parents[index].filter(|&parent| parent < index);
             unsupported[index] = cheat.kind == Kind::Unknown || required.is_some_and(|parent| unsupported[parent]);
             let related = cheat.shown.related.as_deref().and_then(|id| at.get(id).copied());
-            nested[index] = required.or_else(|| related.filter(|&parent| parent < index && !unsupported[parent]));
-            if let Some(parent) = nested[index] {
+            let parent = required.or_else(|| related.filter(|&parent| parent < index && !unsupported[parent]));
+            if let Some(parent) = parent {
                 (depth[index], root[index]) = (depth[parent] + 1, root[parent]);
             }
+            nested.push(parent);
         }
         let tree = Tree::new(cheats, &nested, &host);
         Self { depth, root, host, actions, unsupported, tree }

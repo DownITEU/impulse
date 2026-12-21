@@ -7,6 +7,9 @@ use model::Cheat;
 use super::{Line, Listing, Sheet};
 use crate::profile::TrainerProfile;
 
+/// The most rows a trainer opens unfolded: a bigger one opens with Pinned and its first section only.
+const MOST_UNFOLDED: usize = 50;
+
 pub(super) struct Tree {
     nodes: Vec<Node>,
     order: Vec<usize>,
@@ -22,6 +25,13 @@ struct Node {
     group: Option<String>,
     number: usize,
     rows: usize,
+}
+
+impl Node {
+    /// A cheat's own row, not a group's heading.
+    fn is_row(&self) -> bool {
+        self.group.is_none()
+    }
 }
 
 impl Tree {
@@ -79,7 +89,7 @@ impl Tree {
         while let Some(at) = stack.pop() {
             order.push(at);
             stack.append(&mut children[at]);
-            if nodes[at].group.is_none() {
+            if nodes[at].is_row() {
                 total += 1;
                 nodes[at].number = total;
             }
@@ -88,7 +98,7 @@ impl Tree {
     }
 
     pub(super) fn rows(&self) -> impl Iterator<Item = usize> + '_ {
-        self.order.iter().map(|&at| &self.nodes[at]).filter(|n| n.group.is_none()).map(|n| n.first)
+        self.order.iter().map(|&at| &self.nodes[at]).filter(|n| n.is_row()).map(|n| n.first)
     }
 
     fn ancestors(&self, index: usize) -> impl Iterator<Item = &Node> {
@@ -101,7 +111,7 @@ impl Tree {
     }
 
     pub(super) fn defaults(&self) -> HashSet<String> {
-        if self.total <= super::BIG {
+        if self.total <= MOST_UNFOLDED {
             return HashSet::new();
         }
         self.folds().skip(1).map(str::to_owned).collect()
@@ -140,7 +150,7 @@ impl Sheet {
         for &at in &tree.order {
             let node = &tree.nodes[at];
             let label = node.fold.as_ref().map(|_| self.heading(node, &section).to_lowercase());
-            let row = node.group.is_none().then(|| text(node.first));
+            let row = node.is_row().then(|| text(node.first));
             let mut matched = true;
             for (word, level) in words.iter().zip(&mut levels) {
                 if *level >= node.level {
@@ -199,7 +209,7 @@ impl Sheet {
         if shows.is_none() {
             live.resize(nodes.len(), 0);
             for (at, node) in nodes.iter().enumerate().rev() {
-                if node.group.is_none() {
+                if node.is_row() {
                     live[at] += usize::from(self.lit(node.first));
                 }
                 if let Some(p) = node.parent {
@@ -217,7 +227,7 @@ impl Sheet {
                 listing.hidden += usize::from(skip);
             }
             if skip {
-                if !listing.hidden_match && node.group.is_none() {
+                if !listing.hidden_match && node.is_row() {
                     listing.hidden_match = shows.is_none_or(|show| show(index));
                 }
                 continue;
