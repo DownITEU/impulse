@@ -11,8 +11,18 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 - Game names keep their original capitalization unless your style calls for all caps. In Soft, the library and map sidebars use 13 px text for game and group names by default.
 - Trainer notes and the cloud sync setup now use the same card layout. You can still fold the notes and follow links in them.
 
+### Mods
+
+- The Pinned tab stays selected when you reopen the overlay, switch games or restart Impulse, separately for each trainer. Active stays until the game session ends. Clicking a mod's name no longer throws you out of the tab. (#104)
+
+### Settings
+
+- Settings reopens where you left it, on the same tab at the same scroll position.
+
 ### Maps
 
+- The switches under Show on map, such as Group close pins, now apply to every map instead of one at a time. A saved view that keeps its own layers still changes only its map.
+- A game with several maps opens on the one you picked last. The map's sidebar and the Nearest order survive a restart, and quitting with the map open keeps its position.
 - The GPU now positions ungrouped pins as you pan, zoom or rotate the desktop map or minimap. In a Direct3D 11 test in Parallels with 5,000 simulated pins, the median time to draw the pin layer fell from 0.672 ms per frame with batched sprites to 0.285 ms with the GPU buffer (58% less).
 
 ### Fixes
