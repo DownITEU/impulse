@@ -158,6 +158,9 @@ fn start(data_dir: PathBuf) -> Result<EventLoopProxy<Cmd>> {
             _ => drop(fs::remove_file(data_dir.join(CLEAR))),
         }
     }
+    if agent::wine() {
+        crate::browser::lend_ui_font();
+    }
     let (started, wait) = mpsc::sync_channel(0);
     thread::Builder::new()
         .name("impulse-transport".into())
@@ -181,7 +184,37 @@ fn offline(why: &str) -> anyhow::Error {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        time::Duration,
+    };
+
     use super::*;
+
+    /// Needs WebView2: installed, or a fixed runtime's folder in `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` (Wine too).
+    #[tokio::test]
+    #[ignore = "starts WebView2"]
+    async fn a_local_request_goes_through_the_bridge() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            // A connection opened ahead and left idle is skipped.
+            for mut stream in listener.incoming().flatten() {
+                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut head = [0; 4096];
+                if stream.read(&mut head).is_ok_and(|n| head[..n].starts_with(b"GET / ")) {
+                    let ok = "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                    return stream.write_all(ok.as_bytes()).unwrap();
+                }
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("impulse-bridge-local-{}", std::process::id()));
+        let request = Request { method: "GET".into(), url, headers: Vec::new(), body: None };
+        let response = Transport::spawn(dir).unwrap().fetch(request).await.unwrap();
+        server.join().unwrap();
+        assert_eq!((response.status, response.body.as_str()), (200, "ok"));
+    }
 
     #[tokio::test]
     #[ignore = "reaches api.wemod.com"]

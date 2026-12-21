@@ -27,12 +27,15 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, 
 - The proxy stand-in is never held locked: it moves itself aside and puts the launcher back once the game starts.
 - The Squirrel feed's list is asked with a new query each time: the CDN keeps a repeated one (bare or `?id=Wand`) for days, naming a package already removed.
 - The bridge (WebView2) starting with no runtime is `FailureKind::NoBrowser`; Turnstile answers go to `'*'`, since a `file://` origin is null.
+- Under Wine, WebView2 (159) never starts when DirectWrite lacks Tahoma, the UI font, which Valve's Wine drops from some prefixes: its browser thread's stack overflows. A stand-in under Wine's font Replacements fixes it: Wine uses one only where the family is missing.
+- Wine's DirectComposition is a stub, and WebView2 (159) drawing without the GPU may ask it for a device and crash its browser (Wine 11.23, not Valve's 11.0): the bridge turns `ForceSWDCompWhenDCompFallbackRequired` off under Wine.
 - `platforms.uwp.ignore` is not read: it filters Wand's own package scan.
 
 ## Decisions
 - Runs follow Wand's Tophat path (`activate.flags`), the classic loader's 4 and 8 excepted.
 - The game version sent is the install's build (0 when unknown), never the running exe's.
 - A real Wand install wins over our copy of the trainer files, which is never saved as a choice; only the newest copy is kept, renamed in place once every file is signed. WebView2's installer is kept under Wine only.
+- Under Wine WebView2 runs with `--no-sandbox`, because Wine enforces none of the sandbox's limits, and a broker started beside a game in a second Steam Linux Runtime container (its own user namespace) cannot set its sandboxed children up.
 - The session is client `infinity`'s, Wand's own: another client's token gets no trainers. `log_in` is Wand's own form (`app_password`, a Turnstile token); that session is ours, kept and refreshed.
 - Account maps' pictures and clips are not taken; the session's token is never kept.
 - A cheat's variable is Wand's: our write kept before it is sent, the trainer's reports over it in the stream's order; an activation answered `Changed` with a report of 0 before its verdict is refused (Wand's value error), because the trainer put it back.
