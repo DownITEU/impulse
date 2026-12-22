@@ -16,9 +16,8 @@ use tweak_ui::{
     widgets::{Dropdown, Edge, MenuEvent, Press, Size, Variant, WithTip, bar, icon, pressable, pressable_on_media, tabs, text, tip},
 };
 
-use super::list::toggle_hidden;
+use super::{list::toggle_hidden, owners::Owners};
 use crate::{
-    engines::Engines,
     hotkeys::Hotkeys,
     library::{GamePicker, Library, LibraryEvent, pick_source, source_options, version_rows},
     overlay::{InGame, Layer, overlay_hotkey},
@@ -27,7 +26,7 @@ use crate::{
     trainer::{Trainers, title},
     ui::{
         assets::Icon,
-        key,
+        key, redraw_on,
         text::{t, text as said, tf},
     },
 };
@@ -41,7 +40,6 @@ pub struct Hero {
     layer: Entity<Layer>,
     picker: Entity<GamePicker>,
     settings: Entity<Settings>,
-    engines: Entity<Engines>,
     hotkeys: Entity<Hotkeys>,
     /// The sources menu is open.
     menu: bool,
@@ -50,32 +48,17 @@ pub struct Hero {
 }
 
 impl Hero {
-    #[expect(clippy::too_many_arguments, reason = "the slices the hero draws")]
-    pub fn new(
-        library: Entity<Library>,
-        trainers: Entity<Trainers>,
-        runs: Entity<Runs>,
-        ask: Entity<Ask>,
-        layer: Entity<Layer>,
-        picker: Entity<GamePicker>,
-        settings: Entity<Settings>,
-        engines: Entity<Engines>,
-        hotkeys: Entity<Hotkeys>,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        cx.observe(&engines, |_, _, cx| cx.notify()).detach();
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
+    pub fn new(owners: &Owners, cx: &mut Context<Self>) -> Self {
+        let Owners { library, trainers, runs, ask, layer, picker, settings, hotkeys, .. } = owners;
+        redraw_on(&[library, trainers, runs, layer], cx);
         // A menu is the open game's: another game (the panel may open one) closes it.
-        cx.subscribe(&library, |hero, _, event: &LibraryEvent, cx| {
+        cx.subscribe(library, |hero, _, event: &LibraryEvent, cx| {
             if matches!(event, LibraryEvent::Opened) {
                 hero.close(cx);
             }
         })
         .detach();
-        cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
-        cx.observe(&runs, |_, _, cx| cx.notify()).detach();
-        cx.observe(&layer, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&runs, |hero, _, event: &RunEvent, cx| {
+        cx.subscribe(runs, |hero, _, event: &RunEvent, cx| {
             if !hero.menu || !matches!(event, RunEvent::Ended | RunEvent::Failed) {
                 return;
             }
@@ -87,7 +70,18 @@ impl Hero {
             }
         })
         .detach();
-        Self { library, trainers, runs, ask, layer, picker, settings, engines, hotkeys, menu: false, scroll: ScrollHandle::new() }
+        Self {
+            library: library.clone(),
+            trainers: trainers.clone(),
+            runs: runs.clone(),
+            ask: ask.clone(),
+            layer: layer.clone(),
+            picker: picker.clone(),
+            settings: settings.clone(),
+            hotkeys: hotkeys.clone(),
+            menu: false,
+            scroll: ScrollHandle::new(),
+        }
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
@@ -265,7 +259,9 @@ impl Hero {
             menu = menu.icon(at, icon);
         }
         menu = menu.group(0, t(cx, key::PAGE_MENU_GAME), None);
-        if !held && let Some((active, _)) = self.engines.read(cx).list().iter().find(|(on, _)| Some(&on.id) == game.engine.as_ref()) {
+        if !held
+            && let Some((active, _)) = self.library.read(cx).engines(cx).list().iter().find(|(on, _)| Some(&on.id) == game.engine.as_ref())
+        {
             menu = menu.group(engine, said(cx, &active.name), None);
         }
         if let Some(at) = version {
@@ -360,7 +356,7 @@ impl Hero {
     /// Each engine keeps its live dot when another tab is selected.
     fn tabs(&self, game: &Game, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let tk = tokens(cx);
-        let (on, current) = self.engines.read(cx).choices(game)?;
+        let (on, current) = self.library.read(cx).engines(cx).choices(game)?;
         let runs = self.runs.read(cx);
         let (library, id, ids) = (self.library.clone(), game.id.clone(), on.iter().map(|engine| engine.id.clone()).collect::<Vec<_>>());
         let pick = move |at: usize, _: &mut Window, cx: &mut App| {

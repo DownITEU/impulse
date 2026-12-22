@@ -1,11 +1,6 @@
 //! The control at the right of a cheat row, one per cheat kind, and the saved bar over the rows.
 
-use std::sync::Arc;
-
-use client::{
-    library::GameId,
-    trainer::{Sheet, Span, settle},
-};
+use client::trainer::{Span, settle};
 use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable, Hsla, IntoElement, SharedString, Stateful, TextAlign, Window,
     component::{
@@ -94,20 +89,15 @@ pub(super) fn column(printed: &Printed, tk: &Tokens, size: Size) -> f32 {
 
 impl CheatList {
     fn set_value(&mut self, index: usize, value: f64, cx: &mut Context<Self>) {
-        let Some(id) = self.attempt(cx) else { return };
-        self.runs.update(cx, |runs, cx| runs.set(id, index, value, cx));
+        self.to_run(cx, |runs, run, cx| runs.set(run, index, value, cx));
     }
 
-    /// The cheat and its value in the live sheet, for the game a handler was drawn for: a render may be behind the
-    /// pointer, so none once another game is open or its sheet has no such cheat.
-    pub(super) fn current<'a>(&self, game: &GameId, index: usize, cx: &'a App) -> Option<(&'a Cheat, f64)> {
-        if self.library.read(cx).open_id() != Some(game) {
-            return None;
-        }
-        let sheet = self.trainers.read(cx).sheet(game)?;
+    /// The cheat and its live value: the game's own report where its control shows that.
+    pub(super) fn current<'a>(&self, index: usize, cx: &'a App) -> Option<(&'a Cheat, f64)> {
+        let sheet = self.sheet(cx)?;
         let cheat = sheet.cheats().get(index)?;
         let value = if matches!(cheat.kind, Kind::Slider | Kind::Toggle | Kind::Selection) {
-            sheet.current(index, self.runs.read(cx).latest(game, index, cx))
+            sheet.current(index, self.runs.read(cx).latest(&self.printed.as_ref()?.game, index, cx))
         } else {
             sheet.values[index]
         };
@@ -116,22 +106,22 @@ impl CheatList {
 
     /// `set_value` to what `to` makes of the live value, but not for what the cheat already has: a drag inside one tick
     /// or a click at a limit sends nothing and makes no sound. A write (`Args::once`) is sent again.
-    fn change_value(&mut self, game: &GameId, index: usize, to: impl FnOnce(&Cheat, f64) -> f64, cx: &mut Context<Self>) {
-        let Some((cheat, now)) = self.current(game, index, cx) else { return };
-        let value = to(cheat, now);
+    fn change_value(&mut self, index: usize, to: impl FnOnce(f64) -> f64, cx: &mut Context<Self>) {
+        let Some((cheat, now)) = self.current(index, cx) else { return };
+        let value = to(now);
         if value != now || cheat.args.once {
             self.set_value(index, value, cx);
         }
     }
 
     /// Inverts a toggle's live value: two presses before a repaint must not send the same one twice.
-    pub(super) fn flip(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
-        self.change_value(game, index, |_, now| if now == 0. { 1. } else { 0. }, cx);
+    pub(super) fn flip(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.change_value(index, |now| if now == 0. { 1. } else { 0. }, cx);
     }
 
     pub(super) fn mount_field(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(sheet) = self.sheet(cx) else { return };
         let Some(printed) = &mut self.printed else { return };
-        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return };
         let cheat = &sheet.cheats()[index];
         if sheet.unsupported(index) || !matches!(cheat.kind, Kind::Number | Kind::Slider | Kind::Text) {
             return;
@@ -168,7 +158,6 @@ impl CheatList {
                 None => input,
             }
         });
-        let game = printed.game.clone();
         let typed = cx.subscribe_in(&input, window, move |list, input, event: &InputEvent, window, cx| {
             let Some(printed) = list.printed.as_mut() else { return };
             let Some(field) = printed.fields.get_mut(&index).filter(|field| field.input == *input) else { return };
@@ -183,53 +172,39 @@ impl CheatList {
                 && list.shown.as_ref().is_some_and(|shown| shown.contains(index))
             {
                 // Ctrl+F blurs after prepaint, when the previous focus may already be offscreen.
-                list.typed(&game, index, input, window, cx);
+                list.typed(index, input, window, cx);
             }
         });
         printed.fields.insert(index, Field { input, shown: value, once, mounted: true, staged, _typed: typed });
     }
 
-    fn draft(&self, game: &GameId, index: usize, cx: &App) -> Option<f64> {
-        let (cheat, _) = self.current(game, index, cx)?;
-        let printed = self.printed.as_ref().filter(|printed| printed.game == *game && cheat.args.once)?;
-        match printed.input(index) {
-            Some(input) => parsed(&input.read(cx).value(), cheat),
-            None => parsed(&printed.drafts.get(&index)?.text, cheat),
-        }
+    /// The number typed for a one-time write.
+    fn draft(&self, index: usize, cx: &App) -> Option<f64> {
+        let (cheat, _) = self.current(index, cx).filter(|(cheat, _)| cheat.args.once)?;
+        parsed(&self.printed.as_ref()?.text(index, cx)?, cheat)
     }
 
-    fn send(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
-        if self.current(game, index, cx).is_some_and(|(cheat, _)| cheat.kind == Kind::Text) {
-            if let Some(text) = self.typed_text(game, index, cx) {
-                let Some(id) = self.attempt(cx) else { return };
-                self.runs.update(cx, |runs, cx| runs.write_text(id, index, text, cx));
+    fn send(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.current(index, cx).is_some_and(|(cheat, _)| cheat.kind == Kind::Text) {
+            let text = self.printed.as_ref().and_then(|printed| printed.text(index, cx));
+            if let Some(text) = text.filter(|text| !text.is_empty()) {
+                self.to_run(cx, |runs, run, cx| runs.write_text(run, index, text.as_ref().into(), cx));
             }
-        } else if let Some(value) = self.draft(game, index, cx) {
+        } else if let Some(value) = self.draft(index, cx) {
             self.set_value(index, value, cx);
         }
     }
 
-    /// A text cheat's text as typed: its field's, or the draft kept while its row is away.
-    fn typed_text(&self, game: &GameId, index: usize, cx: &App) -> Option<Arc<str>> {
-        let printed = self.printed.as_ref().filter(|printed| printed.game == *game)?;
-        let text = match printed.input(index) {
-            Some(input) => input.read(cx).value(),
-            None => printed.drafts.get(&index)?.text.clone(),
-        };
-        (!text.is_empty()).then(|| text.as_ref().into())
-    }
-
     /// The live run took a text: its field empties, unless the user typed another since.
     pub(super) fn written(&mut self, index: usize, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(game) = self.runs.read(cx).live_game().cloned() else { return };
-        if self.typed_text(&game, index, cx).as_deref() == Some(text) {
+        if self.printed.as_ref().and_then(|printed| printed.text(index, cx)).as_deref() == Some(text) {
             self.clear_draft(index, window, cx);
         }
     }
 
     /// The acknowledgement may arrive offscreen or after the user typed another value.
-    pub(super) fn sent(&mut self, game: &GameId, index: usize, value: f64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.draft(game, index, cx) == Some(value) {
+    pub(super) fn sent(&mut self, index: usize, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.draft(index, cx) == Some(value) {
             self.clear_draft(index, window, cx);
         }
     }
@@ -246,9 +221,9 @@ impl CheatList {
     }
 
     /// The typed value as the control sets it; `Set` then shows it, else the field shows the value again.
-    fn typed(&mut self, game: &GameId, index: usize, input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
+    fn typed(&mut self, index: usize, input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
         let running = self.is_running(cx);
-        let Some((cheat, now)) = self.current(game, index, cx) else { return };
+        let Some((cheat, now)) = self.current(index, cx) else { return };
         if cheat.args.button.is_some() {
             return;
         }
@@ -282,18 +257,11 @@ impl CheatList {
             }
             .size(size)
             .disabled(!running)
-            .on_press({
-                let game = printed.game.clone();
-                self.action(cx, move |list, _, _, cx| {
-                    if running {
-                        list.flip(&game, index, cx);
-                    }
-                })
-            })
+            .on_press(self.action(cx, move |list, _, _, cx| list.flip(index, cx)))
             .into_any_element(),
             Kind::Slider => h_flex()
                 .gap(tk.u(1.25))
-                .child(div().w(px(TICKS)).flex().justify_end().child(self.ticks(&printed.game, sheet, index, running, live, cx)))
+                .child(div().w(px(TICKS)).flex().justify_end().child(self.ticks(draw, index, running, live, cx)))
                 .when_some(printed.input(index), |control, input| {
                     control.child(sized_field(input, name, widths.value, size, running, Some(value_color), cx))
                 })
@@ -367,7 +335,6 @@ impl CheatList {
         let width = if draw.sheet.cheats()[index].kind == Kind::Text { widths.select } else { widths.field };
         let staged = running && printed.fields.get(&index).is_some_and(|field| field.staged);
         let (variant, role) = if staged { (Variant::Solid, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
-        let game = printed.game.clone();
         h_flex()
             .gap(gap(tk, size))
             .when_some(printed.input(index), |control, input| {
@@ -377,7 +344,7 @@ impl CheatList {
             .child(
                 button(("send", index), t(cx, key::CHEATS_SEND), variant, role, size, cx)
                     .map(|face| sized_button(face, size, tk))
-                    .on_press_unless(!staged, self.action(cx, move |list, _, _, cx| list.send(&game, index, cx))),
+                    .on_press_unless(!staged, self.action(cx, move |list, _, _, cx| list.send(index, cx))),
             )
             .into_any_element()
     }
@@ -400,52 +367,42 @@ impl CheatList {
             .child(icon(glyph.path(), 12., tk.color.text_2))
             .on_press_unless(
                 !running,
-                self.action(cx, move |list, _, _, cx| {
-                    if let Some(id) = list.attempt(cx) {
-                        list.runs.update(cx, |runs, cx| runs.step(id, index, slot, cx));
-                    }
-                }),
+                self.action(cx, move |list, _, _, cx| list.to_run(cx, |runs, run, cx| runs.step(run, index, slot, cx))),
             )
     }
 
     /// A button with no state of its own: it confirms the press for a moment.
     fn press(&self, draw: &Draw, index: usize, label: Key, done: Key, running: bool, cx: &Context<Self>) -> Stateful<gpui_kit::Div> {
-        let (game, size) = (draw.printed.game.clone(), draw.size());
+        let size = draw.size();
         let (caption, role) = if self.is_flashed(index) { (t(cx, done), Role::Accent) } else { (t(cx, label), Role::Neutral) };
         let tk = tokens(cx);
-        button(("press", index), caption, Variant::Outline, role, size, cx).map(|face| sized_button(face, size, tk)).on_press_unless(
-            !running,
-            self.action(cx, move |list, _, _, cx| {
-                // A cheat with a text field takes its value from it; a button cheat sends its own and
-                // keeps no state. A control drawn for another game does nothing.
-                let Some((cheat, now)) = list.current(&game, index, cx) else { return };
-                let input = list.printed.as_ref().filter(|printed| printed.game == game).and_then(|printed| printed.input(index));
-                let typed = input.and_then(|input| field_value(input, cheat, now, cx));
-                let button = cheat.kind == Kind::Button;
-                if let Some(value) = typed {
-                    list.set_value(index, value, cx);
-                }
-                // A press flashes on `RunEvent::Pressed`, as a hotkey's does.
-                if button {
-                    let Some(id) = list.attempt(cx) else { return };
-                    list.runs.update(cx, |runs, cx| runs.press(id, index, cx));
-                } else {
-                    list.flash(index, cx);
-                }
-            }),
-        )
+        button(("press", index), caption, Variant::Outline, role, size, cx)
+            .map(|face| sized_button(face, size, tk))
+            .on_press_unless(!running, self.action(cx, move |list, _, _, cx| list.press_button(index, cx)))
     }
 
-    fn ticks(&self, game: &GameId, sheet: &Sheet, index: usize, running: bool, live: bool, cx: &Context<Self>) -> impl IntoElement {
-        let report = self.runs.read(cx).readout(game, cx).and_then(|r| r.read(cx).value(index));
-        let (cheat, value) = (&sheet.cheats()[index], sheet.current(index, report));
+    fn press_button(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some((cheat, now)) = self.current(index, cx) else { return };
+        // It flashes on `RunEvent::Pressed`, as a hotkey's press does.
+        if cheat.kind == Kind::Button {
+            return self.to_run(cx, |runs, run, cx| runs.press(run, index, cx));
+        }
+        let input = self.printed.as_ref().and_then(|printed| printed.input(index));
+        if let Some(value) = input.and_then(|input| field_value(input, cheat, now, cx)) {
+            self.set_value(index, value, cx);
+        }
+        self.flash(index, cx);
+    }
+
+    fn ticks(&self, draw: &Draw, index: usize, running: bool, live: bool, cx: &Context<Self>) -> impl IntoElement {
+        let cheat = &draw.sheet.cheats()[index];
         let span = Span::of(&cheat.args);
-        let (owner, game) = (self.owner(cx), game.clone());
+        let owner = self.owner(cx);
         let set = move |at: f32, _: &mut Window, cx: &mut App| {
-            owner.update(cx, |list, cx| list.change_value(&game, index, |_, _| span.value(at), cx));
+            owner.update(cx, |list, cx| list.change_value(index, |_| span.value(at), cx));
         };
         let last = f32::from(span.stops() - 1);
-        Slider::new(("cheat-slider", index), cheat.name.clone(), span.position(value), (0., last), set)
+        Slider::new(("cheat-slider", index), cheat.name.clone(), span.position(draw.value(index)), (0., last), set)
             .steps(span.stops())
             .look(SliderLook::Ticks)
             .muted(!live)

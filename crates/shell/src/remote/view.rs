@@ -32,7 +32,7 @@ use crate::{
         assets::Icon,
         dialog::{Kept, listed, show},
         flash::flash,
-        key,
+        key, redraw_on,
         select::select_face,
         text::{t, tf},
     },
@@ -57,8 +57,7 @@ pub struct RemoteView {
 
 impl RemoteView {
     pub fn new(remote: Entity<Remote>, settings: Entity<Settings>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&remote, |_, _, cx| cx.notify()).detach();
-        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&remote, &settings], cx);
         // Back from Windows' settings, the network may be Private now, or another one.
         cx.observe_window_activation(window, |view, window, cx| {
             if window.is_window_active() && view.dialog.is_open(cx) {

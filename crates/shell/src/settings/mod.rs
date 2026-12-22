@@ -16,6 +16,7 @@ mod mods;
 mod proxy;
 mod search;
 mod seasons;
+mod sync;
 mod toasts;
 mod view;
 
@@ -57,6 +58,7 @@ pub use agreed::Owed;
 pub use layout::{Badges, Lead, Panels, Sort};
 use look::Look;
 pub use mods::ModsChoices;
+pub use sync::SyncChoices;
 pub use toasts::{SHOW_FOR, ToastChoices};
 
 #[derive(Serialize, Deserialize)]
@@ -165,7 +167,7 @@ pub struct Prefs {
     /// Which notes the overlay shows over the game, and how long.
     pub toasts: ToastChoices,
     /// Keeping the maps the same on the user's PCs.
-    pub sync: crate::sync::Choices,
+    pub sync: SyncChoices,
     pub mods: ModsChoices,
     /// On, Impulse does not look for a new version by itself; CHECK NOW still does.
     pub no_update_check: bool,

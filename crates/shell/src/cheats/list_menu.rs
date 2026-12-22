@@ -87,7 +87,7 @@ impl CheatList {
         }
         let resets = rows.len();
         if open && hotkeys.chose(game, cx) {
-            rows.push((Pick::ResetHotkeys, (key::CHEATS_MENU_RESET_HOTKEYS, "icons/undo-2.svg")));
+            rows.push((Pick::ResetHotkeys, (key::CHEATS_MENU_RESET_HOTKEYS, Icon::Undo.path())));
         }
         if open && sheet.hotkeys.iter().flatten().any(Option::is_some) {
             rows.push((Pick::UnsetHotkeys, (key::CHEATS_MENU_UNSET_HOTKEYS, Icon::Close.path())));
@@ -162,11 +162,11 @@ fn on_pick(game: &GameId, owner: super::owner::Owner, picks: Vec<Pick>) -> impl 
                 MenuEvent::Pick(at) => {
                     list.menu = None;
                     match picks.get(at) {
-                        Some(Pick::Layout(layout)) => list.trainers.update(cx, |trainers, cx| trainers.set_layout(&game, *layout, cx)),
+                        Some(Pick::Layout(layout)) => list.to_trainer(cx, |trainers, game, cx| trainers.set_layout(game, *layout, cx)),
                         Some(Pick::Numpad) => list.hotkeys.update(cx, |hotkeys, cx| hotkeys.adapt_numpad(&game, window, cx)),
                         Some(Pick::ResetHotkeys) => list.ask_hotkeys(false, window, cx),
                         Some(Pick::UnsetHotkeys) => list.ask_hotkeys(true, window, cx),
-                        Some(Pick::ResetFilters) => list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&game, None, cx)),
+                        Some(Pick::ResetFilters) => list.to_trainer(cx, |trainers, game, cx| trainers.toggle_hidden(game, None, cx)),
                         Some(Pick::Categories(_)) | None => {}
                     }
                 }
@@ -175,7 +175,7 @@ fn on_pick(game: &GameId, owner: super::owner::Owner, picks: Vec<Pick>) -> impl 
                     if let Some(Pick::Categories(ids)) = picks.get(row)
                         && let Some(section) = ids.get(item)
                     {
-                        list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&game, Some(section), cx));
+                        list.to_trainer(cx, |trainers, game, cx| trainers.toggle_hidden(game, Some(section), cx));
                     }
                 }
             }

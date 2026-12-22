@@ -183,6 +183,14 @@ impl Printed {
         self.fields.get(&index).map(|field| &field.input)
     }
 
+    /// The field's text, or the draft kept while its row is away.
+    pub fn text(&self, index: usize, cx: &App) -> Option<SharedString> {
+        match self.input(index) {
+            Some(input) => Some(input.read(cx).value()),
+            None => self.drafts.get(&index).map(|draft| draft.text.clone()),
+        }
+    }
+
     /// Keep a field through the next prepaint for blur. Without a host only drafts survive.
     pub fn recycle(&mut self, host: Option<&Window>, cx: &App) {
         self.fields.retain(|&index, field| {

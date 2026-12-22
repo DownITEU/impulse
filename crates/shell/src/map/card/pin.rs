@@ -28,7 +28,7 @@ use crate::{
     ui::{
         assets::Icon,
         flash::flash,
-        key,
+        key, open_web,
         text::{t, tf},
     },
 };
@@ -115,9 +115,7 @@ impl Card {
                         let id = id.to_owned();
                         board.update(cx, |board, cx| board.select_id(&id, cx)).ok();
                     }
-                    // Links into other apps are not followed from here.
-                    None if url.starts_with("https://") || url.starts_with("http://") => cx.open_url(url),
-                    None => {}
+                    None => open_web(url, cx),
                 }
             });
             div().px(tk.u(3.5)).child(body).into_any_element()

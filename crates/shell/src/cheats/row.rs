@@ -5,7 +5,7 @@ use client::{
     trainer::Sheet,
 };
 use gpui_kit::{
-    Context, Div, Hsla, IntoElement, SharedString, Stateful, Toggled,
+    Context, Div, Hsla, IntoElement, SharedString, Stateful,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -48,9 +48,14 @@ impl Draw<'_> {
         self.view.size()
     }
 
+    /// The game's own report, else the sheet's value.
+    pub fn value(&self, index: usize) -> f64 {
+        self.sheet.current(index, self.game.and_then(|game| game.value(index)))
+    }
+
     pub fn on(&self, index: usize) -> bool {
         if self.live {
-            return self.sheet.current(index, self.game.and_then(|game| game.value(index))) != 0.;
+            return self.value(index) != 0.;
         }
         let kept = self.kept.and_then(|kept| kept.get(&self.sheet.cheats()[index].id));
         self.sheet.restores(index) && kept.is_some_and(|&value| value != 0.)
@@ -147,11 +152,6 @@ impl CheatList {
         }))
     }
 
-    fn toggle_pin(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(game) = self.selected(cx) else { return };
-        self.trainers.update(cx, |trainers, cx| trainers.toggle_pin(&game, index, cx));
-    }
-
     /// `refused`: why its last write was not applied, said in its badge's tip.
     fn name_line(&self, draw: &Draw, index: usize, color: Hsla, refused: Option<SharedString>, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
@@ -236,7 +236,9 @@ impl CheatList {
             .when(!pinned, |pin| {
                 pin.absolute().right_0().opacity(0.).group_hover(GROUP, |s| s.relative().opacity(1.)).focus(|s| s.relative().opacity(1.))
             })
-            .on_press(self.action(cx, move |list, _, _, cx| list.toggle_pin(index, cx)))
+            .on_press(self.action(cx, move |list, _, _, cx| {
+                list.to_trainer(cx, |trainers, game, cx| trainers.toggle_pin(game, index, cx));
+            }))
             .tip(tip(label))
     }
 
@@ -245,14 +247,13 @@ impl CheatList {
         let tk = tokens(cx);
         let active = draw.on(at);
         let label = draw.printed.rows[at].action_label();
-        let game = draw.printed.game.clone();
         let (variant, ink) = if active { (Variant::Soft, tk.color.info.ink) } else { (Variant::Ghost, tk.color.text_2) };
         pressable(("freeze", at), label.clone(), variant, Role::Info, Size::Sm, cx)
             .px_0()
             .w(px(tk.character.controls[Size::Sm as usize].height))
-            .aria_toggled(if active { Toggled::True } else { Toggled::False })
+            .aria_toggled(active.into())
             .child(icon(Icon::Snowflake.path(), 15., ink))
-            .on_press_unless(!draw.live || draw.sheet.waits(at), self.action(cx, move |list, _, _, cx| list.flip(&game, at, cx)))
+            .on_press_unless(!draw.live || draw.sheet.waits(at), self.action(cx, move |list, _, _, cx| list.flip(at, cx)))
             .tip(tip(label))
     }
 }

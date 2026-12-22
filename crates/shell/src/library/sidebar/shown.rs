@@ -114,7 +114,7 @@ impl Sidebar {
     }
 
     /// A resize, tour or change of lead can switch to the rail, which ignores the query.
-    pub fn reshape(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn reshape(&mut self, cx: &mut Context<Self>) {
         if self.shown.layout.rail != (self.shape(cx) == Shape::Rail) {
             self.refilter(cx);
         }

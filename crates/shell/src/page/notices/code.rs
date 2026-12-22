@@ -14,7 +14,7 @@ use crate::{
 /// What a question asks about: the game, its import and that import's revision.
 type Subject = (GameId, Ref, Option<String>);
 
-pub(super) struct CodeNotice {
+pub struct CodeNotice {
     library: Entity<Library>,
     settled: bool,
     asking: Option<(DialogHandle, Subject)>,

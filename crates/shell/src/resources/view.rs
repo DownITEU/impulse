@@ -26,7 +26,7 @@ use crate::{
     ui::{
         assets::Icon,
         dialog::ask,
-        key,
+        key, redraw_on,
         text::{sized, t, text},
     },
 };
@@ -74,9 +74,7 @@ impl ResourcesView {
         scroll: gpui_kit::ScrollHandle,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&resources, |_, _, cx| cx.notify()).detach();
-        cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
-        cx.observe(&sync, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&resources, &hotkeys, &sync], cx);
         Self { resources, hotkeys, sync, scroll, maps_open: false }
     }
 }

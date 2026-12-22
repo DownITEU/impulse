@@ -21,7 +21,7 @@ mod spot;
 mod tiles;
 
 use crate::ui::{
-    key,
+    key, notice_card, redraw_on,
     text::{failed, t},
 };
 use std::{ops::RangeInclusive, path::PathBuf, rc::Rc, sync::Arc, time::Instant};
@@ -29,14 +29,11 @@ use std::{ops::RangeInclusive, path::PathBuf, rc::Rc, sync::Arc, time::Instant};
 use client::map::{geometry::extent, player::Marker as PlayerLook};
 use gpui_kit::{
     AnyElement, AnyView, App, Bounds, Context, Entity, FocusHandle, Font, FontWeight, HitboxBehavior, Hsla, IntoElement, Pixels, Render,
-    RenderImage, SharedString, Task, Window, canvas, div, prelude::*, px, rgb,
+    RenderImage, SharedString, Task, Window, canvas, div, prelude::*, rgb,
 };
 use model::{Map, Point};
 use rustc_hash::FxHashMap as HashMap;
-use tweak_ui::{
-    Text, tokens,
-    widgets::{panel, text as styled_text},
-};
+use tweak_ui::{Text, tokens};
 
 use super::{
     board::{Board, BoardEvent, KeptCamera, plane},
@@ -156,9 +153,8 @@ impl Stage {
     }
 
     pub fn mini(live: Entity<LiveMap>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&live, |_, _, cx| cx.notify()).detach();
         let nearby = live.read(cx).nearby().clone();
-        cx.observe(&nearby, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&live, &nearby], cx);
         let (board, tile_dir) = (live.read(cx).board.clone(), live.read(cx).tile_dir.clone());
         Self { tiles: Tiles::small(), follow: true, ..Self::with(board, tile_dir, Some(live), cx) }
     }
@@ -387,18 +383,7 @@ impl Render for Stage {
                 .size_full()
                 .p(tk.u(6.))
                 .track_focus(&self.focus)
-                .child(
-                    panel(cx)
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(tk.u(3.5))
-                        .px(tk.u(6.))
-                        .py(tk.u(14.))
-                        .child(styled_text(Text::Eyebrow, tag, cx).text_color(tk.color.text_3))
-                        .child(styled_text(Text::Title, heading, cx).text_center().text_color(tk.color.text_1))
-                        .child(styled_text(Text::Body, body, cx).max_w(px(420.)).text_center().text_color(tk.color.text_2)),
-                )
+                .child(notice_card(tag, heading, body, cx))
                 .children(corner(self, None))
                 .into_any_element()
         };

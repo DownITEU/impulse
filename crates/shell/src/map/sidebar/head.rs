@@ -2,7 +2,7 @@
 
 use client::map::state::{CurrentView, GroupDiff, Tally};
 use gpui_kit::{
-    AnyElement, App, Context, Div, IntoElement, Role as Aria, Toggled, Window,
+    AnyElement, App, Context, Div, IntoElement, Role as Aria, Window,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -204,9 +204,9 @@ impl Sidebar {
             .gap(tk.u(2.5))
             .child(checkbox("map-teleportable-box", name.clone(), on, cx))
             .child(clipped("map-teleportable-name", Text::Label, name.clone()).min_w_0().text_color(tk.color.text_2));
-        control(row, Aria::CheckBox, name, cx).aria_toggled(if on { Toggled::True } else { Toggled::False }).on_press(cx.listener(
-            |sidebar, _, _, cx| sidebar.board.update(cx, |board, cx| board.filter(|view| view.filters.teleport_only ^= true, cx)),
-        ))
+        control(row, Aria::CheckBox, name, cx).aria_toggled(on.into()).on_press(cx.listener(|sidebar, _, _, cx| {
+            sidebar.board.update(cx, |board, cx| board.filter(|view| view.filters.teleport_only ^= true, cx))
+        }))
     }
 }
 

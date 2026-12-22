@@ -15,12 +15,12 @@ use i18n::{Arg, Key};
 use model::{Draft, EngineId, Failure, FailureKind, Imported, Ref};
 use tweak_ui::{
     Role,
-    widgets::{Toasts, note, toast},
+    widgets::{note, toast},
 };
 
 use super::{Library, LibraryEvent, importing::pick_file};
 use crate::ui::{
-    key,
+    key, say,
     text::{app_text, failed, t, tf},
 };
 
@@ -30,9 +30,7 @@ pub(super) fn toast_failure(done: impl Future<Output = Result<(), Failure>> + 's
         .spawn(cx, async move |cx| {
             let Err(failure) = done.await else { return };
             cx.update(|window, cx| {
-                if let Some(toasts) = Toasts::of(window, cx) {
-                    toasts.push(note(failed(cx, key, &failure)).role(Role::Danger), cx);
-                }
+                say(note(failed(cx, key, &failure)).role(Role::Danger), window, cx);
             })
             .ok();
         })
@@ -51,14 +49,14 @@ pub fn remove_from_game(library: &Entity<Library>, game: &GameId, trainer: &Ref,
     let tab = opened.tabs.iter().find(|tab| tab.engine == engine);
     let name = tab.and_then(|tab| tab.choices().find(|choice| choice.offer.id == *trainer)).map(|choice| choice.name.clone());
     let Some(removed) = library.update(cx, |library, cx| library.remove(game, &engine, trainer, cx)) else { return };
-    let (Some(name), Some(toasts)) = (name, Toasts::of(window, cx)) else { return };
+    let Some(name) = name else { return };
     let (library, removed, trainer) = (library.clone(), Cell::new(Some(removed)), trainer.clone());
     let note = toast(tf(cx, key::PAGE_TABLE_REMOVED, &[("name", Arg::Str(&name))])).action(t(cx, key::PAGE_UNDO), move |_, cx| {
         // One deleted meanwhile stays gone.
         let Some(removed) = removed.take().filter(|_| library.read(cx).imported(&trainer).is_some()) else { return };
         library.update(cx, |library, cx| library.restore(removed, cx));
     });
-    toasts.push(note, cx);
+    say(note, window, cx);
 }
 
 impl Library {

@@ -2,7 +2,7 @@
 
 use client::map::state::Look;
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, Render, Role as Aria, SharedString, Subscription, Toggled, Window,
+    App, Context, Div, Entity, IntoElement, Render, Role as Aria, SharedString, Subscription, Window,
     component::{
         h_flex,
         input::{InputEvent, InputState},
@@ -112,12 +112,10 @@ impl ViewEditor {
             .gap(tk.u(2.))
             .child(checkbox("map-view-look-box", name.clone(), self.look, cx))
             .child(text(Text::Meta, name.clone(), cx).text_color(tk.color.text_3));
-        let ticked = control(ticked, Aria::CheckBox, name, cx)
-            .aria_toggled(if self.look { Toggled::True } else { Toggled::False })
-            .on_press(cx.listener(|editor, _, _, cx| {
-                editor.look ^= true;
-                cx.notify();
-            }));
+        let ticked = control(ticked, Aria::CheckBox, name, cx).aria_toggled(self.look.into()).on_press(cx.listener(|editor, _, _, cx| {
+            editor.look ^= true;
+            cx.notify();
+        }));
         let layers =
             h_flex().gap(tk.u(2.)).child(ticked).child(clipped("map-view-look", Text::Name, layers(view.look, cx)).flex_1().min_w_0());
         Some(

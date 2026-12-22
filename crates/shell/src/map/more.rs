@@ -30,6 +30,7 @@ use crate::{
         assets::Icon,
         key,
         menu::menu_title,
+        redraw_on,
         text::{t, text as said, tf},
     },
 };
@@ -83,7 +84,7 @@ impl More {
         })
         .detach();
         // IMPORT FROM waits while an import is on its way.
-        cx.observe(&maps, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&maps], cx);
         Self { maps, board, lift, caps, pins_focus: cx.focus_handle(), fallback, pins: false, docked: false }
     }
 

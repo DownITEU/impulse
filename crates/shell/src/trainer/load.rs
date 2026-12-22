@@ -2,13 +2,21 @@
 
 use client::{
     library::{Game, GameId, Stamp},
-    trainer::Sheet,
+    trainer::{Sheet, Slot},
 };
 use futures::StreamExt;
 use gpui_kit::{App, Context};
-use model::{EngineId, Snapshot};
+use model::{EngineId, Locale, Offer, Ref, Snapshot, Trainer};
 
-use super::{ReleaseReset, TrainerEvent, Trainers, content_locale};
+use super::{ReleaseReset, Trainers, content_locale};
+
+/// What a load was asked for.
+struct Ask {
+    slot: Slot,
+    trainer: Ref,
+    stamp: Stamp,
+    locale: Locale,
+}
 
 fn engine_of(game: &Game) -> Option<EngineId> {
     game.engine.clone().or_else(|| Some(game.offer()?.engine.clone()))
@@ -32,8 +40,8 @@ impl Trainers {
         self.loading.clear();
         self.shelf.outdate(None);
         for (id, engine) in self.shelf.drop_unheld() {
-            if self.shelf.selected(&id) == Some(&engine) {
-                cx.emit(TrainerEvent::Changed(id));
+            if self.shelf.shows(&id, &engine) {
+                self.changed(&id, cx);
             }
         }
     }
@@ -45,95 +53,91 @@ impl Trainers {
             let offer = game.offer_for(&engine);
             if self.shelf.trainer(id, &engine).is_some_and(|old| Some(old) != offer.map(|offer| &offer.id))
                 && self.shelf.forget(id, &engine)
-                && self.shelf.selected(id) == Some(&engine)
+                && self.shelf.shows(id, &engine)
             {
                 changed = true;
             }
         }
         if changed {
-            cx.emit(TrainerEvent::Changed(id.clone()));
+            self.changed(id, cx);
         }
-    }
-
-    pub(super) fn installed(&self, game: GameId, cx: &mut Context<Self>) {
-        cx.emit(TrainerEvent::Installed(game));
-        cx.notify();
     }
 
     pub(super) fn open(&mut self, cx: &mut Context<Self>) {
         let Some(game) = self.library.read(cx).opened().cloned() else { return };
-        let (id, engine) = (game.id.clone(), engine_of(&game));
-        self.reconcile(&id, cx);
-        if self.shelf.select(&id, engine.clone()) {
-            if self.shelf.sheet(&id).is_some() {
-                self.installed(id.clone(), cx);
-            } else {
-                cx.emit(TrainerEvent::Changed(id.clone()));
-                cx.notify();
+        let engine = engine_of(&game);
+        self.reconcile(&game.id, cx);
+        if self.shelf.select(&game.id, engine.clone()) {
+            match self.shelf.sheet(&game.id) {
+                Some(_) => self.installed(&game.id, cx),
+                None => self.changed(&game.id, cx),
             }
         }
         let (Some(engine), Some(offer)) = (engine, game.offer()) else { return };
-        if self.profiles.game(&id).releases.get(&offer.id).is_some_and(|pick| pick.outdated(offer.revision.as_deref())) {
-            self.profiles.edit_game(&id, |profile| profile.releases.remove(&offer.id));
-            // The menu's list is as old; the menu may be open.
-            if self.releases.remove(&offer.id).is_some() {
-                self.load_releases(cx);
-            }
-            cx.emit(ReleaseReset);
-        }
+        self.end_old_pick(&game.id, offer, cx);
         let stamp = self.asked(&game, &engine);
-        let key = (id.clone(), engine.clone());
-        if self.shelf.is_current(&id, &engine, &stamp) || self.loading.get(&key).is_some_and(|(asked, _)| asked == &stamp) {
+        let slot = (game.id.clone(), engine);
+        if self.shelf.is_current(&slot.0, &slot.1, &stamp) || self.loading.get(&slot).is_some_and(|(asked, _)| *asked == stamp) {
             return;
         }
-        let (trainer_id, locale) = (offer.id.clone(), content_locale(cx));
-        let mut snapshots = self.registry.trainer(offer, stamp.build, &locale, stamp.version.as_deref());
-        let requested = stamp.clone();
+        let ask = Ask { slot: slot.clone(), trainer: offer.id.clone(), stamp: stamp.clone(), locale: content_locale(cx) };
+        let mut snapshots = self.registry.trainer(offer, stamp.build, &ask.locale, stamp.version.as_deref());
         let task = cx.spawn(async move |trainers, cx| {
             while let Some(snapshot) = snapshots.next().await {
-                _ = trainers.update(cx, |trainers, cx| {
-                    if trainers.listed(&id, cx).is_none_or(|game| trainers.asked(game, &engine) != stamp) {
-                        return;
-                    }
-                    let installed = match snapshot {
-                        Snapshot::Cached(Some(trainer)) | Snapshot::Fresh(Ok(trainer)) => {
-                            let sheet = Sheet::new(trainer, trainer_id.clone(), stamp.clone(), trainers.profiles.trainer(&trainer_id));
-                            trainers.shelf.put(&id, &engine, sheet)
-                        }
-                        Snapshot::Cached(None) => {
-                            trainers.shelf.pending(&id, &engine);
-                            false
-                        }
-                        Snapshot::Fresh(Err(error)) => {
-                            trainers.shelf.failed(&id, &engine, error);
-                            false
-                        }
-                    };
-                    if trainers.shelf.selected(&id) == Some(&engine) {
-                        if installed {
-                            trainers.installed(id.clone(), cx);
-                        } else {
-                            cx.emit(TrainerEvent::Changed(id.clone()));
-                            cx.notify();
-                        }
-                    }
-                });
+                _ = trainers.update(cx, |trainers, cx| trainers.arrived(&ask, snapshot, cx));
             }
-            _ = trainers.update(cx, |trainers, cx| {
-                trainers.loading.remove(&(id.clone(), engine.clone()));
-                let relocalized = content_locale(cx) != locale;
-                if relocalized {
-                    trainers.shelf.outdate(Some((&id, &engine)));
-                }
-                if trainers.shelf.selected(&id) == Some(&engine) {
-                    cx.emit(TrainerEvent::Changed(id.clone()));
-                    if relocalized && trainers.library.read(cx).open_id() == Some(&id) {
-                        trainers.open(cx);
-                    }
-                    cx.notify();
-                }
-            });
+            _ = trainers.update(cx, |trainers, cx| trainers.ended(&ask, cx));
         });
-        self.loading.insert(key, (requested, task));
+        self.loading.insert(slot, (stamp, task));
+    }
+
+    /// A release newer than the chosen one ends the choice.
+    fn end_old_pick(&mut self, id: &GameId, offer: &Offer, cx: &mut Context<Self>) {
+        if self.profiles.game(id).releases.get(&offer.id).is_none_or(|pick| !pick.outdated(offer.revision.as_deref())) {
+            return;
+        }
+        self.profiles.edit_game(id, |profile| profile.releases.remove(&offer.id));
+        // The menu's list is as old; the menu may be open.
+        if self.releases.remove(&offer.id).is_some() {
+            self.load_releases(cx);
+        }
+        cx.emit(ReleaseReset);
+    }
+
+    /// An answer to what the game no longer asks for is dropped.
+    fn arrived(&mut self, ask: &Ask, snapshot: Snapshot<Trainer>, cx: &mut Context<Self>) {
+        let (id, engine) = &ask.slot;
+        if self.listed(id, cx).is_none_or(|game| self.asked(game, engine) != ask.stamp) {
+            return;
+        }
+        let mut installed = false;
+        match snapshot {
+            Snapshot::Cached(Some(trainer)) | Snapshot::Fresh(Ok(trainer)) => {
+                let sheet = Sheet::new(trainer, ask.trainer.clone(), ask.stamp.clone(), self.profiles.trainer(&ask.trainer));
+                installed = self.shelf.put(id, engine, sheet);
+            }
+            Snapshot::Cached(None) => self.shelf.pending(id, engine),
+            Snapshot::Fresh(Err(error)) => self.shelf.failed(id, engine, error),
+        }
+        match self.shelf.shows(id, engine) {
+            true if installed => self.installed(id, cx),
+            true => self.changed(id, cx),
+            false => {}
+        }
+    }
+
+    fn ended(&mut self, ask: &Ask, cx: &mut Context<Self>) {
+        self.loading.remove(&ask.slot);
+        let (id, engine) = &ask.slot;
+        let relocalized = content_locale(cx) != ask.locale;
+        if relocalized {
+            self.shelf.outdate(Some((id, engine)));
+        }
+        if self.shelf.shows(id, engine) {
+            self.changed(id, cx);
+            if relocalized && self.library.read(cx).open_id() == Some(id) {
+                self.open(cx);
+            }
+        }
     }
 }

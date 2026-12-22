@@ -19,7 +19,7 @@ use crate::{
     trainer::Trainers,
     ui::{
         assets::Icon,
-        key,
+        key, redraw_on,
         text::{t, tf},
     },
 };
@@ -42,9 +42,7 @@ impl TableSelect {
         open_sources: OpenSources,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
-        cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
-        cx.observe(&runs, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&library, &trainers, &runs], cx);
         Self { library, trainers, open_sources, open: None }
     }
 

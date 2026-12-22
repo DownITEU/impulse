@@ -24,8 +24,7 @@ impl Trainers {
     fn edit_marks(&mut self, game: &GameId, change: impl FnOnce(&mut GameProfile), cx: &mut Context<Self>) {
         self.profiles.edit_game(game, change);
         cx.emit(super::GameMarksChanged);
-        cx.emit(TrainerEvent::Changed(game.clone()));
-        cx.notify();
+        self.changed(game, cx);
     }
 
     /// The map's TELEPORT HEIGHT for the game, as kept (not a number is 0). Only the map shows it: no `TrainerEvent`.
@@ -45,8 +44,7 @@ impl Trainers {
     /// The game's own overlay mode; `None`: the OVERLAY tab's.
     pub fn set_overlay(&mut self, game: &GameId, mode: Option<OverlayMode>, cx: &mut Context<Self>) {
         self.profiles.edit_game(game, |profile| profile.set_overlay(mode));
-        cx.emit(TrainerEvent::Changed(game.clone()));
-        cx.notify();
+        self.changed(game, cx);
     }
 
     /// The game's own hotkeys switch; `None`: the app's.

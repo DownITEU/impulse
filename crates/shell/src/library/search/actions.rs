@@ -49,7 +49,7 @@ pub(super) fn actions(library: &Entity<Library>, cx: &App) -> Vec<Item> {
     let Some((game, offered)) = offered(library.read(cx), cx) else { return Vec::new() };
     let (id, tag) = (game.id.clone(), SharedString::from(&game.name));
     let item = |(act, name): (Act, SharedString)| {
-        let icon = if matches!(act, Act::Import(_)) { Icon::FileImport.path() } else { "icons/cpu.svg" };
+        let icon = if matches!(act, Act::Import(_)) { Icon::FileImport.path() } else { Icon::Cpu.path() };
         let (library, game) = (library.clone(), id.clone());
         Item::command(name, String::new(), tag.clone(), icon, Rc::new(move |_, cx| perform(&library, &game, &act, cx)))
     };

@@ -2,7 +2,7 @@
 //! TELEPORT. Their buttons keep the focus where it was: a field, or the stage, whose keys work on.
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, IntoElement, SharedString, Stateful, Toggled,
+    AnyElement, App, Context, Div, IntoElement, SharedString, Stateful,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -203,7 +203,7 @@ pub(super) fn found(found: bool, cx: &App) -> Stateful<Div> {
         .flex_none()
         .max_w(relative(0.5))
         .px(tk.u(2.5))
-        .aria_toggled(if found { Toggled::True } else { Toggled::False })
+        .aria_toggled(found.into())
         .child(checkbox("card-found-box", name, found, cx))
         .child(clipped("card-found-label", Text::Label, t(cx, key::MAP_FOUND)).min_w_0())
         // A cap's own line stands nearly as tall as a small button.
@@ -225,7 +225,7 @@ fn track_button(tracked: bool, press: impl Fn(&mut Board, &mut Context<Board>) +
     pressable("card-track", name.clone(), variant, role, Size::Sm, cx)
         .keeps_focus()
         .min_w_0()
-        .aria_toggled(if tracked { Toggled::True } else { Toggled::False })
+        .aria_toggled(tracked.into())
         .child(icon(Icon::Navigation.path(), 13., ink))
         .child(clipped("card-track-label", Text::Label, name).flex_1().min_w_0())
         .child(keycap("card-track-key", t(cx, key::MAP_ROUTE_TRACK_KEY), cx).py(px(2.)).line_height(relative(1.2)))

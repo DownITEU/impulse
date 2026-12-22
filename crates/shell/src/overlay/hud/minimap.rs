@@ -1,11 +1,8 @@
 //! The minimap dock: what it says with no live map, and its settings: whether it turns with the player, whether it
 //! marks the Nearby pin, and its keys.
 
-use gpui_kit::{App, Context, Div, Entity, div, prelude::*, px};
-use tweak_ui::{
-    Text, tokens,
-    widgets::{panel, text},
-};
+use gpui_kit::{App, Context, Div, Entity, div, prelude::*};
+use tweak_ui::tokens;
 
 use client::bindings::Global;
 
@@ -13,17 +10,14 @@ use crate::{
     hotkeys::{GlobalCap, Hotkeys},
     map::LiveMap,
     overlay::docks::{Tweaks, key_row, switch_row},
-    ui::{key, text::t},
+    ui::{key, notice_card, text::t},
 };
 
 pub(super) fn no_live_map(cx: &App) -> Div {
     let tk = tokens(cx);
-    let card = panel(cx).flex().flex_col().items_center().gap(tk.u(3.)).px(tk.u(5.)).py(tk.u(8.));
-    div().p(tk.u(4.)).child(
-        card.child(text(Text::Eyebrow, t(cx, key::OVERLAY_MINIMAP_TAG), cx).text_color(tk.color.text_3))
-            .child(text(Text::Title, t(cx, key::OVERLAY_NO_LIVE_MAP), cx).text_center().text_color(tk.color.text_1))
-            .child(text(Text::Body, t(cx, key::OVERLAY_NO_LIVE_MAP_HINT), cx).max_w(px(420.)).text_center().text_color(tk.color.text_2)),
-    )
+    let card = notice_card(t(cx, key::OVERLAY_MINIMAP_TAG), t(cx, key::OVERLAY_NO_LIVE_MAP), t(cx, key::OVERLAY_NO_LIVE_MAP_HINT), cx);
+    // A dock can be small.
+    div().p(tk.u(4.)).child(card.gap(tk.u(3.)).px(tk.u(5.)).py(tk.u(8.)))
 }
 
 pub(super) fn tweaks(hotkeys: &Entity<Hotkeys>, live: Entity<LiveMap>, cx: &mut App) -> Tweaks {

@@ -26,7 +26,7 @@ use crate::{
     settings::{Setting, entry, label, row},
     ui::{
         assets::Icon,
-        key,
+        key, redraw_on,
         text::{sized, t, tf},
     },
 };
@@ -47,7 +47,7 @@ impl SyncView {
     }
 
     pub fn new(sync: Entity<Syncer>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&sync, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&sync], cx);
         Self { sync, _tick: Task::ready(()) }
     }
 }

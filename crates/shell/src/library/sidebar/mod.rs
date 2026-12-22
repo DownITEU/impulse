@@ -46,7 +46,7 @@ use crate::{
         anchor,
         assets::Icon,
         input::filter_with,
-        key, notice_card,
+        key, notice_card, redraw_on,
         text::{Texts, day, failed, played, t, text as said, tf},
     },
 };
@@ -77,7 +77,6 @@ pub struct Marks {
 }
 
 type MarksOf = Box<dyn Fn(&App) -> Marks>;
-type Touring = Box<dyn Fn(&App) -> bool>;
 
 /// A row as made on input; its number is its place across both sections, before any filter.
 enum Entry {
@@ -124,7 +123,7 @@ pub struct Sidebar {
     /// What `marks_of` gave last: the rows are made again only when it changes.
     marks: Marks,
     /// A tour runs: it shows the list open and leaves the user's width as it was.
-    touring: Touring,
+    touring: bool,
     /// The starred games the list does not hold; made again only when they or the catalog change.
     away: Vec<Away>,
     /// What `away` was made of: the catalog and the ids with their records, sorted.
@@ -153,18 +152,16 @@ pub struct Sidebar {
 
 impl Sidebar {
     /// Whoever owns what `marks` reads calls `remark` when it may have changed.
-    #[expect(clippy::too_many_arguments, reason = "the slices it lists, and what the page gives it: marks, a tour, row menus")]
     pub fn new(
         library: Entity<Library>,
         settings: Entity<Settings>,
         picker: Entity<GamePicker>,
         marks: impl Fn(&App) -> Marks + 'static,
-        touring: impl Fn(&App) -> bool + 'static,
         actions: Actions,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&library], cx);
         cx.subscribe(&library, |sidebar, _, _: &RowsChanged, cx| sidebar.relist(cx)).detach();
         cx.observe(&settings, |sidebar, _, cx| {
             // A slider's drag or a game's pick changes no row: the list's prefs or the language do.
@@ -199,7 +196,7 @@ impl Sidebar {
             filter,
             marks: marks(cx),
             marks_of: Box::new(marks),
-            touring: Box::new(touring),
+            touring: false,
             away: Vec::new(),
             away_of: (Weak::new(), Vec::new()),
             sections: Default::default(),
@@ -326,6 +323,11 @@ impl Sidebar {
         cx.notify();
     }
 
+    pub fn set_touring(&mut self, touring: bool, cx: &mut Context<Self>) {
+        self.touring = touring;
+        self.reshape(cx);
+    }
+
     /// The width it is drawn at.
     pub fn width(&self, cx: &App) -> f32 {
         match self.shape(cx) {
@@ -339,7 +341,7 @@ impl Sidebar {
         let width = self.width;
         if width >= SPAN.min {
             Shape::Open(width.min(SPAN.max))
-        } else if (self.touring)(cx) {
+        } else if self.touring {
             Shape::Open(WIDTH)
         } else if width <= 0. {
             Shape::Hidden
@@ -439,7 +441,7 @@ fn listing(settings: &Entity<Settings>, cx: &App) -> Listing {
 /// The list's edge, which the page lays over the pane's: dragged, it sizes the list. None while a tour shows the list.
 pub fn edge(sidebar: &Entity<Sidebar>, cx: &App) -> Option<impl IntoElement> {
     let this = sidebar.read(cx);
-    if (this.touring)(cx) {
+    if this.touring {
         return None;
     }
     let span = if this.thumbnails(cx) { SPAN } else { BARE };

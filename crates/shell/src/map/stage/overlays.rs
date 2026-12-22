@@ -3,7 +3,7 @@
 
 use client::map::state::Look;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Hsla, IntoElement, Role as Aria, SharedString, Stateful, Toggled, Transformation, Window,
+    AnyElement, App, Context, Div, Hsla, IntoElement, Role as Aria, SharedString, Stateful, Transformation, Window,
     component::{h_flex, v_flex},
     div, img,
     prelude::*,
@@ -174,7 +174,7 @@ impl Stage {
                 false => t(cx, key::MAP_FOLLOW_OFF),
             };
             let follow = control("map-follow", name, Icon::Player, self.follow, Corner::All, cx)
-                .aria_toggled(if self.follow { Toggled::True } else { Toggled::False })
+                .aria_toggled(self.follow.into())
                 // Off, it stays focusable: a focus that goes with it would leave the map's keys.
                 .on_press(cx.listener(|stage, _, _, cx| stage.toggle_follow(cx)))
                 .when(board.player.is_none(), |follow| follow.unavailable());

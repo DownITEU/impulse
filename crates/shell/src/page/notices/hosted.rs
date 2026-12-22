@@ -4,7 +4,7 @@
 
 use gpui_kit::{App, Context, Entity};
 
-use super::signed_out::SignedOut;
+use super::SignedOut;
 use crate::{
     account::Account,
     run::{Hosted, Pending, Runs},

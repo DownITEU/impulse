@@ -1,8 +1,13 @@
 //! Retained controls can deliver input before the next render.
 
-use super::CheatList;
-use crate::run::RunId;
+use client::{library::GameId, trainer::Sheet};
 use gpui_kit::{App, Context, Window};
+
+use super::CheatList;
+use crate::{
+    run::{RunId, Runs},
+    trainer::Trainers,
+};
 
 pub(super) struct Owner(gpui_kit::WeakEntity<CheatList>, usize);
 
@@ -29,7 +34,7 @@ impl CheatList {
         let Some(printed) = &self.printed else { return false };
         self.edition == edition
             && self.library.read(cx).open_id() == Some(&printed.game)
-            && self.trainers.read(cx).sheet(&printed.game).is_some_and(|s| s.id == printed.sheet)
+            && self.sheet(cx).is_some()
             && self.runs.read(cx).live_id(&printed.game, cx) == printed.run
     }
 
@@ -38,6 +43,24 @@ impl CheatList {
             return None;
         }
         self.printed.as_ref()?.run
+    }
+
+    /// The copy its rows were printed from, while the game shows it.
+    pub(super) fn sheet<'a>(&self, cx: &'a App) -> Option<&'a Sheet> {
+        let printed = self.printed.as_ref()?;
+        self.trainers.read(cx).sheet(&printed.game).filter(|sheet| sheet.id == printed.sheet)
+    }
+
+    /// A command to the run its rows were printed under.
+    pub(super) fn to_run(&self, cx: &mut Context<Self>, act: impl FnOnce(&mut Runs, RunId, &mut Context<Runs>)) {
+        let Some(run) = self.attempt(cx) else { return };
+        self.runs.update(cx, |runs, cx| act(runs, run, cx));
+    }
+
+    /// A change to what is kept for the open game's trainer.
+    pub(super) fn to_trainer(&self, cx: &mut Context<Self>, act: impl FnOnce(&mut Trainers, &GameId, &mut Context<Trainers>)) {
+        let Some(game) = self.selected(cx) else { return };
+        self.trainers.update(cx, |trainers, cx| act(trainers, &game, cx));
     }
 
     pub(super) fn action<E: ?Sized + 'static, F>(

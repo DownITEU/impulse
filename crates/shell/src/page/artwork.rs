@@ -17,7 +17,7 @@ use image::DynamicImage;
 use model::Image;
 use tweak_ui::{Artwork, Stage};
 
-use super::Page;
+use super::{Page, owners::Owners};
 use crate::{
     library::{Library, LibraryEvent},
     ui::art,
@@ -101,7 +101,8 @@ impl Page {
 
     pub(super) fn refresh_artwork(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
-        let next = if self.first_run.read(cx).is_up() { None } else { self.library.read(cx).opened().and_then(|g| Banner::of(g)) };
+        let Owners { first_run, library, .. } = &self.owners;
+        let next = if first_run.read(cx).is_up() { None } else { library.read(cx).opened().and_then(|game| Banner::of(game)) };
         let art = &mut self.artwork;
         if art.current.as_deref() == next.as_ref() {
             return;

@@ -19,13 +19,13 @@ use tweak_ui::{
     widgets::{DialogHandle, checkbox, note, text, text_field, textarea, toast},
 };
 
-use super::{counts, say};
+use super::counts;
 use crate::{
     map::board::Board,
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
         input::{answered, input, relabel, trimmed},
-        key,
+        key, say,
         text::{failed, sized, t, tf},
     },
 };

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use gpui_kit::{AnyElement, App, Context, IntoElement, Window, base::Align, component::h_flex, prelude::*, px};
-use model::{Apply, Args, Kind};
+use model::{Apply, Args};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{Dropdown, MenuEvent, Press, Size, Variant, clipped, pressable},
@@ -24,8 +24,7 @@ impl CheatList {
             if action.is_some() && cheat.args.once {
                 return row.options.len();
             }
-            let value = draw.sheet.current(index, draw.game.and_then(|game| game.value(index)));
-            cheat.args.option_index(value).unwrap_or(row.options.len())
+            cheat.args.option_index(draw.value(index)).unwrap_or(row.options.len())
         });
         let owner = self.owner(cx);
         let on_event = move |event, _: &mut Window, cx: &mut App| {
@@ -71,17 +70,11 @@ impl CheatList {
     }
 
     fn choose(&mut self, index: usize, current: usize, pick: Option<usize>, cx: &mut Context<Self>) {
-        if !self.is_running(cx) {
-            return;
-        }
+        let Some(sheet) = self.sheet(cx) else { return };
         let Some(printed) = &mut self.printed else { return };
-        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return };
-        let Some(cheat) = sheet.cheats().get(index) else { return };
-        if cheat.kind != Kind::Selection || sheet.waits(index) || self.library.read(cx).open_id() != Some(&printed.game) {
-            return;
-        }
-        if let Some(option) = choice(&mut printed.picks, index, &cheat.args, current, sheet.values[index], pick)
-            && let Some(value) = cheat.args.option_value(option)
+        let args = &sheet.cheats()[index].args;
+        if let Some(option) = choice(&mut printed.picks, index, args, current, sheet.values[index], pick)
+            && let Some(value) = args.option_value(option)
         {
             self.set_value(index, value, cx);
         }

@@ -66,7 +66,6 @@ impl CheatList {
     }
 
     fn run_action(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(id) = self.attempt(cx) else { return };
-        self.runs.update(cx, |runs, cx| runs.press(id, at, cx));
+        self.to_run(cx, |runs, run, cx| runs.press(run, at, cx));
     }
 }

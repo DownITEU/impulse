@@ -11,7 +11,7 @@ use tweak_ui::{
 use crate::{
     Load,
     map::board::Board,
-    ui::{key, text::t},
+    ui::{key, redraw_on, text::t},
 };
 
 pub struct Reminder {
@@ -22,7 +22,7 @@ pub struct Reminder {
 
 impl Reminder {
     pub fn new(board: Entity<Board>, map: FocusHandle, cx: &mut Context<Self>) -> Self {
-        cx.observe(&board, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&board], cx);
         Self { board, map }
     }
 }

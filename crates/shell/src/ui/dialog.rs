@@ -16,7 +16,7 @@ use tweak_ui::{
 };
 
 use super::{
-    key,
+    key, open_web,
     text::{t, tf},
 };
 
@@ -163,9 +163,5 @@ pub fn row(lead: AnyElement, name: SharedString, meta: Option<SharedString>, bel
 /// A source's page: only a web address opens.
 pub fn link(id: impl Into<ElementId>, label: SharedString, role: Role, url: &str, cx: &App) -> Stateful<Div> {
     let url = url.to_owned();
-    button(id, label, Variant::Link, role, Size::Sm, cx).on_press(move |_, _, cx| {
-        if url.starts_with("https://") || url.starts_with("http://") {
-            cx.open_url(&url);
-        }
-    })
+    button(id, label, Variant::Link, role, Size::Sm, cx).on_press(move |_, _, cx| open_web(&url, cx))
 }

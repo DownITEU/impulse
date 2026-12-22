@@ -30,7 +30,7 @@ use crate::{
     run::{ReadLease, Readout, RunEvent, Runs},
     settings::ModsChoices,
     trainer::{TrainerEvent, Trainers},
-    ui::{flash::flash, input::filter_with, key, text::Texts},
+    ui::{flash::flash, input::filter_with, key, redraw_on, text::Texts},
 };
 use collections::CollectionEditor;
 pub use collections::DEFAULT_ICON;
@@ -91,7 +91,7 @@ impl CheatList {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&library, &hotkeys], cx);
         // Folds and hidden sections notify without a TrainerEvent.
         cx.observe(&trainers, |list, _, cx| {
             list.shown = None;
@@ -109,7 +109,6 @@ impl CheatList {
             cx.notify();
         })
         .detach();
-        cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&library, window, |list, _, event: &LibraryEvent, window, cx| {
             if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
                 // Another trainer's names: the old filter would hide them.
@@ -309,9 +308,9 @@ impl CheatList {
                     printed.put(*index, *value, window, cx);
                 }
             }
-            TrainerEvent::Sent { game, sheet, index, value } => {
+            TrainerEvent::Sent { sheet, index, value, .. } => {
                 if self.printed.as_ref().is_some_and(|printed| printed.sheet == *sheet) {
-                    self.sent(game, *index, *value, window, cx);
+                    self.sent(*index, *value, window, cx);
                 }
             }
             TrainerEvent::HotkeysSwitched(_) => {}

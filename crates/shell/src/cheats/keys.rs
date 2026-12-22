@@ -2,7 +2,6 @@
 
 use client::{
     bindings::Target,
-    library::GameId,
     trainer::{settle_key, takes_value_keys},
 };
 use gpui_kit::{
@@ -61,7 +60,7 @@ impl CheatList {
             .when(flagged, |face| face.child(dot(tk.color.info.ink, 4., cx).absolute().bottom(px(2.)).right_0()));
         let open = matches!(self.menu, Some(Menu::Keys(at, _)) if at == index);
         let (list, owner) = (cx.entity(), self.owner(cx));
-        let keys = popover(row.name.clone(), face, move |_, _, cx| list.read(cx).keys(index, cx))
+        let keys = popover(row.name.clone(), face, move |_, _, cx| list.read(cx).keys(index, cx).unwrap_or_else(div))
             .align(Align::End)
             .width(px(320.))
             .open(open)
@@ -76,29 +75,20 @@ impl CheatList {
             }
             return;
         }
-        let Some(game) = self.selected(cx) else { return };
-        let Some((cheat, now)) = self.current(&game, index, cx) else { return };
-        let option = (cheat.kind == Kind::Selection).then(|| Fields::Options {
-            trainers: self.trainers.clone(),
-            picked: [cheat.args.option_index(now), None],
-            open: None,
-        });
+        let Some((cheat, now)) = self.current(index, cx) else { return };
+        let option = (cheat.kind == Kind::Selection).then(|| Fields::Options { picked: [cheat.args.option_index(now), None], open: None });
         let owner = self.owner(cx);
-        let adding = takes_value_keys(cheat.kind).then(|| cx.new(|cx| Adding::new(owner, game, index, option, now, window, cx)));
+        let adding = takes_value_keys(cheat.kind).then(|| cx.new(|cx| Adding::new(owner, index, option, now, window, cx)));
         self.menu = Some(Menu::Keys(index, adding));
         self.hotkeys.update(cx, |hotkeys, cx| hotkeys.cancel(cx));
         cx.notify();
     }
 
-    fn keys(&self, index: usize, cx: &App) -> AnyElement {
-        let Some(Menu::Keys(at, adding)) = &self.menu else { return div().into_any_element() };
-        let Some(printed) = self.printed.as_ref().filter(|_| index == *at) else { return div().into_any_element() };
-        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return div().into_any_element() };
-        if sheet.id != printed.sheet || index >= printed.rows.len() {
-            return div().into_any_element();
-        }
+    fn keys(&self, index: usize, cx: &App) -> Option<Div> {
+        let Some(Menu::Keys(at, adding)) = &self.menu else { return None };
+        let (printed, sheet) = (self.printed.as_ref().filter(|_| index == *at)?, self.sheet(cx)?);
         let tk = tokens(cx);
-        let (row, cheat) = (&printed.rows[index], &sheet.cheats()[index]);
+        let (row, cheat) = (printed.rows.get(index)?, &sheet.cheats()[index]);
         let line = |said: AnyElement, cap: Div| h_flex().gap(tk.u(2.)).child(div().flex_1().min_w_0().child(said)).child(cap);
         let slots = |at: usize, said: &dyn Fn(usize) -> SharedString| -> Vec<Div> {
             let (chords, keys) = (&sheet.hotkeys[at], &printed.rows[at].keys);
@@ -136,13 +126,12 @@ impl CheatList {
                 .when(!row.values.is_empty(), |body| body.child(rule(cx)))
                 .child(Adding::editor(draft, cheat, row, cx))
         });
-        v_flex().gap(tk.u(2.)).children(lines).children(values).into_any_element()
+        Some(v_flex().gap(tk.u(2.)).children(lines).children(values))
     }
 }
 
 pub(super) struct Adding {
     owner: super::owner::Owner,
-    game: GameId,
     index: usize,
     toggle: bool,
     fields: Fields,
@@ -150,13 +139,12 @@ pub(super) struct Adding {
 
 enum Fields {
     Numbers([(Entity<InputState>, Subscription); 2]),
-    Options { trainers: Entity<crate::trainer::Trainers>, picked: [Option<usize>; 2], open: Option<usize> },
+    Options { picked: [Option<usize>; 2], open: Option<usize> },
 }
 
 impl Adding {
     fn new(
         owner: super::owner::Owner,
-        game: GameId,
         index: usize,
         option: Option<Fields>,
         now: f64,
@@ -177,24 +165,24 @@ impl Adding {
                 (input, typed)
             }))
         });
-        Self { owner, game, index, toggle: false, fields }
+        Self { owner, index, toggle: false, fields }
     }
 
     fn values(&self, cx: &App) -> Option<(f64, Option<f64>)> {
         let value = |at: usize| match &self.fields {
             Fields::Numbers(fields) => fields[at].0.read(cx).value().trim().parse().ok(),
-            Fields::Options { trainers, picked, .. } => {
-                let cheat = trainers.read(cx).sheet(&self.game)?.cheats().get(self.index)?;
-                cheat.args.option_value(picked[at]?)
+            Fields::Options { picked, .. } => {
+                let list = self.owner.current(cx)?;
+                list.read(cx).sheet(cx)?.cheats().get(self.index)?.args.option_value(picked[at]?)
             }
         };
         Some((value(0)?, if self.toggle { Some(value(1)?) } else { None }))
     }
 
     fn submit(&self, window: &Window, cx: &mut App) {
-        let Some((first, second)) = self.values(cx) else { return };
-        let Some(list) = self.owner.current(cx) else { return };
-        list.read(cx).hotkeys.clone().update(cx, |keys, cx| keys.add_value_key(&self.game, self.index, first, second, window, cx));
+        let (Some((first, second)), Some(list)) = (self.values(cx), self.owner.current(cx)) else { return };
+        let (Some(game), hotkeys) = (list.read(cx).selected(cx), list.read(cx).hotkeys.clone()) else { return };
+        hotkeys.update(cx, |keys, cx| keys.add_value_key(&game, self.index, first, second, window, cx));
     }
 
     fn editor(draft: &Entity<Self>, cheat: &Cheat, row: &Row, cx: &App) -> Div {

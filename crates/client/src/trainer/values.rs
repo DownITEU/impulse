@@ -121,11 +121,13 @@ impl Sheet {
 
     /// What a run starts with of the kept `values`, one per variable.
     pub fn restorable(&self, values: &Values) -> Vec<(usize, f64)> {
-        let mut targets = HashSet::new();
-        self.valid(values)
-            .filter(|&(i, value)| self.restores(i) && (self.resent(i) || self.held(i, value)))
-            .filter(|&(i, _)| self.cheats[i].key.as_deref().is_none_or(|key| targets.insert(key)))
-            .collect()
+        let kept = self.valid(values).filter(|&(i, value)| self.restores(i) && (self.resent(i) || self.held(i, value)));
+        self.one_per_variable(kept).collect()
+    }
+
+    fn one_per_variable(&self, values: impl Iterator<Item = (usize, f64)>) -> impl Iterator<Item = (usize, f64)> {
+        let mut taken = HashSet::new();
+        values.filter(move |&(i, _)| self.cheats[i].key.as_deref().is_none_or(|key| taken.insert(key)))
     }
 
     fn valid<'a>(&'a self, values: &'a Values) -> impl Iterator<Item = (usize, f64)> + 'a {
@@ -156,11 +158,7 @@ impl Sheet {
 
     /// Go to rest children first, turn on parents first.
     pub fn changes(&self, values: &Values) -> Vec<(usize, f64)> {
-        let mut targets = HashSet::new();
-        let changed = self
-            .wanted(values)
-            .filter(|&(i, value)| self.values[i] != value)
-            .filter(|&(i, _)| self.cheats[i].key.as_deref().is_none_or(|key| targets.insert(key)));
+        let changed = self.one_per_variable(self.wanted(values).filter(|&(i, value)| self.values[i] != value));
         let (off, on): (Vec<_>, Vec<_>) = changed.partition(|&(i, value)| self.defaults[i] == Some(value));
         off.into_iter().rev().chain(on).collect()
     }

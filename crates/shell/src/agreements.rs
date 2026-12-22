@@ -19,7 +19,7 @@ use crate::{
     sources::{Sources, SourcesChanged},
     ui::{
         dialog::{Kept, card, message, show},
-        key,
+        key, redraw_on,
         text::{Texts, t, text},
     },
 };
@@ -50,7 +50,7 @@ impl Agreements {
         cx.observe_in(&settings, window, |view, _, window, cx| view.sync(window, cx)).detach();
         cx.subscribe_in(sources, window, |view, _, _: &SourcesChanged, window, cx| view.sync(window, cx)).detach();
         cx.observe_in(&first_run, window, |view, _, window, cx| view.sync(window, cx)).detach();
-        cx.observe(&engines, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&engines], cx);
         cx.observe_global::<Texts>(Self::reword).detach();
         let mut agreements = Self { settings, registry, engines, first_run, asked: None, dialog: None, body: SharedString::default() };
         agreements.sync(window, cx);

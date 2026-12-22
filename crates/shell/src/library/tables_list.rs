@@ -99,7 +99,7 @@ impl TablesList {
             .child(clipped("table-info", Text::Hint, about).text_color(tk.color.text_3));
         h_flex()
             .gap(tk.u(3.))
-            .child(icon("icons/file-text.svg", 17., tk.color.text_3))
+            .child(icon(Icon::FileText.path(), 17., tk.color.text_3))
             .child(info)
             .child(h_flex().flex_none().gap(tk.u(1.)).children(self.actions(imported, cx)))
     }

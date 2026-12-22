@@ -13,16 +13,18 @@ use gpui_kit::{
 
 use super::{
     hero::{Hero, alone, banner, pinned},
+    owners::Owners,
     tables::TableSelect,
 };
 use crate::{
     cheats::CheatList,
     hotkeys::{Hotkeys, hotkeys_scope},
     library::{Library, Sidebar, vacant},
-    map::{MapView, Maps, map_panel, paneled},
+    map::{MapView, map_panel, paneled},
     run::{Runs, session_panel},
     settings::{Panels, Settings},
     trainer::Trainers,
+    ui::redraw_on,
 };
 
 // Below this pane width the side panels drop under the cheat list.
@@ -47,14 +49,8 @@ pub(super) struct Pane {
 }
 
 impl Pane {
-    #[expect(clippy::too_many_arguments, reason = "the slices the pane draws, and the sidebar beside it")]
     pub(super) fn new(
-        library: Entity<Library>,
-        trainers: Entity<Trainers>,
-        runs: Entity<Runs>,
-        hotkeys: Entity<Hotkeys>,
-        settings: Entity<Settings>,
-        maps: &Entity<Maps>,
+        owners: &Owners,
         map: Entity<MapView>,
         cheat_list: Entity<CheatList>,
         hero: Entity<Hero>,
@@ -62,14 +58,9 @@ impl Pane {
         sidebar: &Entity<Sidebar>,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
-        cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
-        cx.observe(&runs, |_, _, cx| cx.notify()).detach();
-        cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
-        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        // The map panel reads the open game's offers and the titles to link.
-        cx.observe(maps, |_, _, cx| cx.notify()).detach();
-        cx.observe(&cheat_list, |_, _, cx| cx.notify()).detach();
+        let Owners { library, trainers, runs, hotkeys, settings, maps, .. } = owners;
+        // `maps`: the map panel reads the open game's offers and the titles to link.
+        redraw_on(&[library, trainers, runs, hotkeys, settings, maps, &cheat_list], cx);
         cx.observe(sidebar, |pane, sidebar, cx| {
             let width = sidebar.read(cx).width(cx);
             if pane.sidebar != width {
@@ -80,7 +71,19 @@ impl Pane {
         .detach();
         let sidebar = sidebar.read(cx).width(cx);
         let scroll = cheat_list.read(cx).page_scroll().clone();
-        Self { library, trainers, runs, hotkeys, settings, map, cheat_list, hero, table_select, sidebar, scroll }
+        Self {
+            library: library.clone(),
+            trainers: trainers.clone(),
+            runs: runs.clone(),
+            hotkeys: hotkeys.clone(),
+            settings: settings.clone(),
+            map,
+            cheat_list,
+            hero,
+            table_select,
+            sidebar,
+            scroll,
+        }
     }
 
     fn session(&self, game: &Game, strip: bool, cx: &App) -> Div {

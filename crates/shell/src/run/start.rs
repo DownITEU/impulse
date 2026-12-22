@@ -65,7 +65,7 @@ impl Runs {
     }
 
     fn staged(&mut self, id: RunId, stage: Stage, cx: &mut Context<Self>) {
-        if let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == id)
+        if let Some(slot) = self.slot_mut(id)
             && let Play::Busy { stage: current, .. } = &mut slot.play
         {
             *current = stage;

@@ -24,7 +24,7 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Task, Window};
 use i18n::Arg;
 use keyhook::{Outcome, Step};
 use model::{Chord, Key, Ref};
-use tweak_ui::widgets::{Toasts, toast};
+use tweak_ui::widgets::toast;
 
 use crate::{
     input::Input,
@@ -32,7 +32,7 @@ use crate::{
     run::{RunEvent, Runs},
     trainer::{TrainerEvent, Trainers},
     ui::{
-        key,
+        key, say,
         text::{Texts, t, tf},
     },
 };
@@ -322,7 +322,7 @@ impl Hotkeys {
         let trainer = sheet.trainer.clone();
         let adapted = self.store.adapt_numpad(&trainer, sheet.cheats(), &sheet.hotkeys);
         self.changed(&Layer::Trainer(trainer.clone()), cx);
-        let (Some(adapted), Some(toasts)) = (adapted, Toasts::of(window, cx)) else { return };
+        let Some(adapted) = adapted else { return };
         let said = tf(cx, key::CHEATS_NUMPAD_MOVED, &[("count", Arg::Num(adapted.moved as f64))]);
         let (hotkeys, adapted) = (cx.weak_entity(), Cell::new(Some(adapted)));
         let note = toast(said).action(t(cx, key::PAGE_UNDO), move |_, cx| {
@@ -335,7 +335,7 @@ impl Hotkeys {
                 })
                 .ok();
         });
-        toasts.push(note, cx);
+        say(note, window, cx);
     }
 
     /// Lays the store's choices over the sheets of `held`, relates them once, then binds the live run's anew when it is

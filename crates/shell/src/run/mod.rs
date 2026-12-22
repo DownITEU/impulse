@@ -158,7 +158,6 @@ impl Runs {
         library: Entity<Library>,
         trainers: Entity<Trainers>,
         engines: Arc<Engines>,
-        holds: Holds,
         resume: Option<Pending>,
         restart: fn(&GameId) -> anyhow::Result<bool>,
         cx: &mut Context<Self>,
@@ -182,6 +181,7 @@ impl Runs {
         })
         .detach();
         cx.on_release(|runs, cx| runs.close(cx)).detach();
+        let holds = library.read(cx).holds().clone();
         let mut runs = Self {
             library,
             trainers,
@@ -232,6 +232,10 @@ impl Runs {
 
     fn slot(&self, id: RunId) -> Option<&Slot> {
         self.slots.iter().find(|slot| slot.id == id)
+    }
+
+    fn slot_mut(&mut self, id: RunId) -> Option<&mut Slot> {
+        self.slots.iter_mut().find(|slot| slot.id == id)
     }
 
     fn trainer(&self, id: RunId) -> Option<&TrainerSession> {

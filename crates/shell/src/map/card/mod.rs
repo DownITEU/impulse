@@ -32,7 +32,7 @@ use super::{
 use crate::{
     Load,
     ui::{
-        Look, key,
+        Look, key, redraw_on,
         text::{Texts, t},
     },
 };
@@ -119,8 +119,7 @@ impl Card {
             let shown = move |target: &Target, cx: &App| shown.read(cx).target_pin(target).and_then(|pin| pin.icon.clone());
             IconPicker::new(board.clone(), Board::mark_target, choose, shown, window, cx)
         });
-        cx.observe(&board, |_, _, cx| cx.notify()).detach();
-        cx.observe(&pictures, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&board, &pictures], cx);
         // Hidden, the clip would keep the GPU and wake for frames nothing draws; shown, `render` starts it again.
         cx.observe_window_visibility(window, |card, visibility, _, cx| match visibility {
             WindowVisibility::Hidden => card.clip = None,

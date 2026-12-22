@@ -13,17 +13,17 @@ use i18n::{Arg, Key};
 use model::{Draft, Failure, FailureKind, Imported};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{DialogCard, DialogHandle, Press, Size, Toasts, Variant, button, dialog, icon, progress, spinner, text, toast},
+    widgets::{DialogCard, DialogHandle, Press, Size, Variant, button, dialog, icon, progress, spinner, text, toast},
 };
 
-use super::setup_notice::SetupNotice;
+use super::SetupNotice;
 use crate::{
     library::{Changes, Doing, Done, Importing, Library, LibraryEvent, import, replace_file},
     trainer::Trainers,
     ui::{
         assets::Icon,
         dialog::{Kept, card, group, row, show},
-        key,
+        key, redraw_on, say,
         text::{sized, t, text as said, tf, why},
     },
 };
@@ -56,10 +56,8 @@ impl ImportDialog {
             _ => {}
         })
         .detach();
-        // The games a replace serves and the import's name are the list's.
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
-        // The summary counts the sheet once it is in.
-        cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
+        // The games a replace serves and the import's name are the list's; the summary counts the sheet once it is in.
+        redraw_on(&[&library, &trainers], cx);
         Self { library, trainers, setup_notice, dialog: None }
     }
 
@@ -90,8 +88,8 @@ impl ImportDialog {
         if setup {
             self.setup_notice.update(cx, |notice, cx| notice.open(window, cx));
         }
-        if let (Some(name), Some(toasts)) = (replaced, Toasts::of(window, cx)) {
-            toasts.push(toast(tf(cx, key::IMPORT_REPLACED, &[("name", Arg::Str(&name))])).role(Role::Success), cx);
+        if let Some(name) = replaced {
+            say(toast(tf(cx, key::IMPORT_REPLACED, &[("name", Arg::Str(&name))])).role(Role::Success), window, cx);
         }
     }
 

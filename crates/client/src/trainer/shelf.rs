@@ -70,6 +70,11 @@ impl Shelf {
         self.games.get(game)?.selected.as_ref()
     }
 
+    /// Whether `game` shows `engine`'s copy.
+    pub fn shows(&self, game: &GameId, engine: &EngineId) -> bool {
+        self.selected(game) == Some(engine)
+    }
+
     /// The engines `game` has a slot in.
     pub fn engines_of(&self, game: &GameId) -> Vec<EngineId> {
         self.games.get(game).map_or_else(Vec::new, |rows| rows.engines.keys().cloned().collect())
@@ -158,7 +163,7 @@ impl Shelf {
     /// Shows `sheet` in its slot unless a run holds the shown one: it then waits. `true` when shown.
     pub fn put(&mut self, game: &GameId, engine: &EngineId, sheet: Sheet) -> bool {
         let (id, held) = (sheet.id, self.shown_held(game, engine));
-        let entry = self.games.entry(game.clone()).or_default().engines.entry(engine.clone()).or_default();
+        let entry = self.entry_mut(game, engine);
         let mut gone: Vec<Sheet> = entry.waiting.take().into_iter().collect();
         if held {
             entry.waiting = Some(sheet);
@@ -248,24 +253,12 @@ impl Shelf {
     /// The sources changed or the caches were cleared: every copy goes but a run's held one. The slots whose shown copy
     /// went.
     pub fn drop_unheld(&mut self) -> Vec<Slot> {
-        let mut gone = Vec::new();
-        for (game, rows) in &mut self.games {
-            for (engine, entry) in &mut rows.engines {
-                if let Some(sheet) = entry.waiting.take() {
-                    self.at.remove(&sheet.id);
-                }
-                if entry.ready().is_some_and(|sheet| self.held.contains(&sheet.id)) {
-                    continue;
-                }
-                if let Some(shown) = entry.shown.take() {
-                    if let Load::Ready(sheet) = shown {
-                        self.at.remove(&sheet.id);
-                    }
-                    gone.push((game.clone(), engine.clone()));
-                }
-            }
+        let mut slots: Vec<Slot> =
+            self.games.iter().flat_map(|(game, rows)| rows.engines.keys().map(|engine| (game.clone(), engine.clone()))).collect();
+        slots.retain(|(game, engine)| self.forget(game, engine));
+        for rows in self.games.values_mut() {
             rows.engines.retain(|_, entry| entry.shown.is_some());
         }
-        gone
+        slots
     }
 }

@@ -61,13 +61,13 @@ pub fn hide_face(hidden: bool) -> (Key, &'static str) {
 
 fn option(label: &Label, hidden: bool, cx: &App) -> (SharedString, &'static str) {
     match label {
-        Label::Store(store) => (store.clone().into(), "icons/hard-drive.svg"),
+        Label::Store(store) => (store.clone().into(), Icon::Drive.path()),
         Label::Exe(file) => (tf(cx, key::LIBRARY_SOURCE_EXE, &[("file", Arg::Str(file))]), Icon::File.path()),
         Label::Add => (t(cx, key::LIBRARY_SOURCE_ADD), Icon::File.path()),
         Label::Change => (t(cx, key::LIBRARY_SOURCE_CHANGE), Icon::Edit.path()),
         Label::Remove => (t(cx, key::LIBRARY_SOURCE_REMOVE), Icon::Minus.path()),
-        Label::Trainer => (t(cx, key::LIBRARY_SOURCE_TRAINER), "icons/replace.svg"),
-        Label::OwnTrainer => (t(cx, key::LIBRARY_SOURCE_OWN_TRAINER), "icons/undo-2.svg"),
+        Label::Trainer => (t(cx, key::LIBRARY_SOURCE_TRAINER), Icon::Replace.path()),
+        Label::OwnTrainer => (t(cx, key::LIBRARY_SOURCE_OWN_TRAINER), Icon::Undo.path()),
         Label::Import(name) => (tf(cx, key::LIBRARY_SOURCE_IMPORT, &[("name", Arg::Str(&text(cx, name)))]), Icon::FileImport.path()),
         Label::Unimport => (t(cx, key::PAGE_TABLE_REMOVE), Icon::Minus.path()),
         Label::Version => (t(cx, key::LIBRARY_SOURCE_VERSION), Icon::Clock.path()),

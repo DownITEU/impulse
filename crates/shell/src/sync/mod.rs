@@ -4,7 +4,6 @@
 
 mod account;
 mod chip;
-mod choices;
 mod rounds;
 mod view;
 
@@ -21,7 +20,6 @@ use model::{Cloud, CloudAccount, FailureKind};
 use self::rounds::{EDITED, Rounds, START};
 pub use self::{
     chip::{OpenSync, SyncChip},
-    choices::Choices,
     view::SyncView,
 };
 use crate::{

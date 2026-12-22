@@ -20,7 +20,7 @@ use tweak_ui::{
     widgets::{DialogHandle, Press, Size, Variant, button, callout, text, text_field},
 };
 
-use super::setup_notice::SetupNotice;
+use super::SetupNotice;
 use crate::{
     account::Account,
     agreements::account_sources,

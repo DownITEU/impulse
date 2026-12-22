@@ -14,11 +14,11 @@ use tweak_ui::{
     widgets::{DialogHandle, Press, Size, Variant, button, dialog, markdown, text},
 };
 
-use super::signed_out::SignedOut;
+use super::SignedOut;
 use crate::{
     ui::{
         dialog::{Kept, headed, show},
-        key,
+        key, open_web,
         text::{t, tf},
     },
     update::{Mode, Present, Status, Updates},
@@ -143,14 +143,9 @@ impl Render for UpdateNotice {
         });
         let notes = match notes.is_empty() {
             true => text(Text::Meta, t(cx, key::UPDATE_NO_NOTES), cx).text_color(tk.color.text_4).into_any_element(),
-            false => markdown(("update-notes", mode as usize), notes, cx)
-                .on_link_click(|url, _, _, cx| {
-                    // A feed's notes may hold links into other apps: not followed from here.
-                    if url.starts_with("https://") || url.starts_with("http://") {
-                        cx.open_url(url);
-                    }
-                })
-                .into_any_element(),
+            false => {
+                markdown(("update-notes", mode as usize), notes, cx).on_link_click(|url, _, _, cx| open_web(url, cx)).into_any_element()
+            }
         };
         let busy = matches!(status, Status::Ready(_)) && !updates.can_restart(cx);
         v_flex()

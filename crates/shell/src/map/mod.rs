@@ -37,7 +37,7 @@ use i18n::Arg;
 use model::{MapOffer, Ref};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Toasts, Variant, bar, button, icon, icon_button, note, text, toast, toggle},
+    widgets::{Edge, Press, Size, Variant, bar, button, icon, icon_button, note, text, toast, toggle},
 };
 
 use crate::{
@@ -45,7 +45,7 @@ use crate::{
     library::{Library, LibraryEvent},
     ui::{
         assets::Icon,
-        key,
+        key, say,
         text::{failed, t, tf},
     },
 };
@@ -150,9 +150,7 @@ impl MapView {
                 BoardEvent::MarkDeleted => toast(t(cx, key::MAP_PIN_DELETED)),
                 _ => return,
             };
-            if let Some(toasts) = Toasts::of(window, cx) {
-                toasts.push(note, cx);
-            }
+            say(note, window, cx);
         })
         .detach();
         let focus = cx.focus_handle();
@@ -173,9 +171,7 @@ impl MapView {
                     }
                     Err(failure) => note(failed(cx, key::MAP_IMPORT_FAILED, failure)).role(Role::Danger),
                 };
-                if let Some(toasts) = Toasts::of(window, cx) {
-                    toasts.push(note, cx);
-                }
+                say(note, window, cx);
             }
         })
         .detach();

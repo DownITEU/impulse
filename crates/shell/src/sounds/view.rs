@@ -15,7 +15,7 @@ use tweak_ui::{
 use super::Cues;
 use crate::{
     settings::{Setting, Settings, setting, setting_about},
-    ui::{assets::Icon, key, text::t},
+    ui::{assets::Icon, key, redraw_on, text::t},
 };
 
 /// Each cue's id, title and hint.
@@ -41,8 +41,7 @@ pub struct SoundsView {
 
 impl SoundsView {
     pub fn new(settings: Entity<Settings>, cues: Entity<Cues>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        cx.observe(&cues, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&settings, &cues], cx);
         Self { settings, cues }
     }
 

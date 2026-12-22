@@ -7,13 +7,12 @@ use client::{
 };
 use gpui_kit::Context;
 
-use super::{TrainerEvent, Trainers};
+use super::Trainers;
 
 impl Trainers {
     pub fn toggle_pin(&mut self, game: &GameId, index: usize, cx: &mut Context<Self>) {
         if self.edit_sheet(game, |sheet, profile| sheet.toggle_pin(index, profile)) {
-            cx.emit(TrainerEvent::Changed(game.clone()));
-            cx.notify();
+            self.changed(game, cx);
         }
     }
 

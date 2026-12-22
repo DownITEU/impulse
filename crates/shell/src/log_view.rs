@@ -8,7 +8,7 @@ use std::{
 use futures::StreamExt;
 use gpui_kit::{
     App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Hsla, IntoElement, KeyBinding, Modifiers, Render, SharedString,
-    Subscription, Task, Toggled, UniformListScrollHandle, Window, actions,
+    Subscription, Task, UniformListScrollHandle, Window, actions,
     base::SelectableText,
     component::{
         h_flex,
@@ -281,7 +281,7 @@ impl LogView {
             pressable(("log-level", slot), label.clone(), variant, role, Size::Sm, cx)
                 .px(tk.u(2.))
                 .gap(tk.u(1.5))
-                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .aria_toggled(on.into())
                 .on_press(cx.listener(move |view, _, _, cx| {
                     view.picked[slot] = !on;
                     view.refilter(cx);

@@ -15,11 +15,11 @@ use crate::{
     Load,
     map::{
         board::{Board, Target},
-        packs::{OnCompare, details, pack_badge, say},
+        packs::{OnCompare, details, pack_badge},
     },
     ui::{
         dialog::show,
-        key,
+        key, say,
         text::{failed, t},
     },
 };

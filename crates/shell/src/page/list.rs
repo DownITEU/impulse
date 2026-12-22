@@ -1,27 +1,46 @@
-//! What the page gives the game list from the slices it cannot name: its rows' marks and their right-click menu.
+//! The game list with what it takes from the slices it cannot name: its rows' marks and their right-click menu.
 
 use std::rc::Rc;
 
 use client::library::{GameId, Support};
-use gpui_kit::{App, Entity, SharedString, Window};
+use gpui_kit::{App, Entity, SharedString, Window, prelude::*};
 use i18n::{Arg, Key};
-use tweak_ui::widgets::{Item, Toasts, toast};
+use tweak_ui::widgets::{Item, toast};
 
+use super::owners::Owners;
 use crate::{
-    library::{Actions, Commands, Favorite, Library, Marks, Played, hide_face},
-    run::{Ask, Runs},
+    help::Help,
+    library::{Actions, Commands, Favorite, Library, Marks, Played, Sidebar, hide_face},
+    run::{Ask, RunEvent, Runs},
     search,
-    trainer::Trainers,
+    trainer::{GameMarksChanged, Trainers},
     ui::{
         Run,
         assets::Icon,
-        key,
+        key, say,
         text::{english, t, tf},
     },
 };
 
+pub(super) fn sidebar(owners: &Owners, help: &Entity<Help>, actions: Actions, window: &mut Window, cx: &mut App) -> Entity<Sidebar> {
+    let Owners { settings, library, trainers, runs, picker, .. } = owners;
+    cx.new(|cx| {
+        // What `marks` reads: a cheat's value or key leaves the list alone.
+        cx.subscribe(trainers, |sidebar: &mut Sidebar, _, _: &GameMarksChanged, cx| sidebar.remark(cx)).detach();
+        cx.subscribe(runs, |sidebar: &mut Sidebar, _, event: &RunEvent, cx| {
+            if event.changes_state() {
+                sidebar.remark(cx);
+            }
+        })
+        .detach();
+        cx.observe(help, |sidebar: &mut Sidebar, help, cx| sidebar.set_touring(help.read(cx).touring(cx), cx)).detach();
+        let marks = marks(trainers.clone(), runs.clone());
+        Sidebar::new(library.clone(), settings.clone(), picker.clone(), marks, actions, window, cx)
+    })
+}
+
 /// The starred games, those Impulse ran, and the run.
-pub(super) fn marks(trainers: Entity<Trainers>, runs: Entity<Runs>) -> impl Fn(&App) -> Marks {
+fn marks(trainers: Entity<Trainers>, runs: Entity<Runs>) -> impl Fn(&App) -> Marks {
     move |cx| {
         let trainers = trainers.read(cx);
         let favorites = trainers.profiles().favorites().map(|(id, record)| (id.clone(), record)).collect();
@@ -51,12 +70,11 @@ pub(super) fn toggle_hidden(library: &Entity<Library>, trainers: &Entity<Trainer
     let hide = !trainers.read(cx).game_profile(id).hidden;
     trainers.update(cx, |trainers, cx| trainers.set_hidden(id, hide, cx));
     let Some(name) = library.read(cx).game(id).filter(|_| hide).map(|game| game.name.clone()) else { return };
-    let Some(toasts) = Toasts::of(window, cx) else { return };
     let (trainers, id) = (trainers.clone(), id.clone());
     let note = toast(tf(cx, key::PAGE_HIDDEN, &[("name", Arg::Str(&name))])).action(t(cx, key::PAGE_UNDO), move |_, cx| {
         trainers.update(cx, |trainers, cx| trainers.set_hidden(&id, false, cx));
     });
-    toasts.push(note, cx);
+    say(note, window, cx);
 }
 
 /// A command on a game, as its right-click menu and the search offer it; `key` names it.
@@ -126,7 +144,7 @@ fn commands(
             Rc::new(move |_, cx| star(&id, cx))
         };
         let star = match trainers.read(cx).game_profile(id).favorite {
-            true => command(key::PAGE_UNSTAR, "icons/star-off.svg", true, toggle),
+            true => command(key::PAGE_UNSTAR, Icon::StarOff.path(), true, toggle),
             false => command(key::PAGE_STAR, Icon::Star.path(), true, toggle),
         };
         let star = GameCommand { apart: true, ..star };

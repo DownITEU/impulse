@@ -114,7 +114,7 @@ impl Sidebar {
             .width(px(MENU))
             .open(self.menu)
             .at(self.menu_at)
-            .icon(sort, "icons/sort-ascending.svg")
+            .icon(sort, Icon::Sort.path())
             .icon(sort + 1, Icon::Filter.path())
             .checked(sort + 1, listing.trainer_only)
             .when_some(hidden, |menu, count| {
@@ -122,7 +122,7 @@ impl Sidebar {
             });
         let menu = branch(menu, sort, &Sort::CHOICES, listing.sort, cx);
         let menu = match badges {
-            Some(at) => branch(menu.icon(at, "icons/gallery-vertical-end.svg"), at, &Badges::CHOICES, listing.badges, cx),
+            Some(at) => branch(menu.icon(at, Icon::Badges.path()), at, &Badges::CHOICES, listing.badges, cx),
             None => menu,
         };
         menu.tip(tip(if listing.trainer_only { t(cx, key::LIBRARY_TRAINER_ONLY) } else { label }))

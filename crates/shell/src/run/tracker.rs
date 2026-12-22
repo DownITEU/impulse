@@ -101,7 +101,7 @@ impl Tracker {
         if self.uses(frame) {
             return self.last();
         }
-        let (position, height) = placed(Some(frame), raw)?;
+        let (position, height) = placed(frame, raw)?;
         Some(Fix { position, height, bearing: None })
     }
 
@@ -165,24 +165,23 @@ impl Tracker {
         let position = answer.inspect_err(|e| log::debug!("player position: {e}")).ok();
         if let Some(position) = position {
             for (sender, frame) in self.waiting.drain(..) {
-                if let Some((position, height)) = placed(Some(&frame), position) {
+                if let Some((position, height)) = placed(&frame, position) {
                     let _ = sender.send(Fix { position, bearing: None, height });
                 }
             }
         }
         // Asked only for fixes waited for: what the maps follow stays as it was.
-        if !self.leases.iter().any(|lease| lease.strong_count() > 0) {
+        let Some(frame) = self.frame.as_ref().filter(|_| self.leases.iter().any(|lease| lease.strong_count() > 0)) else {
             return if position.is_some() { every } else { RETRY };
-        }
+        };
         if let Some(raw) = position {
-            let primary = placed(self.frame.as_ref(), raw);
-            let mut others = self.leases.iter().filter_map(Weak::upgrade).filter(|d| !self.uses(&d.frame));
+            let primary = placed(frame, raw);
+            let mut others = self.leases.iter().filter_map(Weak::upgrade).filter(|d| d.frame != *frame);
             // An axis missing on the primary plane can be just height on another one.
-            if primary.is_some() || others.any(|d| placed(Some(&d.frame), raw).is_some()) {
-                if let (Some((position, _)), Some(frame)) = (primary, &self.frame) {
-                    self.heading.track(frame.to_map(position), Instant::now());
-                } else {
-                    self.heading = Heading::default();
+            if primary.is_some() || others.any(|d| placed(&d.frame, raw).is_some()) {
+                match primary {
+                    Some((position, _)) => self.heading.track(frame.to_map(position), Instant::now()),
+                    None => self.heading = Heading::default(),
                 }
                 self.last = primary;
                 self.failures = 0;
@@ -203,8 +202,7 @@ impl Tracker {
 
 /// The plane's two axes must be numbers; a height the trainer does not tell is 0 (many trainers send none). With
 /// whether it was told.
-fn placed(frame: Option<&Frame>, mut position: [f64; 3]) -> Option<([f64; 3], bool)> {
-    let Some(frame) = frame else { return Some((position, position.iter().all(|axis| axis.is_finite()))) };
+fn placed(frame: &Frame, mut position: [f64; 3]) -> Option<([f64; 3], bool)> {
     let up = frame.axes[2];
     let told = position[up].is_finite();
     if !told {
@@ -229,15 +227,15 @@ mod tests {
         let primary = Frame { axes: [0, 1, 2], origin: Point { x: 0.5, y: 0.5 }, scale: (1., -1.) };
         let secondary = Frame { axes: [0, 2, 1], ..primary.clone() };
         let raw = [1., f64::NAN, 2.];
-        assert_eq!(placed(Some(&primary), raw), None);
-        assert_eq!(placed(Some(&secondary), raw), Some(([1., 0., 2.], false)));
+        assert_eq!(placed(&primary, raw), None);
+        assert_eq!(placed(&secondary, raw), Some(([1., 0., 2.], false)));
     }
 
     #[test]
     fn a_missing_height_is_zero_and_a_missing_plane_axis_no_fix() {
         let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0.5, y: 0.5 }, scale: (1e-4, -1e-4) };
-        assert_eq!(placed(Some(&frame), [1., f64::NAN, 2.]), Some(([1., 0., 2.], false)));
-        assert_eq!(placed(Some(&frame), [1., 5., 2.]), Some(([1., 5., 2.], true)));
-        assert_eq!(placed(Some(&frame), [1., 3., f64::NAN]), None);
+        assert_eq!(placed(&frame, [1., f64::NAN, 2.]), Some(([1., 0., 2.], false)));
+        assert_eq!(placed(&frame, [1., 5., 2.]), Some(([1., 5., 2.], true)));
+        assert_eq!(placed(&frame, [1., 3., f64::NAN]), None);
     }
 }

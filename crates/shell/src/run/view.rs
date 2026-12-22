@@ -77,10 +77,10 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
     let enter_text = t(cx, key::RUN_ENTER);
     let close = stoppable.filter(|_| starting == Some(Stage::WaitingForApp));
     let selected = |runs: &Runs, cx: &App| runs.library.read(cx).open_id().and_then(|game| runs.selected_id(game, cx));
-    let (stop, start, id, support) = (runs.clone(), ask.clone(), game.id.clone(), game.support);
-    let (rival, starts_game, game_id) = (runs.clone(), runs.clone(), game.id.clone());
-    let target = run.trainers.read(cx).sheet(&id).map(|sheet| sheet.id);
-    let (owner, since, starts) = (runs.clone(), run.since(), run.starts);
+    let (rival, stop, starter, owner) = (runs.clone(), runs.clone(), runs.clone(), runs.clone());
+    let (ask, support) = (ask.clone(), game.support);
+    let to_launch = run.request(&game.id, cx);
+    let to_start = to_launch.clone();
     h_flex()
         .gap(tk.u(2.))
         .when_some(starting, |bar, stage| bar.child(text(Text::Label, label(stage, &game.id, run, cx), cx).text_color(tk.color.accent.ink)))
@@ -115,12 +115,9 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
             bar.child(
                 pressable_on_media(covered, "start-game", caption.clone(), Variant::Outline, Role::Neutral, Size::Lg, cx)
                     .on_press(move |_, _, cx| {
-                        starts_game.update(cx, |runs, cx| {
-                            if runs.library.read(cx).open_id() == Some(&game_id)
-                                && runs.starts == starts
-                                && runs.trainers.read(cx).sheet(&game_id).map(|sheet| sheet.id) == target
-                            {
-                                runs.start_game(game_id.clone(), cx);
+                        starter.update(cx, |runs, cx| {
+                            if let Some(seen) = to_start.as_ref().filter(|seen| seen.holds(runs, cx)) {
+                                runs.start_game(seen.game.clone(), cx);
                             }
                         })
                     })
@@ -130,13 +127,8 @@ pub fn run_button(runs: &Entity<Runs>, ask: &Entity<Ask>, game: &Game, covered: 
         .when(launchable, |bar| {
             let face = pressable("launch", launch_text.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
                 .on_press_unless(blocked.is_some(), move |_, window, cx| {
-                    let runs = owner.read(cx);
-                    if runs.library.read(cx).open_id() == Some(&id)
-                        && runs.starts == starts
-                        && runs.since() == since
-                        && runs.trainers.read(cx).sheet(&id).map(|sheet| sheet.id) == target
-                    {
-                        start.update(cx, |ask, cx| ask.launch(id.clone(), support, window, cx));
+                    if let Some(seen) = to_launch.as_ref().filter(|seen| seen.holds(owner.read(cx), cx)) {
+                        ask.update(cx, |ask, cx| ask.launch(seen.game.clone(), support, window, cx));
                     }
                 })
                 .when(!user, |face| face.pl(tk.u(4.)).gap(tk.u(3.)).child(icon(Icon::Play.path(), 13., tk.color.accent.fg)))

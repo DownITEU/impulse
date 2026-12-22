@@ -58,7 +58,7 @@ fn items(hotkeys: &Hotkeys, target: &Target, cx: &App) -> Vec<(MenuItem, Pick)> 
     ];
     // A value key has no default: the user made it.
     if !valued {
-        let item = MenuItem::new(tf(cx, key::HOTKEYS_DEFAULT, &[("keys", Arg::Str(&default_keys))])).icon("icons/undo-2.svg");
+        let item = MenuItem::new(tf(cx, key::HOTKEYS_DEFAULT, &[("keys", Arg::Str(&default_keys))])).icon(Icon::Undo.path());
         items.push((item.disabled(now == default), Pick::Choose(target.clone(), Choice::Default)));
     }
     if !matches!(target, Target::Global(_)) {

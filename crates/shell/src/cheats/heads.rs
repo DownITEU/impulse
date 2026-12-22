@@ -41,7 +41,7 @@ impl CheatList {
             .child(text(Text::Meta, counts.rows.to_string(), cx).text_color(tk.color.text_3))
             .child(div().flex_1())
             .children(aside);
-        let (id, list) = (id.to_owned(), cx.weak_entity());
+        let (owner, section) = (self.owner(cx), id.to_owned());
         let view = self.shown.as_ref().unwrap().view;
         let head = collapsible(header).flex_none();
         let head = match view.layout {
@@ -50,7 +50,7 @@ impl CheatList {
             _ => head.tree(level, px(view.inset()) + view.gutter(cx), px(view.pitch(cx))).bg(fill),
         };
         head.fold(("fold", gpui_kit::hash(&id)), name, !folded, move |_, _, cx| {
-            _ = list.update(cx, |list, cx| list.toggle_fold(&id, cx));
+            owner.update(cx, |list, cx| list.toggle_fold(&section, cx));
         })
     }
 }

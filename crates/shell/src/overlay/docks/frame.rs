@@ -3,7 +3,7 @@
 
 use gpui_kit::{
     AnyElement, App, Bounds, CursorStyle, DispatchPhase, Div, Entity, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Role as Aria, SharedString, Stateful, Toggled, Window, canvas, component::h_flex, div, prelude::*, px,
+    MouseUpEvent, Pixels, Role as Aria, SharedString, Stateful, Window, canvas, component::h_flex, div, prelude::*, px,
 };
 use tweak_ui::{
     Radius, Text, tokens,
@@ -180,7 +180,7 @@ pub fn toggles(docks: &Entity<Docks>, cx: &App, usable: impl Fn(&Spec) -> bool) 
                 .child(icon(spec.icon.path(), 17., color));
             let face = div().id(spec.id).size_full().rounded(inside).cursor_pointer().child(inner);
             let toggle = control(face, Aria::Button, title.clone(), cx)
-                .aria_toggled(if usable && shown { Toggled::True } else { Toggled::False })
+                .aria_toggled((usable && shown).into())
                 .on_press_unless(!usable, move |_, _, cx| docks.update(cx, |docks, cx| docks.toggle(spec, cx)))
                 .tip(tip(title));
             bar_slot(usable && shown, cx).child(toggle)

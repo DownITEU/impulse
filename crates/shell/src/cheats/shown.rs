@@ -68,8 +68,8 @@ impl Shown {
 impl CheatList {
     pub(super) fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let running = self.is_running(cx);
+        let Some(sheet) = self.sheet(cx) else { return };
         let Some(printed) = self.printed.as_mut() else { return };
-        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game).filter(|s| s.id == printed.sheet) else { return };
         printed.recycle(Some(window), cx);
         if self.shown.is_none() {
             printed.filter(sheet, self.filter.read(cx).value());
