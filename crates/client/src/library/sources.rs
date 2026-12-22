@@ -28,6 +28,8 @@ pub enum Entry {
     Overlay,
     /// The game's hotkeys switch beside it, never picked itself.
     Hotkeys,
+    /// Takes the game off the list, or puts it back.
+    Hide,
 }
 
 /// What an entry of the menu says; the shell words it.
@@ -48,13 +50,15 @@ pub enum Label {
     Version,
     Overlay,
     Hotkeys,
+    Hide,
 }
 
 /// The settings that remain available while a run holds the install.
-pub const GAME_SETTINGS: [(Entry, Label); 2] = [(Entry::Overlay, Label::Overlay), (Entry::Hotkeys, Label::Hotkeys)];
+pub const GAME_SETTINGS: [(Entry, Label); 3] =
+    [(Entry::Overlay, Label::Overlay), (Entry::Hotkeys, Label::Hotkeys), (Entry::Hide, Label::Hide)];
 
 /// The menu in two groups: the game's (the launcher's install first, then the picked executable, what to do with one,
-/// its overlay), then the engine in use's: an importing engine's (`import`: its source and its kind's name) import and
+/// its settings), then the engine in use's: an importing engine's (`import`: its source and its kind's name) import and
 /// removal of the one in use, else the trainer's choice and its release. The entry in use, and where the engine's
 /// group starts.
 pub fn entries(game: &Game, import: Option<&(SourceId, Text)>) -> (Vec<(Entry, Label)>, usize, usize) {
@@ -122,7 +126,7 @@ mod tests {
     use launchers::Found;
     use model::{Origin, Ref, SourceId, StoreId};
 
-    use super::{super::Game, Entry, Label, entries};
+    use super::{super::Game, Entry, GAME_SETTINGS, Label, entries};
     use crate::library::{Choice, GameId, Support, Tab};
 
     fn id() -> Ref {
@@ -180,10 +184,10 @@ mod tests {
         let exe = install(Origin::Picked(r"C:\g\game.exe".into()));
         let (only, current, engine) = entries(&game(steam.clone(), None), None);
         let store = (Entry::Use(false), Label::Store("STEAM".into()));
-        let (overlay, hotkeys) = ((Entry::Overlay, Label::Overlay), (Entry::Hotkeys, Label::Hotkeys));
+        let [overlay, hotkeys, hide] = GAME_SETTINGS;
         assert_eq!(
             (only, current, engine),
-            (vec![store, (Entry::Pick, Label::Add), overlay, hotkeys, (Entry::Trainer, Label::Trainer)], 0, 4)
+            (vec![store, (Entry::Pick, Label::Add), overlay, hotkeys, hide, (Entry::Trainer, Label::Trainer)], 0, 5)
         );
         let (both, current, _) = entries(&game(exe, Some(steam)), None);
         assert_eq!(current, 1);
@@ -196,6 +200,7 @@ mod tests {
                 (Entry::Forget, Label::Remove),
                 (Entry::Overlay, Label::Overlay),
                 (Entry::Hotkeys, Label::Hotkeys),
+                (Entry::Hide, Label::Hide),
                 (Entry::Trainer, Label::Trainer)
             ]
         );

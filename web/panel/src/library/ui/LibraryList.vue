@@ -53,7 +53,7 @@ function open(game: Game): void {
             <template #leading><span class="font-bold text-accent-ink" aria-hidden="true">/</span></template>
         </TwInput>
     </div>
-    <TwEmpty v-if="games.length === 0" :title="t('panel-library-empty')" />
+    <TwEmpty v-if="items.length === 0 && !trimmed" :title="t('panel-library-empty')" />
     <TwEmpty v-else-if="items.length === 0" :title="t('panel-library-no-match', { query: trimmed })" />
     <WindowList v-else v-slot="{ item }" :items :estimate="compact ? 44 : 66" :can-focus="canFocus" recycle>
         <TwEyebrow v-if="'title' in item" class="block px-u-4 pt-u-4 pb-u-1.5">{{ item.title }}</TwEyebrow>

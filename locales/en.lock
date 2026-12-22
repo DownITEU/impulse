@@ -61,6 +61,9 @@ page-hotkeys 7db974cc73840b12
 page-inherited 7a52b6c3d44eec8b
 page-star 0dae1e2d87b5b807
 page-unstar e3cd42327c1eba5e
+page-hide d35bcafdcb5b6cac
+page-unhide d7edb972b44c46e3
+page-hidden d1fe956fb7c47e3e
 page-folder d171d5ae54067941
 page-launcher 995f509af7af63f3
 page-source 8b885c16398bb169
@@ -160,6 +163,8 @@ page-maximize 351adbe6f8cb69f4
 page-restore aed085d5b3b97b46
 library-favorites 6421eb2921821154
 library-games aa0ec83153dde1ec
+library-hidden 7f6db2cc32a21d52
+library-show-hidden f2b8b959bcab2c08
 library-no-match 733b32808d6f83ca
 library-filtered 8ef4695da2811875
 library-no-trainers 6796b642d368ce31

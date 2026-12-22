@@ -1,7 +1,10 @@
-//! What the user keeps about a game itself (`GameProfile`): the star, the map's teleport height, its overlay mode and
-//! hotkeys switch.
+//! What the user keeps about a game itself (`GameProfile`): the star, whether it is hidden, the map's teleport height,
+//! its overlay mode and hotkeys switch.
 
-use client::{library::GameId, profile::OverlayMode};
+use client::{
+    library::GameId,
+    profile::{GameProfile, OverlayMode},
+};
 use gpui_kit::Context;
 use model::Ref;
 
@@ -10,7 +13,16 @@ use super::{TrainerEvent, Trainers};
 impl Trainers {
     pub fn toggle_favorite(&mut self, game: &GameId, cx: &mut Context<Self>) {
         let record = self.library.read(cx).game(game).and_then(|listed| listed.record_id().cloned());
-        self.profiles.edit_game(game, |profile| profile.toggle_favorite(record.as_ref()));
+        self.edit_marks(game, |profile| profile.toggle_favorite(record.as_ref()), cx);
+    }
+
+    pub fn set_hidden(&mut self, game: &GameId, hidden: bool, cx: &mut Context<Self>) {
+        self.edit_marks(game, |profile| profile.hidden = hidden, cx);
+    }
+
+    /// Changes what the game lists show of the game, here and on a phone.
+    fn edit_marks(&mut self, game: &GameId, change: impl FnOnce(&mut GameProfile), cx: &mut Context<Self>) {
+        self.profiles.edit_game(game, change);
         cx.emit(super::GameMarksChanged);
         cx.emit(TrainerEvent::Changed(game.clone()));
         cx.notify();

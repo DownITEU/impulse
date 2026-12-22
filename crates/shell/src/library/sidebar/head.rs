@@ -16,7 +16,7 @@ use tweak_ui::{
     widgets::{Dropdown, Item, MenuEvent, Press, Size, Variant, WithTip, button, clipped, icon, icon_button, text, text_field, tip},
 };
 
-use super::Sidebar;
+use super::{HIDDEN, Sidebar};
 use crate::{
     settings::{Badges, Sort},
     ui::{
@@ -74,13 +74,16 @@ impl Sidebar {
             .when(filtered, |panel| panel.child(button("all-games", name, Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(show)))
     }
 
-    /// `Badges ▸` while two or more engines are on, `Sort ▸`, and the trainer filter.
+    /// `Badges ▸` while two or more engines are on, `Sort ▸`, the trainer filter, and the hidden games' switch while
+    /// there are any.
     fn menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let listing = self.listing;
         let badges = self.library.read(cx).engines(cx).enabled().nth(1).is_some().then_some(0);
         let sort = usize::from(badges.is_some());
         let mut options = Vec::from_iter(badges.map(|_| t(cx, key::BADGES)));
         options.extend([t(cx, key::LIBRARY_SORT), t(cx, key::LIBRARY_TRAINER_ONLY)]);
+        let hidden = Some(self.sections[HIDDEN].len()).filter(|&count| count > 0);
+        options.extend(hidden.map(|_| t(cx, key::LIBRARY_SHOW_HIDDEN)));
         let (settings, view) = (self.settings.clone(), cx.weak_entity());
         let on_event = move |event, _: &mut Window, cx: &mut App| {
             view.update(cx, |view, cx| {
@@ -96,6 +99,7 @@ impl Sidebar {
                     |prefs| match event {
                         MenuEvent::PickIn(row, at) if Some(row) == badges => prefs.badges = Badges::CHOICES[at].1,
                         MenuEvent::PickIn(_, at) => prefs.sort = Sort::CHOICES[at].1,
+                        MenuEvent::Pick(at) if at == sort + 2 => prefs.show_hidden = !prefs.show_hidden,
                         _ => prefs.with_trainer_only = !prefs.with_trainer_only,
                     },
                     cx,
@@ -112,7 +116,10 @@ impl Sidebar {
             .at(self.menu_at)
             .icon(sort, "icons/sort-ascending.svg")
             .icon(sort + 1, Icon::Filter.path())
-            .checked(sort + 1, listing.trainer_only);
+            .checked(sort + 1, listing.trainer_only)
+            .when_some(hidden, |menu, count| {
+                menu.icon(sort + 2, Icon::EyeOff.path()).checked(sort + 2, listing.show_hidden).meta(sort + 2, count.to_string())
+            });
         let menu = branch(menu, sort, &Sort::CHOICES, listing.sort, cx);
         let menu = match badges {
             Some(at) => branch(menu.icon(at, "icons/gallery-vertical-end.svg"), at, &Badges::CHOICES, listing.badges, cx),

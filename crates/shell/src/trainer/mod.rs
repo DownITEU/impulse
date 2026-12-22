@@ -72,7 +72,7 @@ pub struct Trainers {
 
 impl EventEmitter<TrainerEvent> for Trainers {}
 
-/// Stars or play history changed outside a run, including a moved install.
+/// Stars, hidden games or play history changed outside a run, including a moved install.
 pub struct GameMarksChanged;
 impl EventEmitter<GameMarksChanged> for Trainers {}
 

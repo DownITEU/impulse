@@ -17,6 +17,7 @@ const game = {
     game: 3,
     name: 'Game',
     favorite: false,
+    hidden: false,
     open: true,
     live: true,
     blocked: null,

@@ -16,6 +16,7 @@ use tweak_ui::{
     widgets::{Dropdown, Edge, MenuEvent, Press, Size, Variant, WithTip, bar, icon, pressable, pressable_on_media, tabs, text, tip},
 };
 
+use super::list::toggle_hidden;
 use crate::{
     engines::Engines,
     hotkeys::Hotkeys,
@@ -200,7 +201,8 @@ impl Hero {
         let held = self.runs.read(cx).holds(&game.id);
         let source = source_options(self.library.read(cx), game, held);
         let (overlay, version, hotkeys) = (source.at(&Entry::Overlay), source.at(&Entry::Version), source.at(&Entry::Hotkeys));
-        let (options, current, engine) = (source.options(cx), source.current, source.engine);
+        let profile = trainers.game_profile(&game.id);
+        let (options, current, engine) = (source.options(profile.hidden, cx), source.current, source.engine);
         let releases_of = match trainers.releases(game) {
             Some(client::Load::Ready(_)) if self.menu && version.is_some() => game.offer().map(|offer| offer.id.clone()),
             _ => None,
@@ -220,7 +222,10 @@ impl Hero {
                             && let Some(entry) = source.action(at)
                             && source_options(hero.library.read(cx), game, hero.runs.read(cx).holds(&id)).action(at) == Some(entry)
                         {
-                            pick_source(&hero.library, &hero.picker, id.clone(), entry.clone(), window, cx);
+                            match entry {
+                                Entry::Hide => toggle_hidden(&hero.library, &hero.trainers, &id, window, cx),
+                                entry => pick_source(&hero.library, &hero.picker, id.clone(), entry.clone(), window, cx),
+                            }
                         }
                     }
                     MenuEvent::PickIn(row, at) => {
@@ -268,7 +273,6 @@ impl Hero {
             let (rows, current, caption) = version_rows(trainers.releases(game), shown, cx);
             menu = menu.branch_metas(at, rows, current).when_some(caption, |menu, value| menu.meta(at, value));
         }
-        let profile = trainers.game_profile(&game.id);
         let summary = |caption, inherited| {
             let value = t(cx, caption);
             if inherited { tf(cx, key::PAGE_INHERITED, &[("value", Arg::Str(&value))]) } else { value }

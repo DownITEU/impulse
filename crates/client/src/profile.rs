@@ -70,6 +70,9 @@ pub enum OverlayMode {
 #[serde(default)]
 pub struct GameProfile {
     pub favorite: bool,
+    /// Off the game list, starred or not; a search still finds it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     /// Runs that went live.
     pub sessions: u32,
     /// Seconds live: in all runs, and in the last one.
@@ -140,6 +143,7 @@ impl GameProfile {
     /// Takes in `other`, kept under another id of the same game: counts add up, its choices fill those not made.
     fn absorb(&mut self, other: GameProfile) {
         self.favorite |= other.favorite;
+        self.hidden |= other.hidden;
         self.sessions += other.sessions;
         self.played += other.played;
         self.played_at = self.played_at.max(other.played_at);
@@ -290,6 +294,11 @@ impl Profiles {
         self.kept.games.iter().filter(|(_, profile)| profile.favorite).map(move |(id, profile)| (id, record(id, profile)))
     }
 
+    /// The games the user hid, in no order.
+    pub fn hidden(&self) -> impl Iterator<Item = &GameId> {
+        self.kept.games.iter().filter(|(_, game)| game.hidden).map(|(id, _)| id)
+    }
+
     /// Each game Impulse ran, in no order: when its last run went live and its seconds live.
     pub fn played(&self) -> impl Iterator<Item = (&GameId, (u64, u64))> {
         self.kept.games.iter().filter(|(_, game)| game.sessions > 0).map(|(id, game)| (id, (game.played_at, game.played)))
@@ -393,7 +402,7 @@ mod tests {
         profiles.edit_game(&record("s:3"), |game| game.favorite = true);
         // An install that moved: its game goes to the new folder's row, read as no record.
         let (old, new) = (GameId::parse("store:steam:4@c:\\old").unwrap(), GameId::parse("store:steam:4@d:\\new").unwrap());
-        profiles.edit_game(&old, |game| game.favorite = true);
+        profiles.edit_game(&old, |game| (game.favorite, game.hidden) = (true, true));
         let moved_to = |key: &GameId| match key.as_record() {
             Some(of) => (of.id() != "3").then(|| row.clone()),
             None => (*key == old).then(|| new.clone()),
@@ -402,6 +411,7 @@ mod tests {
         assert!(profiles.game(&record("s:3")).favorite, "a record no row holds stays");
         assert!(profiles.game(&new).favorite && profiles.game(&new).record.is_none() && !profiles.game(&old).favorite);
         let moved = Profiles::load(&paths);
+        assert_eq!(moved.hidden().collect::<Vec<_>>(), [&new]);
         let game = moved.game(&row);
         assert_eq!((game.favorite, game.sessions, game.played, game.last, game.teleport_lift), (true, 3, 65, 10, Some(1.)));
         assert_eq!((game.overlay(), game.map()), (Some(OverlayMode::Off), Some(map)));

@@ -3,12 +3,12 @@
 use std::rc::Rc;
 
 use client::library::{GameId, Support};
-use gpui_kit::{App, Entity, SharedString};
-use i18n::Key;
-use tweak_ui::widgets::Item;
+use gpui_kit::{App, Entity, SharedString, Window};
+use i18n::{Arg, Key};
+use tweak_ui::widgets::{Item, Toasts, toast};
 
 use crate::{
-    library::{Actions, Commands, Favorite, Library, Marks, Played},
+    library::{Actions, Commands, Favorite, Library, Marks, Played, hide_face},
     run::{Ask, Runs},
     search,
     trainer::Trainers,
@@ -16,7 +16,7 @@ use crate::{
         Run,
         assets::Icon,
         key,
-        text::{english, t},
+        text::{english, t, tf},
     },
 };
 
@@ -25,19 +25,38 @@ pub(super) fn marks(trainers: Entity<Trainers>, runs: Entity<Runs>) -> impl Fn(&
     move |cx| {
         let trainers = trainers.read(cx);
         let favorites = trainers.profiles().favorites().map(|(id, record)| (id.clone(), record)).collect();
+        let hidden = trainers.profiles().hidden().cloned().collect();
         let runs = runs.read(cx);
         let waiting = runs.waiting().cloned();
-        Marks { favorites, played: played(trainers), live: runs.live_game().cloned(), waiting }
+        Marks { favorites, hidden, played: played(trainers), live: runs.live_game().cloned(), waiting }
     }
 }
 
-/// Each game Impulse ran, for the search's Recent.
+/// Each game Impulse ran but the hidden ones, for the search's Recent.
 pub(super) fn history(trainers: Entity<Trainers>) -> impl Fn(&App) -> Played {
-    move |cx| played(trainers.read(cx))
+    move |cx| {
+        let trainers = trainers.read(cx);
+        let mut played = played(trainers);
+        played.retain(|id, _| !trainers.game_profile(id).hidden);
+        played
+    }
 }
 
 fn played(trainers: &Trainers) -> Played {
     trainers.profiles().played().map(|(id, played)| (id.clone(), played)).collect()
+}
+
+/// Takes the game off the list, with an Undo as its row goes, or puts it back.
+pub(super) fn toggle_hidden(library: &Entity<Library>, trainers: &Entity<Trainers>, id: &GameId, window: &mut Window, cx: &mut App) {
+    let hide = !trainers.read(cx).game_profile(id).hidden;
+    trainers.update(cx, |trainers, cx| trainers.set_hidden(id, hide, cx));
+    let Some(name) = library.read(cx).game(id).filter(|_| hide).map(|game| game.name.clone()) else { return };
+    let Some(toasts) = Toasts::of(window, cx) else { return };
+    let (trainers, id) = (trainers.clone(), id.clone());
+    let note = toast(tf(cx, key::PAGE_HIDDEN, &[("name", Arg::Str(&name))])).action(t(cx, key::PAGE_UNDO), move |_, cx| {
+        trainers.update(cx, |trainers, cx| trainers.set_hidden(&id, false, cx));
+    });
+    toasts.push(note, cx);
 }
 
 /// A command on a game, as its right-click menu and the search offer it; `key` names it.
@@ -91,8 +110,8 @@ pub(super) fn actions(library: Entity<Library>, trainers: Entity<Trainers>, runs
 
 type GameCommands = Box<dyn Fn(&GameId, &App) -> Vec<GameCommand>>;
 
-/// LAUNCH + ATTACH (the game opens: only the open game's trainer loads), the game alone, the star, its folder. A
-/// starred game not installed has the star only.
+/// LAUNCH + ATTACH (the game opens: only the open game's trainer loads), the game alone, the star, its folder, hiding
+/// it. A starred game not installed has the star only.
 fn commands(
     library: Entity<Library>,
     trainers: Entity<Trainers>,
@@ -136,11 +155,17 @@ fn commands(
                 cx.open_with_system(folder);
             }
         });
+        let hide: Run = {
+            let (library, trainers, id) = (library.clone(), trainers.clone(), id.clone());
+            Rc::new(move |window, cx| toggle_hidden(&library, &trainers, &id, window, cx))
+        };
+        let (caption, icon) = hide_face(trainers.read(cx).game_profile(id).hidden);
         vec![
             command(key::RUN_LAUNCH, Icon::Play.path(), !barred && trained, launch),
             command(key::LIBRARY_START_ALONE, Icon::PlayOutline.path(), !barred, start),
             star,
             command(key::PAGE_FOLDER, Icon::Folder.path(), found, reveal),
+            command(caption, icon, true, hide),
         ]
     }
 }
