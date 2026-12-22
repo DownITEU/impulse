@@ -17,7 +17,15 @@ use tao::{
     window::{Window, WindowBuilder},
 };
 use url::Url;
-use webview2_com::{Error::WindowsError, Microsoft::Web::WebView2::Win32::ICoreWebView2Settings2, take_pwstr};
+use webview2_com::{
+    Error::WindowsError,
+    Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+        ICoreWebView2ProcessFailedEventArgs2, ICoreWebView2Settings2,
+    },
+    ProcessFailedEventHandler, take_pwstr,
+};
 use windows::core::{HSTRING, Interface, PWSTR};
 use wry::{
     NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows, http::Response as HttpResponse,
@@ -45,18 +53,19 @@ pub(super) struct Browser {
 }
 
 impl Browser {
-    /// `hear(path, body)`: what the page posts. After some hard kills WebView2 keeps the profile busy for about 50 s;
-    /// a clean exit frees it at once.
+    /// `hear(path, body)`: what the page posts. `died`: the page is gone, with what it had. After some hard kills WebView2
+    /// keeps the profile busy for about 50 s; a clean exit frees it at once.
     pub fn start(
         data_dir: &Path,
         target: &EventLoopWindowTarget<Cmd>,
         hear: impl Fn(&str, &[u8]) + Clone + Send + Sync + 'static,
+        died: impl Fn() + Clone + 'static,
     ) -> Result<Self> {
         const ERROR_BUSY: i32 = 0x800700AA_u32 as i32;
         let deadline = Instant::now() + Duration::from_secs(90);
         let mut busy = false;
         loop {
-            match build(data_dir, target, hear.clone()) {
+            match build(data_dir, target, hear.clone(), died.clone()) {
                 Err(e)
                     if Instant::now() < deadline
                         && matches!(e.downcast_ref(), Some(wry::Error::WebView2Error(WindowsError(w))) if w.code().0 == ERROR_BUSY) =>
@@ -116,7 +125,12 @@ impl Browser {
 }
 
 // COM: WebViewBuilder::build runs CoInitializeEx(STA) on this thread, and tao skips OLE with drag and drop off.
-fn build(data_dir: &Path, target: &EventLoopWindowTarget<Cmd>, hear: impl Fn(&str, &[u8]) + Send + Sync + 'static) -> Result<Browser> {
+fn build(
+    data_dir: &Path,
+    target: &EventLoopWindowTarget<Cmd>,
+    hear: impl Fn(&str, &[u8]) + Send + Sync + 'static,
+    died: impl Fn() + 'static,
+) -> Result<Browser> {
     let file = bridge_file(data_dir)?;
     let window = WindowBuilder::new().with_title("Impulse").with_visible(false).with_drag_and_drop(false).build(target)?;
     let mut context = WebContext::new(Some(data_dir.join(PROFILE)));
@@ -135,6 +149,9 @@ fn build(data_dir: &Path, target: &EventLoopWindowTarget<Cmd>, hear: impl Fn(&st
         .build(&window)?;
     if let Err(e) = name_wand(&webview) {
         log::warn!("bridge User-Agent not set, signing in may fail: {e}");
+    }
+    if let Err(e) = watch(&webview, died) {
+        log::warn!("a crash of the bridge page will not be seen: {e}");
     }
     webview.load_url(url.as_str())?;
     Ok(Browser { webview, _context: context, window, ready: false })
@@ -175,6 +192,31 @@ fn name_wand(webview: &WebView) -> windows::core::Result<()> {
     let agent = HSTRING::from(format!("{} {}", take_pwstr(agent), install::user_agent()));
     // SAFETY: as for `Settings`.
     unsafe { settings.SetUserAgent(&agent) }
+}
+
+/// Runs `died` when the page or its challenge's frame loses its process. The other kinds WebView2 replaces itself.
+fn watch(webview: &WebView, died: impl Fn() + 'static) -> windows::core::Result<()> {
+    let heard = ProcessFailedEventHandler::create(Box::new(move |_, failed| {
+        let Some(failed) = failed else { return Ok(()) };
+        let (mut kind, mut code) = (COREWEBVIEW2_PROCESS_FAILED_KIND::default(), 0);
+        // SAFETY: WebView2 passes live arguments and writes one value to each address.
+        unsafe {
+            failed.ProcessFailedKind(&mut kind)?;
+            _ = failed.cast::<ICoreWebView2ProcessFailedEventArgs2>().and_then(|failed| failed.ExitCode(&mut code));
+        }
+        log::warn!("a WebView2 process failed: kind {}, exit code {code:#x}", kind.0);
+        if matches!(
+            kind,
+            COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+                | COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED
+        ) {
+            died();
+        }
+        Ok(())
+    }));
+    // SAFETY: as for `Settings`; the handler lives as long as the WebView.
+    unsafe { webview.webview().add_ProcessFailed(&heard, &mut 0) }
 }
 
 #[cfg(test)]

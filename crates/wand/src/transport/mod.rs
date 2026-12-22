@@ -55,6 +55,8 @@ enum Cmd {
     /// The asker of this challenge is gone: the challenge ends if it is still that one's, queued or shown.
     Left(u64),
     Ready,
+    /// The browser lost its page: no answer comes.
+    Died,
     /// Its owner is done (`Transport::close`).
     Close,
 }
@@ -194,10 +196,23 @@ mod tests {
     use std::{
         io::{Read, Write},
         net::TcpListener,
+        process::Command,
         time::Duration,
     };
 
     use super::*;
+
+    /// Answers the first GET; a connection opened ahead and left idle is skipped.
+    fn answer(listener: &TcpListener) {
+        for mut stream in listener.incoming().flatten() {
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut head = [0; 4096];
+            if stream.read(&mut head).is_ok_and(|n| head[..n].starts_with(b"GET / ")) {
+                let ok = "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                return stream.write_all(ok.as_bytes()).unwrap();
+            }
+        }
+    }
 
     /// Needs WebView2: installed, or a fixed runtime's folder in `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` (Wine too).
     #[tokio::test]
@@ -205,22 +220,38 @@ mod tests {
     async fn a_local_request_goes_through_the_bridge() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
-        let server = thread::spawn(move || {
-            // A connection opened ahead and left idle is skipped.
-            for mut stream in listener.incoming().flatten() {
-                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-                let mut head = [0; 4096];
-                if stream.read(&mut head).is_ok_and(|n| head[..n].starts_with(b"GET / ")) {
-                    let ok = "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
-                    return stream.write_all(ok.as_bytes()).unwrap();
-                }
-            }
-        });
+        let server = thread::spawn(move || answer(&listener));
         let dir = std::env::temp_dir().join(format!("impulse-bridge-local-{}", std::process::id()));
         let request = Request { method: "GET".into(), url, headers: Vec::new(), body: None };
         let response = Transport::spawn(dir).unwrap().fetch(request).await.unwrap();
         server.join().unwrap();
         assert_eq!((response.status, response.body.as_str()), (200, "ok"));
+    }
+
+    /// Needs WebView2, as the one above. Kills the page's process of this test's own browser.
+    #[tokio::test]
+    #[ignore = "starts WebView2"]
+    async fn a_dead_page_fails_its_request_at_once_and_the_next_gets_a_new_one() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let name = format!("impulse-bridge-dead-{}", std::process::id());
+        let transport = Transport::spawn(std::env::temp_dir().join(&name)).unwrap();
+        let server = thread::spawn(move || {
+            // The page has sent its request, which gets no answer.
+            let _held = listener.accept().unwrap();
+            let kill = format!(
+                "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | \
+                 Where-Object {{ $_.CommandLine -like '*{name}*' -and $_.CommandLine -like '*--type=renderer*' }} | \
+                 ForEach-Object {{ Stop-Process -Force -Id $_.ProcessId }}"
+            );
+            assert!(Command::new("powershell").args(["-NoProfile", "-Command", &kill]).status().unwrap().success());
+            answer(&listener);
+        });
+        let get = || transport.fetch(Request { method: "GET".into(), url: url.clone(), headers: Vec::new(), body: None });
+        let failed = tokio::time::timeout(Duration::from_secs(30), get()).await.expect("long before the request's own timeout");
+        assert!(failed.is_err_and(|e| format!("{e:#}").contains("lost the bridge page")));
+        assert_eq!(get().await.unwrap().status, 200);
+        server.join().unwrap();
     }
 
     #[tokio::test]

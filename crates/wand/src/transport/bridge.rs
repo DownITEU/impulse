@@ -92,6 +92,7 @@ impl Bridge {
             }
             Cmd::Answer(answer) => self.answer(answer),
             Cmd::Left(id) => self.leave(id),
+            Cmd::Died => self.close("WebView2 lost the bridge page"),
             // Nothing of its owner's runs on; a later owner's request makes a browser again.
             Cmd::Close => self.close("the bridge closed"),
         }
@@ -114,13 +115,14 @@ impl Bridge {
     }
 
     fn start(&self, target: &EventLoopWindowTarget<Cmd>) -> Result<Browser> {
-        let (proxy, pending) = (self.proxy.clone(), self.pending.clone());
-        Browser::start(&self.data_dir, target, move |path, body| match path {
+        let (proxy, died, pending) = (self.proxy.clone(), self.proxy.clone(), self.pending.clone());
+        let hear = move |path: &str, body: &[u8]| match path {
             "/ready" => drop(proxy.send_event(Cmd::Ready)),
             "/response" => reply(&pending, body),
             "/challenge" => Answer::parse(body).into_iter().for_each(|answer| drop(proxy.send_event(Cmd::Answer(answer)))),
             _ => {}
-        })
+        };
+        Browser::start(&self.data_dir, target, hear, move || drop(died.send_event(Cmd::Died)))
     }
 
     /// Hands the loaded page what waited for it.
