@@ -1,3 +1,4 @@
+mod bridge;
 mod webview;
 
 use std::{
@@ -49,19 +50,27 @@ pub struct Response {
 }
 
 enum Cmd {
-    Fetch(Request, oneshot::Sender<Result<Response>>),
-    /// By the ask's id.
-    Challenge(u64, oneshot::Sender<Result<String>>, Asked),
+    Ask(Job),
     Answer(Answer),
-    /// The ask's waiter is gone: the challenge ends if it is still that one's, queued or shown.
+    /// The asker of this challenge is gone: the challenge ends if it is still that one's, queued or shown.
     Left(u64),
     Ready,
     /// Its owner is done (`Transport::close`).
     Close,
 }
 
-/// Told once Cloudflare asks for a click, as the window shows.
-type Asked = Box<dyn FnOnce() + Send>;
+/// What needs the page.
+enum Job {
+    Fetch(Request, oneshot::Sender<Result<Response>>),
+    Challenge(Challenge),
+}
+
+struct Challenge {
+    id: u64,
+    token: oneshot::Sender<Result<String>>,
+    /// Told once Cloudflare asks for a click, as the window shows.
+    asked: Option<Box<dyn FnOnce() + Send>>,
+}
 
 /// What WeMod's Turnstile page said to the bridge.
 enum Answer {
@@ -71,13 +80,11 @@ enum Answer {
     Failed(String),
 }
 
-impl Cmd {
-    /// A request that is not made after all.
+impl Job {
     fn fail(self, why: anyhow::Error) {
         match self {
             Self::Fetch(_, tx) => drop(tx.send(Err(why))),
-            Self::Challenge(_, tx, _) => drop(tx.send(Err(why))),
-            Self::Answer(_) | Self::Left(_) | Self::Ready | Self::Close => {}
+            Self::Challenge(challenge) => drop(challenge.token.send(Err(why))),
         }
     }
 }
@@ -131,7 +138,7 @@ impl Transport {
 
     pub async fn fetch(&self, request: Request) -> Result<Response> {
         let (tx, rx) = oneshot::channel();
-        self.send(Cmd::Fetch(request, tx))?;
+        self.send(Cmd::Ask(Job::Fetch(request, tx)))?;
         rx.await.map_err(|_| offline("transport dropped the request"))?
     }
 
@@ -140,8 +147,8 @@ impl Transport {
     pub async fn challenge(&self, asked: impl FnOnce() + Send + 'static) -> Result<String> {
         static ASKS: AtomicU64 = AtomicU64::new(0);
         let id = ASKS.fetch_add(1, Ordering::Relaxed);
-        let (tx, rx) = oneshot::channel();
-        self.send(Cmd::Challenge(id, tx, Box::new(asked)))?;
+        let (token, rx) = oneshot::channel();
+        self.send(Cmd::Ask(Job::Challenge(Challenge { id, token, asked: Some(Box::new(asked)) })))?;
         let _leave = Leave(self.proxy.clone(), id);
         rx.await.map_err(|_| offline("transport dropped the request"))?
     }
@@ -164,7 +171,7 @@ fn start(data_dir: PathBuf) -> Result<EventLoopProxy<Cmd>> {
     let (started, wait) = mpsc::sync_channel(0);
     thread::Builder::new()
         .name("impulse-transport".into())
-        .spawn(move || webview::run(&data_dir, started))
+        .spawn(move || bridge::run(data_dir, started))
         .context("start transport thread")?;
     wait.recv().context("transport thread exited")
 }

@@ -4,12 +4,7 @@
 mod typed;
 mod window;
 
-use std::{
-    cell::RefCell,
-    io, mem, ptr,
-    sync::mpsc,
-    thread::{self, JoinHandle},
-};
+use std::{cell::RefCell, io, mem, ptr, sync::mpsc, thread};
 
 pub use typed::{Held, key_state, layout};
 pub use window::{
@@ -43,10 +38,9 @@ impl Drop for EventHook {
     }
 }
 
-/// Dropping it stops the watch.
+/// Dropping it stops the watch, without waiting for its thread.
 pub struct Watch {
     thread: u32,
-    join: Option<JoinHandle<()>>,
 }
 
 impl Watch {
@@ -54,7 +48,7 @@ impl Watch {
     /// channel, and read which window with `foreground`, as the event may be late.
     pub fn start(on_change: impl FnMut() + Send + 'static) -> io::Result<Self> {
         let (ready, started) = mpsc::sync_channel(1);
-        let join = thread::Builder::new().name("topmost".into()).spawn(move || {
+        thread::Builder::new().name("topmost".into()).spawn(move || {
             SINK.set(Some(Box::new(on_change)));
             // SAFETY: plain Win32 calls on this thread; `msg` outlives them.
             unsafe {
@@ -81,7 +75,7 @@ impl Watch {
             }
         })?;
         let thread = started.recv().map_err(|_| io::Error::other("the topmost thread ended"))??;
-        Ok(Self { thread, join: Some(join) })
+        Ok(Self { thread })
     }
 }
 
@@ -89,9 +83,6 @@ impl Drop for Watch {
     fn drop(&mut self) {
         // SAFETY: posts to the watch thread's queue, made before `start` returned.
         unsafe { PostThreadMessageW(self.thread, WM_QUIT, 0, 0) };
-        if let Some(join) = self.join.take() {
-            let _ = join.join();
-        }
     }
 }
 

@@ -4,7 +4,7 @@
 use std::{
     cell::Cell,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc,
         atomic::{AtomicU8, AtomicU32, Ordering::Relaxed},
         mpsc as sync,
     },
@@ -83,12 +83,6 @@ struct Running {
     hook: Hook,
     mouse: bool,
     configs: sync::Sender<Config>,
-}
-
-impl Drop for Input {
-    fn drop(&mut self) {
-        self.stop();
-    }
 }
 
 /// Read by the hook thread as keys come: a press is judged when it happens, a change restarts nothing.
@@ -213,13 +207,11 @@ impl Input {
         self.start(config, mouse, cx);
     }
 
-    /// A hook on its way is dropped as it comes; a running one ends off this thread (its thread is joined).
+    /// A hook on its way is dropped as it comes.
     fn stop(&mut self) {
         self.generation += 1;
         self.starting = None;
-        if let Some(running) = self.hook.take() {
-            unblock(move || drop(running)).detach();
-        }
+        self.hook = None;
     }
 
     fn mouse(&self) -> bool {
@@ -256,13 +248,10 @@ impl Input {
         };
         let task = cx.spawn(async move |input, cx| match unblock(move || Hook::start(mouse, move |stroke| judge.stroke(stroke))).await {
             Ok(hook) => {
-                let slot = Arc::new(Mutex::new(Some(hook)));
-                let hold = slot.clone();
                 let _ = input.update(cx, |input, _| {
                     if input.generation == generation
                         && input.wanted()
                         && let Some(starting) = input.starting.take()
-                        && let Some(hook) = hold.lock().unwrap_or_else(PoisonError::into_inner).take()
                     {
                         if starting.mouse != mouse
                             && let Err(e) = hook.set_mouse(starting.mouse)
@@ -272,10 +261,6 @@ impl Input {
                         input.hook = Some(Running { hook, mouse: starting.mouse, configs: starting.configs });
                     }
                 });
-                let unused = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
-                if let Some(unused) = unused {
-                    unblock(move || drop(unused)).await;
-                }
             }
             Err(e) => {
                 log::warn!("hotkeys are off: {e}");

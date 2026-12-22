@@ -5,7 +5,7 @@ use std::{
     cell::{Cell, RefCell},
     io, mem, ptr,
     sync::mpsc,
-    thread::{self, JoinHandle},
+    thread,
 };
 
 use model::mouse::{LBUTTON, MBUTTON, RBUTTON, XBUTTON1, XBUTTON2};
@@ -65,11 +65,10 @@ impl Drop for HookHandle {
 }
 
 /// Not the tao thread: that one runs WebView2 work, and Windows removes a hook that stalls.
-/// Dropping it removes the hook. Hooks started later see keys first. Windows skips it while this
-/// process is in front if the process registered raw keyboard input.
+/// Dropping it ends the thread and the hook with it, without waiting for them. Hooks started later see keys first.
+/// Windows skips it while this process is in front if the process registered raw keyboard input.
 pub struct Hook {
     thread: u32,
-    join: Option<JoinHandle<()>>,
 }
 
 impl Hook {
@@ -80,7 +79,7 @@ impl Hook {
     /// `set_mouse`.
     pub fn start(mouse: bool, handler: impl FnMut(Stroke) -> bool + Send + 'static) -> io::Result<Self> {
         let (ready, started) = mpsc::sync_channel(1);
-        let join = thread::Builder::new().name("keyhook".into()).spawn(move || {
+        thread::Builder::new().name("keyhook".into()).spawn(move || {
             KEYS.set(Some(Keys { handler: Box::new(handler), state: [State::Up; 256], up: is_up }));
             hurry();
             // SAFETY: plain Win32 calls on this thread; `msg` outlives them.
@@ -120,7 +119,7 @@ impl Hook {
             }
         })?;
         let thread = started.recv().map_err(|_| io::Error::other("the hook thread ended"))??;
-        Ok(Self { thread, join: Some(join) })
+        Ok(Self { thread })
     }
 
     /// Installs or removes the mouse hook, on the hook thread and without waiting for it; it runs on every
@@ -186,9 +185,6 @@ impl Drop for Hook {
     fn drop(&mut self) {
         // SAFETY: posts to the hook thread's queue, made before `start` returned.
         unsafe { PostThreadMessageW(self.thread, WM_QUIT, 0, 0) };
-        if let Some(join) = self.join.take() {
-            let _ = join.join();
-        }
     }
 }
 
@@ -339,7 +335,10 @@ fn is_up(vk: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::{
+        sync::{Arc, Mutex},
+        time::Duration,
+    };
 
     use super::*;
 
@@ -410,17 +409,19 @@ mod tests {
     }
 
     #[test]
-    fn the_hook_starts_and_stops() {
-        drop(Hook::start(true, |_| false).unwrap());
-    }
-
-    #[test]
-    fn the_mouse_hook_comes_and_goes_when_asked() {
-        let hook = Hook::start(false, |_| false).unwrap();
+    fn a_dropped_hook_ends_its_thread() {
+        // The thread owns the handler, so its end closes the channel.
+        let (held, ended) = mpsc::channel::<()>();
+        let hook = Hook::start(false, move |_| {
+            let _held = &held;
+            false
+        })
+        .unwrap();
         for on in [true, true, false, false] {
             hook.set_mouse(on).unwrap();
         }
         drop(hook);
+        assert_eq!(ended.recv_timeout(Duration::from_secs(5)), Err(mpsc::RecvTimeoutError::Disconnected));
     }
 
     /// Injects F24 and a wheel notch up; the hook hides the press and the notch, and the lone F24 release
@@ -428,7 +429,6 @@ mod tests {
     #[test]
     #[ignore = "injects input"]
     fn the_hook_sees_injected_keys_and_notches() {
-        use std::time::Duration;
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
             INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VK_F24,
         };
