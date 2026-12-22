@@ -6,10 +6,7 @@ use std::rc::Rc;
 use client::map::state::{IconRef, Link, OwnGroup, PALETTE, palette};
 use gpui_kit::{
     App, Context, Div, Entity, IntoElement, Render, SharedString, Subscription, Window,
-    component::{
-        h_flex,
-        input::{InputEvent, InputState},
-    },
+    component::{h_flex, input::InputState},
     prelude::*,
     rgb,
 };
@@ -29,7 +26,7 @@ use crate::{
     },
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
-        input::{input, trimmed},
+        input::{filter_input, form_input, trimmed},
         key,
         select::select_face,
         text::t,
@@ -71,14 +68,9 @@ impl GroupEditor {
             .map(|category| (category.id.clone(), category.name.clone().into(), category.color))
             .collect();
         let home = category.and_then(|category| homes.iter().position(|(id, ..)| *id == category)).unwrap_or(homes.len());
-        let (name, named) = input(key::MAP_GROUP_NAME, window, cx);
-        let (category_name, category_named) = input(key::MAP_CATEGORY_NAME, window, cx);
-        let typed = cx.subscribe_in(&name, window, |editor, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => editor.keep(window, cx),
-            _ => cx.notify(),
-        });
-        let category_typed = cx.subscribe(&category_name, |_, _, _: &InputEvent, cx| cx.notify());
-        let typed = Subscription::join(Subscription::join(typed, category_typed), Subscription::join(named, category_named));
+        let (name, named) = form_input(key::MAP_GROUP_NAME, Self::keep, window, cx);
+        let (category_name, category_named) = filter_input(key::MAP_CATEGORY_NAME, window, cx);
+        let typed = Subscription::join(named, category_named);
         // A new category takes a color of its own.
         let color = (home == homes.len()).then(|| palette(layers.categories.len()));
         let (chosen, shown, aimed) = (cx.weak_entity(), cx.weak_entity(), target.clone());

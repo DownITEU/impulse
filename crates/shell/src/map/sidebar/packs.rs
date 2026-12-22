@@ -19,7 +19,7 @@ use crate::{
     },
     ui::{
         dialog::show,
-        key, say,
+        key, pressed_again, say,
         text::{failed, t},
     },
 };
@@ -90,13 +90,12 @@ impl Sidebar {
         let again = self.removing.as_ref() == Some(&id);
         let label = t(cx, if again { key::MAP_PACK_REMOVE_AGAIN } else { key::MAP_PACK_REMOVE });
         let press = cx.listener(move |sidebar, _, window, cx| {
-            if sidebar.removing.as_ref() != Some(&id) {
-                sidebar.removing = Some(id.clone());
-                return cx.notify();
-            }
-            if let Some(target) = sidebar.board.read(cx).map_target() {
+            if pressed_again(&mut sidebar.removing, id.clone())
+                && let Some(target) = sidebar.board.read(cx).map_target()
+            {
                 sidebar.drop_pack(&target, &id, window, cx);
             }
+            cx.notify();
         });
         let remove = button(("map-pack-remove", index), label, Variant::Ghost, Role::Danger, Size::Sm, cx).flex_1().on_press(press);
         h_flex().mx(tk.u(6.)).mt(tk.u(1.)).mb(tk.u(1.5)).gap(tk.u(2.)).child(details.flex_1()).child(remove).into_any_element()

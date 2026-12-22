@@ -9,22 +9,23 @@ use std::{ops::Range, rc::Rc, sync::Arc};
 use client::map::state::Face;
 use gpui_kit::{App, Bounds, DevicePixels, Pixels, RenderImage, SpriteBuffer, SpriteInstance, Window, size};
 use model::{Map, Point};
+use rustc_hash::FxHashMap as HashMap;
 
 use self::order::Layer;
-use super::{
-    Board, HashMap, MarkerPalette, Stage,
-    camera::{Camera, Pixel},
-    marker::{Sprite, appearance, corner},
-    pins::{self, Grouping},
-};
+use super::marker::{Sprite, appearance, corner};
 use crate::map::{
-    board::{Marks, Place, plane},
-    markers::{GroupIcon, Look, Marker, SIZE, TIP},
+    board::{Board, Marks, Place, plane},
+    markers::{GroupIcon, Look, Marker, MarkerPalette, SIZE, TIP},
+    stage::{
+        Stage,
+        camera::{Camera, Pixel},
+        pins::{self, Grouping},
+    },
 };
 
 type Style = (Marker, Option<Face>);
 
-pub(super) struct Snapshot {
+pub(in crate::map::stage) struct Snapshot {
     device: f32,
     palette: MarkerPalette,
     dirty: bool,
@@ -54,11 +55,11 @@ struct Slot {
 }
 
 impl Snapshot {
-    pub(super) fn invalidate(&mut self) {
+    pub(in crate::map::stage) fn invalidate(&mut self) {
         self.dirty = true;
     }
 
-    pub(super) fn wake_icons(&mut self) {
+    pub(in crate::map::stage) fn wake_icons(&mut self) {
         if let Some(batch) = &mut self.batch {
             for slot in &mut batch.pending {
                 slot.waiting = false;

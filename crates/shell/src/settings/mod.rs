@@ -1,23 +1,14 @@
 //! The user's preferences in `settings.json` and the look in `theme.json`, kept here alone, and the Settings dialog.
 
-mod advanced;
-mod agreed;
 mod appearance;
-mod engine_rows;
-mod folder_rows;
+mod choices;
 mod folders;
-mod fonts;
 mod index;
 mod language;
-mod layout;
 mod look;
-mod look_fields;
-mod mods;
 mod proxy;
 mod search;
-mod seasons;
-mod sync;
-mod toasts;
+mod sources;
 mod view;
 
 use std::{
@@ -54,12 +45,8 @@ use super::{
         text::{Texts, t},
     },
 };
-pub use agreed::Owed;
-pub use layout::{Badges, Lead, Panels, Sort};
+pub use choices::{Badges, Lead, ModsChoices, Owed, Panels, SHOW_FOR, Sort, SyncChoices, ToastChoices};
 use look::Look;
-pub use mods::ModsChoices;
-pub use sync::SyncChoices;
-pub use toasts::{SHOW_FOR, ToastChoices};
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]

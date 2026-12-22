@@ -2,6 +2,8 @@
 //! kept on Enter or blur, the name on Enter, then every field shows the look again, so one that did not parse shows
 //! what is drawn.
 
+use std::array;
+
 use gpui_kit::{
     Context, Entity, SharedString, Window,
     component::input::{InputEvent, InputState},
@@ -10,8 +12,11 @@ use i18n::Key;
 use tweak_theme::{Oklch, Overrides};
 use tweak_ui::look;
 
-use super::{SettingsView, fonts::Face};
-use crate::ui::{input::input, key};
+use super::fonts::Face;
+use crate::{
+    settings::SettingsView,
+    ui::{input::input, key},
+};
 
 /// An `overrides` key, its name and its value, in the order the fields show.
 type Color = (&'static str, Key, fn(&Overrides) -> Option<Oklch>);
@@ -32,13 +37,13 @@ enum Field {
     Color(usize),
 }
 
-pub(super) struct LookFields {
+pub(in crate::settings) struct LookFields {
     pub name: Entity<InputState>,
     /// The name of the saved look being renamed.
     pub rename: Entity<InputState>,
     pub ui: Entity<InputState>,
     pub mono: Entity<InputState>,
-    pub colors: [Entity<InputState>; 6],
+    pub colors: [Entity<InputState>; COLORS.len()],
     /// The installed font families, listed when a font picker first opens.
     pub families: Option<Vec<SharedString>>,
 }
@@ -63,14 +68,14 @@ impl LookFields {
         Self {
             name: field(key::LOOK_NAME, Field::Name),
             rename: field(key::LOOK_NAME, Field::Rename),
-            ui: field(key::LOOK_FONT, Field::Face(Face::Ui)),
-            mono: field(key::LOOK_MONO, Field::Face(Face::Mono)),
-            colors: [0, 1, 2, 3, 4, 5].map(|at| field(key::LOOK_COLOR_UNSET, Field::Color(at))),
+            ui: field(Face::Ui.setting().title, Field::Face(Face::Ui)),
+            mono: field(Face::Mono.setting().title, Field::Face(Face::Mono)),
+            colors: array::from_fn(|at| field(key::LOOK_COLOR_UNSET, Field::Color(at))),
             families: None,
         }
     }
 
-    pub fn face(&self, face: Face) -> &Entity<InputState> {
+    pub(super) fn face(&self, face: Face) -> &Entity<InputState> {
         match face {
             Face::Ui => &self.ui,
             Face::Mono => &self.mono,
@@ -80,7 +85,7 @@ impl LookFields {
 
 impl SettingsView {
     /// The fields show the look drawn: after a preset, a paste, a load or a field kept.
-    pub(super) fn fields_follow(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::settings) fn fields_follow(&self, window: &mut Window, cx: &mut Context<Self>) {
         let knobs = look::knobs(cx);
         let shown = [(&self.look_fields.ui, knobs.font.to_string()), (&self.look_fields.mono, knobs.mono.to_string())];
         let set = self.settings.read(cx).colors(cx);

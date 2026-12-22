@@ -6,15 +6,15 @@ use client::map::state::UserPin;
 use gpui_kit::App;
 use model::Point;
 
-use super::{
-    Stage,
-    buffer::{Batch, Frame},
-    camera::{Camera, Pixel},
-    input::{Grip, Moving},
-};
+use super::buffer::{Batch, Frame};
 use crate::map::{
     board::{Marks, plane},
     markers::Look,
+    stage::{
+        Stage,
+        camera::{Camera, Pixel},
+        input::{Grip, Moving},
+    },
 };
 
 impl Stage {
@@ -48,21 +48,21 @@ impl Stage {
     }
 
     /// The user's pin on its way, and where it is now.
-    pub(super) fn moving(&self, camera: &Camera) -> Option<Held> {
+    pub(in crate::map::stage) fn moving(&self, camera: &Camera) -> Option<Held> {
         let Grip::Pin(moving) = &self.drag.as_ref()?.grip else { return None };
         Some((moving.id.clone(), camera.to_plane(self.tip(moving), self.size())))
     }
 
-    pub(super) fn tip(&self, moving: &Moving) -> Pixel {
+    pub(in crate::map::stage) fn tip(&self, moving: &Moving) -> Pixel {
         let cursor = self.pixel(moving.cursor);
         (cursor.0 + moving.grab.0, cursor.1 + moving.grab.1)
     }
 }
 
-pub(super) type Held = (Rc<str>, Point);
+pub(in crate::map::stage) type Held = (Rc<str>, Point);
 
 /// Where `mark` is drawn: under the cursor while it moves.
-pub(super) fn drawn_at(mark: &UserPin, moving: Option<&Held>) -> Point {
+pub(in crate::map::stage) fn drawn_at(mark: &UserPin, moving: Option<&Held>) -> Point {
     match moving {
         Some((id, at)) if *id == mark.id => *at,
         _ => plane(mark.at),
@@ -71,8 +71,7 @@ pub(super) fn drawn_at(mark: &UserPin, moving: Option<&Held>) -> Point {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::map::stage::paint::off_stage;
+    use super::{super::off_stage, *};
 
     #[test]
     fn a_drag_can_bring_a_culled_mark_back_and_a_selected_head_can_straddle_the_edge() {

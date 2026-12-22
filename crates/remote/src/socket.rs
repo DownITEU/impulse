@@ -13,7 +13,7 @@ use async_tungstenite::{
     WebSocketStream, accept_async_with_config,
     tungstenite::{Message, protocol::WebSocketConfig},
 };
-use client::api::{Ask, Command, ServerSide};
+use client::api::{Ask, Command, Seen, ServerSide};
 use futures::{AsyncRead, AsyncWrite, FutureExt, StreamExt, select};
 
 use crate::within;
@@ -49,23 +49,12 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
             message = socket.next().fuse() => {
                 heard = Instant::now();
                 match message {
-                    Some(Ok(Message::Text(text))) => match serde_json::from_str::<Command>(text.as_str()) {
-                        Ok(Command::WatchMap { game }) => {
-                            seen.watch_map(game);
-                            look = true;
-                        }
-                        // One command at a time: a stalled app ends the socket. A screen's needs a watch.
+                    Some(Ok(Message::Text(text))) => match serde_json::from_str(text.as_str()) {
                         Ok(command) => {
-                            let ask = match command {
-                                Command::Map { scene, command } => seen.screen(scene, command),
-                                Command::MapActive { scene, on } => {
-                                    seen.map_active(scene, on);
-                                    None
-                                }
-                                Command::MapAction { scene, request, pin, action } => seen.map_action(scene, request, pin, action),
-                                command => Some(Ask::Command { device, command }),
-                            };
-                            if let Some(ask) = ask
+                            // A map just asked for is sent now.
+                            look = matches!(command, Command::WatchMap { .. });
+                            // One command at a time: a stalled app ends the socket.
+                            if let Some(ask) = asked(command, device, &mut seen)
                                 && within(side.ask(ask)).await != Some(true)
                             {
                                 break;
@@ -96,6 +85,18 @@ pub async fn serve(stream: TcpStream, read: Vec<u8>, device: u32, side: &ServerS
     }
     drop(seen);
     let _ = within(socket.close(None)).await;
+}
+
+/// What `command` asks of the app; the map's go by the socket's own watch, and end there without one.
+fn asked(command: Command, device: u32, seen: &mut Seen) -> Option<Ask> {
+    match command {
+        Command::WatchMap { game } => seen.watch_map(game),
+        Command::MapActive { scene, on } => seen.map_active(scene, on),
+        Command::Map { scene, command } => return seen.screen(scene, command),
+        Command::MapAction { scene, request, pin, action } => return seen.map_action(scene, request, pin, action),
+        command => return Some(Ask::Command { device, command }),
+    }
+    None
 }
 
 /// A phone that stops reading is let go.

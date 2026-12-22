@@ -6,10 +6,10 @@ use client::map::state::{Face, UserPin};
 use gpui_kit::{App, Pixels, Point, RenderImage, Window, point, px};
 use model::Map;
 
-use super::{Board, Images, MarkerPalette, Stage, camera::Pixel};
 use crate::map::{
-    board::Marks,
-    markers::{Look, Marker, TIP},
+    board::{Board, Marks},
+    markers::{Images, Look, Marker, MarkerPalette, TIP},
+    stage::{Stage, camera::Pixel},
 };
 
 pub(super) type Sprite = (Point<Pixels>, Arc<RenderImage>);

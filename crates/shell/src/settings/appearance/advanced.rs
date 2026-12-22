@@ -9,8 +9,11 @@ use tweak_ui::{
     widgets::{Anchored, Press, Size, Variant, button, collapsible, hint, switch, text},
 };
 
-use super::{Setting, appearance::item, index::Fold, look_fields::COLORS, view::SettingsView};
-use crate::ui::{input::field, key, text::t};
+use super::{fields::COLORS, item};
+use crate::{
+    settings::{Setting, SettingsView, index::Fold},
+    ui::{input::field, key, text::t},
+};
 
 const LOOK_VEIL: Setting = Setting::new(key::LOOK_VEIL, key::LOOK_VEIL_HINT);
 const LOOK_FROST: Setting = Setting::new(key::LOOK_FROST, key::LOOK_FROST_HINT);

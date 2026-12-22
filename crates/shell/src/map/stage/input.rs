@@ -11,8 +11,8 @@ use super::{
     Stage,
     camera::{Camera, Pixel},
     markers::Look,
-    marks::drawn_at,
     overlays::Menu,
+    paint::{drawn_at, visible_regions},
     pins,
 };
 use crate::{
@@ -302,7 +302,7 @@ impl Stage {
 
     fn region_at(&self, map: &Map, camera: Camera, at: Point, cx: &App) -> Option<usize> {
         let view = self.board.read(cx).saved.view();
-        super::paint::visible_regions(&map.regions, view, camera.zoom(self.tile)).find_map(|(index, region)| {
+        visible_regions(&map.regions, view, camera.zoom(self.tile)).find_map(|(index, region)| {
             let bounds = self.shown.regions.get(index)?;
             region.outlines.iter().zip(bounds).any(|(ring, &bounds)| inside(at, ring, bounds)).then_some(index)
         })

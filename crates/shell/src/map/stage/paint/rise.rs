@@ -3,11 +3,8 @@
 use gpui_kit::{App, SharedString, Window, point, px, rgb};
 use model::{Frame, Map, Point};
 
-use super::{
-    PaintLook, Stage,
-    camera::Camera,
-    label::{LabelStyle, text},
-};
+use super::label::{LabelStyle, text};
+use crate::map::stage::{PaintLook, Stage, camera::Camera};
 
 // On the plane, where about a metre is 1e-4: pins this near get the mark, and none for a smaller difference.
 const NEAR: f64 = 5e-3;

@@ -2,9 +2,9 @@
 
 use gpui_kit::{App, Bounds, Hsla, Pixels, SharedString, TextAlign, TextRun, Window, point, px, quad, rgb, size};
 
-use super::{
-    PaintLook,
+use crate::map::{
     markers::{FOUND_OPACITY, GROUP_RADIUS, ink},
+    stage::PaintLook,
 };
 
 pub(super) fn group(

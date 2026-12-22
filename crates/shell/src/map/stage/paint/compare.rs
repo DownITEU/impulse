@@ -3,17 +3,19 @@
 
 use client::map::state::pack_of;
 use gpui_kit::{App, BorderStyle, Bounds, Hsla, PathBuilder, TransformationMatrix, Window, point, px, quad, size, transparent_black};
-use model::Map;
 
 use super::{
-    PaintLook, Stage,
-    camera::{Camera, Pixel},
+    Shot,
     marks::{Held, drawn_at},
 };
 use crate::{
     map::{
-        board::{Changed, Marks},
+        board::Changed,
         markers::{HEAD_ABOVE, HEAD_RADIUS},
+        stage::{
+            Stage,
+            camera::{Camera, Pixel},
+        },
     },
     ui::assets::Icon,
 };
@@ -30,18 +32,16 @@ const REACH: f64 = 48.;
 type WindowPoint = gpui_kit::Point<gpui_kit::Pixels>;
 
 impl Stage {
-    #[expect(clippy::too_many_arguments, reason = "what a frame holds, the camera and its look over the window")]
     pub(super) fn paint_changes(
         &self,
-        map: &Map,
+        shot: &Shot,
         changed: &Changed,
-        marks: &Marks,
-        (open, moving): (Option<&str>, Option<&Held>),
+        moving: Option<&Held>,
         camera: &Camera,
-        look: &PaintLook,
         window: &mut Window,
         cx: &App,
     ) {
+        let (map, look) = (&shot.map, shot.look);
         let (area, origin) = (self.size(), self.bounds.origin);
         let place = |(x, y): Pixel| origin + point(px(x as f32), px(y as f32));
         let off = |(x, y): Pixel| x < -REACH || y < -REACH || x > area.0 + REACH || y > area.1 + REACH;
@@ -59,7 +59,7 @@ impl Stage {
             }
         }
         // The packs' pins as drawn: a copy where it stands now, a hidden one not at all.
-        for mark in marks.order(open).filter(|mark| pack_of(&mark.id).is_some()) {
+        for mark in shot.marks.order(shot.mark.as_deref()).filter(|mark| pack_of(&mark.id).is_some()) {
             let tip = camera.to_view(drawn_at(mark, moving), area);
             match changed.copies.get(&mark.id) {
                 Some(&at) => {

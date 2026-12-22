@@ -1,5 +1,5 @@
-use super::super::pins::pin;
 use super::*;
+use crate::map::stage::pins::pin;
 use client::{
     map::state::{Layers, PinEdit},
     storage::Paths,

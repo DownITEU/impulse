@@ -8,16 +8,13 @@ use tweak_ui::{
     widgets::{Press, WithTip, clipped, dot, icon, icon_button, pop, text as styled_text, tip},
 };
 
-use super::{
-    PaintLook, Stage, Walk,
-    camera::Camera,
-    label::{LabelStyle, text},
-};
+use super::label::{LabelStyle, text};
 use crate::{
     map::{
         MARGIN,
         board::{Board, Place},
         reading::reading,
+        stage::{PaintLook, Stage, camera::Camera, motion::Walk},
     },
     ui::{assets::Icon, key, text::t},
 };
@@ -83,7 +80,7 @@ impl Stage {
 
     /// Bottom middle, while a pin is tracked here, in one row: its name, and at the other end how far with NEXT UNFOUND and
     /// STOP as icons. Their buttons keep the focus in the map, whose keys work on.
-    pub(super) fn strip(&self, board: &Board, cx: &Context<Self>) -> Option<Div> {
+    pub(in crate::map::stage) fn strip(&self, board: &Board, cx: &Context<Self>) -> Option<Div> {
         let to = board.routed()?;
         let tk = tokens(cx);
         let words = board.course(&to).map_or_else(|| t(cx, key::MAP_ROUTE_WAITING), |course| reading(&course, cx));

@@ -104,12 +104,7 @@ impl Replica {
         unique(mine.groups.iter().map(Record::id))?;
         unique(mine.icons.iter().map(Record::id))?;
         unique(mine.pins.iter().map(Record::id))?;
-        ensure!(mine.icons.iter().all(|icon| media::canonical(&icon.media, true)), "an icon of an odd name");
-        for pin in &mine.pins {
-            let placed = [pin.at.0, pin.at.1].into_iter().chain(pin.position.into_iter().flatten()).all(f64::is_finite);
-            ensure!(placed && pin.media.iter().all(|name| media::canonical(name, false)), "a pin out of place or of odd files");
-        }
-        Ok(())
+        mine.check()
     }
 }
 
@@ -137,6 +132,16 @@ pub(crate) fn merge_files(paths: &Paths, id: &Ref, documents: &[Vec<u8>]) -> Res
 }
 
 impl Preset {
+    /// Its places and the names of its files, as they come from another PC or a pack.
+    pub(super) fn check(&self) -> Result<()> {
+        ensure!(self.icons.iter().all(|icon| media::canonical(&icon.media, true)), "an icon of an odd name");
+        for pin in &self.pins {
+            let placed = [pin.at.0, pin.at.1].into_iter().chain(pin.position.into_iter().flatten()).all(f64::is_finite);
+            ensure!(placed && pin.media.iter().all(|name| media::canonical(name, false)), "a pin out of place or of odd files");
+        }
+        Ok(())
+    }
+
     /// Its records in order of their ids: they are a set, and the same set has the same bytes.
     fn sort(&mut self) {
         self.categories.sort_by(|a, b| a.id().cmp(b.id()));

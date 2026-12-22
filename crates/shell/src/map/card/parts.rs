@@ -21,7 +21,7 @@ use crate::{
         CARD_WIDTH, CONTROLS, MARGIN,
         board::{Board, Pinned, Place},
     },
-    ui::{assets::Icon, key, text::t},
+    ui::{assets::Icon, key, pressed_again, text::t},
 };
 
 const BADGE: f32 = 40.;
@@ -100,11 +100,8 @@ impl Card {
             .on_press_unless(
                 !board.can_teleport_to(&place),
                 cx.listener(move |card, _, _, cx| {
-                    if card.confirm == Some(Confirm::Teleport) {
-                        card.confirm = None;
+                    if pressed_again(&mut card.confirm, Confirm::Teleport) {
                         card.board.update(cx, |board, cx| board.teleport_to(&place, cx));
-                    } else {
-                        card.confirm = Some(Confirm::Teleport);
                     }
                     cx.notify();
                 }),

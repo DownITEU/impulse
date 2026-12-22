@@ -8,12 +8,7 @@ use client::{
 };
 use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, IntoElement, Render, Role as Aria, SharedString, Subscription, Window,
-    component::{
-        h_flex,
-        input::{InputEvent, InputState},
-        scroll::ScrollableElement,
-        v_flex,
-    },
+    component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
     prelude::*,
     px,
 };
@@ -31,7 +26,7 @@ use super::{CheatList, EditorClosed, Menu};
 use crate::ui::{
     assets::Icon,
     dialog::{Kept, headed, show},
-    input::input,
+    input::form_input,
     key,
     text::{t, tf},
 };
@@ -189,16 +184,11 @@ impl CollectionEditor {
         cx: &mut Context<Self>,
     ) -> Self {
         let (named, icon) = was.as_ref().map_or((String::new(), DEFAULT_ICON), |was| (was.name.clone(), listed(&was.icon).0));
-        let (name, relabel) = input(key::CHEATS_NAME_FIELD, window, cx);
+        let (name, typed) = form_input(key::CHEATS_NAME_FIELD, Self::keep, window, cx);
         name.update(cx, |name, cx| {
             name.set_value(named, window, cx);
             name.set_validator(|text, _| text.chars().count() <= NAME_LENGTH, cx);
         });
-        let typed = cx.subscribe_in(&name, window, |editor, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => editor.keep(window, cx),
-            _ => cx.notify(),
-        });
-        let typed = Subscription::join(typed, relabel);
         Self { owner, game, was, mods, icon, name, dialog: None, _typed: typed }
     }
 

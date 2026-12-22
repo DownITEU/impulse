@@ -7,24 +7,26 @@ use tweak_ui::{
     widgets::{Anchor, Anchored, anchor, hint, switch_pair, text as drawn},
 };
 
-use super::{
-    Setting, SettingsView,
-    appearance::section,
-    label,
-    search::{Named, row_of},
-};
-use crate::ui::{
-    key,
-    text::{t, text},
+use crate::{
+    settings::{
+        Setting, SettingsView,
+        index::section,
+        label,
+        search::{Named, row_of},
+    },
+    ui::{
+        key,
+        text::{t, text},
+    },
 };
 
 /// The section, found by its name: the engines it lists are no fixed settings.
-pub(super) const ENGINES: Setting = Setting::bare(key::SOURCES_ENGINES);
+pub(in crate::settings) const ENGINES: Setting = Setting::bare(key::SOURCES_ENGINES);
 /// An engine's row, by its id.
 const ENGINE: Anchor = Anchor::new("sources-engine");
 
 impl SettingsView {
-    pub(super) fn engine_rows(&self, cx: &mut Context<Self>) -> Anchored<Div> {
+    pub(in crate::settings) fn engine_rows(&self, cx: &mut Context<Self>) -> Anchored<Div> {
         let tk = tokens(cx);
         let engines = self.engines.read(cx);
         let on = engines.enabled().count();
@@ -52,7 +54,7 @@ impl SettingsView {
     }
 
     /// The engines as the search finds them, by what their rows say.
-    pub(super) fn engines_named(&self, cx: &App) -> Vec<Named> {
+    pub(in crate::settings) fn engines_named(&self, cx: &App) -> Vec<Named> {
         let engines = self.engines.read(cx).list().iter();
         engines.map(|(engine, _)| Named::new(row_of(ENGINE, &engine.id), &engine.name, &engine.hint, cx)).collect()
     }

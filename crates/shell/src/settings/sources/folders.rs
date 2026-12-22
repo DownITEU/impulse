@@ -14,16 +14,18 @@ use tweak_ui::{
     widgets::{Anchor, Anchored, Dropdown, MenuEvent, Press, anchor, clipped, icon, icon_button},
 };
 
-use super::{
-    Folders, SettingsView, label,
-    search::{Named, row_of},
-    view::Menu,
-};
-use crate::ui::{
-    assets::Icon,
-    input::{choose_folder, field, input},
-    key,
-    text::{said, t, text},
+use crate::{
+    settings::{
+        Folders, SettingsView, label,
+        search::{Named, row_of},
+        view::Menu,
+    },
+    ui::{
+        assets::Icon,
+        input::{choose_folder, field, input},
+        key,
+        text::{said, t, text},
+    },
 };
 
 /// A folder's row, by its id.
@@ -31,7 +33,7 @@ const FOLDER: Anchor = Anchor::new("sources-folder");
 
 impl SettingsView {
     /// A row's field shows the source's path; a new row gets its field.
-    pub(super) fn folder_shown(&mut self, folders: &Entity<Folders>, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::settings) fn folder_shown(&mut self, folders: &Entity<Folders>, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         if at == self.fields.len() {
             // One per row, kept for the life of the dialog.
             let (state, relabel) = input(key::FOLDER_PATH, window, cx);
@@ -56,7 +58,7 @@ impl SettingsView {
         self.folders.update(cx, |folders, cx| folders.set(at, &text, cx));
     }
 
-    pub(super) fn folder_rows(&self, cx: &mut Context<Self>) -> Vec<Anchored<Div>> {
+    pub(in crate::settings) fn folder_rows(&self, cx: &mut Context<Self>) -> Vec<Anchored<Div>> {
         let shown = self.folders_shown(cx).into_iter();
         shown
             .map(|at| {
@@ -67,7 +69,7 @@ impl SettingsView {
     }
 
     /// The folders as the search finds them, by what their rows say.
-    pub(super) fn folders_named(&self, cx: &App) -> Vec<Named> {
+    pub(in crate::settings) fn folders_named(&self, cx: &App) -> Vec<Named> {
         let folders = self.folders.read(cx);
         let named = |at| {
             let folder = folders.get(at);

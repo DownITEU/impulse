@@ -56,7 +56,7 @@ impl Maps {
 
     /// Whether MARK FOUND reaches the toast's map: not while another game's page is open, or another map.
     pub fn marks_nearby(&self, cx: &App) -> bool {
-        self.nearby_spot(cx).is_some_and(|spot| self.find(&spot.map, false, cx).is_some())
+        self.nearby_spot(cx).is_some_and(|spot| self.reach(&spot.map, false, cx).is_some())
     }
 
     /// The spot's card on the open big board, its map chosen first when the board holds another; false while its map is
@@ -69,28 +69,26 @@ impl Maps {
         held
     }
 
-    /// `map`, one of the listed game's: held by the board (`Some(None)`), or the offer to choose, in place of an open map
+    fn holds(&self, map: &Ref, cx: &App) -> bool {
+        self.board.read(cx).id() == Some(map)
+    }
+
+    /// The offer of `map`, one of the listed game's, where the big board holds it or may: another open map gives way
     /// only when `replace`.
-    fn find(&self, map: &Ref, replace: bool, cx: &App) -> Option<Option<usize>> {
+    fn reach(&self, map: &Ref, replace: bool, cx: &App) -> Option<usize> {
         let index = self.offers.iter().position(|offer| offer.id == *map)?;
-        match self.board.read(cx).id() == Some(map) {
-            true => Some(None),
-            false => (replace || !self.is_open(cx)).then_some(Some(index)),
-        }
+        (replace || !self.is_open(cx) || self.holds(map, cx)).then_some(index)
     }
 
     /// Whether the big board holds `map` now, loaded or on its way.
     fn hold(&mut self, map: &Ref, replace: bool, cx: &mut Context<Self>) -> bool {
-        match self.find(map, replace, cx) {
-            None => false,
-            Some(None) => true,
-            Some(Some(index)) => {
-                if replace {
-                    self.owed = None;
-                }
-                self.choose(index, cx);
-                true
+        let Some(index) = self.reach(map, replace, cx) else { return false };
+        if !self.holds(map, cx) {
+            if replace {
+                self.owed = None;
             }
+            self.choose(index, cx);
         }
+        true
     }
 }

@@ -9,8 +9,11 @@ use tweak_ui::{
     widgets::{Anchored, Dropdown, MenuEvent, Press, icon, icon_button},
 };
 
-use super::{Setting, SettingsView, appearance::item, index::Fold, view::Menu};
-use crate::ui::{assets::Icon, input::field, key, text::t};
+use super::item;
+use crate::{
+    settings::{Setting, SettingsView, index::Fold, view::Menu},
+    ui::{assets::Icon, input::field, key, text::t},
+};
 
 /// A picker's width; its list is wider, for the longer names.
 const WIDTH: f32 = 176.;
@@ -27,6 +30,13 @@ pub(super) enum Face {
 }
 
 impl Face {
+    pub(super) fn setting(self) -> &'static Setting {
+        match self {
+            Face::Ui => &LOOK_FONT,
+            Face::Mono => &LOOK_MONO,
+        }
+    }
+
     /// Its key in the theme file.
     fn knob(self) -> &'static str {
         match self {
@@ -51,7 +61,7 @@ impl Face {
 }
 
 #[derive(PartialEq)]
-pub(super) struct Matches {
+pub(in crate::settings) struct Matches {
     face: Face,
     rows: Rc<[SharedString]>,
     with_default: bool,
@@ -60,7 +70,7 @@ pub(super) struct Matches {
 
 impl SettingsView {
     pub(super) fn fonts(&self, cx: &Context<Self>) -> [Anchored<Div>; 2] {
-        [(Face::Ui, &LOOK_FONT), (Face::Mono, &LOOK_MONO)].map(|(face, of)| item(of, cx).child(self.font_picker(face, cx)))
+        [Face::Ui, Face::Mono].map(|face| item(face.setting(), cx).child(self.font_picker(face, cx)))
     }
 
     /// The rows of the open list: DEFAULT (the preset's and the language's face), then the installed families. What is
@@ -86,7 +96,7 @@ impl SettingsView {
         let rows = matches.map(|m| m.rows.clone()).unwrap_or_default();
         let current = matches.map_or(usize::MAX, |m| m.current);
         let id = face as usize;
-        let name = t(cx, if face == Face::Ui { key::LOOK_FONT } else { key::LOOK_MONO });
+        let name = t(cx, face.setting().title);
         let list =
             icon_button(("font-list", id), t(cx, key::LOOK_FONT_LIST), icon(Icon::ChevronDown.path(), 11., tk.color.text_3), 20., cx)
                 .h_full()

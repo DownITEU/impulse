@@ -17,15 +17,13 @@ use tweak_ui::{
 
 use super::{
     Folders, Prefs, Setting, Settings, Shown, TabView,
-    appearance::section,
-    engine_rows::ENGINES,
-    fonts::Matches,
-    index::Fold,
+    appearance::{LookFields, Matches},
+    index::{Fold, section},
     language::LANGUAGE,
-    look_fields::LookFields,
     proxy::{PROXY, proxy_field},
     search::{Finder, Named, row_of},
     setting,
+    sources::ENGINES,
 };
 use crate::{
     engines::Engines,

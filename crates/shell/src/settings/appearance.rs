@@ -2,6 +2,10 @@
 //! has its details folded under it), LAYOUT and MOTION, then ADVANCED (`advanced.rs`). Lines part the groups only.
 //! Every knob goes through `Settings::tweak`.
 
+mod advanced;
+mod fields;
+mod fonts;
+
 use std::{path::Path, sync::Arc};
 
 use gpui_kit::{App, Context, Div, IntoElement, SharedString, div, prelude::*, px};
@@ -10,18 +14,21 @@ use tweak_theme::{ACCENTS, Accent, BLUR, Choices, Density, FPS, Knobs, Mode, Mot
 use tweak_ui::{
     Role, Text, hsla, look, tokens,
     widgets::{
-        Anchored, Dropdown, MenuEvent, Press, Size, Slider, SliderLook, Variant, button, clipped, eyebrow, frame, icon, icon_button,
-        pressable, segmented, swatch, switch, text, toggle_look,
+        Anchored, Dropdown, MenuEvent, Press, Size, Slider, SliderLook, Variant, button, clipped, frame, icon, icon_button, pressable,
+        segmented, swatch, switch, text, toggle_look,
     },
 };
 
+use advanced::{LOOK_COLORS, LOOK_CONTRAST, LOOK_FILE, LOOK_GROUND, LOOK_LIFT, LOOK_NOSE, LOOK_POP_LIFT, LOOK_TINT};
+pub(super) use fields::LookFields;
+pub(super) use fonts::Matches;
+use fonts::{LOOK_FONT, LOOK_MONO};
+
 use super::{
-    Badges, Lead, MAX_GLIDE, Panels, Prefs, Setting,
-    advanced::{LOOK_COLORS, LOOK_CONTRAST, LOOK_FILE, LOOK_GROUND, LOOK_LIFT, LOOK_NOSE, LOOK_POP_LIFT, LOOK_TINT},
-    fonts::{LOOK_FONT, LOOK_MONO},
-    index::Fold,
-    look::BASE,
-    seasons, setting,
+    Badges, Lead, MAX_GLIDE, Panels, Prefs, Setting, Settings,
+    index::{Fold, section},
+    look::{BASE, seasons},
+    setting,
     view::{Menu, SettingsView},
 };
 use crate::ui::{
@@ -98,14 +105,8 @@ enum Card {
     Saved(u32),
 }
 
-/// A group of settings under its name, a line below it.
-pub(super) fn section(name: Key, cx: &App) -> Div {
-    let tk = tokens(cx);
-    div().flex().flex_col().pt(tk.u(4.5)).pb(tk.u(2.)).border_b_1().border_color(tk.color.stroke_1).child(eyebrow(t(cx, name), cx))
-}
-
 /// A setting's row, with no line under it: only the groups are parted by lines.
-pub(super) fn item(of: &Setting, cx: &App) -> Anchored<Div> {
+fn item(of: &Setting, cx: &App) -> Anchored<Div> {
     setting(of, cx).border_b_0()
 }
 
@@ -152,8 +153,8 @@ impl SettingsView {
         let theme = section(key::LOOK_THEME, cx)
             .child(item(&LOOK_PRESET, cx).child(self.save_field(cx)))
             .child(self.cards(cx))
-            .child(self.choice(&LOOK_STYLE, knobs.style, |k, v| k.style = v, cx))
-            .when(Self::has_row(&LOOK_MODE, cx), |group| group.child(self.choice(&LOOK_MODE, knobs.mode, |k, v| k.mode = v, cx)));
+            .child(self.knob(&LOOK_STYLE, knobs.style, |k, v| k.style = v, cx))
+            .when(Self::has_row(&LOOK_MODE, cx), |group| group.child(self.knob(&LOOK_MODE, knobs.mode, |k, v| k.mode = v, cx)));
         let color = section(key::LOOK_COLOR, cx).child(item(&ACCENT, cx).child(self.accents(&knobs, cx))).child(self.fold(
             "look-color",
             key::LOOK_ADVANCED,
@@ -162,13 +163,13 @@ impl SettingsView {
             cx,
         ));
         let surface = section(key::LOOK_SURFACE, cx)
-            .child(self.choice(&LOOK_SURFACE, knobs.surface, |k, v| k.surface = v, cx))
+            .child(self.knob(&LOOK_SURFACE, knobs.surface, |k, v| k.surface = v, cx))
             .children(self.details(&knobs, cx))
             .child(item(&LOOK_STAGE, cx).child(self.stage_menu(knobs.stage, cx)))
             .when(matches!(knobs.stage, Stage::Image | Stage::Video), |group| group.child(self.file(&knobs, cx)))
             .when(matches!(knobs.stage, Stage::Image | Stage::Video | Stage::Artwork), |group| group.children(self.backdrop(&knobs, cx)));
         let layout = section(key::LOOK_LAYOUT, cx)
-            .child(self.choice(&LOOK_DENSITY, knobs.density, |k, v| k.density = v, cx))
+            .child(self.knob(&LOOK_DENSITY, knobs.density, |k, v| k.density = v, cx))
             .child(self.slider(&LOOK_TEXT, knobs.text, TEXT, 1, |k, v| k.text = v, cx))
             .child(self.slider(&LOOK_RADIUS, knobs.radius, RADIUS, 0, |k, v| k.radius = v, cx))
             .child(self.pref(
@@ -188,7 +189,7 @@ impl SettingsView {
                 ),
             );
         let motion = section(key::LOOK_MOTION, cx)
-            .child(self.choice(&LOOK_MOTION, knobs.motion, |k, v| k.motion = v, cx))
+            .child(self.knob(&LOOK_MOTION, knobs.motion, |k, v| k.motion = v, cx))
             .child(self.smooth(tweak_ui::motion::full(cx), cx));
         div()
             .flex()
@@ -317,15 +318,9 @@ impl SettingsView {
         )
     }
 
-    fn choice<T: Named>(&self, of: &Setting, current: T, set: fn(&mut Knobs, T), cx: &mut Context<Self>) -> Anchored<Div> {
-        let at = T::ALL.iter().position(|&option| option == current).unwrap_or(0);
-        let settings = self.settings.clone();
-        let labels = T::KEYS.iter().map(|&label| t(cx, label));
-        let pick = segmented(of.title.0, t(cx, of.title), labels.collect::<Vec<_>>(), at, move |at, _, cx| {
-            settings.update(cx, |settings, cx| settings.tweak(|knobs| set(knobs, T::ALL[at]), cx));
-        })
-        .size(Size::Md);
-        item(of, cx).child(pick)
+    fn knob<T: Named>(&self, of: &Setting, current: T, set: fn(&mut Knobs, T), cx: &mut Context<Self>) -> Anchored<Div> {
+        let at = T::ALL.iter().position(|&option| option == current);
+        self.choice(of, T::KEYS, at, move |settings, at, cx| settings.tweak(|knobs| set(knobs, T::ALL[at]), cx), cx)
     }
 
     /// A pref of two choices, each a name and its value.
@@ -337,14 +332,25 @@ impl SettingsView {
         set: fn(&mut Prefs, T),
         cx: &mut Context<Self>,
     ) -> Anchored<Div> {
-        let (labels, options) = (choices.map(|(label, _)| label), choices.map(|(_, option)| option));
-        let at = options.iter().position(|&option| option == current).unwrap_or(0);
+        let at = choices.iter().position(|&(_, option)| option == current);
+        let labels = choices.map(|(label, _)| label);
+        self.choice(of, &labels, at, move |settings, at, cx| settings.edit(|prefs| set(prefs, choices[at].1), cx), cx)
+    }
+
+    fn choice(
+        &self,
+        of: &Setting,
+        labels: &[Key],
+        at: Option<usize>,
+        set: impl Fn(&mut Settings, usize, &mut Context<Settings>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Anchored<Div> {
         let settings = self.settings.clone();
-        let pick = segmented(of.title.0, t(cx, of.title), labels.map(|label| t(cx, label)), at, move |at, _, cx| {
-            settings.update(cx, |settings, cx| settings.edit(|prefs| set(prefs, options[at]), cx));
-        })
-        .size(Size::Md);
-        item(of, cx).child(pick)
+        let labels: Vec<_> = labels.iter().map(|&label| t(cx, label)).collect();
+        let pick = segmented(of.title.0, t(cx, of.title), labels, at.unwrap_or(0), move |at, _, cx| {
+            settings.update(cx, |settings, cx| set(settings, at, cx));
+        });
+        item(of, cx).child(pick.size(Size::Md))
     }
 
     fn stage_menu(&self, current: Stage, cx: &mut Context<Self>) -> Dropdown {
@@ -449,7 +455,7 @@ impl SettingsView {
 }
 
 /// A stage's file, from the system's picker.
-fn choose_media(settings: gpui_kit::Entity<super::Settings>, cx: &mut App) {
+fn choose_media(settings: gpui_kit::Entity<Settings>, cx: &mut App) {
     let chosen = ask_paths(Pick::File, key::LOOK_MEDIA_CHOOSE, None, cx);
     cx.spawn(async move |cx| {
         if let Some(path) = chosen.await.first().and_then(|path| path.to_str()) {

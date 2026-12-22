@@ -30,6 +30,13 @@ impl Global for Look {}
 /// What a menu's or a search's row does when chosen.
 pub type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 
+/// Whether a press on `what` is its second in a row: the first only arms it.
+pub fn pressed_again<T: PartialEq>(armed: &mut Option<T>, what: T) -> bool {
+    let again = armed.as_ref() == Some(&what);
+    *armed = (!again).then_some(what);
+    again
+}
+
 /// A link from a source, a feed or a note: only a web address opens, never another app.
 pub fn open_web(url: &str, cx: &mut App) {
     if url.starts_with("https://") || url.starts_with("http://") {

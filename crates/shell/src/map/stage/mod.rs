@@ -1,22 +1,14 @@
 //! The map itself: tiles, regions, labels, pins and the player, moved and zoomed, with what floats over it.
 //! A view of its own, so what moves each frame (a glide, the player, a drag) repaints the map alone.
 
-mod buffer;
 mod camera;
-mod compare;
 mod download;
-mod ground;
 mod input;
-mod label;
-mod marker;
-mod marks;
 mod motion;
 mod overlays;
 mod paint;
 mod pins;
 mod player;
-mod rise;
-mod route;
 mod spot;
 mod tiles;
 
@@ -44,12 +36,12 @@ use super::{
     player::PlayerMarker,
 };
 use crate::{Load, ui::Look};
-use buffer::Snapshot;
 use camera::{Camera, Glide, Pixel};
 pub(super) use download::DownloadView;
 use input::Drag;
 use motion::Walk;
 use overlays::Menu;
+use paint::Snapshot;
 use tiles::Tiles;
 
 /// What was worked out from the shown map's pins or points at them: forgotten with the map.
@@ -161,68 +153,15 @@ impl Stage {
     }
 
     fn with(board: Entity<Board>, tile_dir: PathBuf, live: Option<Entity<LiveMap>>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&board, |stage, board, cx| {
-            if !matches!(board.read(cx).map, Load::Ready(_)) {
-                stage.shown.markers = None;
-                stage.shown.snapshot = None;
-            } else if let Some(snapshot) = &mut stage.shown.snapshot {
-                // The board forwards icon completions, unlike camera and player motion.
-                snapshot.wake_icons();
-            }
-            stage.followed(board.read(cx));
-            cx.notify();
-        })
-        .detach();
+        cx.observe(&board, Self::board_changed).detach();
         cx.subscribe(&board, |stage, _, event: &super::MapChange, _| {
             // Recoloring or changing an icon need not affect sidebar membership.
-            if matches!(event, super::MapChange::Content)
-                && let Some(snapshot) = &mut stage.shown.snapshot
-            {
-                snapshot.invalidate();
+            if matches!(event, super::MapChange::Content) {
+                stage.places_changed();
             }
         })
         .detach();
-        cx.subscribe(&board, |stage, board, event: &BoardEvent, cx| {
-            if event.changes_places()
-                && let Some(snapshot) = &mut stage.shown.snapshot
-            {
-                snapshot.invalidate();
-            }
-            match event {
-                BoardEvent::Installed { first, retiled } => stage.installed(*first, *retiled, board.read(cx)),
-                BoardEvent::Moved { .. } => {
-                    stage.followed(board.read(cx));
-                    cx.notify();
-                }
-                BoardEvent::Filtered => {
-                    stage.shown.markers = None;
-                    stage.hover(None, cx);
-                }
-                BoardEvent::Selected => {
-                    (stage.shown.target, stage.shown.hovered_mark) = (None, None);
-                    let board = board.read(cx);
-                    if let (Load::Ready(map), Some(pin)) = (&board.map, board.card.as_ref().and_then(|place| board.locate(place))) {
-                        stage.clear_card(pin.at, &board.saved.view().tile_set_of(map).1.tiles);
-                    }
-                }
-                BoardEvent::MarkAdded
-                | BoardEvent::MarkMoved
-                | BoardEvent::Teleported { .. }
-                | BoardEvent::Found(_)
-                | BoardEvent::MarkDeleted
-                | BoardEvent::Track(_)
-                | BoardEvent::TrackNext
-                | BoardEvent::Relisted
-                | BoardEvent::Edited => {}
-                BoardEvent::Bring { to, close } => {
-                    let board = board.read(cx);
-                    if let Load::Ready(map) = &board.map {
-                        stage.bring(*to, *close, &board.saved.view().tile_set_of(map).1.tiles);
-                    }
-                }
-            }
-        })
-        .detach();
+        cx.subscribe(&board, Self::board_event).detach();
         // Markers are drawn in the accent.
         cx.observe_global::<Look>(|stage, _| stage.stale.extend(stage.images.clear())).detach();
         cx.observe_global::<PlayerMarker>(|_, cx| cx.notify()).detach();
@@ -262,6 +201,64 @@ impl Stage {
             live,
             focus: cx.focus_handle(),
             _chip: Task::ready(()),
+        }
+    }
+
+    fn board_changed(&mut self, board: Entity<Board>, cx: &mut Context<Self>) {
+        if !matches!(board.read(cx).map, Load::Ready(_)) {
+            self.shown.markers = None;
+            self.shown.snapshot = None;
+        } else if let Some(snapshot) = &mut self.shown.snapshot {
+            // The board forwards icon completions, unlike camera and player motion.
+            snapshot.wake_icons();
+        }
+        self.followed(board.read(cx));
+        cx.notify();
+    }
+
+    fn board_event(&mut self, board: Entity<Board>, event: &BoardEvent, cx: &mut Context<Self>) {
+        if event.changes_places() {
+            self.places_changed();
+        }
+        match event {
+            BoardEvent::Installed { first, retiled } => self.installed(*first, *retiled, board.read(cx)),
+            BoardEvent::Moved { .. } => {
+                self.followed(board.read(cx));
+                cx.notify();
+            }
+            BoardEvent::Filtered => {
+                self.shown.markers = None;
+                self.hover(None, cx);
+            }
+            BoardEvent::Selected => {
+                (self.shown.target, self.shown.hovered_mark) = (None, None);
+                let board = board.read(cx);
+                if let (Load::Ready(map), Some(pin)) = (&board.map, board.card.as_ref().and_then(|place| board.locate(place))) {
+                    self.clear_card(pin.at, &board.saved.view().tile_set_of(map).1.tiles);
+                }
+            }
+            BoardEvent::Bring { to, close } => {
+                let board = board.read(cx);
+                if let Load::Ready(map) = &board.map {
+                    self.bring(*to, *close, &board.saved.view().tile_set_of(map).1.tiles);
+                }
+            }
+            BoardEvent::MarkAdded
+            | BoardEvent::MarkMoved
+            | BoardEvent::Teleported { .. }
+            | BoardEvent::Found(_)
+            | BoardEvent::MarkDeleted
+            | BoardEvent::Track(_)
+            | BoardEvent::TrackNext
+            | BoardEvent::Relisted
+            | BoardEvent::Edited => {}
+        }
+    }
+
+    /// The next frame makes the pins' snapshot again.
+    fn places_changed(&mut self) {
+        if let Some(snapshot) = &mut self.shown.snapshot {
+            snapshot.invalidate();
         }
     }
 

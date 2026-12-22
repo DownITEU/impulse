@@ -6,7 +6,7 @@ use futures::channel::oneshot;
 use gpui_kit::{
     App, Context, Entity, FileFilter, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
     base::input::{InputBaseState, InputModeKind},
-    component::input::InputState,
+    component::input::{InputEvent, InputState},
     prelude::*,
 };
 use i18n::Key;
@@ -64,6 +64,21 @@ pub fn input<V: 'static>(placeholder: Key, window: &mut Window, cx: &mut Context
     let state = cx.new(|cx| InputState::new(window, cx).placeholder(t(cx, placeholder)));
     let relabel = relabel(&state, placeholder, window, cx);
     (state, relabel)
+}
+
+/// A form's field: Enter runs `keep`, typing draws the form again, whose button waits for a name.
+pub fn form_input<V: 'static>(
+    placeholder: Key,
+    keep: fn(&mut V, &mut Window, &mut Context<V>),
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> (Entity<InputState>, Subscription) {
+    let (state, relabel) = input(placeholder, window, cx);
+    let typed = cx.subscribe_in(&state, window, move |view, _, event: &InputEvent, window, cx| match event {
+        InputEvent::PressEnter { .. } => keep(view, window, cx),
+        _ => cx.notify(),
+    });
+    (state, Subscription::join(typed, relabel))
 }
 
 /// What `state` holds, trimmed; `None` when that is nothing.

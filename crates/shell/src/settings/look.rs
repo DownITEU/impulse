@@ -1,5 +1,7 @@
 //! The kit draws the active patch of `theme.json`. Edits settle here; named copies go to `looks.json`.
 
+pub(super) mod seasons;
+
 use std::{cell::RefCell, env, rc::Rc, time::Duration};
 
 use chrono::NaiveDate;
@@ -12,7 +14,7 @@ use serde_json::Value;
 use tweak_theme::{Knobs, Overrides, base, extending, read, resolve, stored};
 use tweak_ui::look;
 
-use super::{Settings, seasons};
+use super::Settings;
 use crate::ui::Look as Drawn;
 
 /// A slider's drag saves once it stops.

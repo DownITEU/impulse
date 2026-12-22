@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use gpui_kit::Context;
 use model::{SourceId, Text};
 
-use super::Settings;
+use crate::settings::Settings;
 
 /// What is still to agree to: the risk if not agreed, and each account source there without consent.
 #[derive(Clone, PartialEq)]
@@ -41,7 +41,7 @@ impl Settings {
     }
 
     /// An older build's acceptance (the risk, no source named): of every account source there now.
-    pub(super) fn take_older_acceptance(&mut self) {
+    pub(in crate::settings) fn take_older_acceptance(&mut self) {
         if self.prefs.risk_agreed && self.prefs.accounts_agreed.is_none() {
             let names = self.registry.account_sources().into_iter().map(|(id, _)| id.as_str().to_owned()).collect();
             self.prefs.edit(|prefs| prefs.accounts_agreed = Some(names));

@@ -3,10 +3,7 @@
 use client::map::state::Look;
 use gpui_kit::{
     App, Context, Div, Entity, IntoElement, Render, Role as Aria, SharedString, Subscription, Window,
-    component::{
-        h_flex,
-        input::{InputEvent, InputState},
-    },
+    component::{h_flex, input::InputState},
     prelude::*,
     px,
 };
@@ -23,7 +20,7 @@ use crate::{
     map::board::Board,
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
-        input::{input, trimmed},
+        input::{form_input, trimmed},
         key,
         text::t,
     },
@@ -46,18 +43,14 @@ pub struct ViewEditor {
 
 impl ViewEditor {
     pub fn new(board: Entity<Board>, rename: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (name, relabel) = input(key::MAP_VIEW_NAME, window, cx);
-        let typed = cx.subscribe_in(&name, window, |editor, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => editor.keep(window, cx),
-            _ => cx.notify(),
-        });
+        let (name, typed) = form_input(key::MAP_VIEW_NAME, Self::keep, window, cx);
         let shown = board.read(cx);
         let old = rename.as_ref().and_then(|id| shown.saved.views().iter().find(|view| view.id == *id)).map(|view| view.name.clone());
         let map = shown.id().cloned();
         if let Some(old) = old {
             name.update(cx, |name, cx| name.set_value(old, window, cx));
         }
-        Self { board, map, rename, name, look: false, dialog: None, _typed: Subscription::join(typed, relabel) }
+        Self { board, map, rename, name, look: false, dialog: None, _typed: typed }
     }
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {

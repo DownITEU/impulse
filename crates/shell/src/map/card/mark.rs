@@ -38,7 +38,7 @@ use crate::{
     ui::{
         assets::Icon,
         input::{input, relabel},
-        key,
+        key, pressed_again,
         text::t,
     },
 };
@@ -313,12 +313,10 @@ impl Card {
         let id = id.clone();
         let delete =
             action("mark-delete", Icon::Trash, t(cx, name), hint, Role::Danger, cx).on_press(cx.listener(move |card, _, _, cx| {
-                if card.confirm == Some(Confirm::Delete) {
+                if pressed_again(&mut card.confirm, Confirm::Delete) {
                     card.board.update(cx, |board, cx| board.delete_mark(&id, cx));
-                } else {
-                    card.confirm = Some(Confirm::Delete);
-                    cx.notify();
                 }
+                cx.notify();
             }));
         let drag = text(Text::Hint, t(cx, key::MAP_PIN_DRAG), cx).px(tk.u(1.5)).pt(tk.u(1.)).text_color(tk.color.text_4);
         section(cx).child(named(key::MAP_THIS_PIN, cx)).child(delete).child(drag).into_any_element()

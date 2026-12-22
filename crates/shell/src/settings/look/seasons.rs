@@ -33,7 +33,7 @@ pub(super) fn current(date: NaiveDate) -> Option<(&'static Season, i32)> {
     SEASONS.iter().find_map(|season| Some((season, start(season, date)?)))
 }
 
-pub(super) fn regular() -> impl Iterator<Item = &'static str> {
+pub(in crate::settings) fn regular() -> impl Iterator<Item = &'static str> {
     PRESETS.into_iter().map(|(id, _)| id).filter(|&id| !SEASONS.iter().any(|season| season.preset == id))
 }
 
@@ -47,7 +47,7 @@ mod tests {
             assert!(PRESETS.iter().any(|&(id, _)| id == season.preset));
             assert_eq!(SEASONS.iter().filter(|s| s.preset == season.preset).count(), 1);
         }
-        assert!(regular().any(|id| id == super::super::look::BASE));
+        assert!(regular().any(|id| id == super::super::BASE));
         assert!(!regular().any(|id| id == "winter"));
     }
 

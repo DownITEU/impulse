@@ -121,41 +121,8 @@ impl CheatList {
         .detach();
         cx.subscribe_in(&trainers, window, Self::trainer_changed).detach();
         // Categories are worded in the user's language.
-        cx.observe_global::<Texts>(|list, cx| {
-            let of = |list: &Self| list.printed.as_ref().map(|printed| (printed.sheet, printed.run));
-            let (was, edition) = (of(list), list.edition);
-            let picks = list.printed.as_mut().map(|printed| std::mem::take(&mut printed.picks));
-            list.print(cx);
-            // The same rows in other words: an open menu or dialog still acts on them.
-            if of(list) == was {
-                list.edition = edition;
-            }
-            if let (Some(printed), Some(picks)) = (&mut list.printed, picks) {
-                printed.picks = picks;
-            }
-        })
-        .detach();
-        cx.subscribe_in(&runs, window, |list, _, event: &RunEvent, window, cx| {
-            if event.changes_state() {
-                let runs = list.runs.read(cx);
-                list.active_in.retain(|run| run.is_none_or(|id| runs.live_slots().any(|slot| slot.id == id)));
-                if let Some(printed) = &mut list.printed {
-                    let run = runs.live_id(&printed.game, cx);
-                    if printed.run != run {
-                        printed.attempt(run);
-                        list.edition += 1;
-                        list.drop_state(window, cx);
-                    }
-                }
-            }
-            match event {
-                RunEvent::Pressed(id, index) if list.attempt(cx) == Some(*id) => list.flash(*index, cx),
-                RunEvent::Written(id, index, text) if list.attempt(cx) == Some(*id) => list.written(*index, text, window, cx),
-                RunEvent::Refusals { run, .. } if list.attempt(cx) == Some(*run) => list.shown = None,
-                _ => {}
-            }
-        })
-        .detach();
+        cx.observe_global::<Texts>(Self::reworded).detach();
+        cx.subscribe_in(&runs, window, Self::run_changed).detach();
         let (filter, typed) = filter_with(key::CHEATS_FILTER, window, cx, |list, _, _| list.shown = None);
         typed.detach();
         Self {
@@ -286,6 +253,41 @@ impl CheatList {
             Some(printed)
         });
         cx.notify();
+    }
+
+    fn reworded(&mut self, cx: &mut Context<Self>) {
+        let of = |list: &Self| list.printed.as_ref().map(|printed| (printed.sheet, printed.run));
+        let (was, edition) = (of(self), self.edition);
+        let picks = self.printed.as_mut().map(|printed| std::mem::take(&mut printed.picks));
+        self.print(cx);
+        // The same rows in other words: an open menu or dialog still acts on them.
+        if of(self) == was {
+            self.edition = edition;
+        }
+        if let (Some(printed), Some(picks)) = (&mut self.printed, picks) {
+            printed.picks = picks;
+        }
+    }
+
+    fn run_changed(&mut self, _: &Entity<Runs>, event: &RunEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.changes_state() {
+            let runs = self.runs.read(cx);
+            self.active_in.retain(|run| run.is_none_or(|id| runs.live_slots().any(|slot| slot.id == id)));
+            if let Some(printed) = &mut self.printed {
+                let run = runs.live_id(&printed.game, cx);
+                if printed.run != run {
+                    printed.attempt(run);
+                    self.edition += 1;
+                    self.drop_state(window, cx);
+                }
+            }
+        }
+        match event {
+            RunEvent::Pressed(id, index) if self.attempt(cx) == Some(*id) => self.flash(*index, cx),
+            RunEvent::Written(id, index, text) if self.attempt(cx) == Some(*id) => self.written(*index, text, window, cx),
+            RunEvent::Refusals { run, .. } if self.attempt(cx) == Some(*run) => self.shown = None,
+            _ => {}
+        }
     }
 
     fn trainer_changed(&mut self, trainers: &Entity<Trainers>, event: &TrainerEvent, window: &mut Window, cx: &mut Context<Self>) {

@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
 };
@@ -11,8 +11,9 @@ use launchers::Found;
 use model::{AppKind, Ref, StoreId};
 
 use super::{
-    Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, collection, facts, installs, picked::Pick, store,
-    title, trainer_id,
+    Game, GameId, Library, PickedSnapshot, Release, Stamp, Support, Title, by_name, collection, facts, installs,
+    picked::{Pick, Relocation},
+    store, title, trainer_id,
 };
 use crate::{
     media::{self, Media, Squares},
@@ -91,9 +92,7 @@ fn listed(found: &Found) -> bool {
     found.install.kind == AppKind::Game || !found.matches.is_empty()
 }
 
-/// The rows `found` and `picks` make with `all`: a pick goes to the row it is kept by (or that row's install `moves`
-/// took elsewhere), one kept by its record (an older key) to that record's launcher row while that has none, else it
-/// is a row of its own; art known to be missing is a file per game.
+/// The rows `found` and `picks` make with `all` (blocking: art known to be missing is a file per game).
 pub(super) fn list(
     all: &Arc<Vec<model::Game>>,
     found: Vec<Found>,
@@ -103,99 +102,143 @@ pub(super) fn list(
     paths: &Paths,
 ) -> Library {
     collection::relocate(members, &mut moves);
-    let art_cache = &Media::Pictures.dir(paths);
-    // Steam art also serves an Epic or GOG install when the title has a Steam release.
-    let mut steam_apps = HashMap::<Title, u32>::new();
-    let mut with_trainer = HashMap::<Title, Vec<Release>>::new();
-    let mut seen_trainers = HashSet::<(Title, &Ref)>::new();
-    for game in all.iter() {
-        if let Some(offer) = &game.trainer
-            && seen_trainers.insert((title(game), &offer.id))
-        {
-            with_trainer.entry(title(game)).or_default().push(Release::of(game));
-        }
-        if let Some(app) = game.store_ids.iter().find_map(StoreId::steam_app) {
-            steam_apps.entry(title(game)).or_insert(app);
-        }
+    let catalog = Catalog::new(all, Media::Pictures.dir(paths));
+    let mut rows = Rows::new(&catalog);
+    for (id, found) in found.into_iter().flat_map(|found| collection::split(found, &catalog.by_id, &mut picks, &mut moves, members)) {
+        rows.add(id, found);
     }
-    let by_id: HashMap<&Ref, &model::Game> = all.iter().map(|game| (&game.id, game)).collect();
-    let row = |id: GameId, found: Found| {
-        let Some(entry) = found.matches.first().and_then(|m| by_id.get(&m.record).copied()) else {
-            return listed(&found).then(|| game(id, None, Some(found), None, art_cache));
+    // A row's own pick holds it even when its file is gone: an older key never takes it.
+    let (keyed, older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.key.as_record().is_none());
+    rows.held = keyed.iter().map(|pick| pick.key.clone()).collect();
+    for pick in keyed.into_iter().chain(older) {
+        rows.place(pick, &moves);
+    }
+    let Rows { mut games, at, picks_moved, .. } = rows;
+    // A proven member move holds even when the member's file is missing this scan.
+    moves.retain(|(from, to)| (at.contains_key(to) || from.collection().is_some()) && !at.contains_key(from));
+    games.sort_by(|a, b| by_name(&a.search, &b.search));
+    let games = games.into_iter().map(Arc::new).collect();
+    Library { picks_moved, installs_moved: moves, ..Library::new(games, all.clone()) }
+}
+
+/// What a row takes from the catalog: its record, and what the other records of its title have.
+struct Catalog<'a> {
+    by_id: HashMap<&'a Ref, &'a model::Game>,
+    // Steam art also serves an Epic or GOG install when the title has a Steam release.
+    steam_apps: HashMap<Title<'a>, u32>,
+    with_trainer: HashMap<Title<'a>, Vec<Release>>,
+    art_cache: PathBuf,
+}
+
+impl<'a> Catalog<'a> {
+    fn new(all: &'a [model::Game], art_cache: PathBuf) -> Self {
+        let mut steam_apps = HashMap::new();
+        let mut with_trainer = HashMap::<Title, Vec<Release>>::new();
+        let mut seen_trainers = HashSet::new();
+        for game in all {
+            if let Some(offer) = &game.trainer
+                && seen_trainers.insert((title(game), &offer.id))
+            {
+                with_trainer.entry(title(game)).or_default().push(Release::of(game));
+            }
+            if let Some(app) = game.store_ids.iter().find_map(StoreId::steam_app) {
+                steam_apps.entry(title(game)).or_insert(app);
+            }
+        }
+        Self { by_id: all.iter().map(|game| (&game.id, game)).collect(), steam_apps, with_trainer, art_cache }
+    }
+
+    fn row(&self, id: GameId, found: Found) -> Option<Game> {
+        let Some(entry) = found.matches.first().and_then(|m| self.by_id.get(&m.record).copied()) else {
+            return listed(&found).then(|| game(id, None, Some(found), None, &self.art_cache));
         };
-        let title_app = steam_apps.get(&title(entry)).copied();
-        let others = with_trainer
+        let title_app = self.steam_apps.get(&title(entry)).copied();
+        let others = self
+            .with_trainer
             .get(&title(entry))
             .into_iter()
             .flatten()
             .filter(|release| trainer_id(&release.record) != trainer_id(entry))
             .cloned()
             .collect();
-        Some(Game { others, ..game(id, Some(entry.clone()), Some(found), title_app, art_cache) })
-    };
-    let mut games = Vec::<Game>::new();
-    let mut at = HashMap::<GameId, usize>::new();
-    for (id, found) in found.into_iter().flat_map(|found| collection::split(found, &by_id, &mut picks, &mut moves, members)) {
-        if !at.contains_key(&id)
-            && let Some(game) = row(id.clone(), found)
-        {
-            at.insert(id, games.len());
-            games.push(game);
-        }
+        Some(Game { others, ..game(id, Some(entry.clone()), Some(found), title_app, &self.art_cache) })
     }
-    let mut picks_moved = HashMap::new();
-    // A row's own pick holds it even when its file is gone: an older key never takes it.
-    let (keyed, older): (Vec<Pick>, Vec<Pick>) = picks.into_iter().partition(|pick| pick.key.as_record().is_none());
-    let mut held: HashSet<GameId> = keyed.iter().map(|pick| pick.key.clone()).collect();
-    for pick in keyed.into_iter().chain(older) {
-        let free = |game: &Game| {
-            let launcher = game.install.as_ref().is_some_and(|found| !found.install.origin.is_picked());
-            launcher && game.other.is_none() && !held.contains(&game.id)
-        };
-        let moved = moves.iter().find(|(from, _)| *from == pick.key).map(|(_, to)| to).filter(|id| !held.contains(*id));
+}
+
+/// The rows while they are made.
+struct Rows<'a> {
+    catalog: &'a Catalog<'a>,
+    games: Vec<Game>,
+    at: HashMap<GameId, usize>,
+    // The rows no other pick may take.
+    held: HashSet<GameId>,
+    picks_moved: HashMap<GameId, Relocation>,
+}
+
+impl<'a> Rows<'a> {
+    fn new(catalog: &'a Catalog<'a>) -> Self {
+        Self { catalog, games: Vec::new(), at: HashMap::new(), held: HashSet::new(), picks_moved: HashMap::new() }
+    }
+
+    /// Whether `found` made the row `id`: the first install of an id is its row.
+    fn add(&mut self, id: GameId, found: Found) -> bool {
+        if self.at.contains_key(&id) {
+            return false;
+        }
+        let Some(game) = self.catalog.row(id.clone(), found) else { return false };
+        self.at.insert(id, self.games.len());
+        self.games.push(game);
+        true
+    }
+
+    /// Puts `pick` on the row it is kept by, or that row's install `moves` took elsewhere. One kept by its record (an
+    /// older key) goes to that record's launcher row while that has none, and else it is a row of its own.
+    fn place(&mut self, pick: Pick, moves: &[(GameId, GameId)]) {
+        let moved = moves.iter().find(|(from, _)| *from == pick.key).map(|(_, to)| to).filter(|id| !self.held.contains(*id));
         let older = pick.key.as_record();
-        let target = match &older {
-            None => at.get(&pick.key).or_else(|| at.get(moved?)).copied(),
-            Some(record) => bindings(games.iter()).find(|(of, row)| *of == record && free(&games[*row])).map(|(_, row)| row),
+        let row = match &older {
+            None => self.at.get(&pick.key).or_else(|| self.at.get(moved?)).copied(),
+            Some(record) => bindings(self.games.iter()).find(|(of, row)| *of == record && self.free(&self.games[*row])).map(|(_, row)| row),
         };
-        let id = match target {
-            Some(row) => {
-                let game = &mut games[row];
-                held.insert(game.id.clone());
-                game.other = pick.found;
-                if pick.used && game.other.is_some() {
-                    game.switch();
-                }
-                game.id.clone()
+        if let Some(row) = row {
+            let game = &mut self.games[row];
+            game.other = pick.found;
+            if pick.used && game.other.is_some() {
+                game.switch();
             }
-            None => {
-                let member = moved.filter(|to| to.collection().is_some());
-                let Some(found) = pick.found else {
-                    if older.is_some() || member.is_some() {
-                        picks_moved.insert(pick.key, super::picked::Relocation { row: member.cloned(), record: pick.record });
-                    }
-                    continue;
-                };
-                // Without a catalog an older key stays: its record's row is not known.
-                let id = if older.is_some() && !all.is_empty() { GameId::of(&found.install) } else { member.unwrap_or(&pick.key).clone() };
-                if at.contains_key(&id) || (older.is_some() && held.contains(&id)) {
-                    continue;
-                }
-                let Some(game) = row(id.clone(), found) else { continue };
-                at.insert(id.clone(), games.len());
-                games.push(game);
-                id
+            let id = game.id.clone();
+            self.held.insert(id.clone());
+            return self.relocate(pick.key, id, pick.record);
+        }
+        let member = moved.filter(|to| to.collection().is_some());
+        let Some(found) = pick.found else {
+            if older.is_some() || member.is_some() {
+                self.picks_moved.insert(pick.key, Relocation { row: member.cloned(), record: pick.record });
             }
+            return;
         };
-        if pick.key != id {
-            picks_moved.insert(pick.key, super::picked::Relocation { row: Some(id), record: pick.record });
+        // Without a catalog an older key stays: its record's row is not known.
+        let id = match older.is_some() && !self.catalog.by_id.is_empty() {
+            true => GameId::of(&found.install),
+            false => member.unwrap_or(&pick.key).clone(),
+        };
+        let taken = older.is_some() && self.held.contains(&id);
+        if !taken && self.add(id.clone(), found) {
+            self.relocate(pick.key, id, pick.record);
         }
     }
-    // A proven member move holds even when the member's file is missing this scan.
-    moves.retain(|(from, to)| (at.contains_key(to) || from.collection().is_some()) && !at.contains_key(from));
-    games.sort_by(|a, b| by_name(&a.search, &b.search));
-    let games = games.into_iter().map(Arc::new).collect();
-    Library { picks_moved, installs_moved: moves, ..Library::new(games, all.clone()) }
+
+    /// Whether an older pick may go to `game`'s row.
+    fn free(&self, game: &Game) -> bool {
+        let launcher = game.install.as_ref().is_some_and(|found| !found.install.origin.is_picked());
+        launcher && game.other.is_none() && !self.held.contains(&game.id)
+    }
+
+    fn relocate(&mut self, from: GameId, to: GameId, record: Option<Ref>) {
+        if from != to {
+            self.picks_moved.insert(from, Relocation { row: Some(to), record });
+        }
+    }
 }
 
 /// Each record the rows hold, with its row: the rows showing it first, then those holding it. A record's first is

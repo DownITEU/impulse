@@ -1,5 +1,14 @@
 //! Painting the map: tiles, regions, labels, pins, the user's own, what the packs change while compared, the player.
 
+mod buffer;
+mod compare;
+mod ground;
+mod label;
+mod marker;
+mod marks;
+mod rise;
+mod route;
+
 use std::{ops::RangeInclusive, rc::Rc};
 
 use client::map::{
@@ -14,14 +23,16 @@ use gpui_kit::{
 };
 use model::{Map, Point, Tiles};
 
+pub(super) use buffer::Snapshot;
+use buffer::{Batch, Frame};
+use label::{LabelStyle, text};
+pub(super) use marks::drawn_at;
+use route::Routing;
+
 use super::{
-    PaintLook, Snapshot, Stage, Walk,
-    buffer::{Batch, Frame},
+    PaintLook, Stage, Walk,
     camera::{Camera, Pixel},
-    label::{LabelStyle, text},
-    marks::drawn_at,
     pins,
-    route::Routing,
 };
 use crate::{
     Load,
@@ -81,35 +92,11 @@ impl Stage {
         }
         self.bounds = bounds;
         self.tile = f64::from(pyramid.size) / f64::from(window.scale_factor());
-        let area = self.size();
-        let spans = self.spans(pyramid);
-        if self.camera.is_none() {
-            self.camera = Some(home(&map, pyramid, area, &spans));
-        }
-        if let Some((to, close)) = self.brought.take() {
-            self.bring(to, close, pyramid);
-        }
-        let (mini, heading_up) = self
-            .live
-            .as_ref()
-            .map(|live| live.read(cx))
-            .map_or((None, None), |live| (Some(live.span(pyramid.max_zoom, self.tile)), Some(live.heading_up())));
-        // Within this set's levels: a view kept from another set may lie outside them.
-        if let Some(camera) = &mut self.camera {
-            camera.span = mini.unwrap_or(camera.span).clamp(*spans.start(), *spans.end());
-        }
-        self.animate(&spans, player, window);
-        if let Some(heading_up) = heading_up {
-            self.face(heading_up);
-        }
-        if let (Some(within), Some(camera)) = (pyramid.bounds, &mut self.camera) {
-            camera.keep_in(within, area);
-        }
-        let Some(camera) = self.camera else { return };
+        let Some(camera) = self.settle(&map, pyramid, player, window, cx) else { return };
         // Tiles load where a zoom ends and a followed player's last fix is: the views passed would only take loads.
         let end = self.rest(camera, player.filter(|_| self.follow).map(|player| player.at), pyramid);
         // The minimap only zooms.
-        if mini.is_none() {
+        if self.live.is_none() {
             self.follow_mouse(hitbox, window, cx);
         }
 
@@ -119,33 +106,7 @@ impl Stage {
             self.paint_regions(&map, prefs, &camera, zoom, window);
             // The minimap of a tracked pin shows it alone.
             if !(self.live.is_some() && shot.route.is_some()) {
-                let mut snapshot = Snapshot::get(
-                    self.shown.snapshot.take(),
-                    &map,
-                    &shot.marks,
-                    self.board.read(cx),
-                    paint_look.palette,
-                    window.scale_factor(),
-                );
-                let markers = self.markers(&map, &camera, Some(&snapshot), cx);
-                let mut gpu = snapshot.prepare(self, camera, &shot.marks, cx);
-                let mut frame = Frame { bounds, area, camera, palette: paint_look.palette, window, declined: false };
-                self.paint_pins(&shot, &markers, gpu.as_deref_mut(), &mut frame, cx);
-                let (open, moving) = (shot.mark.as_deref(), self.moving(&camera));
-                self.paint_marks(&shot.marks, shot.mark.as_ref(), moving.as_ref(), gpu, &mut frame, cx);
-                if frame.declined {
-                    snapshot.decline();
-                }
-                self.shown.snapshot = Some(snapshot);
-                if let Some(changed) = &shot.changed {
-                    self.paint_changes(&map, changed, &shot.marks, (open, moving.as_ref()), &camera, paint_look, window, cx);
-                }
-                let pins = markers
-                    .iter()
-                    .filter(|marker| marker.count == 1)
-                    .filter_map(|marker| Some((marker.at, map.pins[marker.pin].position?)));
-                let marks = shot.marks.order(open).filter_map(|mark| Some((drawn_at(mark, moving.as_ref()), mark.position?)));
-                self.paint_rises(&map, pins.chain(marks), &camera, paint_look, window, cx);
+                self.paint_places(&shot, camera, window, cx);
             }
             if let Some(route) = &shot.route {
                 self.paint_route(route, &camera, paint_look, window, cx);
@@ -157,6 +118,56 @@ impl Stage {
             }
             self.paint_player(&camera, paint_look, window, cx);
         });
+    }
+
+    /// The camera of this frame: made by the first, then where what is under way takes it.
+    fn settle(&mut self, map: &Map, pyramid: &Tiles, player: Option<Walk>, window: &mut Window, cx: &App) -> Option<Camera> {
+        let (area, spans) = (self.size(), self.spans(pyramid));
+        if self.camera.is_none() {
+            self.camera = Some(home(map, pyramid, area, &spans));
+        }
+        if let Some((to, close)) = self.brought.take() {
+            self.bring(to, close, pyramid);
+        }
+        let live = self.live.as_ref().map(|live| live.read(cx));
+        let live = live.map(|live| (live.span(pyramid.max_zoom, self.tile), live.heading_up()));
+        // Within this set's levels: a view kept from another set may lie outside them.
+        if let Some(camera) = &mut self.camera {
+            camera.span = live.map_or(camera.span, |(span, _)| span).clamp(*spans.start(), *spans.end());
+        }
+        self.animate(&spans, player, window);
+        if let Some((_, heading_up)) = live {
+            self.face(heading_up);
+        }
+        let camera = self.camera.as_mut()?;
+        if let Some(within) = pyramid.bounds {
+            camera.keep_in(within, area);
+        }
+        Some(*camera)
+    }
+
+    /// The map's pins, the user's over them, then what the packs change and how far above or below each lies.
+    fn paint_places(&mut self, shot: &Shot, camera: Camera, window: &mut Window, cx: &mut App) {
+        let (map, look) = (&shot.map, shot.look);
+        let mut snapshot =
+            Snapshot::get(self.shown.snapshot.take(), map, &shot.marks, self.board.read(cx), look.palette, window.scale_factor());
+        let markers = self.markers(map, &camera, Some(&snapshot), cx);
+        let mut gpu = snapshot.prepare(self, camera, &shot.marks, cx);
+        let mut frame = Frame { bounds: self.bounds, area: self.size(), camera, palette: look.palette, window, declined: false };
+        self.paint_pins(shot, &markers, gpu.as_deref_mut(), &mut frame, cx);
+        let moving = self.moving(&camera);
+        self.paint_marks(&shot.marks, shot.mark.as_ref(), moving.as_ref(), gpu, &mut frame, cx);
+        if frame.declined {
+            snapshot.decline();
+        }
+        self.shown.snapshot = Some(snapshot);
+        if let Some(changed) = &shot.changed {
+            self.paint_changes(shot, changed, moving.as_ref(), &camera, window, cx);
+        }
+        let pins = markers.iter().filter(|marker| marker.count == 1).filter_map(|marker| Some((marker.at, map.pins[marker.pin].position?)));
+        let marks = shot.marks.order(shot.mark.as_deref());
+        let marks = marks.filter_map(|mark| Some((drawn_at(mark, moving.as_ref()), mark.position?)));
+        self.paint_rises(map, pins.chain(marks), &camera, look, window, cx);
     }
 
     /// What this frame paints, copied out of the board, and where the player is; none before the map is in.
@@ -273,7 +284,7 @@ impl Stage {
             if let Some((marker, tip)) = visible.next_if(|(marker, _)| marker.count > 1) {
                 let color = map.categories[map.pins[marker.pin].group.0].color;
                 let count = self.shown.counts.entry(marker.count).or_insert_with(|| marker.count.to_string().into()).clone();
-                super::label::group(place(origin, tip), count, color, marker.found, look, window, cx);
+                label::group(place(origin, tip), count, color, marker.found, look, window, cx);
                 continue;
             }
             // Don't batch across a cluster: hits rely on the same back-to-front order.

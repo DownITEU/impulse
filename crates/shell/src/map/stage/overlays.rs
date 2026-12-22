@@ -3,7 +3,7 @@
 
 use client::map::state::Look;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Hsla, IntoElement, Role as Aria, SharedString, Stateful, Transformation, Window,
+    AnyElement, App, ClickEvent, Context, Div, Hsla, IntoElement, Role as Aria, SharedString, Stateful, Transformation, Window,
     component::{h_flex, v_flex},
     div, img,
     prelude::*,
@@ -160,64 +160,6 @@ impl Stage {
     pub(super) fn corner(&self, map: Option<&Map>, board: &Board, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let more = self.more.as_ref()?;
         let tk = tokens(cx);
-        // Where the trainer places the player: off, saying why, until there is a player to follow.
-        let follow = map.filter(|map| board.tracks(map)).map(|_| {
-            let name = t(cx, key::MAP_FOLLOW);
-            let hint = match board.running() {
-                true => tf(cx, key::MAP_WITH_KEY, &[("name", Arg::Str(&name)), ("key", Arg::Str(&t(cx, key::MAP_FOLLOW_KEY)))]),
-                false => t(cx, key::MAP_FOLLOW_OFF),
-            };
-            let follow = control("map-follow", name, Icon::Player, self.follow, Corner::All, cx)
-                .aria_toggled(self.follow.into())
-                // Off, it stays focusable: a focus that goes with it would leave the map's keys.
-                .on_press(cx.listener(|stage, _, _, cx| stage.toggle_follow(cx)))
-                .when(board.player().is_none(), |follow| follow.unavailable());
-            plate(self.follow, vec![(follow, hint, None)], cx)
-        });
-        // While the map is turned: north on it, and back up with a press.
-        let turned = self.camera.map_or(0., |camera| camera.angle());
-        let north = map.filter(|_| turned != 0. || self.turn.is_some()).map(|_| {
-            let name = t(cx, key::MAP_NORTH);
-            let hint = tf(cx, key::MAP_WITH_KEY, &[("name", Arg::Str(&name)), ("key", Arg::Str(&t(cx, key::MAP_NORTH_KEY)))]);
-            let north = turned_control("map-north", name, Icon::Compass, false, Corner::All, turned as f32, cx)
-                // The button goes once north is up: the focus stays in the map, where its keys work.
-                .on_press(cx.listener(|stage, _, window, cx| {
-                    stage.focus.focus(window, cx);
-                    stage.turn_to(0., cx);
-                }));
-            plate(false, vec![(north, hint, None)], cx)
-        });
-        let zoom = map.map(|_| {
-            let (zoom_in, zoom_out) = (t(cx, key::MAP_ZOOM_IN), t(cx, key::MAP_ZOOM_OUT));
-            let zoom_in = (
-                control("map-zoom-in", zoom_in.clone(), Icon::Plus, false, Corner::Top, cx)
-                    .on_press(cx.listener(|stage, _, _, cx| stage.key_zoom(KEY_ZOOM, cx))),
-                zoom_in,
-                None,
-            );
-            let zoom_out = (
-                control("map-zoom-out", zoom_out.clone(), Icon::Minus, false, Corner::Bottom, cx)
-                    .on_press(cx.listener(|stage, _, _, cx| stage.key_zoom(1. / KEY_ZOOM, cx))),
-                zoom_out,
-                None,
-            );
-            plate(false, vec![zoom_in, zoom_out], cx)
-        });
-        let (layers_open, more_open) = (self.menu == Menu::Layers, self.menu == Menu::More);
-        let layers = map.map(|_| {
-            let name = t(cx, key::MAP_LAYERS);
-            let button = control("map-layers", name.clone(), Icon::Layers, layers_open, Corner::Top, cx)
-                .aria_expanded(layers_open)
-                .on_press(cx.listener(|stage, _, window, cx| stage.toggle_menu(Menu::Layers, window, cx)));
-            (button, name, Some(anchor::MAP_LAYERS))
-        });
-        let name = t(cx, key::MAP_MORE);
-        let corner = if map.is_some() { Corner::Bottom } else { Corner::All };
-        let dots = control("map-more", name.clone(), Icon::More, more_open, corner, cx)
-            .aria_expanded(more_open)
-            .on_press(cx.listener(|stage, _, window, cx| stage.toggle_menu(Menu::More, window, cx)));
-        let dots = (dots, name, Some(anchor::MAP_MORE));
-        let menus = plate(layers_open || more_open, layers.into_iter().chain([dots]).collect(), cx);
         let menu = match (self.menu, map) {
             (Menu::Layers, Some(map)) => Some(layers_menu(map, board, cx).into_any_element()),
             (Menu::More, _) => Some(more.clone().into_any_element()),
@@ -228,6 +170,14 @@ impl Stage {
         let menu = menu.map(|menu| {
             div().id("map-corner-menu").occlude().when(room > px(0.), |scroll| scroll.max_h(room)).overflow_y_scroll().child(menu)
         });
+        let turned = self.turn.is_some() || self.camera.is_some_and(|camera| camera.angle() != 0.);
+        let buttons = v_flex()
+            .occlude()
+            .gap(tk.u(2.))
+            .children(map.filter(|_| turned).map(|_| self.north_plate(cx)))
+            .children(map.filter(|map| board.tracks(map)).map(|_| self.follow_plate(board, cx)))
+            .children(map.map(|_| zoom_plate(cx)))
+            .child(self.menus_plate(map.is_some(), cx));
         Some(
             h_flex()
                 .when(self.menu != Menu::Media, |corner| corner.track_focus(&self.corner_focus))
@@ -237,8 +187,49 @@ impl Stage {
                 .items_end()
                 .gap(tk.u(2.))
                 .children(menu)
-                .child(v_flex().occlude().gap(tk.u(2.)).children(north).children(follow).children(zoom).child(menus)),
+                .child(buttons),
         )
+    }
+
+    /// Where the trainer places the player: off, saying why, until there is a player to follow.
+    fn follow_plate(&self, board: &Board, cx: &Context<Self>) -> Div {
+        let name = t(cx, key::MAP_FOLLOW);
+        let hint = if board.running() { with_key(&name, key::MAP_FOLLOW_KEY, cx) } else { t(cx, key::MAP_FOLLOW_OFF) };
+        let follow = control("map-follow", name, Icon::Player, self.follow, Corner::All, cx)
+            .aria_toggled(self.follow.into())
+            // Off, it stays focusable: a focus that goes with it would leave the map's keys.
+            .on_press(cx.listener(|stage, _, _, cx| stage.toggle_follow(cx)))
+            .when(board.player().is_none(), |follow| follow.unavailable());
+        plate(self.follow, vec![(follow, hint, None)], cx)
+    }
+
+    /// While the map is turned: north on it, and back up with a press.
+    fn north_plate(&self, cx: &Context<Self>) -> Div {
+        let name = t(cx, key::MAP_NORTH);
+        let hint = with_key(&name, key::MAP_NORTH_KEY, cx);
+        let angle = self.camera.map_or(0., |camera| camera.angle()) as f32;
+        let north = turned_control("map-north", name, Icon::Compass, false, Corner::All, angle, cx)
+            // The button goes once north is up: the focus stays in the map, where its keys work.
+            .on_press(cx.listener(|stage, _, window, cx| {
+                stage.focus.focus(window, cx);
+                stage.turn_to(0., cx);
+            }));
+        plate(false, vec![(north, hint, None)], cx)
+    }
+
+    /// Layers, while a map shows, and `⋯`.
+    fn menus_plate(&self, mapped: bool, cx: &Context<Self>) -> Div {
+        let button = |id, label, glyph, menu, corner, target| {
+            let (name, open) = (t(cx, label), self.menu == menu);
+            let button = control(id, name.clone(), glyph, open, corner, cx)
+                .aria_expanded(open)
+                .on_press(cx.listener(move |stage, _, window, cx| stage.toggle_menu(menu, window, cx)));
+            (button, name, Some(target))
+        };
+        let layers = mapped.then(|| button("map-layers", key::MAP_LAYERS, Icon::Layers, Menu::Layers, Corner::Top, anchor::MAP_LAYERS));
+        let corner = if mapped { Corner::Bottom } else { Corner::All };
+        let more = button("map-more", key::MAP_MORE, Icon::More, Menu::More, corner, anchor::MAP_MORE);
+        plate(matches!(self.menu, Menu::Layers | Menu::More), layers.into_iter().chain([more]).collect(), cx)
     }
 
     /// Where the player is, and what went wrong last.
@@ -270,6 +261,22 @@ impl Stage {
             })
             .children(self.beside.clone().filter(|_| !self.docked))
     }
+}
+
+fn zoom_plate(cx: &Context<Stage>) -> Div {
+    let button = |id, label, glyph, corner, by: f64| {
+        let name = t(cx, label);
+        let press = cx.listener(move |stage: &mut Stage, _: &ClickEvent, _, cx| stage.key_zoom(by, cx));
+        (control(id, name.clone(), glyph, false, corner, cx).on_press(press), name, None)
+    };
+    let zoom_in = button("map-zoom-in", key::MAP_ZOOM_IN, Icon::Plus, Corner::Top, KEY_ZOOM);
+    let zoom_out = button("map-zoom-out", key::MAP_ZOOM_OUT, Icon::Minus, Corner::Bottom, 1. / KEY_ZOOM);
+    plate(false, vec![zoom_in, zoom_out], cx)
+}
+
+/// A button's name with the key that does the same.
+fn with_key(name: &str, key: Key, cx: &App) -> SharedString {
+    tf(cx, key::MAP_WITH_KEY, &[("name", Arg::Str(name)), ("key", Arg::Str(&t(cx, key)))])
 }
 
 /// MAP STYLE, the map's tile sets when it has more than one, then SHOW ON MAP: its layers, grouping on the minimap for a

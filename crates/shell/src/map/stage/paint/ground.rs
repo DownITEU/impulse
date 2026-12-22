@@ -9,13 +9,15 @@ use gpui_kit::{Bounds, Context, Corners, RenderImage, Window, point, px};
 use image::{DynamicImage, Frame, RgbaImage};
 use model::Tiles;
 
-use super::{
-    Stage,
-    camera::Camera,
-    paint::turned_about,
-    tiles::{BACKDROP, Key, STAND_INS},
+use super::turned_about;
+use crate::{
+    map::stage::{
+        Stage,
+        camera::Camera,
+        tiles::{BACKDROP, Key, STAND_INS},
+    },
+    ui::art::{self, Router},
 };
-use crate::ui::art::{self, Router};
 
 // A tile, or a map that is one picture, is held whole in memory and in the atlas: at most this many texels across.
 const TILE_SIDE: u32 = 4096;
