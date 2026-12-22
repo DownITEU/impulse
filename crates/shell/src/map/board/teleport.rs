@@ -1,11 +1,11 @@
 //! What the trainer can do on the map, and moving the player through the live one: to a pin, a plane point or a spot
 //! the player stood on.
 
-use client::map::{Destination, Place, state::UserPin};
+use client::map::{Destination, Place};
 use gpui_kit::{Context, Task};
 use model::{Map, Point};
 
-use super::{Board, BoardEvent, Pinned};
+use super::{Board, BoardEvent};
 use crate::Load;
 
 /// What the open game's trainer can do, known before it runs.
@@ -71,13 +71,8 @@ impl Board {
         }
     }
 
-    pub fn can_teleport(&self, map: &Map) -> bool {
+    fn can_teleport(&self, map: &Map) -> bool {
         self.running() && self.teleports(map)
-    }
-
-    /// Where a map pin's TELEPORT goes, while it can.
-    pub fn pin_teleport(&self, map: &Map, pin: usize) -> Option<[f64; 3]> {
-        map.pins[pin].position.filter(|_| self.can_teleport(map))
     }
 
     /// Whether the player can be moved to a plane point: the height comes from where the player is.
@@ -87,66 +82,30 @@ impl Board {
 
     /// Moves the player to `at` on the plane, at the height the player is at now.
     pub fn teleport_to_plane(&mut self, at: Point, cx: &mut Context<Self>) {
-        self.move_player(Destination::Plane(at), self.player, || true, cx).detach();
+        self.move_player(Destination::Plane(at), self.player(), || true, cx).detach();
     }
 
-    /// Whether the user's pin can be reached; one of the player's position needs no fix of the player.
-    pub fn can_teleport_to_mark(&self, map: &Map, mark: &UserPin) -> bool {
-        if mark.position.is_some() { self.can_teleport(map) } else { self.can_teleport_to_plane(map) }
-    }
-
-    /// A pin of the player's position goes back there exactly, another to its point at the player's height.
-    pub fn teleport_to_mark(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(map) = self.map.ready() else { return };
-        let Some(to) = Place::Mine(id.into()).destination(map, &self.saved) else { return };
-        self.move_player(to, self.player, || true, cx).detach();
-    }
-
-    /// Whether the pin named by `pin` can be teleported to now.
-    pub fn can_teleport_to_pin(&self, pin: &Pinned) -> bool {
+    /// Whether the player can be moved to `place` now: one with its own position needs no fix of the player.
+    pub fn can_teleport_to(&self, place: &Place) -> bool {
         let Load::Ready(map) = &self.map else { return false };
-        match pin {
-            Pinned::Map(_) => self.map_pin_teleport(map, pin).is_some(),
-            Pinned::Mine(id) => self.saved.pin(id).is_some_and(|mark| self.can_teleport_to_mark(map, mark)),
+        match place.destination(map, &self.saved) {
+            Some(Destination::Plane(_)) => self.can_teleport_to_plane(map),
+            Some(_) => self.can_teleport(map),
+            None => false,
         }
     }
 
-    /// To the pin named by `pin`, as its card's TELEPORT would.
-    pub fn teleport_to_pin(&mut self, pin: &Pinned, cx: &mut Context<Self>) {
-        let Load::Ready(map) = &self.map else { return };
-        match pin {
-            Pinned::Map(_) => {
-                if let Some(to) = self.map_pin_teleport(map, pin) {
-                    self.teleport(to, cx);
-                }
-            }
-            Pinned::Mine(id) => {
-                if self.can_teleport_to_pin(pin) {
-                    self.teleport_to_mark(id, cx);
-                }
-            }
-        }
+    /// Moves the player to `place`: to its own position, else to its point at the height the player is at now.
+    pub fn teleport_to(&mut self, place: &Place, cx: &mut Context<Self>) {
+        let Some(to) = self.map.ready().and_then(|map| place.destination(map, &self.saved)) else { return };
+        self.move_player(to, self.player(), || true, cx).detach();
     }
 
-    fn map_pin_teleport(&self, map: &Map, pin: &Pinned) -> Option<[f64; 3]> {
-        self.pin_teleport(map, pin.index(map)?)
-    }
-
-    /// T: to the open card's pin or mark, as its TELEPORT would.
+    /// T: to the open card's place, as its TELEPORT would.
     pub fn teleport_to_selected(&mut self, cx: &mut Context<Self>) {
-        let Load::Ready(map) = &self.map else { return };
-        if let Some(id) = self.mark.clone() {
-            if self.saved.pin(&id).is_some_and(|mark| self.can_teleport_to_mark(map, mark)) {
-                self.teleport_to_mark(&id, cx);
-            }
-        } else if let Some(to) = self.selected.and_then(|pin| self.pin_teleport(map, pin)) {
-            self.teleport(to, cx);
+        if let Some(place) = self.card.clone() {
+            self.teleport_to(&place, cx);
         }
-    }
-
-    /// Moves the player to a height the map gives, raised by the lift where the map knows which way is up.
-    pub fn teleport(&mut self, to: [f64; 3], cx: &mut Context<Self>) {
-        self.move_player(Destination::Raised(to), None, || true, cx).detach();
     }
 
     /// The exact occurrence, never borrowing height from a dormant or lost fix.
@@ -157,7 +116,7 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Option<Task<bool>> {
         let to = place.destination(self.map.ready()?, &self.saved)?;
-        Some(self.move_player(to, self.fix().filter(|_| self.here), valid, cx))
+        Some(self.move_player(to, self.standing(), valid, cx))
     }
 
     fn move_player(

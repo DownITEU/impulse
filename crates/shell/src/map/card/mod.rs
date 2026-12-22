@@ -2,6 +2,7 @@
 //! A view of its own: what moves on the map does not rebuild it.
 
 mod clip;
+mod lightbox;
 mod mark;
 mod media;
 mod parts;
@@ -10,24 +11,15 @@ mod pin;
 use std::{mem, path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, Hsla, IntoElement, Pixels, Render, RenderImage, SharedString, Subscription,
-    Task, Window, WindowVisibility, canvas,
-    component::input::{InputState, TextareaState},
-    div, img,
-    prelude::*,
+    Bounds, Context, Entity, IntoElement, Pixels, Render, RenderImage, Task, Window, WindowVisibility, canvas, div, prelude::*,
 };
-use model::{Map, Pin};
-use tweak_ui::{
-    tokens,
-    widgets::{Pager, pager},
-};
+use model::Pin;
+use tweak_ui::widgets::{Pager, pager};
 
 use super::{
-    board::{Board, BoardEvent, Target},
-    groups::{GroupPicker, IconPicker},
+    board::{Board, BoardEvent},
     kept::KeptPictures,
     markers::Images,
-    picture::{ASPECT, fill, picture, stand_in},
 };
 use crate::{
     Load,
@@ -37,12 +29,14 @@ use crate::{
     },
 };
 use clip::{ClipView, Source};
+use lightbox::Lightbox;
+use mark::Form;
 use parts::Confirm;
+use pin::Details;
 use video::ID3D11Device;
 
 // The card's picture, 16:9 across it.
 const PICTURE: f32 = 190.;
-const LIGHTBOX_PADDING: f32 = 24.;
 
 /// The selected pin's clip or the open mark's, on the card or in the lightbox, with what it was started for.
 struct Clip {
@@ -56,7 +50,7 @@ struct Clip {
 enum Playing {
     Pin(usize),
     /// A `map::media` name.
-    Kept(String),
+    Kept(Rc<str>),
 }
 
 pub struct Card {
@@ -67,38 +61,22 @@ pub struct Card {
     // Which of the open mark's media the card shows, by name; else its first.
     mark_shown: Option<Rc<str>>,
     kept: media::Kept,
-    lightbox: bool,
-    // The lightbox takes the keys (its pager's arrows) and gives them back to what had them.
-    lightbox_focus: FocusHandle,
-    lightbox_back: Option<FocusHandle>,
+    lightbox: Lightbox,
     // A map pin with both: the card and the lightbox show its picture, not its clip.
     photo: bool,
     // An action pressed once that waits for the second press.
     confirm: Option<Confirm>,
     near_open: bool,
     copied: bool,
-    mark_name: Entity<InputState>,
-    mark_note: Entity<TextareaState>,
-    groups: Entity<GroupPicker>,
-    icons: Entity<IconPicker>,
-    mark_axes: [Entity<InputState>; 3],
-    // The mark the axes show, on its map: typed values go to it even once its card has closed.
-    axes_for: Option<Target>,
+    form: Form,
     clip: Option<Clip>,
-    // The pins closest to the selected one, worked out once: the card redraws with each frame of its clip.
-    near: Vec<usize>,
-    // The selected pin's "hide group" line, made once per pin and language: the card redraws with each frame of its clip.
-    hide: Option<(usize, SharedString)>,
-    // Who hides the open pin (its index, whether the user does, how many packs), worded once.
-    hidden_by: Option<((usize, bool, usize), SharedString)>,
+    details: Details,
     images: Images,
     // Images to drop from the atlas when the card is next drawn.
     stale: Vec<Arc<RenderImage>>,
     // As last laid out: the map's, which the card spans and the lightbox fills.
     bounds: Bounds<Pixels>,
     _flash: Task<()>,
-    // The name field's placeholder follows the language.
-    _relabel: Subscription,
 }
 
 impl Card {
@@ -110,15 +88,7 @@ impl Card {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (mark_name, mark_note, relabel) = mark::inputs(window, cx);
-        let mark_axes = mark::axes(window, cx);
-        let groups = cx.new(|cx| GroupPicker::new(board.clone(), mark_name.clone(), window, cx));
-        let (chosen, shown) = (board.clone(), board.clone());
-        let icons = cx.new(|cx| {
-            let choose = move |target: &Target, icon, cx: &mut App| chosen.update(cx, |board, cx| board.set_icon(target, icon, cx));
-            let shown = move |target: &Target, cx: &App| shown.read(cx).target_pin(target).and_then(|pin| pin.icon.clone());
-            IconPicker::new(board.clone(), Board::mark_target, choose, shown, window, cx)
-        });
+        let form = Form::new(&board, window, cx);
         redraw_on(&[&board, &pictures], cx);
         // Hidden, the clip would keep the GPU and wake for frames nothing draws; shown, `render` starts it again.
         cx.observe_window_visibility(window, |card, visibility, _, cx| match visibility {
@@ -130,36 +100,29 @@ impl Card {
         cx.on_release(move |card: &mut Self, cx| card.pictures.update(cx, |pictures, cx| pictures.release(view, cx))).detach();
         cx.observe_global::<Look>(|card, _| card.stale.extend(card.images.clear())).detach();
         cx.observe_global::<Texts>(|card, cx| {
-            card.hide = None;
+            card.details = Details::of(card.board.read(cx), cx);
             cx.notify();
         })
         .detach();
         cx.subscribe_in(&board, window, |card, board, event: &BoardEvent, window, cx| match event {
             // Pin indexes may point elsewhere in a fresher copy; the open pin stays, found by id.
             BoardEvent::Installed { .. } => {
-                card.dismiss_pickers(window, cx);
+                card.form.dismiss(window, cx);
                 card.close_lightbox(window, cx);
                 (card.confirm, card.clip) = (None, None);
-                (card.near, card.hide) = (pin::nearest(board.read(cx)), None);
+                card.details = Details::of(board.read(cx), cx);
                 card.stale.extend(card.images.clear());
             }
             BoardEvent::Selected => {
-                card.dismiss_pickers(window, cx);
+                card.form.dismiss(window, cx);
                 card.close_lightbox(window, cx);
                 (card.confirm, card.mark_shown, card.photo) = (None, None, false);
-                card.near = pin::nearest(board.read(cx));
+                card.details = Details::of(board.read(cx), cx);
                 card.fill_mark(board, window, cx);
             }
-            BoardEvent::MarkAdded => {
-                // Typing replaces the name it was given.
-                card.mark_name.update(cx, |input, cx| {
-                    input.focus(window, cx);
-                    input.select_all(window, cx);
-                });
-            }
+            BoardEvent::MarkAdded => card.form.rename(window, cx),
             BoardEvent::MarkMoved => card.refill_mark(window, cx),
-            // What hides may have changed: a pack switched, taken in or removed.
-            BoardEvent::Filtered => (card.near, card.hidden_by) = (pin::nearest(board.read(cx)), None),
+            BoardEvent::Filtered => card.details = Details::of(board.read(cx), cx),
             _ => {}
         })
         .detach();
@@ -170,34 +133,19 @@ impl Card {
             pictures,
             mark_shown: None,
             kept: media::Kept::default(),
-            lightbox: false,
-            lightbox_focus: cx.focus_handle(),
-            lightbox_back: None,
+            lightbox: Lightbox::new(cx),
             photo: false,
             confirm: None,
             near_open: false,
             copied: false,
-            mark_name,
-            mark_note,
-            groups,
-            icons,
-            mark_axes,
-            axes_for: None,
+            form,
             clip: None,
-            near: Vec::new(),
-            hide: None,
-            hidden_by: None,
+            details: Details::default(),
             images: Images::default(),
             stale: Vec::new(),
             bounds: Bounds::default(),
             _flash: Task::ready(()),
-            _relabel: relabel,
         }
-    }
-
-    fn dismiss_pickers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.groups.update(cx, |groups, cx| groups.dismiss(window, cx));
-        self.icons.update(cx, |icons, cx| icons.dismiss(window, cx));
     }
 
     /// Escape: the lightbox; false when it was not open.
@@ -205,30 +153,10 @@ impl Card {
         self.close_lightbox(window, cx)
     }
 
-    /// The lightbox over the map, which takes the keys: its arrows page through the media.
-    fn open_lightbox(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.lightbox_back = window.focused(cx);
-        self.lightbox = true;
-        window.focus(&self.lightbox_focus, cx);
-        cx.notify();
-    }
-
-    /// Shuts the lightbox and gives the keys back to what had them; false when it was not open.
-    fn close_lightbox(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let open = mem::take(&mut self.lightbox);
-        if open {
-            if let Some(back) = self.lightbox_back.take() {
-                window.focus(&back, cx);
-            }
-            cx.notify();
-        }
-        open
-    }
-
     /// The map's key for the next or the previous of the open card's media (a pin's video and picture, a mark's list).
     pub fn turn(&mut self, forward: bool, cx: &mut Context<Self>) {
         let board = self.board.read(cx);
-        let (at, count, of_map) = match (&board.map, board.selected) {
+        let (at, count, of_map) = match (&board.map, board.selected()) {
             (Load::Ready(map), Some(index)) => (self.page_of(&map.pins[index]), pages(&map.pins[index]), true),
             _ if board.open_mark().is_some() => (self.mark_page(), self.media_count(), false),
             _ => return,
@@ -263,7 +191,7 @@ impl Card {
     }
 
     pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.dismiss_pickers(window, cx);
+        self.form.dismiss(window, cx);
         self.place_mark(window, cx);
         self.close_lightbox(window, cx);
         (self.clip, self.confirm) = (None, None);
@@ -274,40 +202,21 @@ impl Card {
         }
     }
 
-    /// The clip due on screen, on the card or in the lightbox, and the window's GPU it plays on, when that is not the
-    /// one playing: `Some(None)` stops it. Made only on a change: the card redraws with each frame of its clip.
-    fn clip_change(&self, board: &Board, window: &Window) -> Option<Option<(Playing, ID3D11Device)>> {
-        let device = window.d3d11_device();
-        let wanted = match (&board.map, board.selected, board.open_mark()) {
-            (Load::Ready(map), Some(index), _) => {
+    /// The clip due on screen, on the card or in the lightbox, and the window's GPU it plays on.
+    fn clip_due(&self, board: &Board, window: &Window) -> Option<(Playing, ID3D11Device)> {
+        let playing = match (&board.map, board.selected()) {
+            (Load::Ready(map), Some(index)) => {
                 let pin = &map.pins[index];
-                (pin.video.is_some() && self.page_of(pin) == 0).then_some(Ok(index))
+                (pin.video.is_some() && self.page_of(pin) == 0).then_some(Playing::Pin(index))
             }
-            (_, _, Some(_)) => self.mark_clip().map(Err),
-            _ => None,
+            _ => board.open_mark().and_then(|_| self.mark_clip()).map(Playing::Kept),
         };
-        let same = match (&self.clip, wanted) {
-            (None, None) => true,
-            (Some(clip), Some(wanted)) => {
-                let what = match (&clip.playing, wanted) {
-                    (Playing::Pin(pin), Ok(index)) => *pin == index,
-                    (Playing::Kept(name), Err(wanted)) => name == wanted,
-                    _ => false,
-                };
-                what && device.as_ref() == Some(&clip.device)
-            }
-            _ => false,
-        };
-        if same {
-            return None;
-        }
-        let playing = |wanted: Result<usize, &str>| wanted.map_or_else(|name| Playing::Kept(name.to_owned()), Playing::Pin);
-        Some(wanted.zip(device).map(|(wanted, device)| (playing(wanted), device)))
+        playing.zip(window.d3d11_device())
     }
 
-    /// Starts the clip wanted; the one it replaces stops.
-    fn play(&mut self, wanted: Option<(Playing, ID3D11Device)>, cx: &mut Context<Self>) {
-        self.clip = wanted.and_then(|(playing, device)| {
+    /// Starts the clip `due`; the one it replaces stops.
+    fn play(&mut self, due: Option<(Playing, ID3D11Device)>, cx: &mut Context<Self>) {
+        self.clip = due.and_then(|(playing, device)| {
             let source = match &playing {
                 Playing::Pin(pin) => {
                     let Load::Ready(map) = &self.board.read(cx).map else { return None };
@@ -318,58 +227,6 @@ impl Card {
             let view = cx.new(|cx| ClipView::new(source, device.clone(), cx));
             Some(Clip { playing, device, view })
         });
-    }
-
-    fn lightbox_size(&self) -> (f32, f32) {
-        let area = |side: Pixels| (f32::from(side) - LIGHTBOX_PADDING * 2.).max(1.);
-        let width = area(self.bounds.size.width).min(area(self.bounds.size.height) * ASPECT);
-        (width, width / ASPECT)
-    }
-
-    /// The selected pin's clip or picture over the whole map, paged when it has both; a click anywhere but an arrow closes it.
-    fn lightbox(&mut self, map: &Map, board: &Board, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let index = board.selected.filter(|_| self.lightbox)?;
-        let pin = &map.pins[index];
-        let clip = self.clip.as_ref().map(|clip| clip.view.clone().into_any_element());
-        // The preview is on disk already: it holds the place while the full size loads, or under the clip.
-        let preview = pin.image.as_ref().map(|image| fill(img(image.preview.clone()), ("pin-media", index)));
-        let top = clip.or_else(|| pin.image.as_ref().map(|image| fill(img(image.full.clone()), ("pin-full", index))));
-        let under = stand_in(pin.group, map, board, &mut self.images, window, cx);
-        let shown = picture(("pin-pictures", index), under, preview.into_iter().chain(top), self.lightbox_size());
-        let count = pages(pin);
-        let label = (count == 2).then(|| t(cx, if self.photo { key::MAP_PHOTO } else { key::MAP_VIDEO }));
-        Some(self.lightbox_frame(shown, self.page_of(pin), count, label, |card, at| card.photo = at == 1, cx))
-    }
-
-    /// A picture or clip over the whole map, its pager's arrows at the sides; a click anywhere but an arrow closes it.
-    fn lightbox_frame(
-        &self,
-        shown: Div,
-        at: usize,
-        count: usize,
-        label: Option<SharedString>,
-        set: impl Fn(&mut Self, usize) + 'static,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let shut = cx.listener(|card, _, window, cx| {
-            card.close_lightbox(window, cx);
-        });
-        self.pages("pin-lightbox", at, count, set, cx)
-            .when_some(label, |pager, label| pager.label(label))
-            .occlude()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(Hsla { a: 0.94, ..tokens(cx).stage.base })
-            .cursor_pointer()
-            .track_focus(&self.lightbox_focus)
-            .child(shown)
-            .on_click(shut)
-            .into_any_element()
     }
 }
 
@@ -389,8 +246,9 @@ impl Render for Card {
         for image in self.stale.drain(..) {
             let _ = window.drop_image(image);
         }
-        if let Some(wanted) = self.clip_change(board.read(cx), window) {
-            self.play(wanted, cx);
+        let due = self.clip_due(board.read(cx), window);
+        if due.as_ref().map(|(playing, device)| (playing, device)) != self.clip.as_ref().map(|clip| (&clip.playing, &clip.device)) {
+            self.play(due, cx);
         }
         let board = board.read(cx);
         // Its size is known once laid out: a change takes one more frame.
@@ -408,7 +266,7 @@ impl Render for Card {
         let root = div().relative().size_full().child(measure);
         let Load::Ready(map) = &board.map else { return root };
         let pin = self.pin_card(map, board, window, cx);
-        let lightbox = self.lightbox(map, board, window, cx).or_else(|| self.mark_lightbox(board, cx));
+        let lightbox = self.pin_lightbox(map, board, window, cx).or_else(|| self.mark_lightbox(board, cx));
         root.children(pin).children(self.mark_card(map, board, window, cx)).children(lightbox)
     }
 }

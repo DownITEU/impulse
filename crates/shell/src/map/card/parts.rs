@@ -19,7 +19,7 @@ use super::Card;
 use crate::{
     map::{
         CARD_WIDTH, CONTROLS, MARGIN,
-        board::{Board, Pinned},
+        board::{Board, Pinned, Place},
     },
     ui::{assets::Icon, key, text::t},
 };
@@ -40,16 +40,10 @@ pub(super) fn field_height(cx: &App) -> f32 {
 
 impl Card {
     /// A card at the map's top right: `parts` scroll, `foot` stays under them.
-    pub(super) fn frame(
-        &self,
-        id: &'static str,
-        parts: impl IntoIterator<Item = AnyElement>,
-        foot: Option<Div>,
-        cx: &Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn frame(&self, id: &'static str, parts: impl IntoIterator<Item = AnyElement>, foot: Div, cx: &Context<Self>) -> AnyElement {
         let tk = tokens(cx);
         let body = div().id("card-body").flex_shrink_1().min_h_0().overflow_y_scroll().flex().flex_col().gap(tk.u(3.)).pb(tk.u(3.5));
-        let foot = foot.map(|foot| foot.flex_none().px(tk.u(3.5)).py(tk.u(2.5)).border_t_1().border_color(tk.color.stroke_2));
+        let foot = foot.flex_none().px(tk.u(3.5)).py(tk.u(2.5)).border_t_1().border_color(tk.color.stroke_2);
         pop(cx)
             .id(id)
             .occlude()
@@ -63,8 +57,23 @@ impl Card {
             .flex_col()
             .overflow_hidden()
             .child(body.children(parts))
-            .children(foot)
+            .child(foot)
             .into_any_element()
+    }
+
+    /// FOUND then TELEPORT across what is left, then TRACK under them. The last two only where the trainer and the map
+    /// allow them; their tip says why they are off until the game runs.
+    pub(super) fn foot(&self, place: &Place, map: &Map, board: &Board, cx: &Context<Self>) -> Div {
+        let off = |button: Stateful<Div>, why: Key| match board.running() {
+            true => button.into_any_element(),
+            false => button.tip(tip(t(cx, why))).into_any_element(),
+        };
+        let tk = tokens(cx);
+        let reached = board.teleports(map) && place.destination(map, &board.saved).is_some();
+        let teleport = reached.then(|| off(self.teleport(place.clone(), board, cx), key::MAP_TELEPORT_OFF));
+        let track = board.tracks(map).then(|| off(track(place.pinned(map), board, cx), key::MAP_ROUTE_OFF));
+        let first = h_flex().gap(tk.u(2.)).child(found(place.clone(), board, cx)).children(teleport);
+        v_flex().gap(tk.u(2.)).child(first).children(track)
     }
 
     /// The cross that closes the card, as tall as a field.
@@ -78,7 +87,7 @@ impl Card {
     }
 
     /// TELEPORT, which asks to be pressed again; off while it cannot go (the game not running).
-    pub(super) fn teleport(&self, can: bool, go: impl Fn(&mut Board, &mut Context<Board>) + 'static, cx: &Context<Self>) -> Stateful<Div> {
+    fn teleport(&self, place: Place, board: &Board, cx: &Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
         let armed = self.confirm == Some(Confirm::Teleport);
         let name = t(cx, if armed { key::MAP_CONFIRM_TELEPORT } else { key::MAP_TELEPORT });
@@ -89,11 +98,11 @@ impl Card {
             .child(icon(Icon::Zap.path(), 13., tk.color.accent.fg))
             .child(clipped("card-teleport-label", Text::Label, name).min_w_0())
             .on_press_unless(
-                !can,
+                !board.can_teleport_to(&place),
                 cx.listener(move |card, _, _, cx| {
                     if card.confirm == Some(Confirm::Teleport) {
                         card.confirm = None;
-                        card.board.update(cx, |board, cx| go(board, cx));
+                        card.board.update(cx, |board, cx| board.teleport_to(&place, cx));
                     } else {
                         card.confirm = Some(Confirm::Teleport);
                     }
@@ -194,8 +203,9 @@ pub(super) fn action(id: &'static str, glyph: Icon, name: SharedString, hint: Ke
 }
 
 /// FOUND with its box and its key, in the accent once found: at most half the foot, its word cut where a language needs more.
-pub(super) fn found(found: bool, cx: &App) -> Stateful<Div> {
+fn found(place: Place, board: &Board, cx: &Context<Card>) -> Stateful<Div> {
     let tk = tokens(cx);
+    let found = board.locate(&place).is_some_and(|pin| pin.found);
     let name = t(cx, if found { key::MAP_FOUND } else { key::MAP_MARK_FOUND });
     let (variant, role) = if found { (Variant::Soft, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
     pressable("card-found", name.clone(), variant, role, Size::Sm, cx)
@@ -208,17 +218,13 @@ pub(super) fn found(found: bool, cx: &App) -> Stateful<Div> {
         .child(clipped("card-found-label", Text::Label, t(cx, key::MAP_FOUND)).min_w_0())
         // A cap's own line stands nearly as tall as a small button.
         .child(keycap("card-found-key", t(cx, key::MAP_FOUND_KEY), cx).py(px(2.)).line_height(relative(1.2)))
+        .on_press(cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| board.toggle_found(&place, cx))))
 }
 
-/// TRACK THIS PIN (R), or STOP TRACKING while it is the tracked one; none where the map cannot place the player.
-pub(super) fn track(board: &Board, map: &Map, here: Pinned, cx: &Context<Card>) -> Option<Stateful<Div>> {
-    let tracked = board.route() == Some(&here);
-    let press = move |board: &mut Board, cx: &mut Context<Board>| if tracked { board.untrack(cx) } else { board.track(here.clone(), cx) };
-    board.tracks(map).then(|| track_button(tracked, press, cx))
-}
-
-fn track_button(tracked: bool, press: impl Fn(&mut Board, &mut Context<Board>) + 'static, cx: &Context<Card>) -> Stateful<Div> {
+/// TRACK THIS PIN (R), or STOP TRACKING while it is the tracked one.
+fn track(pin: Pinned, board: &Board, cx: &Context<Card>) -> Stateful<Div> {
     let tk = tokens(cx);
+    let tracked = board.route() == Some(&pin);
     let name = t(cx, if tracked { key::MAP_ROUTE_STOP_TRACKING } else { key::MAP_ROUTE_TRACK });
     let (variant, role) = if tracked { (Variant::Soft, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
     let ink = if tracked { tk.color.accent.ink } else { tk.color.text_2 };
@@ -229,25 +235,7 @@ fn track_button(tracked: bool, press: impl Fn(&mut Board, &mut Context<Board>) +
         .child(icon(Icon::Navigation.path(), 13., ink))
         .child(clipped("card-track-label", Text::Label, name).flex_1().min_w_0())
         .child(keycap("card-track-key", t(cx, key::MAP_ROUTE_TRACK_KEY), cx).py(px(2.)).line_height(relative(1.2)))
-        .on_press(cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| press(board, cx))))
-}
-
-/// FOUND then TELEPORT across what is left, then TRACK under them; the tip of TELEPORT and TRACK says why they are off
-/// until the game runs. None without any.
-pub(super) fn foot(
-    found: Option<Stateful<Div>>,
-    teleport: Option<Stateful<Div>>,
-    track: Option<Stateful<Div>>,
-    running: bool,
-    cx: &App,
-) -> Option<Div> {
-    let off = |button: Stateful<Div>, why: Key| match running {
-        true => button.into_any_element(),
-        false => button.tip(tip(t(cx, why))).into_any_element(),
-    };
-    let tk = tokens(cx);
-    let (teleport, track) =
-        (teleport.map(|button| off(button, key::MAP_TELEPORT_OFF)), track.map(|button| off(button, key::MAP_ROUTE_OFF)));
-    let first = (found.is_some() || teleport.is_some()).then(|| h_flex().gap(tk.u(2.)).children(found).children(teleport));
-    (first.is_some() || track.is_some()).then(|| v_flex().gap(tk.u(2.)).children(first).children(track))
+        .on_press(cx.listener(move |card, _, _, cx| {
+            card.board.update(cx, |board, cx| if tracked { board.untrack(cx) } else { board.track(pin.clone(), cx) })
+        }))
 }

@@ -60,7 +60,7 @@ impl Board {
 
     /// The open mark, taken before a picker opens.
     pub fn mark_target(&self) -> Option<Target> {
-        self.target(self.mark.clone()?)
+        self.target(self.selected_mark()?.clone())
     }
 
     /// The map shown, for what lands on it alone.

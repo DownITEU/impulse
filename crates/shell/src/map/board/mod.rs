@@ -1,6 +1,7 @@
 //! The shown map and what the user did with it, shared by the stage, the sidebar and the card.
 //! They observe it; it notifies on what a person does (clicks, typing, the player's position), never per frame.
 
+mod card;
 mod course;
 mod groups;
 mod icons;
@@ -18,7 +19,7 @@ use std::{path::PathBuf, rc::Rc, time::Duration};
 
 use client::{
     map::{
-        heading::Bearing,
+        Located,
         state::{Face, Layers, Look, Saved, View},
     },
     storage::Paths,
@@ -39,7 +40,7 @@ use client::map::listing::Search;
 use super::{icons::Icons, markers::GroupIcon, screen::MapScreen};
 use crate::{
     Load,
-    run::{Lease, Run},
+    run::{Fix, Lease, Run},
 };
 
 // How often the open map wants the player's position, and the minimap, which follows the player.
@@ -66,7 +67,7 @@ pub enum BoardEvent {
     Teleported { to: [f64; 3], from: Option<[f64; 3]> },
     /// `Then::Found` marked a pin.
     Found(Found),
-    /// A pin of the user's was deleted.
+    /// A pin of the user's was deleted, to say so: what shows came with `Filtered`.
     MarkDeleted,
     /// TRACK THIS PIN (`None`: STOP): `Maps` owns what is tracked.
     Track(Option<Pinned>),
@@ -80,7 +81,7 @@ pub enum BoardEvent {
 
 impl BoardEvent {
     pub fn changes_places(&self) -> bool {
-        matches!(self, Self::Installed { .. } | Self::Filtered | Self::Relisted | Self::MarkDeleted | Self::MarkMoved)
+        matches!(self, Self::Installed { .. } | Self::Filtered | Self::Relisted | Self::MarkMoved)
     }
 }
 
@@ -122,21 +123,17 @@ pub struct Board {
     /// The map's groups and the user's, counted; shared so a frame can hold it.
     pub layers: Rc<Layers>,
     search: Search,
-    pub selected: Option<usize>,
-    // The user's own pin whose card is open.
-    pub mark: Option<Rc<str>>,
+    /// The place whose card is open.
+    pub card: Option<Place>,
     draft: Option<(Rc<str>, client::map::state::PinEdit)>,
     run: Option<Run>,
     // Queued moves hold only a weak reference to this run's generation.
     run_id: std::sync::Arc<u32>,
     pub(super) route_id: u32,
     pub(super) presenting: bool,
-    pub player: Option<[f64; 3]>,
-    pub bearing: Option<Bearing>,
-    // `player` is a current fix with its height: a pin can keep it.
-    pub here: bool,
-    /// The tracker's last word was a fix: `player` is where the player is now.
-    pub fixed: bool,
+    // The last fix on this map, and whether the tracker places the player there now.
+    pub(super) player: Option<Fix>,
+    pub(super) fixed: bool,
     // What went wrong last, shown on the map.
     pub note: Option<Failure>,
     // The open game's TELEPORT HEIGHT, which `Maps` keeps here.
@@ -185,16 +182,13 @@ impl Board {
             saved: Rc::default(),
             layers: Rc::default(),
             search: Search::default(),
-            selected: None,
-            mark: None,
+            card: None,
             draft: None,
             run: None,
             run_id: 0.into(),
             route_id: 0,
             presenting: false,
             player: None,
-            bearing: None,
-            here: false,
             fixed: false,
             note: None,
             lift: 0.,
@@ -325,13 +319,31 @@ impl Board {
         cx.notify();
     }
 
-    pub fn toggle_found(&mut self, pin: usize, cx: &mut Context<Self>) {
-        let Load::Ready(map) = &self.map else { return };
-        let id = map.pins[pin].id.clone();
-        self.saved_mut().toggle_found(&id);
-        cx.emit(MapChange::Progress);
+    /// After a change of the pins, the groups or what of them is found or hidden.
+    fn edited(&mut self, cx: &mut Context<Self>) {
         self.recount();
         self.filtered(cx);
+    }
+
+    /// A copy's FOUND marks the map's pin it stands in for.
+    pub fn toggle_found(&mut self, place: &Place, cx: &mut Context<Self>) {
+        let Load::Ready(map) = &self.map else { return };
+        match place {
+            Place::Map(index) => {
+                let id = map.pins[*index].id.clone();
+                self.saved_mut().toggle_found(&id);
+            }
+            Place::Mine(id) => self.saved_mut().toggle_found_mine(id),
+        }
+        cx.emit(MapChange::Progress);
+        self.edited(cx);
+    }
+
+    /// M: the open card's FOUND.
+    pub fn toggle_selected_found(&mut self, cx: &mut Context<Self>) {
+        if let Some(place) = self.card.clone() {
+            self.toggle_found(&place, cx);
+        }
     }
 
     /// After any change of the state: its groups and counts, and the open group, whose place may change.
@@ -356,38 +368,12 @@ impl Board {
         if changed {
             cx.emit(MapChange::Progress);
         }
-        self.recount();
-        self.filtered(cx);
+        self.edited(cx);
     }
 
-    /// Opens a pin's card; `bring` also shows the pin up close.
-    pub fn select(&mut self, pin: usize, bring: bool, cx: &mut Context<Self>) {
-        let Load::Ready(map) = &self.map else { return };
-        if bring {
-            cx.emit(BoardEvent::Bring { to: map.pins[pin].at, close: true });
-        }
-        (self.selected, self.mark) = (Some(pin), None);
-        cx.emit(BoardEvent::Selected);
-        cx.notify();
-    }
-
-    /// A pin a description links to.
-    pub fn select_id(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Load::Ready(map) = &self.map else { return };
-        if let Some(index) = Pinned::source_index(map, id) {
-            self.select(index, true, cx);
-        }
-    }
-
-    /// Closes the open card; false when none was open.
-    pub fn deselect(&mut self, cx: &mut Context<Self>) -> bool {
-        let open = self.selected.is_some() || self.mark.is_some();
-        if open {
-            (self.selected, self.mark) = (None, None);
-            cx.emit(BoardEvent::Selected);
-            cx.notify();
-        }
-        open
+    /// `place` as the user and the enabled packs have it.
+    pub fn locate(&self, place: &Place) -> Option<Located<'_>> {
+        place.locate(self.map.ready()?, &self.saved, &self.layers)
     }
 
     pub fn on_screen(&self, id: &Ref) -> bool {

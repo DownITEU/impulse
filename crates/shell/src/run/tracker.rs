@@ -23,7 +23,7 @@ const AT_ONCE: Duration = Duration::from_millis(50);
 const RETRY: Duration = Duration::from_millis(250);
 
 /// The player's position in the game's own coordinates, and which way they head.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Fix {
     pub position: [f64; 3],
     pub bearing: Option<Bearing>,

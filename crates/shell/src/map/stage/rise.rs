@@ -28,7 +28,7 @@ impl Stage {
         cx: &mut App,
     ) {
         let board = self.board.read(cx);
-        let (Some(frame), Some(player)) = (&map.frame, board.player.filter(|_| board.here && board.saved.view().look.rises)) else {
+        let (Some(frame), Some(player)) = (&map.frame, board.standing().filter(|_| board.saved.view().look.rises)) else {
             return;
         };
         let style = LabelStyle { height: look.count_size, color: rgb(look.palette.light).into(), shadow: true };

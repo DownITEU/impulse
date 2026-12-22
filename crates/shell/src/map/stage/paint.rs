@@ -163,11 +163,13 @@ impl Stage {
     fn shot<'a>(&mut self, look: &'a PaintLook, cx: &App) -> Option<(Option<Walk>, Shot<'a>)> {
         let board = self.board.read(cx);
         let Load::Ready(map) = &board.map else { return None };
-        let player =
-            board.player.zip(map.frame.as_ref()).map(|(position, frame)| Walk { at: frame.to_map(position), bearing: board.bearing });
+        let player = board
+            .player()
+            .zip(map.frame.as_ref())
+            .map(|(position, frame)| Walk { at: frame.to_map(position), bearing: board.fix().and_then(|fix| fix.bearing) });
         let (selected, mark) = match self.live {
             Some(_) => self.nearby(map, cx),
-            None => (board.selected, board.mark.clone()),
+            None => (board.selected(), board.selected_mark().cloned()),
         };
         let shot = Shot {
             map: map.clone(),

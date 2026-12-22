@@ -36,7 +36,7 @@ use rustc_hash::FxHashMap as HashMap;
 use tweak_ui::{Text, tokens};
 
 use super::{
-    board::{Board, BoardEvent, KeptCamera, plane},
+    board::{Board, BoardEvent, KeptCamera},
     keys::STAGE,
     live::LiveMap,
     markers::{self, Images, MarkerPalette},
@@ -136,7 +136,8 @@ pub struct Stage {
     docked: bool,
     // The corner's buttons and menus.
     corner_focus: FocusHandle,
-    download: Option<download::Download>,
+    // THIS SPOT offers no other download meanwhile; the download's view tells it.
+    transferring: bool,
     spot_focus: FocusHandle,
     follow: bool,
     // The player as drawn, easing toward the board's fixes.
@@ -164,7 +165,6 @@ impl Stage {
             if !matches!(board.read(cx).map, Load::Ready(_)) {
                 stage.shown.markers = None;
                 stage.shown.snapshot = None;
-                stage.clear_download(cx);
             } else if let Some(snapshot) = &mut stage.shown.snapshot {
                 // The board forwards icon completions, unlike camera and player motion.
                 snapshot.wake_icons();
@@ -189,10 +189,7 @@ impl Stage {
                 snapshot.invalidate();
             }
             match event {
-                BoardEvent::Installed { first, retiled } => {
-                    stage.installed(*first, *retiled, board.read(cx));
-                    stage.refresh_download(*first, cx);
-                }
+                BoardEvent::Installed { first, retiled } => stage.installed(*first, *retiled, board.read(cx)),
                 BoardEvent::Moved { .. } => {
                     stage.followed(board.read(cx));
                     cx.notify();
@@ -202,16 +199,10 @@ impl Stage {
                     stage.hover(None, cx);
                 }
                 BoardEvent::Selected => {
-                    if stage.menu == Menu::Media {
-                        cx.emit(download::Changed);
-                    }
                     (stage.shown.target, stage.shown.hovered_mark) = (None, None);
                     let board = board.read(cx);
-                    if let Load::Ready(map) = &board.map {
-                        let at = board.selected.map(|pin| map.pins[pin].at).or_else(|| board.open_mark().map(|mark| plane(mark.at)));
-                        if let Some(at) = at {
-                            stage.clear_card(at, &board.saved.view().tile_set_of(map).1.tiles);
-                        }
+                    if let (Load::Ready(map), Some(pin)) = (&board.map, board.card.as_ref().and_then(|place| board.locate(place))) {
+                        stage.clear_card(pin.at, &board.saved.view().tile_set_of(map).1.tiles);
                     }
                 }
                 BoardEvent::MarkAdded
@@ -264,7 +255,7 @@ impl Stage {
             beside: None,
             docked: false,
             corner_focus: cx.focus_handle(),
-            download: None,
+            transferring: false,
             spot_focus: cx.focus_handle(),
             follow: false,
             player: None,
@@ -291,8 +282,7 @@ impl Stage {
     }
 
     /// Lets go of what only an open map needs.
-    pub fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.clear_download(cx);
+    pub fn hide(&mut self, window: &mut Window) {
         self.shown.target = None;
         self.shown.hovered_region = None;
         self.shown.snapshot = None;
@@ -335,7 +325,7 @@ impl Stage {
 
     // A run that ended leaves nothing to follow; the next frame moves the view with the player.
     fn followed(&mut self, board: &Board) {
-        self.follow = self.live.is_some() || self.follow && board.player.is_some();
+        self.follow = self.live.is_some() || self.follow && board.player().is_some();
     }
 
     fn center_on_player(&mut self) {

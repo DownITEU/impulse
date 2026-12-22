@@ -14,7 +14,6 @@ use super::{
     tree::{FoldKey, fold},
 };
 use crate::{
-    Load,
     map::{
         board::{Board, Place},
         groups::{CategoryEditor, GroupEditor},
@@ -203,14 +202,8 @@ impl Sidebar {
                 board.update(cx, |board, cx| board.views(|saved, layers| saved.view_mut().show_only(&ids, layers), cx))
             }
             Command::Found(category, group, on) => self.confirm_found(Some((category, group)), on, window, cx),
-            Command::ToggleFound(place) => board.update(cx, |board, cx| board.toggle_place_found(&place, cx)),
-            Command::Teleport(Place::Map(index)) => board.update(cx, |board, cx| {
-                let Load::Ready(map) = &board.map else { return };
-                if let Some(to) = board.pin_teleport(map, index) {
-                    board.teleport(to, cx);
-                }
-            }),
-            Command::Teleport(Place::Mine(id)) => board.update(cx, |board, cx| board.teleport_to_mark(&id, cx)),
+            Command::ToggleFound(place) => board.update(cx, |board, cx| board.toggle_found(&place, cx)),
+            Command::Teleport(place) => board.update(cx, |board, cx| board.teleport_to(&place, cx)),
             Command::Hide(index) => board.update(cx, |board, cx| board.toggle_hidden(index, cx)),
             Command::ShowAnyway(index) => board.update(cx, |board, cx| board.show_anyway(index, cx)),
             Command::Copy(index) => board.update(cx, |board, cx| board.clone_pin(index, cx)),
@@ -222,8 +215,8 @@ impl Sidebar {
 
     pub(super) fn confirm_found(&self, within: Option<(usize, Option<usize>)>, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         let board = self.board.read(cx);
-        let (Load::Ready(map), Some(target), Some(results)) = (&board.map, board.map_target(), &self.results) else { return };
-        let changes = results.changes(map, board, within, on);
+        let (Some(target), Some(results)) = (board.map_target(), &self.results) else { return };
+        let changes = results.changes(board, within, on);
         if changes.is_empty() {
             return;
         }
@@ -289,16 +282,10 @@ fn offer_group(id: &Link, board: &Board, results: &super::Results, offer: &mut M
 }
 
 fn offer_place(place: &Place, map: &Map, board: &Board, offer: &mut MenuItems, cx: &App) {
-    let (found, teleports) = match place {
-        Place::Map(index) => (board.saved.found(&map.pins[*index].id), board.pin_teleport(map, *index).is_some()),
-        Place::Mine(id) => {
-            let Some(pin) = board.saved.pin(id) else { return };
-            (board.saved.found_mine(pin), board.can_teleport_to_mark(map, pin))
-        }
-    };
-    offer.add(if found { key::MAP_MARK_UNFOUND } else { key::MAP_MARK_FOUND }, Command::ToggleFound(place.clone()), cx);
+    let Some(pin) = board.locate(place) else { return };
+    offer.add(if pin.found { key::MAP_MARK_UNFOUND } else { key::MAP_MARK_FOUND }, Command::ToggleFound(place.clone()), cx);
     if board.teleports(map) {
-        offer.push(Item::new(t(cx, key::MAP_TELEPORT)).disabled(!teleports), Command::Teleport(place.clone()));
+        offer.push(Item::new(t(cx, key::MAP_TELEPORT)).disabled(!board.can_teleport_to(place)), Command::Teleport(place.clone()));
     }
     match place {
         Place::Map(index) if board.layers.hider(*index) == Hide::Packs => {
@@ -310,8 +297,8 @@ fn offer_place(place: &Place, map: &Map, board: &Board, offer: &mut MenuItems, c
         }
         Place::Mine(id) if pack_of(id).is_some() => offer.push(Item::new(t(cx, key::MAP_PIN_COPY)).rule(), Command::Adopt(id.clone())),
         Place::Mine(id) => {
-            let name = board.saved.pin(id).map(|pin| pin.name.trim()).filter(|name| !name.is_empty()).map(str::to_owned);
-            let name = name.unwrap_or_else(|| t(cx, key::MAP_MY_PIN).to_string());
+            let name = Some(pin.name.trim()).filter(|name| !name.is_empty());
+            let name = name.map_or_else(|| t(cx, key::MAP_MY_PIN).to_string(), str::to_owned);
             offer.push(Item::new(t(cx, key::MAP_PIN_DELETE)).danger().rule(), Command::DeletePin(id.clone(), name));
         }
     }

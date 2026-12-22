@@ -21,7 +21,7 @@ impl Board {
     pub fn merge(&mut self, documents: &[Vec<u8>], cx: &mut Context<Self>) -> Result<Merged> {
         let Some(id) = self.id.clone() else { bail!("no map is held") };
         self.finish_text(cx);
-        let shown = self.mark.as_ref().and_then(|mark| self.saved.pin(mark)).map(|pin| pin.updated);
+        let shown = self.open_mark().map(|mark| mark.updated);
         // Written by `commit` below, not `save`: what a merge changes is no edit of the user's, and needs no round of its own.
         let changed = if documents.is_empty() { None } else { self.saved_mut().merge_documents(documents)? };
         if let Some(change) = changed {
@@ -48,18 +48,5 @@ impl Board {
         let mut saved = Saved::load(&self.paths, id, map);
         saved.set_title(&self.title);
         self.adopt(Rc::new(saved), cx);
-    }
-
-    /// The open card's pin may be gone or changed on another PC: it closes, or its fields are read again.
-    fn settle_mark(&mut self, shown: Option<u64>, cx: &mut Context<Self>) {
-        let Some(mark) = &self.mark else { return };
-        match self.saved.pin(mark).map(|pin| pin.updated) {
-            None => {
-                self.mark = None;
-                cx.emit(BoardEvent::Selected);
-            }
-            Some(now) if Some(now) != shown => cx.emit(BoardEvent::MarkMoved),
-            Some(_) => {}
-        }
     }
 }

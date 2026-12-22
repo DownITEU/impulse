@@ -42,7 +42,7 @@ impl Stage {
     pub(super) fn spot(&self, map: &Map, board: &Board, cx: &Context<Self>) -> Option<AnyElement> {
         let (target, camera) = (self.shown.target.as_ref()?, self.camera?);
         let at = target.at;
-        let download = target.region.clone().filter(|_| !self.download.as_ref().is_some_and(|job| job.running())).map(|region| {
+        let download = target.region.clone().filter(|_| !self.transferring).map(|region| {
             action("map-spot-download", key::MAP_DOWNLOAD_REGION, Icon::Download, cx).on_press(cx.listener(move |stage, _, window, cx| {
                 stage.close_spot(window, cx);
                 cx.emit(MapEvent::Download(Some(region.clone())));

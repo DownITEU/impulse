@@ -69,7 +69,7 @@ impl Maps {
             BoardEvent::Track(None) => maps.stop_tracking(cx),
             BoardEvent::TrackNext => maps.track_next(cx),
             // What was found or deleted, or a map that came in, may be the tracked pin's.
-            BoardEvent::Filtered | BoardEvent::MarkDeleted | BoardEvent::Installed { .. } => maps.reconcile(cx),
+            BoardEvent::Filtered | BoardEvent::Installed { .. } => maps.reconcile(cx),
             _ => {}
         })
         .detach();

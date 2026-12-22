@@ -247,11 +247,11 @@ impl MapView {
     }
 
     pub fn media_evicted(&self, cx: &mut Context<Self>) {
-        self.stage.update(cx, |stage, cx| stage.media_evicted(cx));
+        self.download.update(cx, |download, cx| download.media_evicted(cx));
     }
 
     pub fn pin_media(&self, region: Option<&str>, limit: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
-        self.stage.update(cx, |stage, cx| stage.pin_media(region, limit, window, cx));
+        self.download.update(cx, |download, cx| download.open(region, limit, window, cx));
     }
 
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -281,7 +281,8 @@ impl MapView {
         // First: what the card's fields hold goes to the map while it still shows.
         self.card.update(cx, |card, cx| card.hide(window, cx));
         self.maps.update(cx, |maps, cx| maps.close(cx));
-        self.stage.update(cx, |stage, cx| stage.hide(window, cx));
+        self.download.update(cx, |download, cx| download.clear(window, cx));
+        self.stage.update(cx, |stage, _| stage.hide(window));
         self.sidebar.update(cx, |sidebar, cx| sidebar.hide(window, cx));
     }
 
@@ -393,7 +394,7 @@ impl Minimap {
 
     /// Lets go of its tiles and images; `window` is the one it was drawn in.
     pub fn hide(&self, window: &mut Window, cx: &mut App) {
-        self.stage.update(cx, |stage, cx| stage.hide(window, cx));
+        self.stage.update(cx, |stage, _| stage.hide(window));
     }
 }
 

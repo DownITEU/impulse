@@ -80,7 +80,7 @@ impl Stage {
     /// FOLLOW ME, while the map places the player.
     pub(super) fn toggle_follow(&mut self, cx: &mut Context<Self>) {
         let board = self.board.read(cx);
-        if board.player.is_some() && matches!(&board.map, Load::Ready(map) if map.frame.is_some()) {
+        if board.player().is_some() && matches!(&board.map, Load::Ready(map) if map.frame.is_some()) {
             self.follow ^= true;
             self.center_on_player();
             cx.notify();
@@ -101,19 +101,13 @@ impl Stage {
         if menu != Menu::Closed {
             self.shown.target = None;
         }
-        if self.menu != menu && (self.download.is_some() || self.menu == Menu::Media) {
-            if self.menu == Menu::Media && self.download.as_ref().is_some_and(|job| !job.running()) {
-                self.download = None;
-            }
-            cx.emit(super::download::Changed);
-        }
         self.menu = menu;
         cx.notify();
     }
 
     /// The pin the cursor rests on, beside it: its picture across the top, then what it is.
     pub(super) fn chip(&mut self, map: &Map, board: &Board, window: &Window, cx: &App) -> Option<AnyElement> {
-        let (index, camera) = (self.shown.chip.filter(|pin| board.selected != Some(*pin))?, self.camera?);
+        let (index, camera) = (self.shown.chip.filter(|pin| board.selected() != Some(*pin))?, self.camera?);
         let tk = tokens(cx);
         let pin = &map.pins[index];
         let ((x, y), (width, height)) = (camera.to_view(pin.at, self.size()), self.size());
@@ -177,7 +171,7 @@ impl Stage {
                 .aria_toggled(self.follow.into())
                 // Off, it stays focusable: a focus that goes with it would leave the map's keys.
                 .on_press(cx.listener(|stage, _, _, cx| stage.toggle_follow(cx)))
-                .when(board.player.is_none(), |follow| follow.unavailable());
+                .when(board.player().is_none(), |follow| follow.unavailable());
             plate(self.follow, vec![(follow, hint, None)], cx)
         });
         // While the map is turned: north on it, and back up with a press.
@@ -265,7 +259,7 @@ impl Stage {
             .left(px(MARGIN))
             .bottom(px(MARGIN))
             .gap(tk.u(2.))
-            .when_some(board.player, |strip, [x, y, z]| {
+            .when_some(board.player(), |strip, [x, y, z]| {
                 strip.child({
                     let (ax, ay, az) = (t(cx, key::MAP_AXIS_X), t(cx, key::MAP_AXIS_Y), t(cx, key::MAP_AXIS_Z));
                     chip(Text::Code, format!("{ax} {x:.0} · {ay} {y:.0} · {az} {z:.0}").into(), tk.color.accent.ink, tk.color.accent.edge)
@@ -315,7 +309,7 @@ fn layers_menu(map: &Map, board: &Board, cx: &Context<Stage>) -> Div {
         .when(look.clusters && map.frame.is_some(), |menu| {
             menu.child(layer(3, key::MAP_LAYER_MINI_CLUSTERS, |look| &mut look.mini_clusters))
         })
-        .when(board.here, |menu| menu.child(layer(4, key::MAP_LAYER_RISES, |look| &mut look.rises)))
+        .when(board.standing().is_some(), |menu| menu.child(layer(4, key::MAP_LAYER_RISES, |look| &mut look.rises)))
         .when(board.tracks(map), |menu| menu.child(player_menu(cx)))
 }
 

@@ -17,8 +17,12 @@ use super::{
 };
 use crate::{
     Load,
-    map::keys::{
-        Follow, MarkFound, North, PanDown, PanLeft, PanRight, PanUp, TeleportSelected, TrackSelected, TurnLeft, TurnRight, ZoomIn, ZoomOut,
+    map::{
+        board::Place,
+        keys::{
+            Follow, MarkFound, North, PanDown, PanLeft, PanRight, PanUp, TeleportSelected, TrackSelected, TurnLeft, TurnRight, ZoomIn,
+            ZoomOut,
+        },
     },
 };
 
@@ -154,7 +158,7 @@ impl Stage {
             return self.board.update(cx, |board, cx| board.select_mark(mark, false, cx));
         }
         match self.hit(&map, &camera, pixel, cx) {
-            Some(marker) if marker.count == 1 => self.board.update(cx, |board, cx| board.toggle_found(marker.pin, cx)),
+            Some(marker) if marker.count == 1 => self.board.update(cx, |board, cx| board.toggle_found(&Place::Map(marker.pin), cx)),
             Some(_) => {}
             None => {
                 self.set_menu(Menu::Closed, window, cx);
@@ -268,25 +272,22 @@ impl Stage {
         if drag.button != MouseButton::Left {
             return;
         }
-        let (selected, open) = (self.board.read(cx).selected, self.board.read(cx).mark.clone());
         // An Alt press that did not move is a click on its pin, wherever the camera went since.
         let pressed_pin = match drag.grip {
             Grip::Pin(moving) => Some(moving.id),
             _ => None,
         };
         if let Some(mark) = pressed_pin.or_else(|| self.hit_mark(&camera, pixel, cx)) {
-            // The open one again: closed.
-            return self.board.update(cx, |board, cx| {
-                if open.as_ref() == Some(&mark) {
-                    board.deselect(cx);
-                } else {
-                    board.select_mark(mark, false, cx);
-                }
+            return self.board.update(cx, |board, cx| match board.selected_mark() == Some(&mark) {
+                // The open one again: closed.
+                true => _ = board.deselect(cx),
+                false => board.select_mark(mark, false, cx),
             });
         }
+        let open = self.board.read(cx).selected();
         match self.hit(&map, &camera, pixel, cx) {
             Some(marker) if marker.count > 1 => self.zoom(GROUP_ZOOM, pixel, cx),
-            Some(marker) if selected != Some(marker.pin) => self.board.update(cx, |board, cx| board.select(marker.pin, false, cx)),
+            Some(marker) if open != Some(marker.pin) => self.board.update(cx, |board, cx| board.select(marker.pin, false, cx)),
             // The open pin again, or beside the pins: closed.
             _ => self.board.update(cx, |board, cx| {
                 board.deselect(cx);
@@ -309,7 +310,7 @@ impl Stage {
 
     fn hit(&mut self, map: &Map, camera: &Camera, pixel: Pixel, cx: &App) -> Option<pins::Marker> {
         let markers = self.markers(map, camera, None, cx);
-        let lifted = pins::lifted(&map.pins, &markers, self.board.read(cx).selected, self.shown.hovered);
+        let lifted = pins::lifted(&map.pins, &markers, self.board.read(cx).selected(), self.shown.hovered);
         let heads = lifted.into_iter().flatten().map(|pin| (pin, map.pins[pin].at, Look::of(pin, lifted[0], lifted[1]).scale()));
         pins::hit(&markers, heads, camera, self.size(), pixel)
     }
@@ -321,7 +322,8 @@ impl Stage {
     /// The topmost user's pin under `pixel` as drawn, and its tip on the view.
     fn hit_mark_at(&self, camera: &Camera, pixel: Pixel, cx: &App) -> Option<(Rc<str>, Pixel)> {
         let (board, size, moving) = (self.board.read(cx), self.size(), self.moving(camera));
-        let (Load::Ready(map), open) = (&board.map, board.mark.as_deref()) else { return None };
+        let Load::Ready(map) = &board.map else { return None };
+        let open = board.selected_mark().map(|id| &**id);
         board.marks(map).order(open).rev().find_map(|mark| {
             let tip = camera.to_view(drawn_at(mark, moving.as_ref()), size);
             let look = Look::of(mark.id.as_ref(), open, self.shown.hovered_mark.as_deref());

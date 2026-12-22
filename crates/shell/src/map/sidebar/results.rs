@@ -28,7 +28,7 @@ impl Results {
     }
 
     pub fn selected(&self, board: &Board, pins: &Ids) -> Option<usize> {
-        let open = board.mark.as_ref()?;
+        let open = board.selected_mark()?;
         let at = match self.current.get() {
             Some(at) => at,
             None => {
@@ -45,7 +45,7 @@ impl Results {
     }
 
     /// Copies and their original share a found mark. Deduplicate after filtering, not before.
-    pub fn changes(&self, map: &Map, board: &Board, within: Option<(usize, Option<usize>)>, on: bool) -> Vec<Place> {
+    pub fn changes(&self, board: &Board, within: Option<(usize, Option<usize>)>, on: bool) -> Vec<Place> {
         let mut seen = ProgressTally::default();
         self.places
             .iter()
@@ -53,7 +53,7 @@ impl Results {
                 if matches!(place, Place::Map(i) if board.layers.hides(*i)) {
                     return false;
                 }
-                let Some(pin) = place.locate(map, &board.saved, &board.layers) else { return false };
+                let Some(pin) = board.locate(place) else { return false };
                 within.is_none_or(|(category, slot)| pin.group.is_some_and(|(c, g)| category == c && slot.is_none_or(|s| s == g)))
                     && pin.found != on
                     && seen.first(pin.original)

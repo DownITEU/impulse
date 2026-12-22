@@ -94,7 +94,7 @@ impl Nearby {
             && toast.spot.map == *id
         {
             let listing = board.listing(map);
-            let here = map.frame.as_ref().zip(board.player).map(|(frame, player)| frame.to_map(player));
+            let here = map.frame.as_ref().zip(board.player()).map(|(frame, player)| frame.to_map(player));
             let place = toast.spot.pin.place(map).filter(listing.unfound());
             let near = place.and_then(|place| toast_of(board, map, id, place));
             match near.filter(|toast| here.is_none_or(|here| within(toast.at, here, reach))) {
@@ -113,7 +113,7 @@ impl Nearby {
 
     /// Looks around the player at once, not at the next move, while the tracker places them.
     fn look(&mut self, cx: &mut Context<Self>) {
-        if self.board.read(cx).fixed {
+        if self.board.read(cx).fix().is_some() {
             self.moved(cx);
         }
     }
@@ -178,7 +178,7 @@ impl Nearby {
         let reach = self.settings.reach();
         let next = {
             let board = self.board.read(cx);
-            let (Load::Ready(map), Some(player), Some(id)) = (&board.map, board.player, board.id()) else { return };
+            let (Load::Ready(map), Some(player), Some(id)) = (&board.map, board.player(), board.id()) else { return };
             let Some(frame) = &map.frame else { return };
             let here = frame.to_map(player);
             let saved = &board.saved;

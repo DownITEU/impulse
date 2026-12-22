@@ -103,13 +103,11 @@ impl Board {
     }
 
     fn refresh_stack(&mut self, cx: &mut Context<Self>) {
-        if self.mark.as_ref().is_some_and(|id| self.saved.pin(id).is_none()) {
-            self.mark = None;
-            cx.emit(BoardEvent::Selected);
+        if self.selected_mark().is_some_and(|id| self.saved.pin(id).is_none()) {
+            self.deselect(cx);
         }
-        self.recount();
         self.want_icons(cx);
-        self.filtered(cx);
+        self.edited(cx);
     }
 
     /// The pack in `file`, checked.

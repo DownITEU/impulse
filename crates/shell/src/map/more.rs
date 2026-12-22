@@ -259,7 +259,7 @@ const MAP_KEYS: [(Key, Key); 8] = [
 
 /// The player's place on a shown map that places them.
 fn pinnable(board: &Board) -> bool {
-    board.here && abilities(board).0
+    board.standing().is_some() && abilities(board).0
 }
 
 /// Whether the trainer places the player, teleports, and takes TELEPORT HEIGHT on the shown map.

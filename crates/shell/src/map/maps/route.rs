@@ -133,6 +133,6 @@ impl Maps {
     fn player(&self, cx: &gpui_kit::App) -> Option<[f64; 3]> {
         let (big, live) = (self.board.read(cx), self.live_map.read(cx).board.read(cx));
         let boards = if big.is_open() && !live.is_open() { [big, live] } else { [live, big] };
-        boards.into_iter().find_map(Board::fix)
+        boards.into_iter().find_map(Board::fix).map(|fix| fix.position)
     }
 }

@@ -43,7 +43,7 @@ impl Sidebar {
         if !self.hidden_open {
             return rows;
         }
-        let current = board.selected.and_then(|index| hidden.binary_search(&index).ok());
+        let current = board.selected().and_then(|index| hidden.binary_search(&index).ok());
         let (keys, hidden) = (hidden.clone(), hidden.clone());
         let (ids, map) = (map.clone(), map.clone());
         let list = ListBox::windowed(
@@ -58,7 +58,7 @@ impl Sidebar {
                 let tk = tokens(cx);
                 let index = hidden[i];
                 let pin = &map.pins[index];
-                list_option("map-hidden-pin", pin.name.clone(), board.selected == Some(index), cx)
+                list_option("map-hidden-pin", pin.name.clone(), board.selected() == Some(index), cx)
                     .on_mouse_down(MouseButton::Right, Self::on_right(MenuTarget::Hidden(index), cx))
                     .pl(tk.u(8.))
                     .pr(tk.u(3.5))

@@ -41,11 +41,6 @@ impl Board {
         self.id.as_ref() == Some(map) && matches!(self.map, Load::Ready(_))
     }
 
-    /// Where the player is, while the tracker places them now.
-    pub fn fix(&self) -> Option<[f64; 3]> {
-        self.player.filter(|_| self.fixed)
-    }
-
     /// The tracked pin, while this board shows its map.
     pub fn route(&self) -> Option<&Pinned> {
         self.routed_by().map(|route| &route.spot.pin)
@@ -74,7 +69,7 @@ impl Board {
     pub(in crate::map) fn locate_at(&self, pin: &Pinned, index: Option<usize>) -> Option<Located<'_>> {
         let map = self.map.ready()?;
         let cached = index.map(Place::Map).filter(|place| pin.is(map, place));
-        cached.or_else(|| pin.place(map))?.locate(map, &self.saved, &self.layers)
+        self.locate(&cached.or_else(|| pin.place(map))?)
     }
 
     /// The way from the player to `to`, while the trainer places the player now.
@@ -83,8 +78,8 @@ impl Board {
     }
 
     fn course_by(&self, at: Point, position: Option<[f64; 3]>) -> Option<Course> {
-        let (Load::Ready(map), Some(player)) = (&self.map, self.fix()) else { return None };
-        Some(route::course(map.frame.as_ref()?, player, self.here, at, position))
+        let (Load::Ready(map), Some(fix)) = (&self.map, self.fix()) else { return None };
+        Some(route::course(map.frame.as_ref()?, fix.position, fix.height, at, position))
     }
 
     /// The way from the player to a listed place.
@@ -124,7 +119,7 @@ impl Board {
         if !self.can_track() {
             return;
         }
-        let pins = among.iter().filter_map(|place| place.locate(map, &self.saved, &self.layers));
+        let pins = among.iter().filter_map(|place| self.locate(place));
         let near = pins.filter(|pin| !pin.found).filter_map(|pin| Some((self.course(&pin)?.distance, pin.place)));
         let Some((_, place)) = near.min_by(|a, b| a.0.total_cmp(&b.0)) else { return };
         self.track(place.pinned(map), cx);
@@ -132,12 +127,8 @@ impl Board {
 
     /// R: the open card's pin or mark; again, stops.
     pub fn track_selected(&mut self, cx: &mut Context<Self>) {
-        let (Load::Ready(map), true) = (&self.map, self.can_track()) else { return };
-        let pin = match (&self.mark, self.selected) {
-            (Some(id), _) => Pinned::Mine(id.clone()),
-            (None, Some(index)) => Place::Map(index).pinned(map),
-            (None, None) => return,
-        };
+        let (Load::Ready(map), Some(place), true) = (&self.map, &self.card, self.can_track()) else { return };
+        let pin = place.pinned(map);
         match self.route() == Some(&pin) {
             true => self.untrack(cx),
             false => self.track(pin, cx),
