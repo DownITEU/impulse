@@ -119,7 +119,7 @@ fn the_x64_stub_leaves_a_missing_certificate_or_size_to_the_original() {
     assert_eq!(call(cert, CERT_SHA256_HASH_PROP_ID, ptr::null_mut()), MARKED);
 }
 
-struct Sandbox(Child);
+pub(in crate::inject) struct Sandbox(Child);
 
 impl Drop for Sandbox {
     fn drop(&mut self) {
@@ -129,7 +129,7 @@ impl Drop for Sandbox {
 }
 
 /// A `cmd.exe` of that system folder, waited for until its loader has run.
-fn sandbox(system: &str, wow64: bool) -> (Sandbox, Handle, u32) {
+pub(in crate::inject) fn sandbox(system: &str, wow64: bool) -> (Sandbox, Handle, u32) {
     let mut shell = Command::new(Path::new(system).join("cmd.exe"));
     shell.arg("/D").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
     let child = Sandbox(shell.spawn().unwrap());

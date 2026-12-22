@@ -19,10 +19,13 @@ use chrono::{DateTime, Local};
 use futures::channel::mpsc::{self, Receiver, Sender};
 pub use log::Level;
 use log::{LevelFilter, Log, Metadata};
+use windows_registry::{Key, LOCAL_MACHINE};
 
 pub const CAPACITY: usize = 5000;
 const FILE_LIMIT: u64 = 2 << 20;
 const APP: &str = "impulse";
+/// Windows Security Center's list; Windows Server has none.
+const ANTIVIRUS: &str = r"SOFTWARE\Microsoft\Security Center\Provider\Av";
 /// A family gpui-component resolves once per start to learn the fallback's face: a probe, not a missing font.
 const FONT_PROBE: &str = "gpui-kit-font-that-is-not-installed";
 /// The workspace's crates: their records are kept from Debug up, the others' from Warn.
@@ -106,10 +109,11 @@ pub fn init(data_dir: &Path) {
     }));
     log::info!(
         target: APP,
-        "Impulse {} ({}) on Windows {}",
+        "Impulse {} ({}) on Windows {}, antivirus: {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH,
-        windows_build()
+        windows_build(),
+        antivirus(LOCAL_MACHINE, ANTIVIRUS)
     );
 }
 
@@ -254,9 +258,26 @@ fn scrub(message: &str) -> String {
 }
 
 fn windows_build() -> String {
-    let version = windows_registry::LOCAL_MACHINE.open(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    let version = LOCAL_MACHINE.open(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
     let value = |name| version.as_ref().ok().and_then(|key| key.get_string(name).ok()).unwrap_or_else(|| "?".to_owned());
     format!("{} build {}", value("DisplayVersion"), value("CurrentBuild"))
+}
+
+/// Some block a game's saves or our requests and tell nobody, so a report needs their names.
+fn antivirus(root: &Key, path: &str) -> String {
+    let named = |list: Key| {
+        let product = |id: String| {
+            let product = list.open(id).ok()?;
+            let state = match product.get_u32("STATE").map(|state| state & 0xF000) {
+                Ok(0x1000) => "on",
+                Ok(_) => "off",
+                Err(_) => "?",
+            };
+            Some(format!("{} ({state})", product.get_string("DISPLAYNAME").ok()?))
+        };
+        Some(list.keys().ok()?.filter_map(product).collect::<Vec<_>>().join(", "))
+    };
+    root.open(path).ok().and_then(named).filter(|names| !names.is_empty()).unwrap_or_else(|| "unknown".to_owned())
 }
 
 #[cfg(test)]
@@ -264,6 +285,23 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn the_antiviruses_are_named_with_their_state() {
+        let user = windows_registry::CURRENT_USER;
+        let path = format!(r"Software\impulse-journal-test-{}", std::process::id());
+        for (id, name, state) in [("{1}", "AVG Antivirus", 0x41000), ("{2}", "Windows Defender", 0x60100)] {
+            let product = user.create(format!(r"{path}\{id}")).unwrap();
+            product.set_string("DISPLAYNAME", name).unwrap();
+            product.set_u32("STATE", state).unwrap();
+        }
+        user.create(format!(r"{path}\{{3}}")).unwrap().set_string("DISPLAYNAME", "Other").unwrap();
+        user.create(format!(r"{path}\{{4}}")).unwrap();
+        let named = antivirus(user, &path);
+        user.remove_tree(&path).unwrap();
+        assert_eq!(named, "AVG Antivirus (on), Windows Defender (off), Other (?)");
+        assert_eq!(antivirus(user, &path), "unknown");
+    }
 
     #[test]
     fn every_workspace_crate_is_ours() {

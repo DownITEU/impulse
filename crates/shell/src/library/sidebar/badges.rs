@@ -1,7 +1,7 @@
 //! What a row says of its game beside its name: its run, an update, the engines on with a trainer for it. Made on
 //! input, never while drawing.
 
-use client::library::{Game, Support};
+use client::library::Game;
 use gpui_kit::SharedString;
 use model::EngineId;
 use tweak_ui::Role;
@@ -66,7 +66,7 @@ pub fn marks(game: &Game, run: Run, look: &Look, count: impl Fn(&str, usize) -> 
         Run::Waiting => marks.push(mark(&words.waiting, Role::Accent, true)),
         Run::Idle => {}
     }
-    if game.support == Support::UpdatePending {
+    if game.update_pending() {
         marks.push(mark(&words.update, Role::Warning, false));
     }
     let in_use = |engine: &&Engine| Some(&engine.id) == game.engine.as_ref();

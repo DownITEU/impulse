@@ -109,7 +109,14 @@ mod tests {
         let mut lent = lent;
         lent.trainer.as_mut().unwrap().engine = engine("x");
         let table = Imported {
-            offer: Offer { id: Ref::parse("tables:a").unwrap(), engine: engine("ce"), cheats: 9, builds: None, revision: None },
+            offer: Offer {
+                id: Ref::parse("tables:a").unwrap(),
+                engine: engine("ce"),
+                cheats: 9,
+                builds: None,
+                revision: None,
+                retired: false,
+            },
             name: "Echoes".into(),
             file: None,
             imported: None,

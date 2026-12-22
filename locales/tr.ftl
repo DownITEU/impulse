@@ -378,6 +378,8 @@ cheats-no-match = Eşleşen hile yok
 # cheats-no-active = No active mods match
 cheats-updated = Oyun güncellendi
 cheats-updated-body = Oyunun sürümü trainerın desteklediği sürümden daha yeni. Trainer güncellenene kadar bazı hileler çalışmayabilir.
+# cheats-retired = Retired trainer
+# cheats-retired-body = It gets no more updates and may only work with older versions of the game.
 cheats-refused = { $count ->
     [one] 1 hile uygulanamadı: trainer bu oyun sürümüne uymuyor olabilir
    *[other] { $count } hile uygulanamadı: trainer bu oyun sürümüne uymuyor olabilir

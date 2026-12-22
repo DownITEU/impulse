@@ -204,7 +204,14 @@ mod tests {
     /// A gog game on the trainer of `record`, else an import.
     fn using(record: Option<&str>) -> Game {
         let engine = model::EngineId::new("e").unwrap();
-        let offer = model::Offer { id: Ref::parse("t:1").unwrap(), engine: engine.clone(), cheats: 1, builds: None, revision: None };
+        let offer = model::Offer {
+            id: Ref::parse("t:1").unwrap(),
+            engine: engine.clone(),
+            cheats: 1,
+            builds: None,
+            revision: None,
+            retired: false,
+        };
         let from = Choice { offer, name: "T".into(), record: record.map(|record| Ref::parse(record).unwrap()) };
         let tabs = vec![Tab { engine: engine.clone(), current: Some(from), kept: Vec::new() }];
         Game { engine: Some(engine), tabs, ..game(install(Origin::Launcher(StoreId::parse("gog:1").unwrap())), None) }

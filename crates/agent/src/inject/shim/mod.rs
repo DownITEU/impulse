@@ -6,23 +6,22 @@
 mod probe;
 mod stub;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::{ffi::c_void, io::Read, mem, ptr};
 
 use anyhow::{Context, Result, ensure};
 use windows_sys::Win32::System::{
     Diagnostics::Debug::FlushInstructionCache,
-    Memory::{MEM_FREE, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, VirtualProtectEx, VirtualQueryEx},
+    Memory::{MEM_FREE, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READ, VirtualProtectEx, VirtualQueryEx},
     ProcessStatus::{LIST_MODULES_32BIT, LIST_MODULES_64BIT},
 };
 
-use super::{self as inject, Remote};
+use super::{self as inject, PAGE, Remote, overwrite};
 use crate::{handle::Handle, image::locked, process, unhook};
 
 const CERT_GET_PROPERTY: &str = "CertGetCertificateContextProperty";
 const HASH_CERTIFICATE: &str = "CryptHashCertificate2";
-const PAGE: usize = 4096;
 /// `VirtualAllocEx` rounds an address down to this.
 const GRANULARITY: usize = 0x1_0000;
 
@@ -142,18 +141,4 @@ fn fill(stub: &Remote, code: &[u8]) -> Result<()> {
     // SAFETY: as above.
     unsafe { FlushInstructionCache(process, stub.ptr, code.len()) };
     Ok(())
-}
-
-/// Writes into memory the target keeps read-only, an export table; the page is writable only for the write.
-fn overwrite(process: &Handle, at: usize, data: &[u8]) -> Result<()> {
-    let mut old = 0;
-    // SAFETY: `at` is committed memory of the target's, `data.len()` bytes within one page.
-    if unsafe { VirtualProtectEx(process.0, at as *const c_void, data.len(), PAGE_EXECUTE_READWRITE, &mut old) } == 0 {
-        return Err(process::guarded_os_error("cannot unprotect the crypt32 export table"));
-    }
-    let written = unhook::write_memory(process.0, at as *mut c_void, data);
-    let mut unused = 0;
-    // SAFETY: as above. The write decides: a page left writable harms nothing the write did not.
-    unsafe { VirtualProtectEx(process.0, at as *const c_void, data.len(), old, &mut unused) };
-    written
 }

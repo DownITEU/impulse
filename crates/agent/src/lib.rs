@@ -31,6 +31,8 @@ pub struct LoadOptions {
     /// Wine's `crypt32` lacks certificate property 107 (SHA-256 of the encoded certificate), which a signature
     /// check asks: answer it in the target. Does nothing on Windows or where Wine has it.
     pub cert_sha256: bool,
+    /// A packed game's garbled import tables fault a DLL that walks them, which hangs the game: hide them from it.
+    pub garbled_imports: bool,
 }
 
 /// Whether this process runs under Wine (Proton): its ntdll exports `wine_get_version`.

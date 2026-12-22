@@ -376,6 +376,8 @@ cheats-no-pinned = No pinned mods match
 cheats-no-active = No active mods match
 cheats-updated = Game updated
 cheats-updated-body = This build is newer than the trainer supports. Mods may not work until the trainer is updated.
+cheats-retired = Retired trainer
+cheats-retired-body = It gets no more updates and may only work with older versions of the game.
 cheats-refused = { $count ->
     [one] 1 mod did not apply: the trainer may not fit this game version
    *[other] { $count } mods did not apply: the trainer may not fit this game version

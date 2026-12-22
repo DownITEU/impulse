@@ -15,7 +15,8 @@ use serde_json::value::RawValue;
 pub use cache::{cached, forget, refresh, size};
 
 pub(crate) const ART_CDN: &str = "https://api-cdn.wemod.com";
-/// A game's `flags` bit: Wand's overlay supports it.
+// Bits of a game's `flags`.
+const RETIRED: u64 = 8;
 const OVERLAY_SUPPORTED: u64 = 256;
 // Caps title*release MapOffer fan-out so a pathological catalog below the 64 MiB wire cap cannot OOM.
 const MAX_MAP_OFFERS: usize = 500_000;
@@ -69,7 +70,7 @@ struct Entry {
     #[serde(default, deserialize_with = "strings")]
     purchase_uris: Vec<String>,
     trainer: Option<Trainer>,
-    /// Any value: a bad one means no overlay for that game, not an unreadable catalog.
+    /// Any value: a bad one means no flags for that game, not an unreadable catalog.
     #[serde(default)]
     flags: serde_json::Value,
 }
@@ -186,8 +187,8 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
     let mut parsed = Vec::with_capacity(games.len().min(RESERVED_GAMES));
     let mut total_offers: usize = 0;
     for entry in games.into_values().filter_map(|raw| serde_json::from_str::<Entry>(raw.get()).ok()) {
-        let overlay = entry.flags.as_u64().is_some_and(|flags| flags & OVERLAY_SUPPORTED != 0);
-        let mark = Mark { overlay, ..reach.get(&entry.title_id).copied().unwrap_or_default() };
+        let flags = entry.flags.as_u64().unwrap_or_default();
+        let mark = Mark { overlay: flags & OVERLAY_SUPPORTED != 0, ..reach.get(&entry.title_id).copied().unwrap_or_default() };
         if mark != Mark::default() {
             marked.insert(entry.id.clone(), mark);
         }
@@ -228,6 +229,7 @@ fn parse(json: &[u8], marks: &Marks) -> Result<Vec<Game>> {
                 cheats: trainer.cheat_count,
                 builds: Some(trainer.supported_versions),
                 revision: trainer.updated_at,
+                retired: flags & RETIRED != 0,
             }),
             id: Ref::new(&wand, &entry.id),
             title_id: entry.title_id,
@@ -312,6 +314,16 @@ mod tests {
         assert_eq!(apps, [("uwp:Game.Pkg_8w", "NoEAC")], "by family in any case; a value not text is skipped");
         let odd = br#"{"games":{},"titles":{},"platforms":{"standalone":{"apps":[]},"uwp":null}}"#;
         assert!(read(odd).unwrap().is_empty(), "odd package data is skipped, not the catalog");
+    }
+
+    #[test]
+    fn a_trainer_is_retired_only_where_its_own_game_is_flagged() {
+        let json =
+            br#"{"games":{"1":{"id":"1","titleId":"t","flags":12,"trainer":{}},"2":{"id":"2","titleId":"t","flags":260,"trainer":{}},
+            "3":{"id":"3","titleId":"t","flags":"8","trainer":{}}},
+            "titles":{"t":{"name":"T"}},"platforms":{"standalone":{"apps":[]}}}"#;
+        let retired: Vec<bool> = parse(json, &Marks::default()).unwrap().into_iter().map(|game| game.trainer.unwrap().retired).collect();
+        assert_eq!(retired, [true, false, false]);
     }
 
     #[test]

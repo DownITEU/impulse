@@ -215,14 +215,14 @@ fn launched(games: &[Game], by_store_id: &ByStoreId, discovered: &[Install], pro
     out
 }
 
-/// An install's records, the shown one first: the one whose trainer knows the build, else one with a trainer, else
-/// the first in the catalog.
-fn ranked(mut matches: Vec<(&Game, Match)>) -> Vec<Match> {
-    let rank = |(game, matched): &(&Game, Match)| {
+/// An install's records, the shown one first: the one whose trainer knows the build, else one with a trainer; of
+/// several, one not retired, then the newest, else the first in the catalog.
+fn ranked<'a>(mut matches: Vec<(&'a Game, Match)>) -> Vec<Match> {
+    let rank = |(game, matched): &(&'a Game, Match)| {
         let offer = game.trainer.as_ref();
         let known =
             offer.zip(matched.build).is_some_and(|(offer, build)| offer.builds.as_ref().is_some_and(|builds| builds.contains(&build)));
-        Reverse((known, offer.is_some()))
+        Reverse((known, offer.map(|offer| (!offer.retired, offer.revision.as_deref()))))
     };
     matches.sort_by_key(rank);
     matches.into_iter().map(|(_, matched)| matched).collect()

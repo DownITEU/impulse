@@ -90,6 +90,14 @@ pub fn export_slot_of(image: &[u8], name: &str) -> Option<(u32, u32)> {
     export_entry(image, &coff, name)
 }
 
+/// Where an image whose first bytes are in memory lists its import table, and the table's RVA; `None` when it has none.
+pub fn import_directory_of(bytes: &[u8]) -> Option<(usize, u32)> {
+    let coff = read_coff(&mut Cursor::new(bytes))?;
+    let at = directory_at(bytes, &coff, IMPORTS)?;
+    let rva = u32_at(bytes, at)?;
+    (rva != 0).then_some((at, rva))
+}
+
 /// The first `len` raw bytes of an exported function in the file on disk (forwarders skipped).
 pub fn code(path: &Path, name: &str, len: usize) -> Option<Vec<u8>> {
     let image = fs::read(path).ok()?;
@@ -108,6 +116,7 @@ pub fn version(path: &Path) -> Option<[u16; 4]> {
 }
 
 const EXPORTS: usize = 0;
+const IMPORTS: usize = 1;
 const RESOURCES: usize = 2;
 const RT_VERSION: u32 = 16;
 const SUBDIRECTORY: u32 = 0x8000_0000;
@@ -164,8 +173,8 @@ fn resource(resources: &[u8], at: usize, id: Option<u32>) -> Option<u32> {
     u32_at(resources, entry + 4)
 }
 
-/// Data directory `index`: its RVA and size; `None` when the image has none.
-fn directory(image: &[u8], coff: &Coff, index: usize) -> Option<(u32, u32)> {
+/// Where data directory `index` is listed: the offset of its RVA, its size after it.
+fn directory_at(image: &[u8], coff: &Coff, index: usize) -> Option<usize> {
     let start = coff.pe.checked_add(24)?;
     let optional = image.get(start..start.checked_add(coff.optional_size)?)?;
     let count_at = match u16_at(optional, 0)? {
@@ -177,7 +186,13 @@ fn directory(image: &[u8], coff: &Coff, index: usize) -> Option<(u32, u32)> {
         return None;
     }
     let at = count_at + 4 + 8 * index;
-    let (rva, size) = (u32_at(optional, at)?, u32_at(optional, at + 4)?);
+    (at + 8 <= optional.len()).then_some(start + at)
+}
+
+/// Data directory `index`: its RVA and size; `None` when the image has none.
+fn directory(image: &[u8], coff: &Coff, index: usize) -> Option<(u32, u32)> {
+    let at = directory_at(image, coff, index)?;
+    let (rva, size) = (u32_at(image, at)?, u32_at(image, at + 4)?);
     (rva != 0).then_some((rva, size))
 }
 

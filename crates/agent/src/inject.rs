@@ -17,7 +17,9 @@ use windows_sys::Win32::{
     System::{
         Diagnostics::Debug::ReadProcessMemory,
         LibraryLoader::{GetModuleHandleW, GetProcAddress},
-        Memory::{MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAllocEx, VirtualFreeEx},
+        Memory::{
+            MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualAllocEx, VirtualFreeEx, VirtualProtectEx,
+        },
         ProcessStatus::{EnumProcessModulesEx, GetModuleFileNameExW, LIST_MODULES_32BIT, LIST_MODULES_ALL},
         SystemInformation::{GetSystemDirectoryW, GetSystemWow64DirectoryW},
         Threading::{
@@ -34,10 +36,12 @@ use crate::{
     unhook::{self, ThreadStart},
 };
 
-// A child: it uses the loader's private memory and module helpers, and nothing else may.
+// Children: they use the loader's private memory and module helpers, and nothing else may.
+mod imports;
 mod shim;
 
 const LOAD_WITHIN_MS: u32 = 30_000;
+const PAGE: usize = 4096;
 
 pub(crate) fn export(path: &Path, name: &str) -> Result<u32> {
     pe::export(path, name).with_context(|| format!("{} has no {name}", path.display()))
@@ -72,6 +76,9 @@ fn load_image(process: &Handle, target: &Process, image: &Image, options: LoadOp
     }
     if options.cert_sha256 {
         shim::cert_sha256(process, pid, wow64)?;
+    }
+    if options.garbled_imports {
+        imports::hide_garbled(process, pid);
     }
     // The loader may yet open the file after a timeout, so the lock outlives this call then.
     load_library_at(process, pid, wow64, image.path(), || image.keep_locked())?;
@@ -141,6 +148,20 @@ fn read(process: &Handle, at: usize, len: usize) -> Result<Vec<u8>> {
     if copied { Ok(data) } else { Err(process::guarded_os_error("cannot read from the process")) }
 }
 
+/// Writes into memory the target keeps read-only, as a header or an export table; the page is writable only for the write.
+fn overwrite(process: &Handle, at: usize, data: &[u8]) -> Result<()> {
+    let mut old = 0;
+    // SAFETY: `at` is committed memory of the target's, `data.len()` bytes of it.
+    if unsafe { VirtualProtectEx(process.0, at as *const c_void, data.len(), PAGE_EXECUTE_READWRITE, &mut old) } == 0 {
+        return Err(process::guarded_os_error("cannot unprotect the process's memory"));
+    }
+    let written = unhook::write_memory(process.0, at as *mut c_void, data);
+    let mut unused = 0;
+    // SAFETY: as above. The write decides: a page left writable harms nothing the write did not.
+    unsafe { VirtualProtectEx(process.0, at as *const c_void, data.len(), old, &mut unused) };
+    written
+}
+
 /// Starts a thread at `start(arg)` in the process; it runs on if the handle is dropped.
 fn spawn(process: &Handle, start: ThreadStart, arg: *mut c_void) -> Result<Handle> {
     unhook::create_thread(process.0, start, arg)
@@ -197,9 +218,9 @@ fn start_address(base: usize, rva: u32) -> ThreadStart {
     unsafe { transmute::<usize, ThreadStart>(base + rva as usize) }
 }
 
-/// The load address of the first module of `filter` whose path `matches`. Not Toolhelp: its
-/// snapshot fails outright when any module of the target has a path beyond MAX_PATH.
-fn module_base(process: &Handle, pid: u32, filter: u32, matches: impl Fn(&str) -> bool) -> Result<Option<usize>> {
+/// The target's modules. Not Toolhelp: its snapshot fails outright when any module of the target has a path beyond
+/// MAX_PATH.
+fn modules(process: &Handle, pid: u32, filter: u32) -> Result<Vec<HMODULE>> {
     let mut modules: Vec<HMODULE> = vec![ptr::null_mut(); 1024];
     loop {
         let mut needed = 0;
@@ -211,13 +232,17 @@ fn module_base(process: &Handle, pid: u32, filter: u32, matches: impl Fn(&str) -
         let count = needed as usize / size_of::<HMODULE>();
         if count <= modules.len() {
             modules.truncate(count);
-            break;
+            return Ok(modules);
         }
         // More modules loaded since: the room needed, with some to spare.
         modules.resize(count + 16, ptr::null_mut());
     }
+}
+
+/// The load address of the first module of `filter` whose path `matches`.
+fn module_base(process: &Handle, pid: u32, filter: u32, matches: impl Fn(&str) -> bool) -> Result<Option<usize>> {
     let mut name = vec![0u16; 32_768];
-    for module in modules {
+    for module in modules(process, pid, filter)? {
         // SAFETY: `name` is valid for the length passed.
         let len = unsafe { GetModuleFileNameExW(process.0, module, name.as_mut_ptr(), name.len() as u32) } as usize;
         if len != 0 && matches(&String::from_utf16_lossy(&name[..len])) {
