@@ -9,7 +9,7 @@ use tweak_ui::{
     widgets::{Anchored, Press, Size, Variant, button, collapsible, hint, switch, text},
 };
 
-use super::{Setting, appearance::item, index::Fold, look::BASE, look_fields::COLORS, view::SettingsView};
+use super::{Setting, appearance::item, index::Fold, look_fields::COLORS, view::SettingsView};
 use crate::ui::{input::field, key, text::t};
 
 const LOOK_VEIL: Setting = Setting::new(key::LOOK_VEIL, key::LOOK_VEIL_HINT);
@@ -155,7 +155,7 @@ impl SettingsView {
         ));
         let reset = button("look-reset", t(cx, key::LOOK_RESET), Variant::Ghost, Role::Danger, Size::Sm, cx).on_press(cx.listener(
             |view, _, window, cx| {
-                view.settings.update(cx, |settings, cx| settings.pick(BASE, cx));
+                view.settings.update(cx, |settings, cx| settings.reset_look(cx));
                 view.fields_follow(window, cx);
             },
         ));

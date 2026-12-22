@@ -11,7 +11,7 @@ use tweak_ui::{
     Role, Text, hsla, look, tokens,
     widgets::{
         Anchored, Dropdown, MenuEvent, Press, Size, Slider, SliderLook, Variant, button, clipped, eyebrow, frame, icon, icon_button,
-        pressable, segmented, swatch, switch, text,
+        pressable, segmented, swatch, switch, text, toggle_look,
     },
 };
 
@@ -20,7 +20,7 @@ use super::{
     advanced::{LOOK_COLORS, LOOK_CONTRAST, LOOK_FILE, LOOK_GROUND, LOOK_LIFT, LOOK_NOSE, LOOK_POP_LIFT, LOOK_TINT},
     fonts::{LOOK_FONT, LOOK_MONO},
     index::Fold,
-    look::BASE,
+    look::{BASE, WINTER},
     setting,
     view::{Menu, SettingsView},
 };
@@ -67,6 +67,7 @@ impl Named for Stage {
         key::LOOK_STAGE_IMAGE,
         key::LOOK_STAGE_VIDEO,
         key::BANNER,
+        key::LOOK_STAGE_SNOW,
     ];
 }
 
@@ -140,6 +141,11 @@ impl SettingsView {
         ]
     }
 
+    /// Snow is dark in both modes.
+    pub(super) fn has_row(of: &Setting, cx: &App) -> bool {
+        of.title != key::LOOK_MODE || look::knobs(cx).stage != Stage::Snow
+    }
+
     pub(super) fn appearance(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let knobs = look::knobs(cx).clone();
         let prefs = self.settings.read(cx).prefs();
@@ -148,7 +154,7 @@ impl SettingsView {
             .child(item(&LOOK_PRESET, cx).child(self.save_field(cx)))
             .child(self.cards(cx))
             .child(self.choice(&LOOK_STYLE, knobs.style, |k, v| k.style = v, cx))
-            .child(self.choice(&LOOK_MODE, knobs.mode, |k, v| k.mode = v, cx));
+            .when(Self::has_row(&LOOK_MODE, cx), |group| group.child(self.choice(&LOOK_MODE, knobs.mode, |k, v| k.mode = v, cx)));
         let color = section(key::LOOK_COLOR, cx).child(item(&ACCENT, cx).child(self.accents(&knobs, cx))).child(self.fold(
             "look-color",
             key::LOOK_ADVANCED,
@@ -211,11 +217,23 @@ impl SettingsView {
             )
     }
 
-    /// The looks to load, a card each in two columns: the built-in ones, then the user's. Why a save or a rename was
-    /// refused comes first.
+    /// The looks to load, a card each in two columns: the New Year one in its season, the built-in ones, then the
+    /// user's. Why a save or a rename was refused comes first.
     fn cards(&self, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
-        let built_in = [BASE].into_iter().chain(PRESETS.iter().map(|&(preset, _)| preset).filter(|&preset| preset != BASE)).map(|preset| {
+        let settings = self.settings.read(cx);
+        let winter = settings.winter().map(|on| {
+            let ((variant, role), name) = (toggle_look(on), t(cx, key::LOOK_PRESET_WINTER));
+            pressable("look-winter", name.clone(), variant, role, Size::Md, cx)
+                .aria_toggled(on.into())
+                .justify_start()
+                .child(text(Text::Name, name, cx))
+                .on_press(cx.listener(move |view, _, window, cx| {
+                    view.settings.update(cx, |settings, cx| settings.set_winter(!on, cx));
+                    view.fields_follow(window, cx);
+                }))
+        });
+        let built_in = PRESETS.iter().map(|&(preset, _)| preset).filter(|&preset| preset != WINTER).map(|preset| {
             let name = match preset {
                 BASE => t(cx, key::LOOK_PRESET_DEFAULT),
                 "oled" => t(cx, key::LOOK_PRESET_OLED),
@@ -224,8 +242,7 @@ impl SettingsView {
             };
             (name, Card::Preset(preset))
         });
-        let saved =
-            self.settings.read(cx).looks().list().iter().map(|saved| (SharedString::from(saved.name.clone()), Card::Saved(saved.id)));
+        let saved = settings.looks().list().iter().map(|saved| (SharedString::from(saved.name.clone()), Card::Saved(saved.id)));
         let looks: Vec<_> = built_in.chain(saved).collect();
         let cards: Vec<Div> = looks.into_iter().enumerate().map(|(at, (name, card))| self.card(at, name, card, cx)).collect();
         let refused = self.refused.map(|refused| {
@@ -242,7 +259,7 @@ impl SettingsView {
             .flex_col()
             .gap(tk.u(1.5))
             .children(refused)
-            .child(div().grid().grid_cols(2).gap(tk.u(1.5)).children(cards))
+            .child(div().grid().grid_cols(2).gap(tk.u(1.5)).children(winter).children(cards))
     }
 
     /// A look to load; a saved one has a pencil, which turns its name into a field, and a delete button.

@@ -7,7 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 use client::{Registry, storage::Paths};
 use gpui_kit::{App, Context, Entity, FocusHandle, IntoElement, Render, StyleRefinement, Window, deferred, div, prelude::*, px};
 use tweak_ui::{
-    Stage, Text, tokens,
+    Stage, Text, hold_snow, tokens,
     widgets::{Dialogs, TipLayer, ToastLook, Toasts, dim, navigable, pop, root_context, styled},
 };
 
@@ -91,7 +91,8 @@ impl Root {
 }
 
 impl Render for Root {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        hold_snow(self.page.read(cx).stands_still(cx), window, cx);
         let t = tokens(cx);
         let modal = self.page.read(cx).map_modal(cx);
         let full = || StyleRefinement::default().absolute().top_0().left_0().size_full();

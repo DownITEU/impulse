@@ -1,6 +1,6 @@
 //! The custom title bar: gaps drag the window, controls occlude the drag area.
 
-use super::signed_out::SignedOut;
+use super::{signed_out::SignedOut, winter};
 use crate::{
     account::Account,
     help::Help,
@@ -20,7 +20,7 @@ use tweak_ui::{
     widgets::{Edge, Press, Size, Variant, WithTip, anchor, bar, capped, clipped, icon, icon_button, pressable, text, tip},
 };
 
-const HEIGHT: f32 = 52.;
+pub(super) const HEIGHT: f32 = 52.;
 // The mark's beat stretched: wider than tall, a line on a bar rather than an icon.
 const SCALE: (f32, f32) = (3., 2.5);
 const WIDE: f32 = logo::BEAT[3].0 * SCALE.0;
@@ -146,10 +146,18 @@ fn title_bar(cx: &App) -> Div {
         .window_control_area(WindowControlArea::Drag)
         // Both sides grow alike from nothing, so the search sits in the window's middle: the title's inset is its own
         // margin, as a side's padding would widen it. The title lies on the pulse's long tail.
-        .child(div().flex_1().child(
-            // The brand keeps its size and wide tracking: a role's are close but not the same.
-            text(Text::Title, "IMPULSE", cx).ml(px(LEAD + WIDE)).text_size(tk.text(16.)).letter_spacing(0.22).text_color(tk.color.text_1),
-        ))
+        .child(
+            h_flex().flex_1().child(
+                // The brand keeps its size and wide tracking: a role's are close but not the same.
+                text(Text::Title, "IMPULSE", cx)
+                    .relative()
+                    .ml(px(LEAD + WIDE))
+                    .text_size(tk.text(16.))
+                    .letter_spacing(0.22)
+                    .text_color(tk.color.text_1)
+                    .children(winter::hat(cx)),
+            ),
+        )
 }
 
 fn window_buttons(window: &Window, cx: &App) -> Div {

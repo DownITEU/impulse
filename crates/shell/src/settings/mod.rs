@@ -31,13 +31,12 @@ use gpui_kit::{App, Context, Entity, Task};
 use i18n::Language;
 use serde::{Deserialize, Serialize};
 use sound::Cue;
-use tweak_theme::{Knobs, Motion, Overrides, Patch};
+use tweak_theme::{Motion, Patch};
 use tweak_ui::{Words, set_words};
 
 use client::{
     Registry,
     library::GameId,
-    looks::{Looks, Refused},
     map::nearby,
     storage::{Paths, Stored},
 };
@@ -375,72 +374,6 @@ impl Settings {
             Duration::ZERO
         };
         cx.set_smooth_wheel(glide);
-    }
-
-    /// A knob changed: drawn at once, written once it settles.
-    pub fn tweak(&mut self, edit: impl FnOnce(&mut Knobs), cx: &mut Context<Self>) {
-        self.look.tweak(edit, cx);
-        Self::looked(cx);
-    }
-
-    /// A built-in preset, the user's keys dropped.
-    pub fn pick(&mut self, preset: &str, cx: &mut Context<Self>) {
-        self.look.pick(preset, cx);
-        Self::looked(cx);
-    }
-
-    /// A theme file pasted; anything but one changes nothing.
-    pub fn paste(&mut self, json: &str, cx: &mut Context<Self>) {
-        self.look.paste(json, cx);
-        Self::looked(cx);
-    }
-
-    pub fn colors(&self, cx: &App) -> Overrides {
-        self.look.colors(cx)
-    }
-
-    /// A color set by hand (`overrides`' `slot`), or `None` back to the derived one.
-    pub fn recolor(&mut self, slot: &str, color: Option<u32>, cx: &mut Context<Self>) {
-        self.look.recolor(slot, color, cx);
-        Self::looked(cx);
-    }
-
-    /// A knob back to what its preset and language give.
-    pub fn forget(&mut self, key: &str, cx: &mut Context<Self>) {
-        self.look.forget(key, cx);
-        Self::looked(cx);
-    }
-
-    pub fn looks(&self) -> &Looks {
-        self.look.looks()
-    }
-
-    /// The look on screen kept as `name`.
-    pub fn save_look(&mut self, name: &str, cx: &mut Context<Self>) -> Result<(), Refused> {
-        let saved = self.look.save(name, cx);
-        cx.notify();
-        saved
-    }
-
-    pub fn load_look(&mut self, id: u32, cx: &mut Context<Self>) {
-        self.look.load(id, cx);
-        Self::looked(cx);
-    }
-
-    pub fn remove_look(&mut self, id: u32, cx: &mut Context<Self>) {
-        self.look.remove(id);
-        cx.notify();
-    }
-
-    pub fn rename_look(&mut self, id: u32, name: &str, cx: &mut Context<Self>) -> Result<(), Refused> {
-        let renamed = self.look.rename(id, name);
-        cx.notify();
-        renamed
-    }
-
-    fn looked(cx: &mut Context<Self>) {
-        cx.set_global(Drawn);
-        cx.notify();
     }
 
     /// The one UI-thread commit for language, overrides and source catalogs.

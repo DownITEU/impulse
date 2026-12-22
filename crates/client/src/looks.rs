@@ -1,4 +1,5 @@
-//! The user's look as the app keeps it: the kit's theme patch, opaque here, and the looks saved by name.
+//! The user's look as the app keeps it: the kit's theme patch, opaque here, the New Year one that stands in for it, and
+//! the looks saved by name.
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -6,11 +7,37 @@ use serde_json::{Map, Value};
 /// A theme patch as the kit writes it: read and checked by the kit, kept whole here.
 pub type Patch = Map<String, Value>;
 
-/// `theme.json`: the look on screen; `None` until the user changed it, which is the kit's base.
+/// `theme.json`: each look `None` until the user changed it, which is its preset.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Theme {
     pub look: Option<Patch>,
+    /// The New Year look: on screen in its season, it leaves `look` as it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub winter: Option<Patch>,
+    /// Whether it is on, as the user chose for the winter that began in that year.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chosen: Option<(i32, bool)>,
+}
+
+impl Theme {
+    pub fn choose_winter(&mut self, winter: i32, on: bool) {
+        self.chosen = Some((winter, on));
+    }
+
+    /// Whether the New Year look is on in `winter`: another winter's choice does not count.
+    pub fn is_winter(&self, winter: i32, unless_chosen: bool) -> bool {
+        self.chosen.filter(|&(year, _)| year == winter).map_or(unless_chosen, |(_, on)| on)
+    }
+}
+
+/// The winter whose New Year season the day is in, by the year it began: 15 December to 14 January.
+pub fn winter(year: i32, month: u32, day: u32) -> Option<i32> {
+    match (month, day) {
+        (12, 15..) => Some(year),
+        (1, ..=14) => Some(year - 1),
+        _ => None,
+    }
 }
 
 /// At most this many saved looks, names this long and all of them this many bytes: the file is rewritten whole on a click.
@@ -132,6 +159,24 @@ mod tests {
 
     fn names(looks: &Looks) -> Vec<&str> {
         looks.list().iter().map(|saved| saved.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_season_spans_the_year_and_is_named_by_its_first() {
+        let days = [(2026, 12, 14), (2026, 12, 15), (2026, 12, 31), (2027, 1, 1), (2027, 1, 14), (2027, 1, 15), (2027, 7, 1)];
+        let winters = days.map(|(year, month, day)| winter(year, month, day));
+        assert_eq!(winters, [None, Some(2026), Some(2026), Some(2026), Some(2026), None, None]);
+    }
+
+    #[test]
+    fn a_choice_holds_for_its_winter_only_and_a_file_without_one_reads() {
+        let mut theme: Theme = serde_json::from_str(r#"{"look":{"mode":"dark"}}"#).unwrap();
+        assert!(theme.is_winter(2026, true) && !theme.is_winter(2026, false));
+        theme.choose_winter(2026, false);
+        let theme: Theme = serde_json::from_str(&serde_json::to_string(&theme).unwrap()).unwrap();
+        assert!(!theme.is_winter(2026, true), "declined");
+        assert!(theme.is_winter(2027, true), "and back the next year");
+        assert_eq!(theme.look, Some(look(r#"{"mode":"dark"}"#)));
     }
 
     #[test]

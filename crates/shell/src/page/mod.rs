@@ -16,6 +16,7 @@ mod status;
 mod tables;
 mod trouble_notice;
 mod update_notice;
+mod winter;
 
 use std::{rc::Rc, sync::Arc};
 
@@ -421,6 +422,11 @@ impl Page {
         !self.layer.read(cx).is_over() && self.maps.read(cx).is_open(cx)
     }
 
+    /// Whether nothing may move on the page by itself: a game or the open map needs the frames.
+    pub fn stands_still(&self, cx: &App) -> bool {
+        self.layer.read(cx).is_over() || self.runs.read(cx).live_game().is_some() || self.maps.read(cx).is_open(cx)
+    }
+
     /// Fills the page anew after a source's caches were cleared. The session stays: it is not a cache, but it
     /// is asked for again.
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -478,6 +484,7 @@ impl Render for Page {
                     }),
             )
             .child(status_bar(&self.log, &self.updates, self.runs.read(cx), self.library.read(cx), self.hotkeys.read(cx), cx))
+            .children(winter::decor(self.log.read(cx).is_open(), cx))
             .child(pulse(cx))
             .into_any_element()
     }
