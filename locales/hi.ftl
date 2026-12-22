@@ -378,6 +378,8 @@ cheats-no-match = फ़िल्टर से कोई मॉड मेल न
 # cheats-no-active = No active mods match
 cheats-updated = गेम अपडेट हुआ
 cheats-updated-body = यह बिल्ड ट्रेनर के सपोर्ट वाले वर्शन से नया है। ट्रेनर अपडेट होने तक हो सकता है मॉड काम न करें।
+# cheats-retired = Retired trainer
+# cheats-retired-body = It gets no more updates and may only work with older versions of the game.
 cheats-refused = { $count ->
     [one] { $count } मॉड लागू नहीं हुआ: हो सकता है ट्रेनर इस गेम वर्शन के लिए न हो
    *[other] { $count } मॉड लागू नहीं हुए: हो सकता है ट्रेनर इस गेम वर्शन के लिए न हो

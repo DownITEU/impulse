@@ -17,7 +17,7 @@ fn words() -> Words {
 fn tab(engine: &str, held: usize) -> Tab {
     let choice = |at: usize| {
         let id = Ref::new(&SourceId::new("src").unwrap(), &format!("{engine}{at}"));
-        let offer = Offer { id, engine: EngineId::new(engine).unwrap(), cheats: 1, builds: None, revision: None };
+        let offer = Offer { id, engine: EngineId::new(engine).unwrap(), cheats: 1, builds: None, revision: None, retired: false };
         Choice { offer, name: "T".into(), record: None }
     };
     Tab { engine: EngineId::new(engine).unwrap(), current: Some(choice(0)), kept: (1..held).map(choice).collect() }
@@ -72,6 +72,14 @@ fn a_waiting_run_and_an_update_come_before_the_engines() {
     let (marks, _) = shown(&game, Run::Waiting, &both(), false);
     let words: Vec<_> = marks.iter().map(|(word, _, framed)| (word.as_str(), *framed)).collect();
     assert_eq!(words, [("Waiting", true), ("Update", false), ("Wand", false)]);
+}
+
+#[test]
+fn a_retired_trainer_promises_no_update() {
+    let mut game = game(vec![tab("wand", 1)], Some("wand"), Support::UpdatePending);
+    game.tabs[0].current.as_mut().unwrap().offer.retired = true;
+    let (marks, _) = shown(&game, Run::Idle, &both(), false);
+    assert_eq!(marks, [("Wand".to_owned(), Role::Mark, false)]);
 }
 
 #[test]

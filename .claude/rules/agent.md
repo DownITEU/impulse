@@ -21,6 +21,7 @@ The game's process: find it, check what may enter it, load a DLL into it, start 
 - `exit` wakes and unregisters off the callback thread. Unregister can wait for that callback, so the slot and process handle travel with it to the blocking pool.
 - The module is found by its full path through `EnumProcessModulesEx`: a Toolhelp snapshot fails when any module path exceeds MAX_PATH. The remote thread's exit code is only half the module handle.
 - `LoadLibraryW`'s address is ours in an x64 target (kernel32 maps at one address per boot). A WOW64 target's is its 32-bit kernel32's base plus the RVA in the SysWOW64 file, recorded under System32 (redirected), so found by file name.
+- A junk import name often points at mapped memory: `imports` tests that names are text, not that they can be read.
 - Image paths compare case-insensitively; creation time is in 100 ns ticks.
 - Capture `last_os_error` and restore a stripped stub before dropping the protection guard (`VirtualProtect` and `FlushInstructionCache` overwrite `GetLastError`); map negative `NTSTATUS` with `RtlNtStatusToDosError` so `STATUS_ACCESS_DENIED` marks `Protected`.
 - `x64` asks the process, never its exe: a GDK game's is unreadable. System executables are catalog-signed, so a `Program` must carry an embedded signature.
@@ -28,6 +29,7 @@ The game's process: find it, check what may enter it, load a DLL into it, start 
 - A pure new-WoW64 Wine (no `i386-unix`) fails `EnumProcessModulesEx` on a 32-bit process (`ERROR_PARTIAL_COPY`), so `load` cannot reach one; Proton's split WoW64 lists its modules.
 
 ## Decisions
+- A garbled import table stays hidden after the attach: the next attach to the same process walks it again.
 - Revocation is not checked: it needs the network, and a trainer must start offline.
 - Protected processes that cannot be opened are skipped by the search, not errors.
 - `watch` wakes on a top-level window shown by a matching process and on the match's exit, never on a timer: a program that never shows a window is not seen (games do).

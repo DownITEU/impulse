@@ -409,6 +409,8 @@ cheats-no-match = Nenhum mod encontrado
 # cheats-no-active = No active mods match
 cheats-updated = Jogo atualizado
 cheats-updated-body = O trainer ainda não é compatível com esta versão do jogo. Alguns mods podem não funcionar até sair uma atualização do trainer.
+# cheats-retired = Retired trainer
+# cheats-retired-body = It gets no more updates and may only work with older versions of the game.
 cheats-refused = { $count ->
     [one] 1 mod não foi aplicado: o trainer pode não servir para esta versão do jogo
    *[other] { $count } mods não foram aplicados: o trainer pode não servir para esta versão do jogo

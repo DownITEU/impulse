@@ -25,7 +25,7 @@ pub fn tophat(target: &Process, service: &Image, startup: &Startup) -> Result<()
     let mut json = serde_json::to_vec(startup)?;
     // The service reads a C string.
     json.push(0);
-    agent::load_with(target, service, START_EXPORT, &json, LoadOptions { cert_sha256: true })
+    agent::load_with(target, service, START_EXPORT, &json, LoadOptions { cert_sha256: true, garbled_imports: true })
 }
 
 #[cfg(test)]

@@ -408,6 +408,8 @@ cheats-no-match = Модів не знайдено
 # cheats-no-active = No active mods match
 cheats-updated = Гру оновлено
 cheats-updated-body = Трейнер ще не підтримує цю версію гри. Деякі моди можуть не працювати, доки трейнер не оновлять.
+# cheats-retired = Retired trainer
+# cheats-retired-body = It gets no more updates and may only work with older versions of the game.
 cheats-refused = { $count ->
     [one] { $count } мод не застосувався: трейнер може не підходити до цієї версії гри
     [few] { $count } моди не застосувалися: трейнер може не підходити до цієї версії гри

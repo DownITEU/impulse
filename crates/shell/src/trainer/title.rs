@@ -61,7 +61,7 @@ fn meta(trainers: &Trainers, game: &Game, cx: &App) -> impl IntoElement {
                 .gap(tk.u(1.5))
                 .child(text(Text::Meta, version, cx))
                 .when(game.support == Support::Ready, |version| version.child(icon(Icon::Check.path(), 13., tk.color.accent.ink)))
-                .when(game.support == Support::UpdatePending, |version| {
+                .when(game.update_pending(), |version| {
                     version.child(text(Text::Meta, t(cx, key::TRAINER_UPDATE_PENDING), cx).text_color(tk.color.warning.ink))
                 }),
         )

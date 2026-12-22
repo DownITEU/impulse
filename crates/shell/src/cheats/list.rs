@@ -65,7 +65,7 @@ impl CheatList {
         };
         let above = [
             self.table_header(game, sheet, cx).map(IntoElement::into_any_element),
-            (game.support == Support::UpdatePending).then(|| update_callout(cx).into_any_element()),
+            support_callout(game, cx).map(IntoElement::into_any_element),
             self.refusals_callout(game, cx).map(IntoElement::into_any_element),
             (!running)
                 .then(|| match game.installed() {
@@ -238,6 +238,13 @@ fn shown_text(shown: usize, total: usize, cx: &Context<CheatList>) -> SharedStri
     tf(cx, key::CHEATS_SHOWN, &[("shown", Arg::Str(&padded)), ("count", Arg::Num(shown as f64))])
 }
 
-fn update_callout(cx: &Context<CheatList>) -> impl IntoElement {
-    callout(Role::Warning, t(cx, key::CHEATS_UPDATED)).description(t(cx, key::CHEATS_UPDATED_BODY)).glyph(Icon::Warn.path())
+fn support_callout(game: &Game, cx: &Context<CheatList>) -> Option<impl IntoElement> {
+    let (title, body) = if game.retired() {
+        (key::CHEATS_RETIRED, key::CHEATS_RETIRED_BODY)
+    } else if game.update_pending() {
+        (key::CHEATS_UPDATED, key::CHEATS_UPDATED_BODY)
+    } else {
+        return None;
+    };
+    Some(callout(Role::Warning, t(cx, title)).description(t(cx, body)).glyph(Icon::Warn.path()))
 }

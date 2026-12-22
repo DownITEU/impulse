@@ -92,6 +92,7 @@ fn an_app_is_the_record_its_launcher_names_a_title_one_game_and_a_collections_ow
         cheats: 1,
         builds: Some(builds),
         revision: None,
+        retired: false,
     });
     let by_store_id = index_by_store_id(&games);
     let matched = |name: Option<&str>| {
@@ -187,6 +188,25 @@ fn a_start_executable_stays_inside_its_install() {
     for outside in ["", r"..\x.exe", r"C:\x.exe", "C:x.exe", r"\x.exe", r"a\..\x.exe", "steam://open/tools", "x.exe:alt"] {
         assert_eq!(inside(outside), None, "{outside}");
     }
+}
+
+#[test]
+fn of_the_trainers_that_know_the_build_one_not_retired_comes_first_then_the_newest() {
+    let offered = |id, build, retired, date: &str| {
+        let game = game(id, None, &[]);
+        let engine = model::EngineId::new("e").unwrap();
+        let offer =
+            model::Offer { id: game.id.clone(), engine, cheats: 1, builds: Some(vec![build]), revision: Some(date.into()), retired };
+        Game { trainer: Some(offer), ..game }
+    };
+    let first = |games: [Game; 2]| {
+        let matched = |game: &Game| Match { record: game.id.clone(), build: Some(5), app: None, via: None };
+        ranked(games.iter().map(|game| (game, matched(game))).collect())[0].record.id().to_owned()
+    };
+    assert_eq!(first([offered("1", 5, true, "2026-02-01"), offered("2", 5, false, "2026-01-01")]), "2");
+    assert_eq!(first([offered("1", 5, true, "2026-01-01"), offered("2", 6, false, "2026-02-01")]), "1");
+    assert_eq!(first([offered("1", 5, false, "2026-01-01"), offered("2", 5, false, "2026-02-01")]), "2");
+    assert_eq!(first([offered("1", 5, false, "2026-01-01"), offered("2", 5, false, "2026-01-01")]), "1");
 }
 
 #[test]

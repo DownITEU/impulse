@@ -1,7 +1,14 @@
 use super::*;
 
 fn table(id: &str, name: &str) -> Imported {
-    let offer = Offer { id: Ref::parse(id).unwrap(), engine: EngineId::new("local").unwrap(), cheats: 3, builds: None, revision: None };
+    let offer = Offer {
+        id: Ref::parse(id).unwrap(),
+        engine: EngineId::new("local").unwrap(),
+        cheats: 3,
+        builds: None,
+        revision: None,
+        retired: false,
+    };
     Imported { offer, name: name.into(), imported: None, file: None, code: None }
 }
 

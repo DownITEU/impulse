@@ -34,6 +34,7 @@ pub(super) fn record(id: &str, title: &str, store: &str, builds: Option<&[u32]>)
         cheats: 24,
         builds: Some(builds.to_vec()),
         revision: Some("r".into()),
+        retired: false,
     });
     model::Game {
         id,
@@ -178,6 +179,7 @@ fn a_link_to_an_import_uses_it_unchecked_and_follows_its_revision() {
             cheats: 9,
             builds: None,
             revision: Some(revision.into()),
+            retired: false,
         },
         name: "Echoes".into(),
         file: None,
@@ -199,7 +201,7 @@ fn a_link_to_an_import_uses_it_unchecked_and_follows_its_revision() {
 fn the_engine_in_use_shows_its_own_trainer_or_none_and_one_turned_off_gives_way_to_the_games_own() {
     let ce = model::EngineId::new("ce").unwrap();
     let table = Imported {
-        offer: Offer { id: Ref::parse("tables:a").unwrap(), engine: ce.clone(), cheats: 9, builds: None, revision: None },
+        offer: Offer { id: Ref::parse("tables:a").unwrap(), engine: ce.clone(), cheats: 9, builds: None, revision: None, retired: false },
         name: "Echoes".into(),
         file: None,
         imported: None,

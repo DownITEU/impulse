@@ -59,6 +59,8 @@ pub struct Offer {
     /// Changes whenever the trainer does. With a history (`Trainers::versions`) it is the newest release's date, as
     /// `TrainerVersion::released` has it.
     pub revision: Option<String>,
+    /// Its source gave it up: newer builds of the game get no update.
+    pub retired: bool,
 }
 
 /// An installed app as its launcher records it, or an executable the user picked: local, of no source.

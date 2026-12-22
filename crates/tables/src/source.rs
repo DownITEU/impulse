@@ -147,7 +147,7 @@ impl model::Folders for Tables {
 
 fn imported(entry: &Entry) -> Imported {
     let id = Ref::new(&crate::source(), &entry.id);
-    let offer = Offer { id, engine: crate::engine(), cheats: entry.cheats, builds: None, revision: Some(entry.offered()) };
+    let offer = Offer { id, engine: crate::engine(), cheats: entry.cheats, builds: None, revision: Some(entry.offered()), retired: false };
     let code = entry.has_lua().then(|| Code {
         cheats: entry.lua.clone(),
         trust: match entry.trusted {

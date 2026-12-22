@@ -292,6 +292,7 @@ mod tests {
             cheats: 1,
             builds: None,
             revision: None,
+            retired: false,
         };
         Choice { offer, name: "".into(), record: record.and_then(Ref::parse) }
     }

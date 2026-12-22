@@ -154,6 +154,16 @@ impl Game {
         }
     }
 
+    /// Whether the source of the trainer in use gave it up.
+    pub fn retired(&self) -> bool {
+        self.offer().is_some_and(|offer| offer.retired)
+    }
+
+    /// Whether the trainer in use is to be updated for the installed build: a retired one never is.
+    pub fn update_pending(&self) -> bool {
+        self.support == Support::UpdatePending && !self.retired()
+    }
+
     /// Whether any engine has a trainer for it, one kept but not in use too.
     pub fn any_trainer(&self) -> bool {
         self.offer().is_some() || !self.tabs.is_empty()
