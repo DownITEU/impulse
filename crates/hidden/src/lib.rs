@@ -23,7 +23,7 @@ use windows::{
             },
             StationsAndDesktops::{CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS, HDESK},
             Threading::{
-                CREATE_NEW_CONSOLE, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, GetExitCodeProcess, PROCESS_INFORMATION,
+                CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, GetExitCodeProcess, PROCESS_INFORMATION,
                 ResumeThread, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
             },
         },
@@ -42,7 +42,7 @@ pub struct Hidden {
 
 impl Hidden {
     /// Starts `exe` from its folder with this process's environment and `env` over it (blocking, a few ms). A console
-    /// program gets its own console there, never ours.
+    /// program gets its own console with no window: Windows Terminal would show one on the user's desktop.
     pub fn start(exe: &Path, env: &[(&str, &str)]) -> Result<Self> {
         // A desktop of its own: an open of one in use, or of one an earlier process of this pid left dying, may be denied.
         static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -74,7 +74,7 @@ impl Hidden {
                 None,
                 None,
                 false,
-                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NEW_CONSOLE,
+                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
                 Some(environment.as_ptr().cast()),
                 folder.as_ref().map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())),
                 &startup,
