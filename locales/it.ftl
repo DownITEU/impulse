@@ -32,15 +32,14 @@ number-decimal = ,
 ## Tray: Windows menu words
 
 tray-open = Apri Impulse
-# outdated, English now: Stop all trainers
-tray-stop = Ferma il trainer
+tray-stop = Ferma tutti i trainer
 tray-overlay = Overlay
 tray-quit = Esci
 
 ## Failures: a kind's words fit after "It could not be loaded:"
 
 failure-offline = nessuna connessione
-# failure-server = the server did not send the file: try again later
+failure-server = il server non ha inviato il file: riprova più tardi
 failure-no-browser = Microsoft Edge WebView2 Runtime non è installato
 failure-signed-out = accesso non effettuato
 failure-full = spazio esaurito
@@ -87,9 +86,9 @@ page-hotkeys = Hotkey
 page-inherited = { $value } · Predefinito
 page-star = Aggiungi ai preferiti
 page-unstar = Rimuovi dai preferiti
-# page-hide = Hide from list
-# page-unhide = Show in list
-# page-hidden = { $name } hidden from the list
+page-hide = Nascondi dall'elenco
+page-unhide = Mostra nell'elenco
+page-hidden = { $name } nascosto dall'elenco
 page-folder = Apri la cartella del gioco
 page-launcher = Apri in { $launcher }
 page-source = Opzioni del gioco
@@ -195,8 +194,8 @@ page-restore = Ripristina
 
 library-favorites = Preferiti
 library-games = Giochi
-# library-hidden = Hidden
-# library-show-hidden = Show hidden games
+library-hidden = Nascosti
+library-show-hidden = Mostra giochi nascosti
 library-no-match = Nessun risultato
 library-filtered = { $shown } di { $total }
 library-no-trainers = Nascosti dal filtro trainer
@@ -307,7 +306,7 @@ library-version-newest = { $date } (più recente)
 library-version-undated = Senza data
 library-version-loading = Caricamento...
 library-version-none = Nessuna versione in elenco
-# library-version-reset = A newer trainer is out: the version you chose was reset
+library-version-reset = È uscito un trainer più recente: la versione scelta è stata reimpostata
 
 ## Picker
 
@@ -355,18 +354,17 @@ drop-refused = Rilascia un solo file: { $types }
 cheats-failed-tag = [ Nessun dato ]
 cheats-failed = Elenco mod non disponibile
 cheats-failed-body = Impossibile scaricare l'elenco: { $why }. Impulse riprova quando riapri il gioco.
-# outdated, English now: Search mods, paths or hotkeys
-cheats-filter = scrivi per cercare mod
-# cheats-all = All
-# cheats-layout = Display
-# cheats-auto = Auto
-# cheats-list = List
-# cheats-grid = Table
-# cheats-collection = Collection
-# cheats-toggle = Toggle
-# cheats-reveal = Show in context
-# cheats-match = { $name } { $count }
-# cheats-state = Value / state
+cheats-filter = cerca mod, percorsi o hotkey
+cheats-all = Tutte
+cheats-layout = Visualizzazione
+cheats-auto = Auto
+cheats-list = Elenco
+cheats-grid = Tabella
+cheats-collection = Collezione
+cheats-toggle = Interruttore
+cheats-reveal = Mostra nell'elenco
+cheats-match = { $name } { $count }
+cheats-state = Valore / stato
 cheats-filter-key = Ctrl F
 cheats-pinned = Fissate
 cheats-kept = Dopo il primo download, l'elenco resta sul disco.
@@ -394,12 +392,12 @@ cheats-clashes = { $count ->
 cheats-all-hidden = Tutte le categorie sono nascoste
 cheats-no-visible-match = Nessun risultato nelle categorie visibili
 cheats-no-match = Nessuna mod corrisponde al filtro
-# cheats-no-pinned = No pinned mods match
-# cheats-no-active = No active mods match
+cheats-no-pinned = Nessuna mod fissata corrisponde
+cheats-no-active = Nessuna mod attiva corrisponde
 cheats-updated = Gioco aggiornato
 cheats-updated-body = Il gioco è più recente della versione supportata dal trainer. Le mod potrebbero non funzionare fino al prossimo aggiornamento del trainer.
-# cheats-retired = Retired trainer
-# cheats-retired-body = It gets no more updates and may only work with older versions of the game.
+cheats-retired = Trainer dismesso
+cheats-retired-body = Non riceve più aggiornamenti e potrebbe funzionare solo con versioni precedenti del gioco.
 cheats-refused = { $count ->
     [one] 1 mod non applicata: il trainer potrebbe non essere adatto a questa versione del gioco
    *[other] { $count } mod non applicate: il trainer potrebbe non essere adatto a questa versione del gioco
@@ -408,19 +406,19 @@ cheats-refused-body = Sono segnalate qui sotto per questa sessione.
 cheats-refused-show = Mostrale
 cheats-refused-all = Mostra tutte
 cheats-set = Usa
-# cheats-add = Add
-# cheats-apply = Apply
-# cheats-choose = Choose…
+cheats-add = Aggiungi
+cheats-apply = Usa
+cheats-choose = Scegli…
 cheats-set-done = OK
 cheats-send = Invia
-# cheats-actions = Actions
+cheats-actions = Azioni
 cheats-sent = Inviato
 cheats-game = Gioco
-# cheats-game-tip = In the game: { $value }
-# cheats-sent-tip = Sent: { $value }
+cheats-game-tip = Nel gioco: { $value }
+cheats-sent-tip = Inviato: { $value }
 cheats-value = valore
-# cheats-text = text
-# cheats-bytes = hex bytes
+cheats-text = testo
+cheats-bytes = byte hex
 cheats-not-applied = Non applicata
 cheats-execute = Esegui
 cheats-execute-done = Fatto
@@ -500,9 +498,9 @@ hotkeys-works-in-hint = in gioco: solo con il gioco in primo piano
 hotkeys-bind-hint = Esc annulla · Bksp predefinito · Del rimuovi
 hotkeys-bind-hint-required = Esc annulla · Bksp predefinito
 hotkeys-clash-tip = Attiva anche: { $names } · Clic destro per risolvere
-# hotkeys-conflict = Hotkeys: conflict
-# hotkeys-special = Hotkeys: block or hold enabled
-# hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled
+hotkeys-conflict = Hotkey: conflitto
+hotkeys-special = Hotkey: blocco o pressione continua attivi
+hotkeys-conflict-special = Hotkey: conflitto · blocco o pressione continua attivi
 hotkeys-menu = Hotkey
 hotkeys-change = Cambia tasti
 hotkeys-unset = Rimuovi
@@ -523,13 +521,13 @@ hotkeys-reset-app = Ripristina hotkey dell'app
 hotkeys-reset-app-ask = Ogni hotkey dell'app torna al valore predefinito.
 hotkeys-unset-app = Rimuovi hotkey dell'app
 hotkeys-unset-app-ask = Nessuna hotkey dell'app resterà assegnata, tranne quella dell'overlay.
-# hotkeys-button = Hotkeys
-# hotkeys-set-to = Set to { $value }
-# hotkeys-toggle-values = Toggle { $first } ↔ { $second }
-# hotkeys-second-value = Second value
-# hotkeys-add-value = Add value key
-# hotkeys-remove = Remove
-# hotkeys-bind-hint-value = Esc cancel · Del unset
+hotkeys-button = Hotkey
+hotkeys-set-to = Imposta su { $value }
+hotkeys-toggle-values = Alterna { $first } ↔ { $second }
+hotkeys-second-value = Secondo valore
+hotkeys-add-value = Aggiungi tasto valore
+hotkeys-remove = Rimuovi
+hotkeys-bind-hint-value = Esc annulla · Del rimuovi
 
 ## Trainer
 
@@ -553,10 +551,10 @@ trainer-played-hours = { $hours } h di gioco
 
 ## Run
 
-# run-conflict-title = Use both trainers?
-# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
-# run-incompatible = These engines can’t run together.
-# run-first-only = Start this trainer first. It needs to launch the game.
+run-conflict-title = Usare entrambi i trainer?
+run-conflict-body = Le mod che modificano lo stesso elemento possono andare in conflitto. Attiva una sola versione per ogni mod.
+run-incompatible = Questi motori non possono funzionare insieme.
+run-first-only = Avvia prima questo trainer: deve lanciare il gioco.
 run-switching = un motore si sta attivando o disattivando, riprova tra un momento
 run-preparing = Preparazione trainer
 run-launching = Avvio del gioco
@@ -607,31 +605,34 @@ map-link-empty = Nessuna mappa trovata con questo titolo.
 map-refresh = Aggiorna
 map-tour = Tour della mappa
 map-data = Dati
-# map-download-media = Download pin media…
-# map-download-title = Pin media
-# map-download-region = Download this region…
-# map-download-whole = Entire map
-# map-download-pictures = Previews & originals
-# map-download-videos = Videos
-# map-download-cached = Cached
-# map-download-missing = { $count } unavailable
-# map-download-budget = Available
-# map-download-estimate = Est. size
-# map-download-unknown = Unknown
-# map-download-rate = Speed
-# map-download-eta = Time left
-# map-download-parallel = Parallel downloads
-# map-download-volume = { $size } / ~{ $total }
-# map-download-speed = { $size }/s
-# map-download-seconds = ~{ $n } s
-# map-download-minutes = ~{ $n } min
-# map-download-hours = ~{ $n } h
-# map-download-empty = No pin media left to download
-# map-download-progress = Files: { $done } / { $total }
-# map-download-percent = { $percent }%
-# map-download-failed = Couldn’t download: { $count }
-# map-download-full = Download limit reached. Check cache space before resuming.
-# map-download-hint = Keep the map open. You can resume later.
+map-download-media = Scarica media dei pin…
+map-download-title = Media dei pin
+map-download-region = Scarica questa regione…
+map-download-whole = Intera mappa
+map-download-pictures = Anteprime e originali
+map-download-videos = Video
+map-download-cached = In cache
+map-download-missing = { $count ->
+    [one] { $count } non disponibile
+   *[other] { $count } non disponibili
+}
+map-download-budget = Disponibile
+map-download-estimate = Dim. stimata
+map-download-unknown = Sconosciuta
+map-download-rate = Velocità
+map-download-eta = Tempo residuo
+map-download-parallel = Download simultanei
+map-download-volume = { $size } / ~{ $total }
+map-download-speed = { $size }/s
+map-download-seconds = ~{ $n } s
+map-download-minutes = ~{ $n } min
+map-download-hours = ~{ $n } h
+map-download-empty = Non ci sono altri media da scaricare
+map-download-progress = File: { $done } / { $total }
+map-download-percent = { $percent }%
+map-download-failed = Download falliti: { $count }
+map-download-full = Limite download raggiunto. Controlla lo spazio in cache prima di riprendere.
+map-download-hint = Tieni aperta la mappa. Puoi riprendere più tardi.
 map-import-from = Importa da { $source }
 map-loading-tag = [ Caricamento ]
 map-loading = Caricamento della mappa
@@ -674,12 +675,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Segna come trovato
 map-mark-all-found = Segna tutti come trovati
 map-clear-found = Azzera trovati
-# map-bulk-mark = Mark { $name } as found?
-# map-bulk-clear = Clear found marks from { $name }?
-# map-results-groups = Groups
-# map-results-list = Places
-# map-manage-groups = Show hidden and empty groups
-# map-results-only = Show matching groups only
+map-bulk-mark = Segnare tutti i pin di { $name } come trovati?
+map-bulk-clear = Azzerare i pin trovati in { $name }?
+map-results-groups = Gruppi
+map-results-list = Luoghi
+map-manage-groups = Mostra gruppi nascosti e vuoti
+map-results-only = Mostra solo gruppi corrispondenti
 map-unfound = Da trovare
 map-back = Torna a tutti i gruppi
 map-on-map = Sulla mappa
@@ -730,23 +731,18 @@ map-my-icon = La mia icona
 map-regions = Regioni
 map-layer-regions = Regioni
 # Optional selector: $count
-# outdated, English now: { $places ->
-#     [one] { $places } place
-#    *[other] { $places } places
-# }
 map-places = { $count ->
     [one] { $places } luogo
    *[other] { $places } luoghi
 }
 map-no-matches = Nessun risultato. Prova con un gruppo o una parola più breve.
-# map-empty-view = No places match this view.
+map-empty-view = Nessun luogo corrisponde a questa vista.
 map-show-more = Mostra altri { $count }
 map-nearby = Vicini
 map-copy = Copia
 map-copied = Copiato
 map-hide-group = Nascondi tutti i pin di { $group } sulla mappa
-# outdated, English now: Use the eye in Groups to show hidden groups
-map-hide-group-hint = Riattivalo con Sulla mappa nel suo elenco
+map-hide-group-hint = Usa l'occhio in Gruppi per mostrare i gruppi nascosti
 map-this-pin = Questo pin
 map-pin-hide = Nascondi questo pin
 map-pin-hide-hint = Fuori dalla mappa e dai conteggi
@@ -759,8 +755,8 @@ map-media-remove = Rimuovi
 map-hidden-pins = Pin nascosti
 map-pin-drag = Alt + trascina per spostarlo
 map-video = Video
-# map-video-no-av1 = Windows needs a free extension to play AV1 video
-# map-video-get-av1 = Get AV1 Video Extension
+map-video-no-av1 = Windows richiede un'estensione gratuita per riprodurre video AV1
+map-video-get-av1 = Ottieni AV1 Video Extension
 map-photo = Foto
 map-layer-labels = Nomi dei luoghi
 map-layer-clusters = Raggruppa pin vicini
@@ -1013,8 +1009,8 @@ overlay-exclusive-ask-hint = chiedi quando l'overlay si apre su un gioco a scher
 ## Settings
 
 settings = Impostazioni
-# settings-find = Search settings
-# settings-find-none = No setting matches
+settings-find = Cerca impostazioni
+settings-find-none = Nessuna impostazione corrisponde
 settings-appearance = Aspetto
 settings-sources = Fonti
 settings-overlay = Overlay
@@ -1082,8 +1078,8 @@ sounds-button = Pulsanti
 sounds-button-hint = un clic quando esegui una mod tramite il suo pulsante
 sounds-selection = Opzioni
 sounds-selection-hint = un suono quando cambi opzione
-# sounds-rejected = Mod not applied
-# sounds-rejected-hint = a tone when the trainer refuses a change
+sounds-rejected = Mod non applicata
+sounds-rejected-hint = un suono quando il trainer rifiuta una modifica
 sounds-listen = Ascolta
 sounds-choose = Scegli un file WAV come suono personalizzato
 sounds-reset = Ripristina il suono predefinito
@@ -1097,7 +1093,7 @@ look-preset-hint = Carica o salva un aspetto
 look-preset-default = Predefinito
 look-preset-oled = Predefinito-OLED
 look-preset-web = Web
-# look-preset-winter = New Year
+look-preset-winter = Capodanno
 look-name = Nome
 look-save = Salva
 look-rename = Rinomina
@@ -1127,7 +1123,7 @@ look-stage-noisy = Grana
 look-stage-grid = Griglia
 look-stage-image = Immagine
 look-stage-video = Video
-# look-stage-snow = Snow
+look-stage-snow = Neve
 look-media = File
 look-media-none = Nessun file
 look-media-choose = Scegli file
@@ -1147,8 +1143,8 @@ look-motion-hint = Quanto si muove l'interfaccia
 look-motion-none = Nessuna
 look-motion-reduced = Ridotte
 look-motion-full = Complete
-# look-smooth = Smooth scrolling
-# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
+look-smooth = Scorrimento fluido
+look-smooth-hint = Rotellina del mouse fluida con animazioni Complete (0 = off)
 look-theme = Tema
 look-layout = Layout
 look-color = Colore
@@ -1211,8 +1207,8 @@ remote = Pannello remoto
 remote-open = Pannello remoto: controlla Impulse dal telefono
 remote-switch = Accesso dal telefono
 remote-hint = controlla Impulse dal telefono sulla stessa rete
-# remote-map-media = Share map photos
-# remote-map-media-hint = let paired devices see photos on personal and pack pins
+remote-map-media = Condividi foto della mappa
+remote-map-media-hint = consente ai dispositivi associati di vedere le foto sui pin personali e dei pacchetti
 remote-address = Indirizzo
 remote-address-hint = inquadra il QR con la fotocamera del telefono. Il codice è monouso e cambia ogni cinque minuti
 remote-copy-link = copia il link di associazione
@@ -1248,7 +1244,7 @@ remote-tips = Se il telefono non si connette
 remote-tip-network = Collega il telefono alla stessa rete del PC, senza usare i dati mobili, il Wi-Fi per ospiti o una VPN.
 remote-tip-firewall = Il firewall di Windows può bloccare Impulse senza avvisarti, soprattutto sulle reti pubbliche. Imposta la rete come privata oppure autorizza Impulse da Sicurezza di Windows > Firewall e protezione della rete > Consenti app tramite firewall.
 remote-tip-isolation = Alcuni router impediscono ai dispositivi Wi-Fi di comunicare tra loro (isolamento AP o client). Disattiva questa opzione o prova un'altra rete.
-# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
+remote-tip-tailscale = Con Tailscale su entrambi i dispositivi, scegli il suo indirizzo in Rete.
 remote-note-changed = L'elenco è cambiato. Riprova.
 remote-note-not-live = Avvia prima il gioco.
 remote-note-busy = C'è un'altra sessione in corso o il trainer non è ancora pronto.
@@ -1307,7 +1303,7 @@ resources-limit-500m = 500 MB
 resources-limit-1g = 1 GB
 resources-limit-2g = 2 GB
 resources-limit-5g = 5 GB
-# resources-limit-10g = 10 GB
+resources-limit-10g = 10 GB
 resources-limit-none = Nessuno
 resources-kept = Conservato
 resources-progress = Progresso mappe
@@ -1430,10 +1426,8 @@ tour-onboarding-search-own = Trova qui i tuoi giochi, oppure premi Ctrl K ovunqu
 tour-onboarding-add = Manca un gioco dall'elenco? Aggiungilo qui tramite il suo eseguibile.
 tour-onboarding-links = Entra su Discord per seguire le novità, segnala bug su GitHub o sostieni Impulse diventando sponsor.
 tour-onboarding-log = Qualcosa è andato storto? Il log qui mostra il motivo. Allegalo quando segnali un problema.
-# outdated, English now: Click a keycap to bind it. The keyboard icon opens more bindings.
-tour-onboarding-hotkey = Preferisci un tasto diverso? Clicca sulla hotkey di una mod, poi premi i tasti che vuoi.
-# outdated, English now: Hotkeys work while a game runs. Right-click a keycap for options.
-tour-onboarding-hotkeys = Le hotkey funzionano mentre il gioco è avviato. Per cambiarne una, apri un gioco e clicca sulla hotkey di una mod.
+tour-onboarding-hotkey = Clicca su un tasto per assegnarlo. L'icona della tastiera apre altre assegnazioni.
+tour-onboarding-hotkeys = Le hotkey funzionano mentre il gioco è avviato. Clic destro su un tasto per le opzioni.
 tour-onboarding-settings = Apri Impostazioni per configurare overlay, hotkey, suoni, lingua e aspetto di Impulse.
 tour-onboarding-remote = Controlla le tue mod dal telefono o dal browser web nell'overlay di Steam.
 tour-onboarding-help = Ti serve aiuto? Guide e risposte sono qui, e si aprono anche con F1.
@@ -1468,7 +1462,7 @@ wand-store-trainer-files-hint = DLL dei trainer scaricate dalla CDN
 wand-store-browser = Browser
 wand-store-browser-hint = cache di WebView2
 wand-engine = Trainer Wand
-# wand-mod-broken = This mod is marked as broken for this trainer.
+wand-mod-broken = Questa mod è segnalata come non funzionante per questo trainer.
 wand-engine-hint = Trainer dal catalogo di Wand, eseguiti dal runtime di Wand. Richiede il tuo account Wand e i suoi componenti.
 wand-engine-tag = Wand
 wand-engine-about = Trainer dal catalogo di Wand per migliaia di giochi, con note di rilascio, controllo della build del gioco, mappe con la tua posizione e overlay in gioco.
@@ -1519,15 +1513,15 @@ tables-changed = Questa tabella è cambiata dopo la verifica del file
 tables-ce-closed = Cheat Engine si è chiuso
 tables-set-refused = La tabella potrebbe non essere adatta a questa versione del gioco
 tables-unreached = Non ancora raggiunto: continua a giocare e riprova
-# tables-text-long = { $count ->
-#     [one] At most 1 character
-#    *[other] At most { $count } characters
-# }
-# tables-bytes-long = { $count ->
-#     [one] At most 1 byte
-#    *[other] At most { $count } bytes
-# }
-# tables-bytes-bad = Hex bytes, like 90 90 ??
+tables-text-long = { $count ->
+    [one] Al massimo 1 carattere
+   *[other] Al massimo { $count } caratteri
+}
+tables-bytes-long = { $count ->
+    [one] Al massimo 1 byte
+   *[other] Al massimo { $count } byte
+}
+tables-bytes-bad = Byte hex, es. 90 90 ??
 tables-ungrouped = Generale
 tables-freeze = Blocca
 tables-unsupported-lua = Lua
@@ -1536,11 +1530,11 @@ tables-lua-about = { $count ->
     [one] Una voce di { $name } esegue codice Lua
    *[other] { $count } voci di { $name } eseguono codice Lua
 }. Lua può fare su questo PC tutto ciò che puoi fare tu. Autorizza questa tabella solo se ti fidi della sua provenienza.
-# tables-lua-about-start = { $count ->
-#     [0] { $name } runs Lua as it starts
-#     [one] { $name } runs Lua as it starts, and so does one record
-#    *[other] { $name } runs Lua as it starts, and so do { $count } records
-# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
+tables-lua-about-start = { $count ->
+    [0] { $name } esegue codice Lua all'avvio
+    [one] { $name } esegue codice Lua all'avvio, così come una voce
+   *[other] { $name } esegue codice Lua all'avvio, così come { $count } voci
+}. Lua può fare su questo PC tutto ciò che puoi fare tu. Autorizza questa tabella solo se ti fidi della sua provenienza.
 tables-trust-changed = Nel frattempo questa tabella è cambiata
 wand-files-unsigned = un file scaricato non è firmato da WeMod
 wand-browser-unfinished = il programma di installazione di WebView2 non è stato completato
@@ -1574,8 +1568,8 @@ wand-trainer-file-missing = file del trainer non trovato (404): riapri il gioco 
 ## Panel
 
 panel-drawer-close = Chiudi
-# panel-enter-fullscreen = Enter fullscreen
-# panel-exit-fullscreen = Exit fullscreen
+panel-enter-fullscreen = Schermo intero
+panel-exit-fullscreen = Esci da schermo intero
 panel-search-clear = Cancella la ricerca
 panel-link-open = Online
 panel-link-connecting = Connessione
@@ -1623,7 +1617,7 @@ panel-run-live = Trainer attivo
 panel-run-stopping = Chiusura
 panel-run-failed = Non riuscito
 panel-run-start = Avvia
-# panel-run-attach = Attach
+panel-run-attach = Collega
 panel-run-stop = Stop
 panel-session = Sessione
 panel-session-on = { $on }/{ $toggles } attive
@@ -1664,7 +1658,7 @@ panel-cheat-waits = Attiva prima { $name }
 panel-cheat-unsupported = Non supportata
 panel-cheat-refused = Non applicata
 panel-cheat-sent = Inviato { $value }
-# panel-cheat-game = Game { $value }
+panel-cheat-game = Gioco { $value }
 panel-actions-reset = Reset
 panel-actions-collect = Collezione
 panel-actions-forget = Elimina la collezione { $name }
@@ -1682,12 +1676,12 @@ panel-collect-name = Nome
 panel-collect-save = Salva
 panel-control-press = Esegui
 panel-control-apply = Usa
-# panel-control-add = Add
-# panel-control-choose = Choose…
+panel-control-add = Aggiungi
+panel-control-choose = Scegli…
 panel-control-send = Invia
 panel-control-value-placeholder = valore
-# panel-control-text-placeholder = text
-# panel-control-bytes-placeholder = hex bytes
+panel-control-text-placeholder = testo
+panel-control-bytes-placeholder = byte hex
 panel-control-staged = Non applicato
 panel-control-value = { $name }: valore
 panel-control-decrease = Diminuisci { $name }
@@ -1696,65 +1690,65 @@ panel-control-no-options = Nessuna opzione
 panel-notes = Note
 panel-note-dismiss = Chiudi
 panel-scan = Scansiona codice QR
-# panel-map = Map
-# panel-map-loading = Loading map
-# panel-map-failed = Can’t load the map
-# panel-map-retry = Try again
-# panel-map-missing = Some tiles are missing
-# panel-map-browse = Places
-# panel-map-search = Search places and groups
-# panel-map-search-in = Search in this group
-# panel-map-view = View
-# panel-map-view-count = { $view } ({ $count })
-# panel-map-built-in = Built-in
-# panel-map-my-views = My views
-# panel-map-everything = Everything
-# panel-map-nothing = Nothing
-# panel-map-custom = Custom
-# panel-map-unlisted = Saved view
-# panel-map-changed = Changed
-# panel-map-found = Found
-# panel-map-unfound = Unfound
-# panel-map-found-in = Found · { $group }
-# panel-map-progress = { $done } / { $total } · { $percent }%
-# panel-map-on-map = On map
-# panel-map-show-only = Show only this
-# panel-map-teleportable = Teleportable only
-# panel-map-my-pins = My pins
-# panel-map-pack-pins = Pack pins
-# panel-map-manage = Show hidden and empty groups
-# panel-map-matches = Show matching groups only
-# panel-map-layers = Layers
-# panel-map-style = Map style
-# panel-map-labels = Place names
-# panel-map-regions = Regions
-# panel-map-clusters = Group close pins
-# panel-map-groups = Groups
-# panel-map-empty = No matching places
-# panel-map-zoom-in = Zoom in
-# panel-map-zoom-out = Zoom out
-# panel-map-tilt = Tilt
-# panel-map-fit = Reset view
-# panel-map-card-failed = Can’t load details
-# panel-map-photo = Photo
-# panel-map-photo-failed = Can’t load this photo
-# panel-map-mine = My pin
-# panel-map-above = Above ground
-# panel-map-below = Below ground
-# panel-map-stack = Places here
-# panel-map-next = Next
-# panel-map-previous = Previous
-# panel-map-track = Track
-# panel-map-stop = Stop
-# panel-map-follow = Follow player
-# panel-map-unfollow = Stop following
-# panel-map-teleport = Teleport
-# panel-map-teleport-confirm = Teleport to { $name }?
-# panel-map-start = Trainer not running
-# panel-map-teleport-done = Teleported
-# panel-map-no-fix = Waiting for player position
-# panel-map-no-height = Player height unavailable
-# panel-map-refused = Action failed. Check the map on your PC.
+panel-map = Mappa
+panel-map-loading = Caricamento mappa
+panel-map-failed = Impossibile caricare la mappa
+panel-map-retry = Riprova
+panel-map-missing = Mancano alcuni riquadri
+panel-map-browse = Luoghi
+panel-map-search = Cerca luoghi e gruppi
+panel-map-search-in = Cerca in questo gruppo
+panel-map-view = Mostra
+panel-map-view-count = { $view } ({ $count })
+panel-map-built-in = Predefinite
+panel-map-my-views = Le mie viste
+panel-map-everything = Tutto
+panel-map-nothing = Niente
+panel-map-custom = Personalizzato
+panel-map-unlisted = Vista salvata
+panel-map-changed = Modificata
+panel-map-found = Trovati
+panel-map-unfound = Da trovare
+panel-map-found-in = Trovati · { $group }
+panel-map-progress = { $done } / { $total } · { $percent }%
+panel-map-on-map = Sulla mappa
+panel-map-show-only = Mostra solo questo
+panel-map-teleportable = Solo con teletrasporto
+panel-map-my-pins = I miei pin
+panel-map-pack-pins = Pin dei pacchetti
+panel-map-manage = Mostra gruppi nascosti e vuoti
+panel-map-matches = Mostra solo gruppi corrispondenti
+panel-map-layers = Livelli
+panel-map-style = Stile mappa
+panel-map-labels = Nomi dei luoghi
+panel-map-regions = Regioni
+panel-map-clusters = Raggruppa pin vicini
+panel-map-groups = Gruppi
+panel-map-empty = Nessun luogo corrispondente
+panel-map-zoom-in = Zoom avanti
+panel-map-zoom-out = Zoom indietro
+panel-map-tilt = Inclina
+panel-map-fit = Reimposta vista
+panel-map-card-failed = Impossibile caricare i dettagli
+panel-map-photo = Foto
+panel-map-photo-failed = Impossibile caricare la foto
+panel-map-mine = Il mio pin
+panel-map-above = In superficie
+panel-map-below = Sottoterra
+panel-map-stack = Luoghi qui
+panel-map-next = Successivo
+panel-map-previous = Precedente
+panel-map-track = Traccia
+panel-map-stop = Interrompi
+panel-map-follow = Segui giocatore
+panel-map-unfollow = Smetti di seguire
+panel-map-teleport = Teletrasporto
+panel-map-teleport-confirm = Teletrasportarti a { $name }?
+panel-map-start = Trainer fermo
+panel-map-teleport-done = Teletrasportato
+panel-map-no-fix = In attesa della posizione del giocatore
+panel-map-no-height = Altezza del giocatore non disponibile
+panel-map-refused = Azione non riuscita. Controlla la mappa sul PC.
 
 ## Android app
 

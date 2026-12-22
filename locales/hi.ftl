@@ -32,15 +32,14 @@ number-decimal = .
 ## Tray: Windows menu words
 
 tray-open = Impulse खोलें
-# outdated, English now: Stop all trainers
-tray-stop = ट्रेनर रोकें
+tray-stop = सभी ट्रेनर रोकें
 tray-overlay = ओवरले
 tray-quit = बाहर निकलें
 
 ## Failures: a kind's words fit after "It could not be loaded:"
 
 failure-offline = कोई कनेक्शन नहीं
-# failure-server = the server did not send the file: try again later
+failure-server = सर्वर ने फ़ाइल नहीं भेजी: बाद में फिर कोशिश करें
 failure-no-browser = Microsoft Edge WebView2 Runtime इंस्टॉल नहीं है
 failure-signed-out = साइन इन नहीं है
 failure-full = जगह नहीं बची
@@ -87,9 +86,9 @@ page-hotkeys = हॉटकी
 page-inherited = { $value } · डिफ़ॉल्ट
 page-star = पसंदीदा में जोड़ें
 page-unstar = पसंदीदा से हटाएँ
-# page-hide = Hide from list
-# page-unhide = Show in list
-# page-hidden = { $name } hidden from the list
+page-hide = सूची से छिपाएँ
+page-unhide = सूची में दिखाएँ
+page-hidden = { $name } सूची से छिपाया गया
 page-folder = गेम का फ़ोल्डर खोलें
 page-launcher = { $launcher } में खोलें
 page-source = गेम विकल्प
@@ -192,8 +191,8 @@ page-restore = रीस्टोर करें
 
 library-favorites = पसंदीदा
 library-games = गेम
-# library-hidden = Hidden
-# library-show-hidden = Show hidden games
+library-hidden = छिपे हुए
+library-show-hidden = छिपे हुए गेम दिखाएँ
 library-no-match = कोई गेम मेल नहीं खाता
 library-filtered = { $total } में से { $shown }
 library-no-trainers = ट्रेनर फ़िल्टर से छिपे हुए हैं
@@ -295,7 +294,7 @@ library-version-newest = { $date } (नवीनतम)
 library-version-undated = बिना तारीख
 library-version-loading = लोड हो रहा है...
 library-version-none = कोई वर्शन सूचीबद्ध नहीं
-# library-version-reset = A newer trainer is out: the version you chose was reset
+library-version-reset = नया ट्रेनर आ गया है: आपका चुना हुआ वर्शन रीसेट कर दिया गया
 
 ## Picker
 
@@ -343,18 +342,17 @@ drop-refused = एक फ़ाइल छोड़ें: { $types }
 cheats-failed-tag = [ डेटा नहीं ]
 cheats-failed = चीट सूची डाउनलोड नहीं हुई
 cheats-failed-body = यह डाउनलोड नहीं हो सकी: { $why }। जब आप गेम खोलेंगे, Impulse फिर कोशिश करेगा।
-# outdated, English now: Search mods, paths or hotkeys
-cheats-filter = मॉड खोजने के लिए टाइप करें
-# cheats-all = All
-# cheats-layout = Display
-# cheats-auto = Auto
-# cheats-list = List
-# cheats-grid = Table
-# cheats-collection = Collection
-# cheats-toggle = Toggle
-# cheats-reveal = Show in context
-# cheats-match = { $name } { $count }
-# cheats-state = Value / state
+cheats-filter = मॉड, पथ या हॉटकी खोजें
+cheats-all = सभी
+cheats-layout = लेआउट
+cheats-auto = ऑटो
+cheats-list = सूची
+cheats-grid = ग्रिड
+cheats-collection = कलेक्शन
+cheats-toggle = टॉगल
+cheats-reveal = सूची में इसकी जगह दिखाएँ
+cheats-match = { $name } { $count }
+cheats-state = मान / स्थिति
 cheats-filter-key = Ctrl F
 cheats-pinned = पिन किए गए
 cheats-kept = पहली बार डाउनलोड के बाद यह डिस्क पर सेव रहती है।
@@ -379,12 +377,12 @@ cheats-clashes = { $count ->
 cheats-all-hidden = सभी कैटेगरी छिपी हुई हैं
 cheats-no-visible-match = दिखने वाली कैटेगरी में कोई मिलान नहीं
 cheats-no-match = फ़िल्टर से कोई मॉड मेल नहीं खाता
-# cheats-no-pinned = No pinned mods match
-# cheats-no-active = No active mods match
+cheats-no-pinned = कोई पिन किया हुआ मॉड मेल नहीं खाता
+cheats-no-active = कोई चालू मॉड मेल नहीं खाता
 cheats-updated = गेम अपडेट हुआ
 cheats-updated-body = यह बिल्ड ट्रेनर के सपोर्ट वाले वर्शन से नया है। ट्रेनर अपडेट होने तक हो सकता है मॉड काम न करें।
-# cheats-retired = Retired trainer
-# cheats-retired-body = It gets no more updates and may only work with older versions of the game.
+cheats-retired = अपडेट बंद ट्रेनर
+cheats-retired-body = इसे अब अपडेट नहीं मिलते और हो सकता है यह गेम के केवल पुराने वर्शन पर चले।
 cheats-refused = { $count ->
     [one] { $count } मॉड लागू नहीं हुआ: हो सकता है ट्रेनर इस गेम वर्शन के लिए न हो
    *[other] { $count } मॉड लागू नहीं हुए: हो सकता है ट्रेनर इस गेम वर्शन के लिए न हो
@@ -393,19 +391,19 @@ cheats-refused-body = इस सेशन के लिए इन्हें �
 cheats-refused-show = उन्हें दिखाएँ
 cheats-refused-all = सभी दिखाएँ
 cheats-set = सेट करें
-# cheats-add = Add
-# cheats-apply = Apply
-# cheats-choose = Choose…
+cheats-add = जोड़ें
+cheats-apply = लागू करें
+cheats-choose = चुनें…
 cheats-set-done = ठीक
 cheats-send = भेजें
-# cheats-actions = Actions
+cheats-actions = कार्रवाइयाँ
 cheats-sent = भेजा गया
 cheats-game = गेम
-# cheats-game-tip = In the game: { $value }
-# cheats-sent-tip = Sent: { $value }
+cheats-game-tip = गेम में: { $value }
+cheats-sent-tip = भेजा गया: { $value }
 cheats-value = मान
-# cheats-text = text
-# cheats-bytes = hex bytes
+cheats-text = टेक्स्ट
+cheats-bytes = हेक्स बाइट्स
 cheats-not-applied = लागू नहीं हुआ
 cheats-execute = लागू करें
 cheats-execute-done = लागू हुआ
@@ -467,9 +465,9 @@ hotkeys-works-in-hint = गेम में: केवल तभी जब ग�
 hotkeys-bind-hint = Esc रद्द · Bksp डिफ़ॉल्ट · Del हटाएँ
 hotkeys-bind-hint-required = Esc रद्द · Bksp डिफ़ॉल्ट
 hotkeys-clash-tip = इससे यह भी चलता है: { $names } · ठीक करने के लिए राइट-क्लिक करें
-# hotkeys-conflict = Hotkeys: conflict
-# hotkeys-special = Hotkeys: block or hold enabled
-# hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled
+hotkeys-conflict = हॉटकी: टकराव
+hotkeys-special = हॉटकी: ब्लॉक या होल्ड चालू
+hotkeys-conflict-special = हॉटकी: टकराव · ब्लॉक या होल्ड चालू
 hotkeys-menu = हॉटकी
 hotkeys-change = कुंजियाँ बदलें
 hotkeys-unset = हटाएँ
@@ -490,13 +488,13 @@ hotkeys-reset-app = ऐप हॉटकी रीसेट करें
 hotkeys-reset-app-ask = ऐप की हर हॉटकी अपने डिफ़ॉल्ट पर लौट जाएगी।
 hotkeys-unset-app = ऐप हॉटकी हटाएँ
 hotkeys-unset-app-ask = ओवरले की कुंजी के अलावा ऐप की कोई भी हॉटकी सेट नहीं रहेगी।
-# hotkeys-button = Hotkeys
-# hotkeys-set-to = Set to { $value }
-# hotkeys-toggle-values = Toggle { $first } ↔ { $second }
-# hotkeys-second-value = Second value
-# hotkeys-add-value = Add value key
-# hotkeys-remove = Remove
-# hotkeys-bind-hint-value = Esc cancel · Del unset
+hotkeys-button = हॉटकी
+hotkeys-set-to = { $value } पर सेट करें
+hotkeys-toggle-values = { $first } ↔ { $second } बदलें
+hotkeys-second-value = दूसरा मान
+hotkeys-add-value = मान की कुंजी जोड़ें
+hotkeys-remove = हटाएँ
+hotkeys-bind-hint-value = Esc रद्द · Del हटाएँ
 
 ## Trainer
 
@@ -520,10 +518,10 @@ trainer-played-hours = { $hours } घंटे खेला
 
 ## Run
 
-# run-conflict-title = Use both trainers?
-# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
-# run-incompatible = These engines can’t run together.
-# run-first-only = Start this trainer first. It needs to launch the game.
+run-conflict-title = दोनों ट्रेनर इस्तेमाल करें?
+run-conflict-body = एक ही चीज़ बदलने वाले मॉड आपस में टकरा सकते हैं। हर मॉड का केवल एक ही वर्शन चालू करें।
+run-incompatible = ये इंजन एक साथ नहीं चल सकते।
+run-first-only = पहले यह ट्रेनर शुरू करें। इसे खुद गेम लॉन्च करना होता है।
 run-switching = कोई इंजन चालू या बंद हो रहा है, थोड़ी देर में फिर कोशिश करें
 run-preparing = ट्रेनर तैयार हो रहा है
 run-launching = गेम शुरू हो रहा है
@@ -574,31 +572,31 @@ map-link-empty = किसी भी मैप सोर्स में इस 
 map-refresh = रिफ़्रेश करें
 map-tour = मैप टूर
 map-data = डेटा
-# map-download-media = Download pin media…
-# map-download-title = Pin media
-# map-download-region = Download this region…
-# map-download-whole = Entire map
-# map-download-pictures = Previews & originals
-# map-download-videos = Videos
-# map-download-cached = Cached
-# map-download-missing = { $count } unavailable
-# map-download-budget = Available
-# map-download-estimate = Est. size
-# map-download-unknown = Unknown
-# map-download-rate = Speed
-# map-download-eta = Time left
-# map-download-parallel = Parallel downloads
-# map-download-volume = { $size } / ~{ $total }
-# map-download-speed = { $size }/s
-# map-download-seconds = ~{ $n } s
-# map-download-minutes = ~{ $n } min
-# map-download-hours = ~{ $n } h
-# map-download-empty = No pin media left to download
-# map-download-progress = Files: { $done } / { $total }
-# map-download-percent = { $percent }%
-# map-download-failed = Couldn’t download: { $count }
-# map-download-full = Download limit reached. Check cache space before resuming.
-# map-download-hint = Keep the map open. You can resume later.
+map-download-media = पिन मीडिया डाउनलोड करें…
+map-download-title = पिन मीडिया
+map-download-region = यह क्षेत्र डाउनलोड करें…
+map-download-whole = पूरा मैप
+map-download-pictures = प्रीव्यू और मूल फ़ोटो
+map-download-videos = वीडियो
+map-download-cached = कैश में
+map-download-missing = { $count } उपलब्ध नहीं
+map-download-budget = उपलब्ध
+map-download-estimate = अनुमानित आकार
+map-download-unknown = अज्ञात
+map-download-rate = गति
+map-download-eta = बाकी समय
+map-download-parallel = एक साथ डाउनलोड
+map-download-volume = { $size } / ~{ $total }
+map-download-speed = { $size }/s
+map-download-seconds = ~{ $n } सेकंड
+map-download-minutes = ~{ $n } मिनट
+map-download-hours = ~{ $n } घंटे
+map-download-empty = डाउनलोड करने के लिए कोई पिन मीडिया नहीं बचा
+map-download-progress = फ़ाइलें: { $done } / { $total }
+map-download-percent = { $percent }%
+map-download-failed = डाउनलोड विफल: { $count }
+map-download-full = डाउनलोड सीमा पूरी हो गई। फिर से शुरू करने से पहले कैश में जगह जाँचें।
+map-download-hint = मैप खुला रखें। आप इसे बाद में फिर से शुरू कर सकते हैं।
 map-import-from = { $source } से इम्पोर्ट करें
 map-loading-tag = [ लोड हो रहा है ]
 map-loading = मैप लोड हो रहा है
@@ -641,12 +639,12 @@ map-found-percent = · { $percent }%
 map-mark-found = मिला हुआ चिह्नित करें
 map-mark-all-found = सभी को मिला हुआ चिह्नित करें
 map-clear-found = मिले हुए हटाएँ
-# map-bulk-mark = Mark { $name } as found?
-# map-bulk-clear = Clear found marks from { $name }?
-# map-results-groups = Groups
-# map-results-list = Places
-# map-manage-groups = Show hidden and empty groups
-# map-results-only = Show matching groups only
+map-bulk-mark = { $name } को मिला हुआ चिह्नित करें?
+map-bulk-clear = { $name } से मिले हुए के निशान हटाएँ?
+map-results-groups = समूह
+map-results-list = जगहें
+map-manage-groups = छिपे और खाली समूह दिखाएँ
+map-results-only = केवल मेल खाने वाले समूह दिखाएँ
 map-unfound = नहीं मिला
 map-back = सभी समूहों पर वापस
 map-on-map = मैप पर
@@ -697,23 +695,18 @@ map-my-icon = मेरा आइकन
 map-regions = क्षेत्र
 map-layer-regions = क्षेत्र
 # Optional selector: $count
-# outdated, English now: { $places ->
-#     [one] { $places } place
-#    *[other] { $places } places
-# }
 map-places = { $count ->
     [1] { $places } जगह
    *[other] { $places } जगहें
 }
 map-no-matches = कुछ मेल नहीं खाया। कोई समूह या छोटा शब्द आज़माएँ।
-# map-empty-view = No places match this view.
+map-empty-view = इस व्यू से कोई जगह मेल नहीं खाती।
 map-show-more = { $count } और दिखाएँ
 map-nearby = आस-पास
 map-copy = कॉपी करें
 map-copied = कॉपी हो गया
 map-hide-group = मैप पर सभी { $group } छिपाएँ
-# outdated, English now: Use the eye in Groups to show hidden groups
-map-hide-group-hint = इसकी सूची में 'मैप पर' से इसे वापस लाएँ
+map-hide-group-hint = 'समूह' में आँख के आइकन से छिपे समूह दिखाएँ
 map-this-pin = यह पिन
 map-pin-hide = यह पिन छिपाएँ
 map-pin-hide-hint = मैप और गिनती से बाहर
@@ -726,8 +719,8 @@ map-media-remove = हटाएँ
 map-hidden-pins = छिपे हुए पिन
 map-pin-drag = Alt + ड्रैग से इसे खिसकाएँ
 map-video = वीडियो
-# map-video-no-av1 = Windows needs a free extension to play AV1 video
-# map-video-get-av1 = Get AV1 Video Extension
+map-video-no-av1 = AV1 वीडियो चलाने के लिए Windows को एक मुफ़्त एक्सटेंशन चाहिए
+map-video-get-av1 = AV1 Video Extension पाएँ
 map-photo = फ़ोटो
 map-layer-labels = जगहों के नाम
 map-layer-clusters = पास के पिन समूहित करें
@@ -981,8 +974,8 @@ overlay-exclusive-ask-hint = एक्सक्लूसिव फ़ुलस�
 ## Settings
 
 settings = सेटिंग
-# settings-find = Search settings
-# settings-find-none = No setting matches
+settings-find = सेटिंग खोजें
+settings-find-none = कोई सेटिंग मेल नहीं खाती
 settings-appearance = दिखावट
 settings-sources = सोर्स
 settings-overlay = ओवरले
@@ -1050,8 +1043,8 @@ sounds-button = बटन
 sounds-button-hint = बटन मॉड लागू होने पर एक क्लिक
 sounds-selection = विकल्प
 sounds-selection-hint = दूसरा विकल्प चुनने पर एक धुन
-# sounds-rejected = Mod not applied
-# sounds-rejected-hint = a tone when the trainer refuses a change
+sounds-rejected = मॉड लागू नहीं हुआ
+sounds-rejected-hint = ट्रेनर द्वारा बदलाव ठुकराने पर एक धुन
 sounds-listen = सुनें
 sounds-choose = इसके बजाय चलाने के लिए कोई WAV फ़ाइल चुनें
 sounds-reset = पहले वाली बिल्ट-इन आवाज़ पर लौटें
@@ -1065,7 +1058,7 @@ look-preset-hint = कोई लुक लोड या सेव करें
 look-preset-default = डिफ़ॉल्ट
 look-preset-oled = डिफ़ॉल्ट-OLED
 look-preset-web = वेब
-# look-preset-winter = New Year
+look-preset-winter = नया साल
 look-name = नाम
 look-save = सेव करें
 look-rename = नाम बदलें
@@ -1095,7 +1088,7 @@ look-stage-noisy = दानेदार
 look-stage-grid = ग्रिड
 look-stage-image = इमेज
 look-stage-video = वीडियो
-# look-stage-snow = Snow
+look-stage-snow = बर्फ़
 look-media = फ़ाइल
 look-media-none = कोई फ़ाइल नहीं
 look-media-choose = फ़ाइल चुनें
@@ -1115,8 +1108,8 @@ look-motion-hint = इंटरफ़ेस का कितना हिस्�
 look-motion-none = कुछ नहीं
 look-motion-reduced = कम
 look-motion-full = पूरा
-# look-smooth = Smooth scrolling
-# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
+look-smooth = स्मूद स्क्रॉलिंग
+look-smooth-hint = पूरे मोशन में माउस व्हील का स्मूद स्क्रॉल (0 = बंद)
 look-theme = थीम
 look-layout = लेआउट
 look-color = रंग
@@ -1179,8 +1172,8 @@ remote = रिमोट पैनल
 remote-open = रिमोट पैनल: फ़ोन से Impulse कंट्रोल करें
 remote-switch = फ़ोन एक्सेस
 remote-hint = इसी नेटवर्क के फ़ोन से Impulse कंट्रोल करें
-# remote-map-media = Share map photos
-# remote-map-media-hint = let paired devices see photos on personal and pack pins
+remote-map-media = मैप फ़ोटो शेयर करें
+remote-map-media-hint = पेयर किए गए डिवाइस को निजी और पैक पिन की फ़ोटो देखने दें
 remote-address = पता
 remote-address-hint = इसे फ़ोन से स्कैन करें; कोड एक बार पेयर होता है और हर 5 मिनट में बदलता है
 remote-copy-link = पेयरिंग लिंक कॉपी करें
@@ -1216,7 +1209,7 @@ remote-tips = अगर फ़ोन कनेक्ट न हो
 remote-tip-network = फ़ोन इसी PC के नेटवर्क पर होना चाहिए: मोबाइल डेटा, गेस्ट Wi-Fi या VPN पर नहीं।
 remote-tip-firewall = Windows फ़ायरवॉल बिना पूछे Impulse को ब्लॉक कर सकता है, खासकर Public नेटवर्क पर: इस नेटवर्क को Private बनाएँ, या Windows Security > Firewall & network protection > Allow an app through firewall में Impulse को अनुमति दें।
 remote-tip-isolation = कुछ राउटर Wi-Fi डिवाइस को एक-दूसरे से अलग रखते हैं (AP या क्लाइंट आइसोलेशन): इसे बंद करें, या दूसरा नेटवर्क आज़माएँ।
-# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
+remote-tip-tailscale = दोनों डिवाइस पर Tailscale चालू होने पर, नेटवर्क में उसका पता चुनें।
 remote-note-changed = सूची बदल गई है: फिर कोशिश करें।
 remote-note-not-live = पहले गेम शुरू करें।
 remote-note-busy = कोई दूसरा गेम चल रहा है, या ट्रेनर अभी तैयार नहीं है।
@@ -1275,7 +1268,7 @@ resources-limit-500m = 500 MB
 resources-limit-1g = 1 GB
 resources-limit-2g = 2 GB
 resources-limit-5g = 5 GB
-# resources-limit-10g = 10 GB
+resources-limit-10g = 10 GB
 resources-limit-none = कोई सीमा नहीं
 resources-kept = सुरक्षित रखा गया
 resources-progress = मैप प्रगति
@@ -1398,10 +1391,8 @@ tour-onboarding-search-own = यहाँ अपने गेम खोजें
 tour-onboarding-add = सूची में कोई गेम नहीं दिख रहा? उसकी .exe फ़ाइल से यहाँ जोड़ें।
 tour-onboarding-links = खबरों से जुड़े रहने के लिए हमारे Discord से जुड़ें, GitHub पर बग रिपोर्ट करें, या स्पॉन्सर बनकर Impulse को सपोर्ट करें।
 tour-onboarding-log = कुछ गड़बड़ हो गई? यहाँ मौजूद लॉग बताता है क्यों। समस्या दर्ज करते समय कृपया इसे साथ जोड़ें।
-# outdated, English now: Click a keycap to bind it. The keyboard icon opens more bindings.
-tour-onboarding-hotkey = कोई दूसरी कुंजी पसंद है? किसी मॉड की हॉटकी पर क्लिक करें, फिर अपनी मनचाही कुंजियाँ दबाएँ।
-# outdated, English now: Hotkeys work while a game runs. Right-click a keycap for options.
-tour-onboarding-hotkeys = गेम चलने के दौरान हॉटकी काम करती हैं। इसे बदलने के लिए, कोई गेम खोलें और मॉड की हॉटकी पर क्लिक करें।
+tour-onboarding-hotkey = कुंजी सेट करने के लिए कीकैप पर क्लिक करें। कीबोर्ड आइकन से और कुंजियाँ सेट करें।
+tour-onboarding-hotkeys = गेम चलने के दौरान हॉटकी काम करती हैं। विकल्पों के लिए किसी कीकैप पर राइट-क्लिक करें।
 tour-onboarding-settings = ओवरले, हॉटकी, आवाज़ें, भाषा और Impulse का रूप सेट करने के लिए सेटिंग खोलें।
 tour-onboarding-remote = अपने फ़ोन से, या Steam ओवरले के वेब ब्राउज़र से अपने मॉड कंट्रोल करें।
 tour-onboarding-help = कहीं अटक गए? टूर और सवाल-जवाब यहाँ हैं, और F1 से भी ये खुलते हैं।
@@ -1436,7 +1427,7 @@ wand-store-trainer-files-hint = CDN से ट्रेनर DLL
 wand-store-browser = ब्राउज़र
 wand-store-browser-hint = WebView2 कैश
 wand-engine = Wand ट्रेनर
-# wand-mod-broken = This mod is marked as broken for this trainer.
+wand-mod-broken = इस ट्रेनर के लिए यह मॉड खराब बताया गया है।
 wand-engine-hint = Wand के कैटलॉग के ट्रेनर, जो Wand के रनटाइम से चलते हैं। इसके लिए आपका Wand अकाउंट और इसके कॉम्पोनेंट चाहिए।
 wand-engine-tag = Wand
 wand-engine-about = हज़ारों गेम के लिए Wand कैटलॉग के ट्रेनर, जिनमें रिलीज़ नोट, आपके गेम बिल्ड की जाँच, आपकी लोकेशन वाले मैप और इन-गेम ओवरले शामिल हैं।
@@ -1484,15 +1475,15 @@ tables-changed = फ़ाइल जाँचने के बाद से य�
 tables-ce-closed = Cheat Engine बंद हो गया
 tables-set-refused = हो सकता है यह टेबल इस गेम वर्शन के लिए न हो
 tables-unreached = अभी यहाँ तक नहीं पहुँचे: खेलते रहें और फिर कोशिश करें
-# tables-text-long = { $count ->
-#     [one] At most 1 character
-#    *[other] At most { $count } characters
-# }
-# tables-bytes-long = { $count ->
-#     [one] At most 1 byte
-#    *[other] At most { $count } bytes
-# }
-# tables-bytes-bad = Hex bytes, like 90 90 ??
+tables-text-long = { $count ->
+    [one] अधिकतम 1 अक्षर
+   *[other] अधिकतम { $count } अक्षर
+}
+tables-bytes-long = { $count ->
+    [one] अधिकतम 1 बाइट
+   *[other] अधिकतम { $count } बाइट
+}
+tables-bytes-bad = हेक्स बाइट्स, जैसे 90 90 ??
 tables-ungrouped = सामान्य
 tables-freeze = फ़्रीज़
 tables-unsupported-lua = Lua
@@ -1501,11 +1492,11 @@ tables-lua-about = { $count ->
     [one] { $name } का एक रिकॉर्ड Lua चलाता है
    *[other] { $count } के { $name } रिकॉर्ड Lua चलाते हैं
 }। Lua इस PC पर वह सब कुछ कर सकता है जो आप कर सकते हैं। इस टेबल पर तभी भरोसा करें जब आपको इसके सोर्स पर भरोसा हो।
-# tables-lua-about-start = { $count ->
-#     [0] { $name } runs Lua as it starts
-#     [one] { $name } runs Lua as it starts, and so does one record
-#    *[other] { $name } runs Lua as it starts, and so do { $count } records
-# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
+tables-lua-about-start = { $count ->
+    [0] { $name } शुरू होते ही Lua चलाती है
+    [one] { $name } शुरू होते ही Lua चलाती है, और एक रिकॉर्ड भी
+   *[other] { $name } शुरू होते ही Lua चलाती है, और { $count } रिकॉर्ड भी
+}। Lua इस PC पर वह सब कुछ कर सकता है जो आप कर सकते हैं। इस टेबल पर तभी भरोसा करें जब आपको इसके सोर्स पर भरोसा हो।
 tables-trust-changed = इस बीच यह टेबल बदल गई
 wand-files-unsigned = डाउनलोड की गई कोई फ़ाइल WeMod द्वारा हस्ताक्षरित नहीं है
 wand-browser-unfinished = WebView2 इंस्टॉलर पूरा नहीं हुआ
@@ -1539,8 +1530,8 @@ wand-trainer-file-missing = ट्रेनर फ़ाइल नहीं म�
 ## Panel
 
 panel-drawer-close = बंद करें
-# panel-enter-fullscreen = Enter fullscreen
-# panel-exit-fullscreen = Exit fullscreen
+panel-enter-fullscreen = फ़ुलस्क्रीन खोलें
+panel-exit-fullscreen = फ़ुलस्क्रीन बंद करें
 panel-search-clear = खोज साफ़ करें
 panel-link-open = ऑनलाइन
 panel-link-connecting = जुड़ रहा है
@@ -1588,7 +1579,7 @@ panel-run-live = ट्रेनर चालू
 panel-run-stopping = रुक रहा है
 panel-run-failed = विफल
 panel-run-start = शुरू करें
-# panel-run-attach = Attach
+panel-run-attach = अटैच करें
 panel-run-stop = रोकें
 panel-session = सेशन
 panel-session-on = { $on }/{ $toggles } चालू
@@ -1623,7 +1614,7 @@ panel-cheat-waits = पहले { $name } चालू करें
 panel-cheat-unsupported = सपोर्ट नहीं है
 panel-cheat-refused = लागू नहीं हुआ
 panel-cheat-sent = { $value } भेजा गया
-# panel-cheat-game = Game { $value }
+panel-cheat-game = गेम { $value }
 panel-actions-reset = रीसेट करें
 panel-actions-collect = कलेक्शन
 panel-actions-forget = कलेक्शन { $name } हटाएँ
@@ -1641,12 +1632,12 @@ panel-collect-name = नाम
 panel-collect-save = सेव करें
 panel-control-press = चलाएँ
 panel-control-apply = लागू करें
-# panel-control-add = Add
-# panel-control-choose = Choose…
+panel-control-add = जोड़ें
+panel-control-choose = चुनें…
 panel-control-send = भेजें
 panel-control-value-placeholder = मान
-# panel-control-text-placeholder = text
-# panel-control-bytes-placeholder = hex bytes
+panel-control-text-placeholder = टेक्स्ट
+panel-control-bytes-placeholder = हेक्स बाइट्स
 panel-control-staged = लागू नहीं हुआ
 panel-control-value = { $name }: मान
 panel-control-decrease = { $name } घटाएँ
@@ -1655,65 +1646,65 @@ panel-control-no-options = कोई विकल्प नहीं
 panel-notes = नोट्स
 panel-note-dismiss = बंद करें
 panel-scan = QR कोड स्कैन करें
-# panel-map = Map
-# panel-map-loading = Loading map
-# panel-map-failed = Can’t load the map
-# panel-map-retry = Try again
-# panel-map-missing = Some tiles are missing
-# panel-map-browse = Places
-# panel-map-search = Search places and groups
-# panel-map-search-in = Search in this group
-# panel-map-view = View
-# panel-map-view-count = { $view } ({ $count })
-# panel-map-built-in = Built-in
-# panel-map-my-views = My views
-# panel-map-everything = Everything
-# panel-map-nothing = Nothing
-# panel-map-custom = Custom
-# panel-map-unlisted = Saved view
-# panel-map-changed = Changed
-# panel-map-found = Found
-# panel-map-unfound = Unfound
-# panel-map-found-in = Found · { $group }
-# panel-map-progress = { $done } / { $total } · { $percent }%
-# panel-map-on-map = On map
-# panel-map-show-only = Show only this
-# panel-map-teleportable = Teleportable only
-# panel-map-my-pins = My pins
-# panel-map-pack-pins = Pack pins
-# panel-map-manage = Show hidden and empty groups
-# panel-map-matches = Show matching groups only
-# panel-map-layers = Layers
-# panel-map-style = Map style
-# panel-map-labels = Place names
-# panel-map-regions = Regions
-# panel-map-clusters = Group close pins
-# panel-map-groups = Groups
-# panel-map-empty = No matching places
-# panel-map-zoom-in = Zoom in
-# panel-map-zoom-out = Zoom out
-# panel-map-tilt = Tilt
-# panel-map-fit = Reset view
-# panel-map-card-failed = Can’t load details
-# panel-map-photo = Photo
-# panel-map-photo-failed = Can’t load this photo
-# panel-map-mine = My pin
-# panel-map-above = Above ground
-# panel-map-below = Below ground
-# panel-map-stack = Places here
-# panel-map-next = Next
-# panel-map-previous = Previous
-# panel-map-track = Track
-# panel-map-stop = Stop
-# panel-map-follow = Follow player
-# panel-map-unfollow = Stop following
-# panel-map-teleport = Teleport
-# panel-map-teleport-confirm = Teleport to { $name }?
-# panel-map-start = Trainer not running
-# panel-map-teleport-done = Teleported
-# panel-map-no-fix = Waiting for player position
-# panel-map-no-height = Player height unavailable
-# panel-map-refused = Action failed. Check the map on your PC.
+panel-map = मैप
+panel-map-loading = मैप लोड हो रहा है
+panel-map-failed = मैप लोड नहीं हो सका
+panel-map-retry = फिर कोशिश करें
+panel-map-missing = कुछ टाइल गायब हैं
+panel-map-browse = जगहें
+panel-map-search = जगहें और समूह खोजें
+panel-map-search-in = इस समूह में खोजें
+panel-map-view = व्यू
+panel-map-view-count = { $view } ({ $count })
+panel-map-built-in = बिल्ट-इन
+panel-map-my-views = मेरे व्यू
+panel-map-everything = सब कुछ
+panel-map-nothing = कुछ नहीं
+panel-map-custom = कस्टम
+panel-map-unlisted = सेव किया व्यू
+panel-map-changed = बदला हुआ
+panel-map-found = मिल गया
+panel-map-unfound = नहीं मिला
+panel-map-found-in = मिले · { $group }
+panel-map-progress = { $done } / { $total } · { $percent }%
+panel-map-on-map = मैप पर
+panel-map-show-only = केवल यही दिखाएँ
+panel-map-teleportable = केवल टेलीपोर्ट योग्य
+panel-map-my-pins = मेरे पिन
+panel-map-pack-pins = पैक पिन
+panel-map-manage = छिपे और खाली समूह दिखाएँ
+panel-map-matches = केवल मेल खाने वाले समूह दिखाएँ
+panel-map-layers = लेयर
+panel-map-style = मैप स्टाइल
+panel-map-labels = जगहों के नाम
+panel-map-regions = क्षेत्र
+panel-map-clusters = पास के पिन समूहित करें
+panel-map-groups = समूह
+panel-map-empty = कोई जगह मेल नहीं खाती
+panel-map-zoom-in = ज़ूम इन
+panel-map-zoom-out = ज़ूम आउट
+panel-map-tilt = झुकाव
+panel-map-fit = व्यू रीसेट करें
+panel-map-card-failed = विवरण लोड नहीं हो सका
+panel-map-photo = फ़ोटो
+panel-map-photo-failed = यह फ़ोटो लोड नहीं हो सकी
+panel-map-mine = मेरा पिन
+panel-map-above = ज़मीन के ऊपर
+panel-map-below = ज़मीन के नीचे
+panel-map-stack = यहाँ की जगहें
+panel-map-next = अगला
+panel-map-previous = पिछला
+panel-map-track = ट्रैक
+panel-map-stop = रोकें
+panel-map-follow = प्लेयर को फ़ॉलो करें
+panel-map-unfollow = फ़ॉलो करना बंद करें
+panel-map-teleport = टेलीपोर्ट
+panel-map-teleport-confirm = { $name } पर टेलीपोर्ट करें?
+panel-map-start = ट्रेनर नहीं चल रहा
+panel-map-teleport-done = टेलीपोर्ट हो गया
+panel-map-no-fix = प्लेयर की लोकेशन का इंतज़ार है
+panel-map-no-height = प्लेयर की ऊँचाई उपलब्ध नहीं
+panel-map-refused = कार्रवाई विफल। अपने PC पर मैप जाँचें।
 
 ## Android app
 
