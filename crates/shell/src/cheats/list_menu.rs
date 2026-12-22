@@ -93,7 +93,8 @@ impl CheatList {
             let row = row(key::CHEATS_MENU_RESET_HOTKEYS, Icon::Undo, cx);
             resets.push(owner.picks(row, |list, window, cx| list.ask_hotkeys(false, window, cx)));
         }
-        if sheet.hotkeys.iter().flatten().any(Option::is_some) {
+        let bound = sheet.hotkeys.iter().flatten().any(Option::is_some);
+        if bound || sheet.value_keys.iter().flatten().any(|key| key.chord.is_some()) {
             let row = row(key::CHEATS_MENU_UNSET_HOTKEYS, Icon::Close, cx);
             resets.push(owner.picks(row, |list, window, cx| list.ask_hotkeys(true, window, cx)));
         }
