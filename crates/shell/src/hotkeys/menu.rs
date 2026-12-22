@@ -2,10 +2,10 @@
 //! Its items are made only while it is open.
 
 use client::bindings::{Choice, Target};
-use gpui_kit::{App, Context, Div, Entity, Stateful};
+use gpui_kit::{App, Context, Div, Entity, SharedString, Stateful};
 use i18n::Arg;
 use model::{Chord, Key, Kind};
-use tweak_ui::widgets::{ContextMenu, Item as MenuItem, context_menu};
+use tweak_ui::widgets::{ContextMenu, Item};
 
 use super::Hotkeys;
 use crate::ui::{
@@ -14,72 +14,57 @@ use crate::ui::{
     text::{t, tf},
 };
 
-enum Pick {
-    Change,
-    Choose(Target, Choice),
-    Block(bool),
-    Hold(bool),
-    Remove,
-}
-
 /// `area`, the cap or the button that holds it, with `target`'s menu.
 pub(super) fn keys_menu(hotkeys: &Entity<Hotkeys>, target: &Target, area: Stateful<Div>, cx: &App) -> ContextMenu {
     let open = hotkeys.read(cx).menu.as_ref() == Some(target);
-    let (items, picks): (Vec<_>, Vec<_>) = match open {
-        true => items(hotkeys.read(cx), target, cx).into_iter().unzip(),
-        false => (Vec::new(), Vec::new()),
-    };
-    let (picked, opened) = (hotkeys.clone(), hotkeys.clone());
+    let (offered, opened) = (hotkeys.clone(), hotkeys.clone());
     let (of, shown) = (target.clone(), target.clone());
-    context_menu(t(cx, key::HOTKEYS_MENU), area, items, move |at, window, cx| {
-        let Some(pick) = picks.get(at) else { return };
-        picked.update(cx, |hotkeys, cx| match pick {
-            Pick::Change => hotkeys.capture(of.clone(), window, cx),
-            Pick::Choose(target, choice) => hotkeys.choose(target, *choice, cx),
-            Pick::Block(block) => hotkeys.set_blocks(&of, *block, cx),
-            Pick::Hold(hold) => hotkeys.set_holds(&of, *hold, cx),
-            Pick::Remove => hotkeys.remove_value_key(&of, cx),
-        });
-    })
-    .open(open, move |open, _, cx| opened.update(cx, |hotkeys, cx| hotkeys.show_menu(open.then(|| shown.clone()), cx)))
+    ContextMenu::new(t(cx, key::HOTKEYS_MENU), area, move |cx: &App| items(&offered, of, cx))
+        .open(open, move |open, _, cx| opened.update(cx, |hotkeys, cx| hotkeys.show_menu(open.then(|| shown.clone()), cx)))
 }
 
-fn items(hotkeys: &Hotkeys, target: &Target, cx: &App) -> Vec<(MenuItem, Pick)> {
-    let (now, default, kind) = hotkeys.keys(target, cx);
+fn items(hotkeys: &Entity<Hotkeys>, target: Target, cx: &App) -> Vec<Item> {
+    let (view, hotkeys) = (hotkeys.downgrade(), hotkeys.read(cx));
+    let (now, default, kind) = hotkeys.keys(&target, cx);
     let required = |target: &Target| matches!(target, Target::Global(global) if global.required());
-    let default_keys = default.map_or_else(|| t(cx, key::HOTKEYS_NONE).to_string(), |chord| chord.to_string());
+    let item = |label: SharedString, icon: Icon| Item::new(label).icon(icon.path());
+    let choose = |item: Item, target: &Target, choice: Choice| {
+        let target = target.clone();
+        item.on_pick_in(&view, move |hotkeys, _, cx| hotkeys.choose(&target, choice, cx))
+    };
+    let of = target.clone();
+    let change = item(t(cx, key::HOTKEYS_CHANGE), Icon::Keyboard)
+        .on_pick_in(&view, move |hotkeys, window, cx| hotkeys.capture(of.clone(), window, cx));
+    let unset = item(t(cx, key::HOTKEYS_UNSET), Icon::Close).disabled(required(&target) || now.is_none());
+    let mut items = vec![change, choose(unset, &target, Choice::Unbound)];
     let valued = matches!(target, Target::Value { .. });
-    let mut items = vec![
-        (MenuItem::new(t(cx, key::HOTKEYS_CHANGE)).icon(Icon::Keyboard.path()), Pick::Change),
-        (
-            MenuItem::new(t(cx, key::HOTKEYS_UNSET)).icon(Icon::Close.path()).disabled(required(target) || now.is_none()),
-            Pick::Choose(target.clone(), Choice::Unbound),
-        ),
-    ];
     // A value key has no default: the user made it.
     if !valued {
-        let item = MenuItem::new(tf(cx, key::HOTKEYS_DEFAULT, &[("keys", Arg::Str(&default_keys))])).icon(Icon::Undo.path());
-        items.push((item.disabled(now == default), Pick::Choose(target.clone(), Choice::Default)));
+        let keys = default.map_or_else(|| t(cx, key::HOTKEYS_NONE).to_string(), |chord| chord.to_string());
+        let reset = item(tf(cx, key::HOTKEYS_DEFAULT, &[("keys", Arg::Str(&keys))]), Icon::Undo).disabled(now == default);
+        items.push(choose(reset, &target, Choice::Default));
     }
+    let flags = hotkeys.flags(&target);
     if !matches!(target, Target::Global(_)) {
-        let blocks = hotkeys.flags(target).block;
-        let item = MenuItem::new(t(cx, key::HOTKEYS_BLOCK)).icon(Icon::EyeOff.path()).checked(blocks).rule();
-        items.push((item, Pick::Block(!blocks)));
+        let of = target.clone();
+        let block = item(t(cx, key::HOTKEYS_BLOCK), Icon::EyeOff).checked(flags.block).rule();
+        items.push(block.on_pick_in(&view, move |hotkeys, _, cx| hotkeys.set_blocks(&of, !flags.block, cx)));
     }
     if kind == Some(Kind::Toggle) {
-        let holds = hotkeys.flags(target).hold;
-        items.push((MenuItem::new(t(cx, key::HOTKEYS_HOLD)).icon(Icon::HandGrab.path()).checked(holds), Pick::Hold(!holds)));
+        let of = target.clone();
+        let hold = item(t(cx, key::HOTKEYS_HOLD), Icon::HandGrab).checked(flags.hold);
+        items.push(hold.on_pick_in(&view, move |hotkeys, _, cx| hotkeys.set_holds(&of, !flags.hold, cx)));
     }
     if valued {
-        items.push((MenuItem::new(t(cx, key::HOTKEYS_REMOVE)).icon(Icon::Trash.path()).danger(), Pick::Remove));
+        let of = target.clone();
+        let remove = item(t(cx, key::HOTKEYS_REMOVE), Icon::Trash).danger();
+        items.push(remove.on_pick_in(&view, move |hotkeys, _, cx| hotkeys.remove_value_key(&of, cx)));
     }
-    let with = hotkeys.clash(target).map_or(&[][..], |clash| &clash.with[..]);
-    for (at, (other, name)) in with.iter().enumerate() {
-        let item = MenuItem::new(tf(cx, key::HOTKEYS_UNSET_OTHER, &[("name", Arg::Str(name))]))
-            .icon(Icon::Unlink.path())
-            .disabled(required(other));
-        items.push((if at == 0 { item.rule() } else { item }, Pick::Choose(other.clone(), Choice::Unbound)));
-    }
+    let with = hotkeys.clash(&target).map_or(&[][..], |clash| &clash.with[..]);
+    items.extend(with.iter().enumerate().map(|(at, (other, name))| {
+        let unset = item(tf(cx, key::HOTKEYS_UNSET_OTHER, &[("name", Arg::Str(name))]), Icon::Unlink).disabled(required(other));
+        choose(if at == 0 { unset.rule() } else { unset }, other, Choice::Unbound)
+    }));
     items
 }
 

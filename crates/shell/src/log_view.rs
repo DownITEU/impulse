@@ -22,8 +22,7 @@ use gpui_kit::{
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        Edge, Press, Size, Variant, WithTip, bar, button, chrome, icon, icon_button, list_row, pressable, styled, text, text_field, tip,
-        toggle,
+        Edge, Press, Size, Variant, WithTip, bar, button, chrome, icon, icon_button, list_row, pressable, styled, text, text_field, toggle,
     },
 };
 
@@ -324,10 +323,9 @@ impl LogView {
             }))
             .child({
                 // An icon: the toolbar already fills the narrowest window.
-                let label = t(cx, key::ABOUT_BUG);
-                icon_button("report", label.clone(), icon(Icon::Bug.path(), 14., tk.color.text_3), 32., cx)
+                icon_button("report", t(cx, key::ABOUT_BUG), icon(Icon::Bug.path(), 14., tk.color.text_3), 32., cx)
                     .on_press(|_, _, cx| Link::Bug.open(cx))
-                    .tip(tip(label))
+                    .tipped()
             })
             .child(
                 icon_button("log-close", t(cx, key::CLOSE), icon(Icon::Close.path(), 12., tk.color.text_3), 32., cx)

@@ -87,7 +87,7 @@ impl CheatList {
         shown.follow_cap(cap, sheet);
         let lost_cap = cap.is_some() && shown.cap.is_none();
         let lost_menu = match self.menu {
-            Some(Menu::Cheat(i) | Menu::Actions(i)) => !running || !shown.contains(i),
+            Some(Menu::Cheat(i)) => !running || !shown.contains(i),
             Some(Menu::Keys(i, _)) => !caps || !shown.contains(i),
             _ => false,
         };
@@ -173,7 +173,7 @@ impl CheatList {
         let mut retain = Vec::new();
         retain.extend(shown.first_cap);
         retain.extend(self.selected_row().and_then(|i| shown.positions[i]));
-        if let Some(Menu::Cheat(i) | Menu::Keys(i, _) | Menu::Actions(i)) = self.menu {
+        if let Some(Menu::Cheat(i) | Menu::Keys(i, _)) = self.menu {
             retain.extend(shown.positions[i]);
         }
         if let Some((_, at)) = &shown.cap {

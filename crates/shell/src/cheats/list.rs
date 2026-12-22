@@ -175,7 +175,7 @@ impl CheatList {
                     .gap(tk.u(2.5))
                     .child(h_flex().flex_1().min_w_0().child(search))
                     .child(self.scopes(projection, cx))
-                    .child(self.list_menu(&game.id, sheet, printed, listing, cx)),
+                    .child(self.list_menu(sheet, listing.hidden, cx)),
             )
             .row(self.columns(printed, projection, shown_text(shown, listing.total, cx), cx))
             .map(|rows| self.lines(rows, projection, cx))

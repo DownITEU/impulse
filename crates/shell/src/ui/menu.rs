@@ -4,17 +4,28 @@ use gpui_kit::{App, Div, ElementId, IntoElement, SharedString, Stateful, prelude
 use i18n::Key;
 use tweak_ui::{
     Role, tokens,
-    widgets::{Size, Variant, caption, dot, icon, icon_button, menu_head, pressable},
+    widgets::{Item, Size, Variant, caption, dot, icon, icon_button, menu_head, pressable},
 };
 
 use super::{assets::Icon, text::t};
 
-pub fn list_options(id: &'static str, label: &SharedString, glyph: Icon, filtered: bool, open: bool, cx: &App) -> Stateful<Div> {
+pub fn list_options(id: impl Into<ElementId>, label: &SharedString, glyph: Icon, filtered: bool, open: bool, cx: &App) -> Stateful<Div> {
     let tk = tokens(cx);
     let ink = if open || filtered { tk.color.accent.ink } else { tk.color.text_3 };
     icon_button(id, label.clone(), icon(glyph.path(), 15., ink), 28., cx)
         .when(open, |face| face.bg(tk.color.hover))
         .when(filtered, |face| face.relative().child(dot(tk.color.accent.base, 5., cx).absolute().top_0().right_0()))
+}
+
+/// `item` with `choices` beside it, `now` marked; `picks` gives a choice's item what it does.
+pub fn choices<T: PartialEq>(
+    item: Item,
+    choices: impl IntoIterator<Item = (Key, T)>,
+    now: T,
+    picks: impl Fn(Item, T) -> Item,
+    cx: &App,
+) -> Item {
+    item.branch(choices.into_iter().map(|(label, choice)| picks(Item::new(t(cx, label)).current(choice == now), choice)))
 }
 
 pub fn menu_title(label: Key, cx: &App) -> impl IntoElement + use<> {

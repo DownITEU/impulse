@@ -18,40 +18,39 @@ use crate::ui::{
     text::{t, text, tf},
 };
 
-/// The rows in display order, the source in use and where the engine's group starts.
+/// The rows in display order; the source in use and where the engine's group starts, unless a run holds the game.
 pub struct SourceMenu {
     rows: Vec<(Entry, Label)>,
-    pub current: usize,
-    pub engine: usize,
+    pub current: Option<usize>,
+    pub engine: Option<usize>,
 }
 
 impl SourceMenu {
-    pub fn at(&self, entry: &Entry) -> Option<usize> {
-        self.rows.iter().position(|(action, _)| action == entry)
+    pub fn has(&self, entry: &Entry) -> bool {
+        self.rows.iter().any(|(action, _)| action == entry)
     }
 
-    pub fn action(&self, at: usize) -> Option<&Entry> {
-        self.rows.get(at).map(|(entry, _)| entry)
-    }
-
-    /// `hidden`: the game is off the list, so its row puts it back.
-    pub fn options(&self, hidden: bool, cx: &App) -> Vec<(SharedString, &'static str)> {
-        self.rows.iter().map(|(_, label)| option(label, hidden, cx)).collect()
+    /// What each row does, its caption and icon. `hidden`: the game is off the list, so its row puts it back.
+    pub fn rows(self, hidden: bool, cx: &App) -> impl Iterator<Item = (Entry, SharedString, &'static str)> {
+        self.rows.into_iter().map(move |(entry, label)| {
+            let (caption, icon) = option(&label, hidden, cx);
+            (entry, caption, icon)
+        })
     }
 }
 
 pub fn source_options(library: &Library, game: &Game, held: bool) -> SourceMenu {
     if held && library.held(&game.id) {
-        return SourceMenu { rows: GAME_SETTINGS.into(), current: usize::MAX, engine: usize::MAX };
+        return SourceMenu { rows: GAME_SETTINGS.into(), current: None, engine: None };
     }
     let import =
         game.engine.as_ref().and_then(|engine| library.import_kind(engine)).map(|(source, kind)| (source.clone(), kind.name.clone()));
     let (mut rows, current, engine) = entries(game, import.as_ref());
     if held {
         rows.drain(..engine - GAME_SETTINGS.len());
-        return SourceMenu { rows, current: usize::MAX, engine: GAME_SETTINGS.len() };
+        return SourceMenu { rows, current: None, engine: None };
     }
-    SourceMenu { rows, current, engine }
+    SourceMenu { rows, current: Some(current), engine: Some(engine) }
 }
 
 /// The caption and icon of the command that hides a game, or shows a `hidden` one.

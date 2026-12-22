@@ -12,7 +12,7 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Press, TextField, WithTip, icon, icon_button, text, text_field, tip},
+    widgets::{Press, TextField, WithTip, icon, icon_button, text, text_field},
 };
 
 use super::{
@@ -142,16 +142,15 @@ pub fn choose_folder<V: 'static>(
 }
 
 pub fn clear_filter(id: &'static str, state: &Entity<InputState>, cx: &App) -> impl IntoElement + use<> {
-    let label = t(cx, key::CLEAR_FILTER);
     let state = state.clone();
-    icon_button(id, label.clone(), icon(Icon::Close.path(), 10., tokens(cx).color.text_3), 24., cx)
+    icon_button(id, t(cx, key::CLEAR_FILTER), icon(Icon::Close.path(), 10., tokens(cx).color.text_3), 24., cx)
         .on_press(move |_, window, cx| {
             state.update(cx, |field, cx| {
                 field.set_value("", window, cx);
                 field.focus(window, cx);
             });
         })
-        .tip(tip(label))
+        .tipped()
 }
 
 /// The "/" before a filter.

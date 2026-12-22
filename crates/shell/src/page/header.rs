@@ -99,9 +99,9 @@ impl Page {
                 .children(self.remote_view.as_ref().map(|remote| anchor(anchor::REMOTE, remote_button(remote, cx))))
                 .child(anchor(
                     anchor::HELP,
-                    header_control("help", help_label.clone(), Icon::Help, cx)
+                    header_control("help", help_label, Icon::Help, cx)
                         .on_press(move |_, window, cx| help.update(cx, |help, cx| help.open(window, cx)))
-                        .tip(tip(help_label)),
+                        .tipped(),
                 ))
                 .children(sign_in)
                 .child(anchor(
@@ -191,24 +191,24 @@ fn elevated_mark(cx: &App) -> impl IntoElement {
 /// NOT SIGNED IN, a press away from the sign-in a closed notice left.
 fn sign_in_button(signed_out: &Entity<SignedOut>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
-    let (signed_out, label) = (signed_out.clone(), t(cx, key::SIGNED_OUT_SIGN_IN));
-    pressable("sign-in", label.clone(), Variant::Ghost, Role::Accent, Size::Md, cx)
+    let signed_out = signed_out.clone();
+    pressable("sign-in", t(cx, key::SIGNED_OUT_SIGN_IN), Variant::Ghost, Role::Accent, Size::Md, cx)
         .occlude()
         .px(tk.u(2.25))
         .child(text(Text::Name, t(cx, key::PAGE_SIGNED_OUT), cx).text_color(tk.color.accent.ink))
         .on_press(move |_, window, cx| signed_out.update(cx, |notice, cx| notice.open(window, cx)))
-        .tip(tip(label))
+        .tipped()
 }
 
 /// The phone opens the REMOTE PANEL dialog; the mark shows the server is on.
 fn remote_button(remote: &Entity<RemoteView>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
-    let (remote, label) = (remote.clone(), t(cx, key::REMOTE_OPEN));
-    header_control("remote", label.clone(), Icon::Phone, cx)
+    let remote = remote.clone();
+    header_control("remote", t(cx, key::REMOTE_OPEN), Icon::Phone, cx)
         .gap(tk.u(1.75))
         .when(remote.read(cx).serving(cx), |button| button.child(div().size(px(6.)).flex_none().bg(tk.color.accent.base)))
         .on_press(move |_, window, cx| remote.update(cx, |view, cx| view.open(window, cx)))
-        .tip(tip(label))
+        .tipped()
 }
 
 /// A title bar button: its glyph lights on hover; the caller adds the rest.

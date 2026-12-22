@@ -14,7 +14,7 @@ use tweak_ui::{
     Role, Text, tokens,
     widgets::{
         Press, Size, Variant, WithTip, anchor, button, checkbox, clipped, control, icon, icon_button, input as bare, keycap, list_row,
-        pressable, progress as progress_bar, segmented, switch, text, tip,
+        pressable, progress as progress_bar, segmented, switch, text,
     },
 };
 
@@ -131,12 +131,12 @@ impl Sidebar {
                     icon(Icon::EyeOff.path(), 14., tk.color.text_2)
                 };
                 row = row.child(
-                    icon_button("map-manage-groups", label.clone(), glyph, 26., cx)
+                    icon_button("map-manage-groups", label, glyph, 26., cx)
                         .on_press(cx.listener(|sidebar, _, _, cx| {
                             sidebar.manage ^= true;
                             cx.notify();
                         }))
-                        .tip(tip(label)),
+                        .tipped(),
                 );
             }
         } else {
@@ -145,10 +145,9 @@ impl Sidebar {
         }
         for (on, glyph) in [(true, Icon::Check), (false, Icon::Minus)] {
             let (key, enabled) = super::bulk(results.progress, on);
-            let label = t(cx, key);
-            let button = icon_button(key.0, label.clone(), icon(glyph.path(), 13., tk.color.text_2), 26., cx)
+            let button = icon_button(key.0, t(cx, key), icon(glyph.path(), 13., tk.color.text_2), 26., cx)
                 .on_press_unless(!enabled, cx.listener(move |sidebar, _, window, cx| sidebar.confirm_found(None, on, window, cx)));
-            row = row.child(button.tip(tip(label)));
+            row = row.child(button.tipped());
         }
         row
     }

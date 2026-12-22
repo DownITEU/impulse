@@ -4,7 +4,7 @@ use gpui_kit::{App, Div, Entity, Hsla, IntoElement, SharedString, component::h_f
 use i18n::{Arg, Key};
 use tweak_ui::{
     Text, tokens,
-    widgets::{Edge, Press, WithTip, anchor, bar, icon, icon_button, separator, text, tip},
+    widgets::{Edge, Press, WithTip, anchor, bar, icon, icon_button, separator, text},
 };
 
 use super::{Page, owners::Owners};
@@ -97,8 +97,7 @@ fn version(updates: &Entity<Updates>, cx: &App) -> impl IntoElement {
 fn links(cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
     let quick = |link: Link, glyph: Icon, title: Key, color: Hsla| {
-        let label = t(cx, title);
-        icon_button(title.0, label.clone(), icon(glyph.path(), 13., color), 22., cx).on_press(move |_, _, cx| link.open(cx)).tip(tip(label))
+        icon_button(title.0, t(cx, title), icon(glyph.path(), 13., color), 22., cx).on_press(move |_, _, cx| link.open(cx)).tipped()
     };
     h_flex()
         .gap(tk.u(0.5))

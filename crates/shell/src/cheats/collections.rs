@@ -17,12 +17,12 @@ use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        DialogHandle, Item, Press, Size, Variant, WithTip, button, button_with_icon, context_menu, dialog, eyebrow, icon, pressable, text,
+        ContextMenu, DialogHandle, Item, Press, Size, Variant, WithTip, button, button_with_icon, dialog, eyebrow, icon, pressable, text,
         text_field, tip,
     },
 };
 
-use super::{CheatList, EditorClosed, Menu};
+use super::{CheatList, EditorClosed};
 use crate::ui::{
     assets::Icon,
     dialog::{Kept, headed, show},
@@ -91,7 +91,9 @@ impl CheatList {
             (false, true) => tk.color.text_2,
             (false, false) => tk.color.text_3,
         };
-        let chip = pressable(("collection", at), collection.name.clone(), variant, role, Size::Sm, cx)
+        // By its name too: a device may delete one, and an open menu must not move to the next.
+        let id = ("collection", gpui_kit::hash(&(at, &collection.name)));
+        let chip = pressable(id, collection.name.clone(), variant, role, Size::Sm, cx)
             .px(tk.u(2.25))
             .gap(tk.u(1.75))
             .aria_toggled(on.into())
@@ -100,29 +102,15 @@ impl CheatList {
             .when(running, |chip| chip.on_press(self.action(cx, move |list, _, _, cx| list.toggle_collection(at, cx))))
             .child(icon(listed(&collection.icon).1.path(), 13., ink))
             .child(text(Text::Tag, collection.name.clone(), cx));
-        let (owner, opened) = (self.owner(cx), cx.weak_entity());
-        let pick = move |item: usize, window: &mut Window, cx: &mut App| {
-            owner.update(cx, |list, cx| match item {
-                0 => list.edit_collection(Some(at), window, cx),
-                _ => list.to_trainer(cx, |trainers, game, cx| trainers.delete_collection(game, at, cx)),
-            });
-        };
-        let on_open = move |open: bool, _: &mut Window, cx: &mut App| {
-            opened
-                .update(cx, |list, cx| {
-                    // A close that comes after another chip's menu opened must not take that one down.
-                    if open || list.menu == Some(Menu::Collection(at)) {
-                        list.menu = open.then_some(Menu::Collection(at));
-                        cx.notify();
-                    }
-                })
-                .ok();
-        };
-        let items = [
-            Item::new(t(cx, key::CHEATS_EDIT)).icon(Icon::Edit.path()),
-            Item::new(t(cx, key::CHEATS_DELETE)).icon(Icon::Trash.path()).danger(),
-        ];
-        context_menu(collection.name.clone(), chip, items, pick).open(self.menu == Some(Menu::Collection(at)), on_open)
+        let owner = self.owner(cx);
+        ContextMenu::new(collection.name.clone(), chip, move |cx: &App| {
+            let edit = Item::new(t(cx, key::CHEATS_EDIT)).icon(Icon::Edit.path());
+            let delete = Item::new(t(cx, key::CHEATS_DELETE)).icon(Icon::Trash.path()).danger();
+            [
+                owner.picks(edit, move |list, window, cx| list.edit_collection(Some(at), window, cx)),
+                owner.picks(delete, move |list, _, cx| list.to_trainer(cx, |trainers, game, cx| trainers.delete_collection(game, at, cx))),
+            ]
+        })
     }
 
     fn toggle_collection(&mut self, at: usize, cx: &mut Context<Self>) {

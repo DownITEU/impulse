@@ -65,7 +65,7 @@ pub(in crate::settings) struct Matches {
     face: Face,
     rows: Rc<[SharedString]>,
     with_default: bool,
-    current: usize,
+    current: Option<usize>,
 }
 
 impl SettingsView {
@@ -94,7 +94,7 @@ impl SettingsView {
         };
         let open = matches.is_some();
         let rows = matches.map(|m| m.rows.clone()).unwrap_or_default();
-        let current = matches.map_or(usize::MAX, |m| m.current);
+        let current = matches.and_then(|m| m.current);
         let id = face as usize;
         let name = t(cx, face.setting().title);
         let list =
@@ -112,7 +112,6 @@ impl SettingsView {
                     view.fields_follow(window, cx);
                 }
                 MenuEvent::Pick(at) => view.pick_font(face, at, window, cx),
-                MenuEvent::PickIn(..) => {}
             })
             .ok();
         };
@@ -131,7 +130,7 @@ impl SettingsView {
         }
         self.menu = open.then(|| {
             let (rows, with_default) = self.font_choices(face, cx);
-            let current = rows.iter().position(|row| **row == *face.current(look::knobs(cx))).unwrap_or(usize::MAX);
+            let current = rows.iter().position(|row| **row == *face.current(look::knobs(cx)));
             Menu::Font(Matches { face, rows: rows.into(), current, with_default })
         });
         cx.notify();

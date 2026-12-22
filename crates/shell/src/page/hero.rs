@@ -1,19 +1,21 @@
 //! The open game's hero: its art and title (`banner`), and the bar of the run's button and the game's actions, which
 //! stays over the pane while the page scrolls (`pinned`).
 
+use std::sync::Arc;
+
 use client::library::sources::Entry;
 use client::{
     library::{Game, GameId},
     profile::OverlayMode,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, Hsla, IntoElement, Render, ScrollHandle, SharedString, Stateful, Window, base::Align,
-    component::h_flex, div, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, App, Context, Div, Entity, Hsla, IntoElement, Render, ScrollHandle, SharedString, Stateful, WeakEntity, Window,
+    base::Align, component::h_flex, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Dropdown, Edge, MenuEvent, Press, Size, Variant, WithTip, bar, icon, pressable, pressable_on_media, tabs, text, tip},
+    widgets::{Edge, Item, Menu, Press, Size, Variant, WithTip, bar, icon, pressable, pressable_on_media, tabs, text},
 };
 
 use super::{list::toggle_hidden, owners::Owners};
@@ -26,7 +28,9 @@ use crate::{
     trainer::{Trainers, title},
     ui::{
         assets::Icon,
-        key, redraw_on,
+        key,
+        menu::choices,
+        redraw_on,
         text::{t, text as said, tf},
     },
 };
@@ -41,7 +45,7 @@ pub struct Hero {
     picker: Entity<GamePicker>,
     settings: Entity<Settings>,
     hotkeys: Entity<Hotkeys>,
-    /// The sources menu is open.
+    /// The `⋯` menu is open.
     menu: bool,
     /// The bar's sideways scroll, once it is wider than the pane.
     scroll: ScrollHandle,
@@ -62,11 +66,8 @@ impl Hero {
             if !hero.menu || !matches!(event, RunEvent::Ended | RunEvent::Failed) {
                 return;
             }
-            let library = hero.library.read(cx);
-            if let Some(game) = library.opened().filter(|game| game.location().is_some())
-                && source_options(library, game, false).at(&Entry::Version).is_some()
-            {
-                hero.trainers.update(cx, |trainers, cx| trainers.load_releases(cx));
+            if hero.library.read(cx).opened().is_some_and(|game| game.location().is_some()) {
+                hero.load_releases(false, cx);
             }
         })
         .detach();
@@ -90,41 +91,29 @@ impl Hero {
     }
 
     /// ADD GAME: GET ON each store of the title, then the executable by hand, as the catalog record open.
-    fn add_game(&self, game: &Game, cx: &Context<Self>) -> impl IntoElement {
-        let tk = tokens(cx);
-        let get = game.stores.iter().map(|(store, _)| tf(cx, key::PAGE_GET_ON, &[("store", Arg::Str(store))]));
-        let options: Vec<SharedString> = get.chain([t(cx, key::PAGE_ADD_MANUALLY)]).collect();
+    fn add_game(&self, game: &Arc<Game>, cx: &Context<Self>) -> Menu {
         let caption = t(cx, key::PAGE_ADD_GAME);
-        let trigger = pressable("add-game", caption.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
-            .child(icon(Icon::Plus.path(), 13., tk.color.accent.fg))
-            .child(caption.clone());
-        let hero = cx.weak_entity();
-        let on_event = move |event, window: &mut Window, cx: &mut App| {
-            hero.update(cx, |hero, cx| {
-                match event {
-                    MenuEvent::Pick(at) => {
-                        hero.menu = false;
-                        if let Some(game) = hero.library.read(cx).opened().cloned() {
-                            // Only a game not installed, with its record, has this menu.
-                            match (game.stores.get(at), game.record_id().cloned()) {
-                                (Some((_, link)), _) => cx.open_url(link),
-                                (None, Some(record)) => hero.picker.update(cx, |picker, cx| picker.add_to(record, window, cx)),
-                                (None, None) => {}
-                            }
-                        }
-                    }
-                    MenuEvent::Open(open) => hero.menu = open,
-                    MenuEvent::PickIn(..) => {}
-                }
-                cx.notify();
-            })
-            .ok();
+        // The game's own: another one opened leaves its menu behind.
+        let (id, name) = (("add-game", gpui_kit::hash(&game.id)), caption.clone());
+        let trigger = move |_: bool, cx: &App| {
+            pressable(id, name.clone(), Variant::Solid, Role::Accent, Size::Lg, cx)
+                .child(icon(Icon::Plus.path(), 13., tokens(cx).color.accent.fg))
+                .child(name.clone())
         };
-        let mut menu = Dropdown::new(move |_| trigger, caption, options, usize::MAX, on_event).commands().align(Align::End).width(px(MENU));
-        for at in 0..game.stores.len() {
-            menu = menu.icon(at, Icon::External.path());
-        }
-        menu.icon(game.stores.len(), Icon::FilePlus.path()).open(self.menu)
+        let (game, picker) = (game.clone(), self.picker.downgrade());
+        let items = move |cx: &App| {
+            let stores = game.stores.iter().map(|(store, link)| {
+                let link = link.clone();
+                let item = Item::new(tf(cx, key::PAGE_GET_ON, &[("store", Arg::Str(store))])).icon(Icon::External.path());
+                item.on_pick(move |_, cx| cx.open_url(&link))
+            });
+            let manual = Item::new(t(cx, key::PAGE_ADD_MANUALLY)).icon(Icon::FilePlus.path());
+            let manual = manual.when_some(game.record_id().cloned(), |item, record| {
+                item.on_pick_in(&picker, move |picker, window, cx| picker.add_to(record.clone(), window, cx))
+            });
+            stores.chain([manual]).collect::<Vec<_>>()
+        };
+        Menu::new(caption, trigger, items).align(Align::End).width(px(MENU))
     }
 
     /// The art lies behind the actions: an outline needs the page under it.
@@ -133,16 +122,15 @@ impl Hero {
     }
 
     /// A catalog game has ADD GAME and the star only: no run, folder or source.
-    fn actions(&self, game: &Game, cx: &Context<Self>) -> Div {
+    fn actions(&self, game: &Arc<Game>, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let covered = self.covered(game, cx);
         let running = self.runs.read(cx).live_game() == Some(&game.id);
         let favorite = self.trainers.read(cx).game_profile(&game.id).favorite;
         let id = game.id.clone();
-        let star_label = t(cx, if favorite { key::PAGE_UNSTAR } else { key::PAGE_STAR });
         let star = action_icon(
             "favorite",
-            star_label.clone(),
+            t(cx, if favorite { key::PAGE_UNSTAR } else { key::PAGE_STAR }),
             if favorite { Icon::StarFill } else { Icon::Star },
             16.,
             if favorite { tk.color.accent.ink } else { tk.color.text_3 },
@@ -152,14 +140,13 @@ impl Hero {
         .on_press(cx.listener(move |hero, _, _, cx| {
             hero.trainers.update(cx, |trainers, cx| trainers.toggle_favorite(&id, cx));
         }))
-        .tip(tip(star_label));
+        .tipped();
         let bar = h_flex().relative().justify_end().gap(tk.u(2.));
         let Some(location) = game.location().map(std::path::Path::to_owned) else {
             return bar.child(self.add_game(game, cx)).child(star);
         };
         let layer = self.layer.clone();
         let overlay_label = t(cx, key::PAGE_OVERLAY);
-        let folder_label = t(cx, key::PAGE_FOLDER);
         bar.child(run_button(&self.runs, &self.ask, game, covered, cx))
             // Over the running game; the mode and the hotkey are in Settings.
             .when(running && !self.layer.read(cx).off(cx), |bar| {
@@ -173,136 +160,140 @@ impl Hero {
             })
             .child(star)
             .child(
-                action_icon("folder", folder_label.clone(), Icon::Folder, 15., tk.color.text_3, covered, cx)
+                action_icon("folder", t(cx, key::PAGE_FOLDER), Icon::Folder, 15., tk.color.text_3, covered, cx)
                     .on_press(move |_, _, cx| cx.open_with_system(&location))
-                    .tip(tip(folder_label)),
+                    .tipped(),
             )
             .when_some(game.page.clone(), |bar, (launcher, uri)| {
                 let label = tf(cx, key::PAGE_LAUNCHER, &[("launcher", Arg::Str(launcher))]);
                 bar.child(
-                    action_icon("launcher", label.clone(), Icon::External, 15., tk.color.text_3, covered, cx)
+                    action_icon("launcher", label, Icon::External, 15., tk.color.text_3, covered, cx)
                         .on_press(move |_, _, cx| cx.open_url(&uri))
-                        .tip(tip(label)),
+                        .tipped(),
                 )
             })
-            .child(self.more(game, covered, cx))
+            .child(self.more(covered, cx))
     }
 
-    /// A live game locks its install, not the other engines' trainer choices.
-    fn more(&self, game: &Game, covered: bool, cx: &Context<Self>) -> impl IntoElement {
-        let tk = tokens(cx);
-        let trainers = self.trainers.read(cx);
-        let held = self.runs.read(cx).holds(&game.id);
-        let source = source_options(self.library.read(cx), game, held);
-        let (overlay, version, hotkeys) = (source.at(&Entry::Overlay), source.at(&Entry::Version), source.at(&Entry::Hotkeys));
-        let profile = trainers.game_profile(&game.id);
-        let (options, current, engine) = (source.options(profile.hidden, cx), source.current, source.engine);
-        let releases_of = match trainers.releases(game) {
-            Some(client::Load::Ready(_)) if self.menu && version.is_some() => game.offer().map(|offer| offer.id.clone()),
-            _ => None,
-        };
+    fn more(&self, covered: bool, cx: &Context<Self>) -> Menu {
         let label = t(cx, key::PAGE_SOURCE);
-        let more = action_icon("source", label.clone(), Icon::More, 15., tk.color.text_3, covered, cx);
-        // The rows drawn are this game's, as they were then: a run may have started or another game opened since.
-        let id = game.id.clone();
-        let hero = cx.weak_entity();
-        let on_event = move |event, window: &mut Window, cx: &mut App| {
-            hero.update(cx, |hero, cx| {
-                match event {
-                    MenuEvent::Pick(_) | MenuEvent::PickIn(..) if !hero.menu || hero.library.read(cx).open_id() != Some(&id) => return,
-                    MenuEvent::Pick(at) => {
-                        hero.menu = false;
-                        if let Some(game) = hero.library.read(cx).game(&id)
-                            && let Some(entry) = source.action(at)
-                            && source_options(hero.library.read(cx), game, hero.runs.read(cx).holds(&id)).action(at) == Some(entry)
-                        {
-                            match entry {
-                                Entry::Hide => toggle_hidden(&hero.library, &hero.trainers, &id, window, cx),
-                                entry => pick_source(&hero.library, &hero.picker, id.clone(), entry.clone(), window, cx),
-                            }
-                        }
-                    }
-                    MenuEvent::PickIn(row, at) => {
-                        hero.menu = false;
-                        match source.action(row) {
-                            Some(Entry::Overlay) => hero.set_overlay(&id, at, cx),
-                            Some(Entry::Hotkeys) => hero.set_hotkeys(&id, at, cx),
-                            Some(Entry::Version) => {
-                                if let Some(trainer) = &releases_of {
-                                    hero.trainers.update(cx, |trainers, cx| trainers.choose_release(&id, trainer, at, cx));
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                    MenuEvent::Open(open) => {
-                        hero.menu = open;
-                        if open && version.is_some() {
-                            hero.trainers.update(cx, |trainers, cx| trainers.load_releases(cx));
-                        }
-                    }
-                }
-                cx.notify();
-            })
-            .ok();
-        };
-        let labels = options.iter().map(|(label, _)| label.clone());
-        let mut menu = Dropdown::new(move |_| more, label.clone(), labels, current, on_event)
-            .commands()
+        let (view, opened, name) = (cx.entity(), cx.weak_entity(), label.clone());
+        let trigger = move |_: bool, cx: &App| action_icon("source", name.clone(), Icon::More, 15., tokens(cx).color.text_3, covered, cx);
+        Menu::new(label, trigger, move |cx: &App| view.read(cx).more_items(&view.downgrade(), cx))
             .align(Align::End)
             .width(px(MENU))
-            .open(self.menu);
-        if !self.menu {
-            return menu.tip(tip(label));
+            .tipped()
+            .open(self.menu, move |open, _, cx| {
+                _ = opened.update(cx, |hero, cx| {
+                    hero.menu = open;
+                    if open && let Some(game) = hero.library.read(cx).open_id() {
+                        hero.load_releases(hero.runs.read(cx).holds(game), cx);
+                    }
+                    cx.notify();
+                });
+            })
+    }
+
+    /// The Version branch's rows, if the menu has one.
+    fn load_releases(&self, held: bool, cx: &mut Context<Self>) {
+        let library = self.library.read(cx);
+        if library.opened().is_some_and(|game| source_options(library, game, held).has(&Entry::Version)) {
+            self.trainers.update(cx, |trainers, cx| trainers.load_releases(cx));
         }
-        for (at, (_, icon)) in options.into_iter().enumerate() {
-            menu = menu.icon(at, icon);
-        }
-        menu = menu.group(0, t(cx, key::PAGE_MENU_GAME), None);
-        if !held
-            && let Some((active, _)) = self.library.read(cx).engines(cx).list().iter().find(|(on, _)| Some(&on.id) == game.engine.as_ref())
-        {
-            menu = menu.group(engine, said(cx, &active.name), None);
-        }
-        if let Some(at) = version {
-            let shown = trainers.sheet(&game.id).and_then(|sheet| sheet.version.as_deref());
-            let (rows, current, caption) = version_rows(trainers.releases(game), shown, cx);
-            menu = menu.branch_metas(at, rows, current).when_some(caption, |menu, value| menu.meta(at, value));
-        }
-        let summary = |caption, inherited| {
-            let value = t(cx, caption);
-            if inherited { tf(cx, key::PAGE_INHERITED, &[("value", Arg::Str(&value))]) } else { value }
-        };
-        if let Some(at) = overlay {
-            let own = profile.overlay();
-            let mode = InGame::preferred(own, self.settings.read(cx));
-            let selected = overlay_modes().position(|(choice, _)| *choice == own);
-            if let Some((_, caption)) = overlay_modes().find(|(choice, _)| *choice == Some(mode)) {
-                menu = menu.meta(at, summary(*caption, own.is_none()));
+    }
+
+    /// The game's group, then its engine's. A live game locks its install, not the other engines' trainer choices.
+    fn more_items(&self, view: &WeakEntity<Self>, cx: &App) -> Vec<Item> {
+        let library = self.library.read(cx);
+        let Some(game) = library.opened() else { return Vec::new() };
+        let profile = self.trainers.read(cx).game_profile(&game.id);
+        let source = source_options(library, game, self.runs.read(cx).holds(&game.id));
+        let (current, engine) = (source.current, source.engine);
+        let engines = library.engines(cx);
+        let engine_name = engines.list().iter().find(|(on, _)| Some(&on.id) == game.engine.as_ref()).map(|(on, _)| said(cx, &on.name));
+        let row = |(at, (entry, caption, icon)): (usize, (Entry, SharedString, &'static str))| {
+            let item = Item::new(caption)
+                .icon(icon)
+                .when(at == 0, |item| item.group(t(cx, key::PAGE_MENU_GAME)))
+                .when_some(engine_name.clone().filter(|_| engine == Some(at)), Item::group)
+                .when(current == Some(at), |item| item.current(true));
+            match entry {
+                Entry::Version => self.version(item, game, view, cx),
+                Entry::Overlay => self.overlay(item, game, profile.overlay(), view, cx),
+                Entry::Hotkeys => self.keys(item, game, profile.hotkeys, view, cx),
+                entry => picks(item, game, view, move |hero, id, window, cx| hero.pick(id, &entry, window, cx)),
             }
-            menu = menu.branch(at, overlay_modes().map(|(_, caption)| t(cx, *caption)), selected);
-        }
-        if let Some(at) = hotkeys {
-            let selected = HOTKEYS.iter().position(|(on, _)| *on == profile.hotkeys);
-            let enabled = self.hotkeys.read(cx).enabled_for(&game.id, cx);
-            let value = summary(if enabled { key::ON } else { key::OFF }, profile.hotkeys.is_none());
-            menu = menu.meta(at, value).branch(at, HOTKEYS.iter().map(|(_, caption)| t(cx, *caption)), selected);
-        }
-        menu.tip(tip(label))
+        };
+        source.rows(profile.hidden, cx).enumerate().map(row).collect()
     }
 
-    /// The `at`th of the menu's overlay modes for `game`.
-    fn set_overlay(&self, game: &GameId, at: usize, cx: &mut App) {
-        if let Some(&(mode, _)) = overlay_modes().nth(at) {
-            self.trainers.update(cx, |trainers, cx| trainers.set_overlay(game, mode, cx));
+    /// `entry`, while the menu still has it: a run may have started since its row was drawn.
+    fn pick(&self, id: &GameId, entry: &Entry, window: &mut Window, cx: &mut Context<Self>) {
+        let library = self.library.read(cx);
+        let Some(game) = library.opened() else { return };
+        if !source_options(library, game, self.runs.read(cx).holds(id)).has(entry) {
+            return;
+        }
+        match entry {
+            Entry::Hide => toggle_hidden(&self.library, &self.trainers, id, window, cx),
+            entry => pick_source(&self.library, &self.picker, id.clone(), entry.clone(), window, cx),
         }
     }
 
-    fn set_hotkeys(&self, game: &GameId, at: usize, cx: &mut App) {
-        if let Some(&(on, _)) = HOTKEYS.get(at) {
-            self.trainers.update(cx, |trainers, cx| trainers.set_hotkeys(game, on, cx));
-        }
+    /// The trainer's releases beside `item`.
+    fn version(&self, item: Item, game: &Game, view: &WeakEntity<Self>, cx: &App) -> Item {
+        let trainers = self.trainers.read(cx);
+        let shown = trainers.sheet(&game.id).and_then(|sheet| sheet.version.as_deref());
+        let (rows, current, caption) = version_rows(trainers.releases(game), shown, cx);
+        let rows = rows.into_iter().enumerate().map(|(at, (day, mods))| {
+            let row = Item::new(day).current(current == Some(at));
+            // With no count it is a note, not a release: they load, or there are none.
+            let (Some(mods), Some(offer)) = (mods, game.offer()) else { return row.disabled(true) };
+            let trainer = offer.id.clone();
+            picks(row.meta(mods), game, view, move |hero, id, _, cx| {
+                hero.trainers.update(cx, |trainers, cx| trainers.choose_release(id, &trainer, at, cx));
+            })
+        });
+        item.branch(rows).when_some(caption, Item::meta)
     }
+
+    fn overlay(&self, item: Item, game: &Game, own: Option<OverlayMode>, view: &WeakEntity<Self>, cx: &App) -> Item {
+        let mode = InGame::preferred(own, self.settings.read(cx));
+        let caption = overlay_modes().find(|(_, choice)| *choice == Some(mode)).map(|(caption, _)| summary(caption, own.is_none(), cx));
+        let choose = |row: Item, mode| {
+            picks(row, game, view, move |hero, id, _, cx| hero.trainers.update(cx, |trainers, cx| trainers.set_overlay(id, mode, cx)))
+        };
+        choices(item, overlay_modes(), own, choose, cx).when_some(caption, Item::meta)
+    }
+
+    fn keys(&self, item: Item, game: &Game, own: Option<bool>, view: &WeakEntity<Self>, cx: &App) -> Item {
+        let on = self.hotkeys.read(cx).enabled_for(&game.id, cx);
+        let choose = |row: Item, on| {
+            picks(row, game, view, move |hero, id, _, cx| hero.trainers.update(cx, |trainers, cx| trainers.set_hotkeys(id, on, cx)))
+        };
+        choices(item, HOTKEYS, own, choose, cx).meta(summary(if on { key::ON } else { key::OFF }, own.is_none(), cx))
+    }
+}
+
+/// `item`, whose pick is `act` while `game`, whose menu it is in, is still the one open.
+fn picks(
+    item: Item,
+    game: &Game,
+    view: &WeakEntity<Hero>,
+    act: impl Fn(&mut Hero, &GameId, &mut Window, &mut Context<Hero>) + 'static,
+) -> Item {
+    let id = game.id.clone();
+    item.on_pick_in(view, move |hero, window, cx| {
+        if hero.library.read(cx).open_id() == Some(&id) {
+            act(hero, &id, window, cx);
+        }
+    })
+}
+
+/// What a setting of the game's own comes to: `inherited` from the app's.
+fn summary(caption: Key, inherited: bool, cx: &App) -> SharedString {
+    let value = t(cx, caption);
+    if inherited { tf(cx, key::PAGE_INHERITED, &[("value", Arg::Str(&value))]) } else { value }
 }
 
 /// The `⋯` menu's least width.
@@ -311,20 +302,20 @@ const MENU: f32 = 300.;
 const BAR_PAD: f32 = 4.;
 
 /// The game's own overlay mode: the OVERLAY tab's, IN-GAME, OVER THE GAME, OFF.
-const OVERLAY_MODES: [(Option<OverlayMode>, Key); 4] = [
-    (None, key::PAGE_AS_SETTINGS),
-    (Some(OverlayMode::InGame), key::OVERLAY_MODE_IN_GAME),
-    (Some(OverlayMode::Over), key::OVERLAY_MODE_OVER),
-    (Some(OverlayMode::Off), key::OFF),
+const OVERLAY_MODES: [(Key, Option<OverlayMode>); 4] = [
+    (key::PAGE_AS_SETTINGS, None),
+    (key::OVERLAY_MODE_IN_GAME, Some(OverlayMode::InGame)),
+    (key::OVERLAY_MODE_OVER, Some(OverlayMode::Over)),
+    (key::OFF, Some(OverlayMode::Off)),
 ];
 
 /// The game's own hotkeys switch: the app's, on, off.
-const HOTKEYS: [(Option<bool>, Key); 3] = [(None, key::PAGE_AS_SETTINGS), (Some(true), key::ON), (Some(false), key::OFF)];
+const HOTKEYS: [(Key, Option<bool>); 3] = [(key::PAGE_AS_SETTINGS, None), (key::ON, Some(true)), (key::OFF, Some(false))];
 
 /// The modes the menu lists: never OVER THE GAME under Wine, where it does not work.
-fn overlay_modes() -> impl Iterator<Item = &'static (Option<OverlayMode>, Key)> {
+fn overlay_modes() -> impl Iterator<Item = (Key, Option<OverlayMode>)> {
     let wine = client::wine();
-    OVERLAY_MODES.iter().filter(move |(mode, _)| !(wine && *mode == Some(OverlayMode::Over)))
+    OVERLAY_MODES.into_iter().filter(move |(_, mode)| !(wine && *mode == Some(OverlayMode::Over)))
 }
 
 impl Render for Hero {

@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Radius, Role, Text, tokens,
-    widgets::{ContextMenu, Item as MenuItem, Pager, Press, Size, Variant, context_menu, control, icon, pressable, text},
+    widgets::{ContextMenu, Item as MenuItem, Pager, Press, Size, Variant, control, icon, pressable, text},
 };
 
 use super::{Card, PICTURE, Playing};
@@ -158,9 +158,8 @@ impl Card {
     /// `area` with REMOVE at a right click: the media leaves the pin, its file stays.
     fn removable(&self, mark: &UserPin, name: Rc<str>, area: Stateful<Div>, cx: &Context<Self>) -> ContextMenu {
         let (board, id) = (self.board.downgrade(), mark.id.clone());
-        let remove = [MenuItem::new(t(cx, key::MAP_MEDIA_REMOVE)).danger()];
-        context_menu(t(cx, key::MAP_MEDIA), area, remove, move |_, _, cx| {
-            board.update(cx, |board, cx| board.detach(&id, &name, cx)).ok();
+        ContextMenu::new(t(cx, key::MAP_MEDIA), area, move |cx: &App| {
+            [MenuItem::new(t(cx, key::MAP_MEDIA_REMOVE)).danger().on_pick_in(&board, move |board, _, cx| board.detach(&id, &name, cx))]
         })
     }
 

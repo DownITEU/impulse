@@ -88,7 +88,7 @@ impl SettingsView {
         let (folder, state) = (self.folders.read(cx).get(at), &self.fields[at]);
         let tk = tokens(cx);
         let choices: Vec<SharedString> = folder.choices.iter().map(|(label, _)| label.clone().into()).collect();
-        let current = folder.choices.iter().position(|(_, path)| Some(path) == folder.selected.as_ref()).unwrap_or(usize::MAX);
+        let current = folder.choices.iter().position(|(_, path)| Some(path) == folder.selected.as_ref());
         let open = self.menu == Some(Menu::Folder(at));
         let glyph = |path, side| icon(path, side, tk.color.text_3);
         let name = text(cx, &folder.label);
@@ -125,7 +125,6 @@ impl SettingsView {
                         }
                     }
                     MenuEvent::Open(open) => view.menu = open.then_some(Menu::Folder(at)),
-                    MenuEvent::PickIn(..) => {}
                 }
                 cx.notify();
             })

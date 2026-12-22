@@ -101,7 +101,8 @@ pub(super) fn actions(library: Entity<Library>, trainers: Entity<Trainers>, runs
         Box::new(move |id: &GameId, cx: &App| {
             let item = |command: GameCommand| {
                 let item = Item::new(t(cx, command.key)).icon(command.icon).disabled(!command.enabled);
-                (if command.apart { item.rule() } else { item }, command.run)
+                let item = item.on_pick(move |window, cx| (command.run)(window, cx));
+                if command.apart { item.rule() } else { item }
             };
             commands(id, cx).into_iter().map(item).collect()
         })

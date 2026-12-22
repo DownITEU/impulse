@@ -89,13 +89,12 @@ impl TableSelect {
                             None => open_sources(window, cx),
                         }
                     }
-                    MenuEvent::PickIn(..) => {}
                 }
                 cx.notify();
             })
             .ok();
         };
-        let current = if current.is_some() { 0 } else { usize::MAX };
+        let current = current.map(|_| 0);
         let name = t(cx, key::PAGE_TABLES);
         let Some((_, labels)) = &self.open else {
             let held = self.library.read(cx).held(&game.id);

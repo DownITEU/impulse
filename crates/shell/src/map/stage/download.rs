@@ -232,7 +232,6 @@ impl DownloadView {
                     }
                 }
                 MenuEvent::Pick(at) => view.pick_region(&drawn, Some(at), cx),
-                MenuEvent::PickIn(..) => {}
             });
         };
         let width = px(POPOVER) - tokens(cx).u(PADDING) * 2.;

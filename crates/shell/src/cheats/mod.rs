@@ -41,10 +41,7 @@ pub use printed::{kinds_of, section};
 #[derive(PartialEq)]
 enum Menu {
     Cheat(usize),
-    Collection(usize),
-    List,
     Keys(usize, Option<Entity<keys::Adding>>),
-    Actions(usize),
 }
 
 /// The collection editor closed: whoever drew it takes the focus back.
@@ -317,10 +314,6 @@ impl CheatList {
             }
             TrainerEvent::HotkeysSwitched(_) => {}
             TrainerEvent::Changed(game) => {
-                // A device may have deleted a collection: an open menu's index would mean another.
-                if matches!(self.menu, Some(Menu::Collection(_))) {
-                    self.menu = None;
-                }
                 // Live values arrive through Set. A pin or collection change must not discard drafts.
                 if !self.is_running(cx)
                     && let Some(printed) = self.printed.as_mut().filter(|printed| printed.game == *game)

@@ -22,7 +22,7 @@ use away::Away;
 use badges::{Engine, Look, Mark, Run, Words, hue, marks};
 use client::library::{Game, GameId};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, Pixels, Point, Render, SharedString, Task, Window,
+    AnyElement, App, Context, Div, Entity, IntoElement, Point, Render, SharedString, Task, Window,
     component::{VirtualListScrollHandle, h_flex, input::InputState},
     div,
     prelude::*,
@@ -133,10 +133,6 @@ pub struct Sidebar {
     /// How the rows show their marks: words only while two or more engines are on.
     look: Badges,
     listing: Listing,
-    /// The `⋮` menu is open.
-    menu: bool,
-    /// Where a right press off the rows opened it, in place of under `⋮`.
-    menu_at: Option<Point<Pixels>>,
     row_menu: RowMenu,
     query: String,
     shown: Shown,
@@ -202,8 +198,6 @@ impl Sidebar {
             sections: Default::default(),
             look: Badges::Text,
             listing,
-            menu: false,
-            menu_at: None,
             row_menu: RowMenu::new(actions),
             query: String::new(),
             shown: Shown::default(),
@@ -318,7 +312,6 @@ impl Sidebar {
 
     /// Closes its menus: the page leaves for the game.
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        self.menu = false;
         self.row_menu.close();
         cx.notify();
     }

@@ -231,8 +231,6 @@ impl Adding {
             });
         };
         let face = |label| select_face(("key-option", at), if picked.is_some() { label } else { name.clone() }, cx).w_full();
-        Dropdown::windowed(face, name.clone(), row.options.clone(), picked.unwrap_or(usize::MAX), px(288.), on_event)
-            .open(open)
-            .into_any_element()
+        Dropdown::windowed(face, name.clone(), row.options.clone(), picked, px(288.), on_event).open(open).into_any_element()
     }
 }

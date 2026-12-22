@@ -2,6 +2,7 @@
 
 use client::{library::GameId, trainer::Sheet};
 use gpui_kit::{App, Context, Window};
+use tweak_ui::widgets::Item;
 
 use super::CheatList;
 use crate::{
@@ -9,6 +10,7 @@ use crate::{
     trainer::Trainers,
 };
 
+#[derive(Clone)]
 pub(super) struct Owner(gpui_kit::WeakEntity<CheatList>, usize);
 
 impl Owner {
@@ -18,6 +20,12 @@ impl Owner {
                 act(list, cx);
             }
         });
+    }
+
+    /// `item`, whose pick is `act` while the rows it came from are shown.
+    pub fn picks(&self, item: Item, act: impl Fn(&mut CheatList, &mut Window, &mut Context<CheatList>) + 'static) -> Item {
+        let owner = self.clone();
+        item.on_pick(move |window, cx| owner.update(cx, |list, cx| act(list, window, cx)))
     }
 
     pub fn current(&self, cx: &App) -> Option<gpui_kit::Entity<CheatList>> {

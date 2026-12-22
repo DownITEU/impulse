@@ -5,15 +5,12 @@ use std::rc::Rc;
 
 use client::library::GameId;
 use gpui_kit::{App, Context, Div, MouseDownEvent, Stateful, Window};
-use tweak_ui::widgets::{ContextMenu, Item, context_menu};
+use tweak_ui::widgets::{ContextMenu, Item};
 
 use super::Sidebar;
-use crate::{
-    ui::Run,
-    ui::{key, text::t},
-};
+use crate::ui::{key, text::t};
 
-type Menu = Box<dyn Fn(&GameId, &App) -> Vec<(Item, Run)>>;
+type Menu = Box<dyn Fn(&GameId, &App) -> Vec<Item>>;
 pub type Favorite = Rc<dyn Fn(&GameId, &mut App)>;
 
 pub struct Actions {
@@ -21,10 +18,17 @@ pub struct Actions {
     pub favorite: Favorite,
 }
 
+/// What a right press was on.
+enum Pressed {
+    /// A game, and whether to offer the trainer filter.
+    Game(GameId, bool),
+    /// Off the rows: the list itself, as its `⋮`.
+    List,
+}
+
 pub(super) struct RowMenu {
     actions: Actions,
-    /// The game a right press was on and whether to offer the trainer filter.
-    pressed: Option<(GameId, bool)>,
+    pressed: Option<Pressed>,
     open: bool,
 }
 
@@ -34,7 +38,7 @@ impl RowMenu {
     }
 
     pub(super) fn targets(&self, game: &GameId) -> bool {
-        self.open && self.pressed.as_ref().is_some_and(|(id, _)| id == game)
+        self.open && matches!(&self.pressed, Some(Pressed::Game(id, _)) if id == game)
     }
 
     pub(super) fn favorite(&self) -> Favorite {
@@ -54,42 +58,44 @@ impl Sidebar {
         cx: &Context<Self>,
     ) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
         let game = game.clone();
-        cx.listener(move |sidebar, _, _, _| sidebar.row_menu.pressed = Some((game.clone(), untrained)))
+        cx.listener(move |sidebar, _, _, _| sidebar.row_menu.pressed = Some(Pressed::Game(game.clone(), untrained)))
     }
 
-    /// A right press after a row's had its turn: off the rows, the `⋮` menu at it.
+    /// A right press after a row's had its turn: off the rows.
     pub(super) fn on_right_off(cx: &Context<Self>) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
-        cx.listener(|sidebar, event: &MouseDownEvent, _, cx| {
-            if sidebar.row_menu.pressed.is_none() {
-                (sidebar.menu, sidebar.menu_at) = (true, Some(event.position));
-                cx.notify();
-            }
-        })
+        cx.listener(|sidebar, _, _, _| _ = sidebar.row_menu.pressed.get_or_insert(Pressed::List))
     }
 
-    /// `area` with the menu of the row a right press was on.
+    fn pressed_items(&self, cx: &App) -> Vec<Item> {
+        let menu = &self.row_menu;
+        match &menu.pressed {
+            Some(Pressed::Game(game, untrained)) => {
+                let mut items = (menu.actions.menu)(game, cx);
+                items.extend(untrained.then(|| self.trainer_filter(cx).rule()));
+                items
+            }
+            Some(Pressed::List) => self.list_items(cx),
+            None => Vec::new(),
+        }
+    }
+
+    /// `area` with the menu of what a right press was on.
     pub(super) fn with_actions(&self, area: Stateful<Div>, cx: &Context<Self>) -> ContextMenu {
         let menu = &self.row_menu;
-        let offer = match &menu.pressed {
-            Some((game, untrained)) if menu.open => {
-                let mut offer = (menu.actions.menu)(game, cx);
-                offer.extend(untrained.then(|| self.trainer_filter(cx)));
-                offer
-            }
-            _ => Vec::new(),
-        };
-        let (items, runs): (Vec<Item>, Vec<Run>) = offer.into_iter().unzip();
-        let pick = move |at: usize, window: &mut Window, cx: &mut App| runs[at](window, cx);
+        let offered = cx.entity();
         let view = cx.weak_entity();
-        context_menu(t(cx, key::LIBRARY_ACTIONS), area, items, pick).open(menu.open, move |open, _, cx| {
-            _ = view.update(cx, |sidebar, cx| {
-                let menu = &mut sidebar.row_menu;
-                match open && menu.pressed.is_some() {
-                    true => menu.open = true,
-                    false => menu.close(),
-                }
-                cx.notify();
-            });
-        })
+        ContextMenu::new(t(cx, key::LIBRARY_ACTIONS), area, move |cx: &App| offered.read(cx).pressed_items(cx)).open(
+            menu.open,
+            move |open, _, cx| {
+                _ = view.update(cx, |sidebar, cx| {
+                    let menu = &mut sidebar.row_menu;
+                    match open && menu.pressed.is_some() {
+                        true => menu.open = true,
+                        false => menu.close(),
+                    }
+                    cx.notify();
+                });
+            },
+        )
     }
 }

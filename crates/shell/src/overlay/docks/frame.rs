@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Radius, Text, tokens,
-    widgets::{Press, WithTip, control, icon, icon_button, pop, text, tip},
+    widgets::{Press, WithTip, control, icon, icon_button, pop, text},
 };
 
 use super::{
@@ -164,7 +164,6 @@ pub fn toggles(docks: &Entity<Docks>, cx: &App, usable: impl Fn(&Spec) -> bool) 
         .map(|spec| {
             let (usable, shown) = (usable(spec), state.is_shown(spec));
             let docks = docks.clone();
-            let title = t(cx, spec.title);
             let color = match (usable, shown) {
                 (false, _) => tk.color.text_4,
                 (true, true) => tk.color.accent.ink,
@@ -179,10 +178,10 @@ pub fn toggles(docks: &Entity<Docks>, cx: &App, usable: impl Fn(&Spec) -> bool) 
                 .when(usable, |inner| inner.hover(move |style| style.bg(hover)))
                 .child(icon(spec.icon.path(), 17., color));
             let face = div().id(spec.id).size_full().rounded(inside).cursor_pointer().child(inner);
-            let toggle = control(face, Aria::Button, title.clone(), cx)
+            let toggle = control(face, Aria::Button, t(cx, spec.title), cx)
                 .aria_toggled((usable && shown).into())
                 .on_press_unless(!usable, move |_, _, cx| docks.update(cx, |docks, cx| docks.toggle(spec, cx)))
-                .tip(tip(title));
+                .tipped();
             bar_slot(usable && shown, cx).child(toggle)
         })
         .collect()

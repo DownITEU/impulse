@@ -5,7 +5,7 @@ use gpui_kit::{App, BorderStyle, Bounds, Context, Div, Hsla, Window, component::
 use model::Point;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Press, WithTip, clipped, dot, icon, icon_button, pop, text as styled_text, tip},
+    widgets::{Press, WithTip, clipped, dot, icon, icon_button, pop, text as styled_text},
 };
 
 use super::label::{LabelStyle, text};
@@ -85,7 +85,7 @@ impl Stage {
         let tk = tokens(cx);
         let words = board.course(&to).map_or_else(|| t(cx, key::MAP_ROUTE_WAITING), |course| reading(&course, cx));
         let button = |id: &'static str, name: gpui_kit::SharedString, glyph: Icon| {
-            icon_button(id, name.clone(), icon(glyph.path(), 13., tk.color.text_2), 24., cx).keeps_focus().tip(tip(name))
+            icon_button(id, name, icon(glyph.path(), 13., tk.color.text_2), 24., cx).keeps_focus().tipped()
         };
         let next = button("route-next", t(cx, key::MAP_ROUTE_NEXT), Icon::ChevronRight)
             .on_press(cx.listener(|stage, _, _, cx| stage.board.update(cx, |board, cx| board.track_next(cx))));

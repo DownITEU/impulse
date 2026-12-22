@@ -20,7 +20,7 @@ use tweak_ui::{
     Role, Text, tokens,
     widgets::{
         DialogHandle, Dropdown, MenuEvent, Press, Size, Variant, WithTip, button, callout, hint, icon, icon_button, name, pressable,
-        switch, text, tip,
+        switch, text,
     },
 };
 
@@ -174,12 +174,11 @@ impl Render for RemoteView {
         let copied = self.copied.is_some();
         let pairing = remote.link().map(|(link, qr)| {
             // The tip stays the same: only the glyph confirms.
-            let said = t(cx, key::REMOTE_COPY_LINK);
             let glyph = match copied {
                 true => icon(Icon::Check.path(), 14., tk.color.accent.ink),
                 false => icon(Icon::Copy.path(), 14., tk.color.text_3),
             };
-            let copier = icon_button("remote-copy", said.clone(), glyph, 28., cx)
+            let copier = icon_button("remote-copy", t(cx, key::REMOTE_COPY_LINK), glyph, 28., cx)
                 .border_1()
                 .border_color(tk.color.stroke_2)
                 .on_press(cx.listener(move |view, _, _, cx| {
@@ -187,7 +186,7 @@ impl Render for RemoteView {
                     cx.write_to_clipboard(ClipboardItem::new_string(invite.to_string()));
                     view.copied = Some(flash(cx, |view: &mut Self| view.copied = None));
                 }))
-                .tip(tip(said));
+                .tipped();
             h_flex().gap(tk.u(4.5)).py(tk.u(3.5)).border_b_1().border_color(tk.color.stroke_1).children(qr.map(code)).child(
                 v_flex()
                     .flex_1()
