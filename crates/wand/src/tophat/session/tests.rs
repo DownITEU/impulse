@@ -248,6 +248,9 @@ async fn position_is_what_the_trainer_pushes_for_this_request() {
 #[tokio::test]
 async fn an_axis_the_trainer_never_sends_is_nan() {
     let (session, mut fake, _events) = started().await;
+    let menu = [("wm_coord_x", 0.), ("wm_coord_y", 0.), ("wm_coord_z", 0.), ("wm_coord_get", 1.)];
+    let (position, _) = tokio::join!(session.position(), fake.take_value(&menu, 1));
+    assert!(position.is_err(), "no player in the main menu");
     let flat = [("wm_coord_x", 4.), ("wm_coord_y", 5.), ("wm_coord_get", 1.)];
     let (position, _) = tokio::join!(session.position(), fake.take_value(&flat, 1));
     let [x, y, z] = position.unwrap();

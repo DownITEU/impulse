@@ -25,7 +25,8 @@ impl Session {
         self.signal("wm_coord_get").await?;
         let values = lock(&self.shared.values);
         let position = AXES.map(|name| values.get(name).copied().unwrap_or(f64::NAN));
-        ensure!(position.iter().any(|axis| !axis.is_nan()), "the trainer sent no position");
+        // All zeros is no player yet, as in the main menu; a NaN is not above zero either.
+        ensure!(position.iter().any(|axis| axis.abs() > 0.), "the trainer sent no position");
         ensure!(position.iter().all(|axis| !axis.is_infinite()), "the trainer sent an invalid position");
         Ok(position)
     }
