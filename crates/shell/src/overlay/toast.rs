@@ -15,7 +15,7 @@ use gpui_kit::{
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Shade, clipped, icon, panel, rule, text},
+    widgets::{Shade, clipped, icon, plate, rule, text},
 };
 
 use super::{Layer, caps::key_hint};
@@ -124,7 +124,7 @@ impl Render for NearbyToast {
         let Some((face, live)) = shown else { return div() };
         let tk = tokens(cx);
         // Its window has no root to give it the text's color.
-        let card = if self.docked { div() } else { panel(cx) };
+        let card = if self.docked { div() } else { plate(cx) };
         let card = card.w_full().flex().flex_col().overflow_hidden().text_color(tk.color.text_1);
         // A pin without a picture takes no room for one; the sample shows where it goes.
         let picture = (settings.picture && (face.picture.is_some() || !live)).then(|| self.picture_of(&face, cx));

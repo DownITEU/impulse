@@ -1,17 +1,13 @@
-//! The user's look as the app keeps it: the kit's theme patch, opaque here, and the looks saved by name.
+//! The user's look, seasonal alternatives, and the looks saved by name.
+
+mod theme;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
+pub use theme::Theme;
 
 /// A theme patch as the kit writes it: read and checked by the kit, kept whole here.
 pub type Patch = Map<String, Value>;
-
-/// `theme.json`: the look on screen; `None` until the user changed it, which is the kit's base.
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Theme {
-    pub look: Option<Patch>,
-}
 
 /// At most this many saved looks, names this long and all of them this many bytes: the file is rewritten whole on a click.
 pub const MOST: usize = 16;

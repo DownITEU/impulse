@@ -943,6 +943,7 @@ look-preset-hint b34b69c5e088ae5b
 look-preset-default 654713869325a2fe
 look-preset-oled c2569ae60c8f3fe8
 look-preset-web fb8d6118612be15e
+look-preset-winter bfebe74993bd13a0
 look-name 5e4e347bb62899ee
 look-save 890bb057c1615f02
 look-rename a19416af7d99fdc8
@@ -972,6 +973,7 @@ look-stage-noisy 3e82e97d4fe0fee3
 look-stage-grid efc4f305cbe50835
 look-stage-image 208b24509ba2e103
 look-stage-video 83954697ce12a6b3
+look-stage-snow 1028e54c33a19343
 look-media 8ddbd0c4f8784a14
 look-media-none 76e7fdf650ea194a
 look-media-choose 84c03506fe9705fd

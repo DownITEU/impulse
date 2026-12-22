@@ -190,7 +190,7 @@ impl SettingsView {
     fn hits(&self, cx: &App) -> Vec<Hit> {
         Tab::all()
             .flat_map(|(tab, name, _)| {
-                let settings = (self.listed(tab))().into_iter().map(move |setting| {
+                let settings = (self.listed(tab))().into_iter().filter(|setting| Self::has_row(setting, cx)).map(move |setting| {
                     let also: Vec<Key> = setting.hint.into_iter().chain(setting.section).collect();
                     Hit::keyed(tab, Some((setting.anchor(), setting.fold)), setting.title, &also, cx)
                 });

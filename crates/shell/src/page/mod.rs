@@ -3,6 +3,7 @@
 
 mod artwork;
 mod code_notice;
+mod decor;
 mod header;
 mod hero;
 mod hosted;
@@ -421,6 +422,11 @@ impl Page {
         !self.layer.read(cx).is_over() && self.maps.read(cx).is_open(cx)
     }
 
+    /// Whether nothing may move on the page by itself: a game or the open map needs the frames.
+    pub fn stands_still(&self, cx: &App) -> bool {
+        self.layer.read(cx).is_over() || self.runs.read(cx).live_game().is_some() || self.maps.read(cx).is_open(cx)
+    }
+
     /// Fills the page anew after a source's caches were cleared. The session stays: it is not a cache, but it
     /// is asked for again.
     fn reload(&mut self, cx: &mut Context<Self>) {
@@ -448,6 +454,7 @@ impl Render for Page {
                 .child(pulse(cx))
                 .into_any_element();
         }
+        let covered = self.log.read(cx).is_open();
         v_flex()
             .relative()
             .size_full()
@@ -473,11 +480,10 @@ impl Render for Page {
                     .child(self.pane.clone().cached(StyleRefinement::default().flex_1().min_w_0().h_full()))
                     // After the pane, whose hitboxes would cover it.
                     .children(sidebar_edge(&self.sidebar, cx))
-                    .when(self.log.read(cx).is_open(), |body| {
-                        body.child(div().occlude().absolute().top_0().left_0().size_full().child(self.log.clone()))
-                    }),
+                    .when(covered, |body| body.child(div().occlude().absolute().top_0().left_0().size_full().child(self.log.clone()))),
             )
             .child(status_bar(&self.log, &self.updates, self.runs.read(cx), self.library.read(cx), self.hotkeys.read(cx), cx))
+            .children(tweak_ui::effects::foreground(px(header::HEIGHT), px(status::HEIGHT), covered, cx))
             .child(pulse(cx))
             .into_any_element()
     }

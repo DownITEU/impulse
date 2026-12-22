@@ -22,6 +22,8 @@ use crate::{
     update::{Mode, Updates, chip},
 };
 
+pub(super) const HEIGHT: f32 = 30.;
+
 pub fn status_bar(
     log: &Entity<LogView>,
     updates: &Entity<Updates>,
@@ -54,7 +56,7 @@ pub fn status_bar(
     bar(Edge::Top, cx)
         .flex()
         .items_center()
-        .h(px(30.))
+        .h(px(HEIGHT))
         .flex_none()
         .px(tk.u(5.))
         .gap(tk.u(5.5))

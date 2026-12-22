@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Press, Size, Variant, clipped, dot, panel, pressable, text},
+    widgets::{Press, Size, Variant, clipped, dot, plate, pressable, text},
 };
 
 use super::{Layer, caps::key_hint};
@@ -61,7 +61,7 @@ impl Render for TrackStrip {
         let tracking = self.maps.read(cx).live_map().read(cx).tracking(cx);
         let tk = tokens(cx);
         // Its window has no root to give it the text's color.
-        let card = if self.docked { div() } else { panel(cx) };
+        let card = if self.docked { div() } else { plate(cx) };
         let card = card.w_full().flex().flex_col().gap(tk.u(1.5)).p(tk.u(3.)).text_color(tk.color.text_1);
         match tracking {
             Some(Tracking { name, course }) => {
