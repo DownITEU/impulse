@@ -3,6 +3,15 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
+## [Unreleased]
+
+### Fixes
+
+- Teleport to a place with no height stays off, with the reason, until the trainer tells yours. It could drop you under the ground.
+- If WebView2 crashes, requests to Wand fail at once instead of hanging for minutes.
+- Unset All Hotkeys also shows when only value keys are bound.
+- Where several pins on a map share one entry, Track goes to the pin you picked.
+
 ## [0.14.0] - 2026-12-22
 
 ### Mods
