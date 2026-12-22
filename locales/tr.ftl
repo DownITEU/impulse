@@ -32,15 +32,14 @@ number-decimal = ,
 ## Tray: Windows menu words
 
 tray-open = Impulse'u aç
-# outdated, English now: Stop all trainers
-tray-stop = Trainerı durdur
+tray-stop = Tüm trainerları durdur
 tray-overlay = Overlay
 tray-quit = Çık
 
 ## Failures: a kind's words fit after "It could not be loaded:"
 
 failure-offline = bağlantı yok
-# failure-server = the server did not send the file: try again later
+failure-server = sunucu dosyayı göndermedi: daha sonra tekrar dene
 failure-no-browser = Microsoft Edge WebView2 Runtime kurulu değil
 failure-signed-out = giriş yapılmadı
 failure-full = yer kalmadı
@@ -87,9 +86,9 @@ page-hotkeys = Kısayollar
 page-inherited = { $value } · Varsayılan
 page-star = Favorilere ekle
 page-unstar = Favorilerden kaldır
-# page-hide = Hide from list
-# page-unhide = Show in list
-# page-hidden = { $name } hidden from the list
+page-hide = Listeden gizle
+page-unhide = Listede göster
+page-hidden = { $name } listeden gizlendi
 page-folder = Oyunun klasörünü aç
 page-launcher = { $launcher } üzerinden aç
 page-source = Oyun seçenekleri
@@ -192,8 +191,8 @@ page-restore = Önceki boyutuna getir
 
 library-favorites = Favoriler
 library-games = Oyunlar
-# library-hidden = Hidden
-# library-show-hidden = Show hidden games
+library-hidden = Gizli
+library-show-hidden = Gizli oyunları göster
 library-no-match = Eşleşen oyun yok
 library-filtered = { $shown } / { $total }
 library-no-trainers = Trainer filtresiyle gizlendi
@@ -295,7 +294,7 @@ library-version-newest = { $date } (en yeni)
 library-version-undated = Tarihsiz
 library-version-loading = Yükleniyor...
 library-version-none = Listelenen sürüm yok
-# library-version-reset = A newer trainer is out: the version you chose was reset
+library-version-reset = Daha yeni bir trainer çıktı: seçtiğin sürüm sıfırlandı
 
 ## Picker
 
@@ -343,18 +342,17 @@ drop-refused = Tek bir dosya bırak: { $types }
 cheats-failed-tag = [ Veri yok ]
 cheats-failed = Hile listesi indirilemedi
 cheats-failed-body = İndirilemedi: { $why }. Oyunu açtığında Impulse tekrar dener.
-# outdated, English now: Search mods, paths or hotkeys
-cheats-filter = hile aramak için yaz
-# cheats-all = All
-# cheats-layout = Display
-# cheats-auto = Auto
-# cheats-list = List
-# cheats-grid = Table
-# cheats-collection = Collection
-# cheats-toggle = Toggle
-# cheats-reveal = Show in context
-# cheats-match = { $name } { $count }
-# cheats-state = Value / state
+cheats-filter = hile, yol veya kısayol ara
+cheats-all = Tümü
+cheats-layout = Görünüm
+cheats-auto = Otomatik
+cheats-list = Liste
+cheats-grid = Tablo
+cheats-collection = Koleksiyon
+cheats-toggle = Anahtar
+cheats-reveal = Yerinde göster
+cheats-match = { $name } { $count }
+cheats-state = Değer / durum
 cheats-filter-key = Ctrl F
 cheats-pinned = Sabit
 cheats-kept = Bir kez indirilir, sonra diskte kalır.
@@ -379,12 +377,12 @@ cheats-clashes = { $count ->
 cheats-all-hidden = Tüm kategoriler gizli
 cheats-no-visible-match = Görünür kategorilerde eşleşme yok
 cheats-no-match = Eşleşen hile yok
-# cheats-no-pinned = No pinned mods match
-# cheats-no-active = No active mods match
+cheats-no-pinned = Eşleşen sabitlenmiş hile yok
+cheats-no-active = Eşleşen açık hile yok
 cheats-updated = Oyun güncellendi
 cheats-updated-body = Oyunun sürümü trainerın desteklediği sürümden daha yeni. Trainer güncellenene kadar bazı hileler çalışmayabilir.
-# cheats-retired = Retired trainer
-# cheats-retired-body = It gets no more updates and may only work with older versions of the game.
+cheats-retired = Güncellenmeyen trainer
+cheats-retired-body = Artık güncellenmiyor ve yalnızca oyunun eski sürümlerinde çalışabilir.
 cheats-refused = { $count ->
     [one] 1 hile uygulanamadı: trainer bu oyun sürümüne uymuyor olabilir
    *[other] { $count } hile uygulanamadı: trainer bu oyun sürümüne uymuyor olabilir
@@ -393,19 +391,19 @@ cheats-refused-body = Bu oturum için aşağıda işaretlendiler.
 cheats-refused-show = Göster
 cheats-refused-all = Tümünü göster
 cheats-set = Ata
-# cheats-add = Add
-# cheats-apply = Apply
-# cheats-choose = Choose…
+cheats-add = Ekle
+cheats-apply = Uygula
+cheats-choose = Seç…
 cheats-set-done = OK
 cheats-send = Gönder
-# cheats-actions = Actions
+cheats-actions = İşlemler
 cheats-sent = Gönderildi
 cheats-game = Oyun
-# cheats-game-tip = In the game: { $value }
-# cheats-sent-tip = Sent: { $value }
+cheats-game-tip = Oyunda: { $value }
+cheats-sent-tip = Gönderilen: { $value }
 cheats-value = değer
-# cheats-text = text
-# cheats-bytes = hex bytes
+cheats-text = metin
+cheats-bytes = hex bayt
 cheats-not-applied = Uygulanmadı
 cheats-execute = Uygula
 cheats-execute-done = Tamam
@@ -467,9 +465,9 @@ hotkeys-works-in-hint = oyun içi kısayollar sadece oyun penceresi öndeyken ç
 hotkeys-bind-hint = Esc iptal · Bksp varsayılan · Del kaldır
 hotkeys-bind-hint-required = Esc iptal · Bksp varsayılan
 hotkeys-clash-tip = Şunu da tetikler: { $names } · Düzeltmek için sağ tıkla
-# hotkeys-conflict = Hotkeys: conflict
-# hotkeys-special = Hotkeys: block or hold enabled
-# hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled
+hotkeys-conflict = Kısayollar: çakışma
+hotkeys-special = Kısayollar: engelleme veya basılı tutma açık
+hotkeys-conflict-special = Kısayollar: çakışma · engelleme veya basılı tutma açık
 hotkeys-menu = Kısayol
 hotkeys-change = Tuşları değiştir
 hotkeys-unset = Kaldır
@@ -490,13 +488,13 @@ hotkeys-reset-app = Uygulama kısayollarını sıfırla
 hotkeys-reset-app-ask = Tüm uygulama kısayolları varsayılanına döner.
 hotkeys-unset-app = Uygulama kısayollarını kaldır
 hotkeys-unset-app-ask = Overlay kısayolu dışında hiçbir uygulama kısayolu atanmış kalmaz.
-# hotkeys-button = Hotkeys
-# hotkeys-set-to = Set to { $value }
-# hotkeys-toggle-values = Toggle { $first } ↔ { $second }
-# hotkeys-second-value = Second value
-# hotkeys-add-value = Add value key
-# hotkeys-remove = Remove
-# hotkeys-bind-hint-value = Esc cancel · Del unset
+hotkeys-button = Kısayollar
+hotkeys-set-to = { $value } olarak ayarla
+hotkeys-toggle-values = { $first } ↔ { $second } değiştir
+hotkeys-second-value = İkinci değer
+hotkeys-add-value = Değer tuşu ekle
+hotkeys-remove = Kaldır
+hotkeys-bind-hint-value = Esc iptal · Del kaldır
 
 ## Trainer
 
@@ -520,10 +518,10 @@ trainer-played-hours = { $hours } sa
 
 ## Run
 
-# run-conflict-title = Use both trainers?
-# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
-# run-incompatible = These engines can’t run together.
-# run-first-only = Start this trainer first. It needs to launch the game.
+run-conflict-title = İki trainer da kullanılsın mı?
+run-conflict-body = Aynı şeyi değiştiren hileler çakışabilir. Her hilenin yalnızca bir sürümünü aç.
+run-incompatible = Bu motorlar birlikte çalışamaz.
+run-first-only = Önce bu trainerı başlat. Oyunu kendisi başlatmalı.
 run-switching = bir motor açılıyor veya kapanıyor, birazdan tekrar dene
 run-preparing = Trainer hazırlanıyor
 run-launching = Oyun açılıyor
@@ -574,31 +572,31 @@ map-link-empty = Harita kaynaklarında bu adla bir oyun bulunamadı.
 map-refresh = Yenile
 map-tour = Harita turu
 map-data = Veri
-# map-download-media = Download pin media…
-# map-download-title = Pin media
-# map-download-region = Download this region…
-# map-download-whole = Entire map
-# map-download-pictures = Previews & originals
-# map-download-videos = Videos
-# map-download-cached = Cached
-# map-download-missing = { $count } unavailable
-# map-download-budget = Available
-# map-download-estimate = Est. size
-# map-download-unknown = Unknown
-# map-download-rate = Speed
-# map-download-eta = Time left
-# map-download-parallel = Parallel downloads
-# map-download-volume = { $size } / ~{ $total }
-# map-download-speed = { $size }/s
-# map-download-seconds = ~{ $n } s
-# map-download-minutes = ~{ $n } min
-# map-download-hours = ~{ $n } h
-# map-download-empty = No pin media left to download
-# map-download-progress = Files: { $done } / { $total }
-# map-download-percent = { $percent }%
-# map-download-failed = Couldn’t download: { $count }
-# map-download-full = Download limit reached. Check cache space before resuming.
-# map-download-hint = Keep the map open. You can resume later.
+map-download-media = İşaret medyasını indir…
+map-download-title = İşaret medyası
+map-download-region = Bu bölgeyi indir…
+map-download-whole = Tüm harita
+map-download-pictures = Önizlemeler ve orijinaller
+map-download-videos = Videolar
+map-download-cached = Önbellekte
+map-download-missing = { $count } kullanılamıyor
+map-download-budget = Kullanılabilir
+map-download-estimate = Tahmini boyut
+map-download-unknown = Bilinmiyor
+map-download-rate = Hız
+map-download-eta = Kalan süre
+map-download-parallel = Eşzamanlı indirme
+map-download-volume = { $size } / ~{ $total }
+map-download-speed = { $size }/sn
+map-download-seconds = ~{ $n } sn
+map-download-minutes = ~{ $n } dk
+map-download-hours = ~{ $n } sa
+map-download-empty = İndirilecek işaret medyası kalmadı
+map-download-progress = Dosyalar: { $done } / { $total }
+map-download-percent = %{ $percent }
+map-download-failed = İndirilemedi: { $count }
+map-download-full = İndirme sınırına ulaşıldı. Devam etmeden önce önbellek alanını kontrol et.
+map-download-hint = Haritayı açık tut. Daha sonra devam edebilirsin.
 map-import-from = { $source } üzerinden içe aktar
 map-loading-tag = [ Yükleniyor ]
 map-loading = Harita yükleniyor
@@ -641,12 +639,12 @@ map-found-percent = · %{ $percent }
 map-mark-found = Bulundu işaretle
 map-mark-all-found = Tümünü bulundu işaretle
 map-clear-found = Bulunanları temizle
-# map-bulk-mark = Mark { $name } as found?
-# map-bulk-clear = Clear found marks from { $name }?
-# map-results-groups = Groups
-# map-results-list = Places
-# map-manage-groups = Show hidden and empty groups
-# map-results-only = Show matching groups only
+map-bulk-mark = { $name } bulundu olarak işaretlensin mi?
+map-bulk-clear = { $name } için bulundu işaretleri temizlensin mi?
+map-results-groups = Gruplar
+map-results-list = Yerler
+map-manage-groups = Gizli ve boş grupları göster
+map-results-only = Yalnızca eşleşen grupları göster
 map-unfound = Bulunmayan
 map-back = Tüm gruplara dön
 map-on-map = Haritada
@@ -697,20 +695,18 @@ map-my-icon = Simgem
 map-regions = Bölgeler
 map-layer-regions = Bölgeler
 # Optional selector: $count
-# outdated, English now: { $places ->
-#     [one] { $places } place
-#    *[other] { $places } places
-# }
-map-places = { $places } yer
+map-places = { $places ->
+    [one] { $places } yer
+   *[other] { $places } yer
+}
 map-no-matches = Sonuç yok. Bir grup adı veya daha kısa bir kelimeyle ara.
-# map-empty-view = No places match this view.
+map-empty-view = Bu görünümle eşleşen yer yok.
 map-show-more = { $count } tane daha göster
 map-nearby = Yakında
 map-copy = Kopyala
 map-copied = Kopyalandı
 map-hide-group = Haritada tümünü gizle: { $group }
-# outdated, English now: Use the eye in Groups to show hidden groups
-map-hide-group-hint = Listesindeki Haritada seçeneğiyle geri getir
+map-hide-group-hint = Gizli grupları göstermek için Gruplar'daki göz simgesini kullan
 map-this-pin = Bu işaret
 map-pin-hide = Bu işareti gizle
 map-pin-hide-hint = Haritadan gizlenir ve sayıma katılmaz
@@ -723,8 +719,8 @@ map-media-remove = Kaldır
 map-hidden-pins = Gizli işaretler
 map-pin-drag = Alt + sürükle taşır
 map-video = Video
-# map-video-no-av1 = Windows needs a free extension to play AV1 video
-# map-video-get-av1 = Get AV1 Video Extension
+map-video-no-av1 = Windows'ta AV1 video oynatmak için ücretsiz bir uzantı gerekiyor
+map-video-get-av1 = AV1 Video Extension'ı edin
 map-photo = Fotoğraf
 map-layer-labels = Yer adları
 map-layer-clusters = Yakın işaretleri grupla
@@ -977,8 +973,8 @@ overlay-exclusive-ask-hint = Overlay özel tam ekrandaki bir oyunun üzerinde a�
 ## Settings
 
 settings = Ayarlar
-# settings-find = Search settings
-# settings-find-none = No setting matches
+settings-find = Ayarlarda ara
+settings-find-none = Eşleşen ayar yok
 settings-appearance = Görünüm
 settings-sources = Kaynaklar
 settings-overlay = Overlay
@@ -1046,8 +1042,8 @@ sounds-button = Düğmeler
 sounds-button-hint = hileyi uygulayan düğmeye basınca bir tık
 sounds-selection = Seçenekler
 sounds-selection-hint = farklı bir seçeneğe geçince çalan ses
-# sounds-rejected = Mod not applied
-# sounds-rejected-hint = a tone when the trainer refuses a change
+sounds-rejected = Hile uygulanmadı
+sounds-rejected-hint = trainer bir değişikliği reddettiğinde çalan ses
 sounds-listen = Dinle
 sounds-choose = Özel ses için bir WAV dosyası seç
 sounds-reset = Varsayılan sese dön
@@ -1061,7 +1057,7 @@ look-preset-hint = Bir görünüm yükle veya kaydet
 look-preset-default = Varsayılan
 look-preset-oled = Varsayılan-OLED
 look-preset-web = Web
-# look-preset-winter = New Year
+look-preset-winter = Yılbaşı
 look-name = Ad
 look-save = Kaydet
 look-rename = Yeniden adlandır
@@ -1091,7 +1087,7 @@ look-stage-noisy = Grenli
 look-stage-grid = Izgara
 look-stage-image = Görsel
 look-stage-video = Video
-# look-stage-snow = Snow
+look-stage-snow = Kar
 look-media = Dosya
 look-media-none = Dosya yok
 look-media-choose = Dosya seç
@@ -1111,8 +1107,8 @@ look-motion-hint = Arayüzün ne kadar hareketli olacağı
 look-motion-none = Yok
 look-motion-reduced = Azaltılmış
 look-motion-full = Tam
-# look-smooth = Smooth scrolling
-# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
+look-smooth = Akıcı kaydırma
+look-smooth-hint = Tam harekette fare tekerleği kayması (0 = kapalı)
 look-theme = Tema
 look-layout = Düzen
 look-color = Renk
@@ -1175,8 +1171,8 @@ remote = Uzaktan kontrol
 remote-open = Impulse'u telefondan kontrol et
 remote-switch = Telefon erişimi
 remote-hint = Impulse'u aynı ağa bağlı telefonundan kontrol et
-# remote-map-media = Share map photos
-# remote-map-media-hint = let paired devices see photos on personal and pack pins
+remote-map-media = Harita fotoğraflarını paylaş
+remote-map-media-hint = eşleşen cihazların kişisel ve paket işaretlerindeki fotoğrafları görmesine izin verir
 remote-address = Adres
 remote-address-hint = QR kodunu telefonunun kamerasıyla tara. Kod tek kullanımlık ve beş dakikada bir yenilenir.
 remote-copy-link = eşleştirme bağlantısını kopyala
@@ -1212,7 +1208,7 @@ remote-tips = Telefon bağlanmazsa
 remote-tip-network = Telefon ve bilgisayar aynı ağda olmalı. Mobil veri, misafir Wi-Fi ağı veya VPN kullanma.
 remote-tip-firewall = Windows Güvenlik Duvarı, özellikle genel ağlarda, Impulse'u uyarı vermeden engelleyebilir. Ağ profilini Özel yap veya Windows Güvenliği → Güvenlik duvarı ve ağ koruması → Güvenlik duvarı üzerinden bir uygulamaya izin ver yolunu izleyip Impulse'a izin ver.
 remote-tip-isolation = Bazı modem ve yönlendiriciler Wi-Fi cihazlarının birbirine bağlanmasını engeller. AP veya istemci izolasyonunu kapat ya da başka bir ağ dene.
-# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
+remote-tip-tailscale = İki cihazda da Tailscale kuruluysa Ağ altından adresini seç.
 remote-note-changed = Liste değişti. Tekrar dene.
 remote-note-not-live = Önce oyunu başlat.
 remote-note-busy = Başka bir oturum açık ya da trainer henüz hazır değil.
@@ -1271,7 +1267,7 @@ resources-limit-500m = 500 MB
 resources-limit-1g = 1 GB
 resources-limit-2g = 2 GB
 resources-limit-5g = 5 GB
-# resources-limit-10g = 10 GB
+resources-limit-10g = 10 GB
 resources-limit-none = Yok
 resources-kept = Saklanan
 resources-progress = Harita ilerlemesi
@@ -1394,10 +1390,8 @@ tour-onboarding-search-own = Oyunlarını burada bul ya da her yerden Ctrl K tu�
 tour-onboarding-add = Listede bir oyun eksik mi? .exe dosyasını seçerek buradan ekle.
 tour-onboarding-links = Haberleri takip etmek için Discord sunucumuza katıl, hataları GitHub'da bildir veya sponsor olarak Impulse'u destekle.
 tour-onboarding-log = Bir şeyler ters mi gitti? Buradaki log nedenini gösterir. Hata bildirirken lütfen onu da ekle.
-# outdated, English now: Click a keycap to bind it. The keyboard icon opens more bindings.
-tour-onboarding-hotkey = Başka bir tuş mu istersin? Bir hilenin kısayoluna tıkla ve istediğin tuşlara bas.
-# outdated, English now: Hotkeys work while a game runs. Right-click a keycap for options.
-tour-onboarding-hotkeys = Kısayollar oyun çalışırken işler. Değiştirmek için bir oyun aç ve hilenin kısayoluna tıkla.
+tour-onboarding-hotkey = Atamak için bir kısayol tuşuna tıkla. Klavye simgesi diğer atamaları açar.
+tour-onboarding-hotkeys = Kısayollar oyun çalışırken işler. Seçenekler için bir kısayol tuşuna sağ tıkla.
 tour-onboarding-settings = Overlay, kısayollar, sesler, dil ve Impulse'un görünümünü ayarlamak için Ayarlar'ı aç.
 tour-onboarding-remote = Hilelerini telefonundan ya da Steam arayüzündeki web tarayıcısından kontrol et.
 tour-onboarding-help = Takıldın mı? Turlar ve yanıtlar burada; F1 tuşuyla da açabilirsin.
@@ -1432,7 +1426,7 @@ wand-store-trainer-files-hint = CDN'den trainer DLL'leri
 wand-store-browser = Tarayıcı
 wand-store-browser-hint = WebView2 önbelleği
 wand-engine = Wand trainerları
-# wand-mod-broken = This mod is marked as broken for this trainer.
+wand-mod-broken = Bu hile bu trainer için bozuk olarak işaretlenmiş.
 wand-engine-hint = Wand kataloğundaki trainerlar, Wand çalışma zamanıyla çalışır. Wand hesabını ve bileşenlerini gerektirir.
 wand-engine-tag = Wand
 wand-engine-about = Binlerce oyun için Wand kataloğundan trainerlar: sürüm notları, oyun sürümü kontrolü, konumunu gösteren haritalar ve oyun içi overlay.
@@ -1480,15 +1474,15 @@ tables-changed = Dosya kontrol edildikten sonra bu tablo değişti
 tables-ce-closed = Cheat Engine kapandı
 tables-set-refused = Tablo bu oyun sürümüne uymuyor olabilir
 tables-unreached = Henüz ulaşılmadı: oynamaya devam edip tekrar dene
-# tables-text-long = { $count ->
-#     [one] At most 1 character
-#    *[other] At most { $count } characters
-# }
-# tables-bytes-long = { $count ->
-#     [one] At most 1 byte
-#    *[other] At most { $count } bytes
-# }
-# tables-bytes-bad = Hex bytes, like 90 90 ??
+tables-text-long = { $count ->
+    [one] En fazla 1 karakter
+   *[other] En fazla { $count } karakter
+}
+tables-bytes-long = { $count ->
+    [one] En fazla 1 bayt
+   *[other] En fazla { $count } bayt
+}
+tables-bytes-bad = Hex bayt, ör. 90 90 ??
 tables-ungrouped = Genel
 tables-freeze = Dondur
 tables-unsupported-lua = Lua
@@ -1497,11 +1491,11 @@ tables-lua-about = { $count ->
     [one] { $name } tablosunda 1 kayıt Lua çalıştırıyor
    *[other] { $name } tablosunda { $count } kayıt Lua çalıştırıyor
 }. Lua bu bilgisayarda senin yapabileceğin her şeyi yapabilir. Bu tabloya yalnızca geldiği yere güveniyorsan güven.
-# tables-lua-about-start = { $count ->
-#     [0] { $name } runs Lua as it starts
-#     [one] { $name } runs Lua as it starts, and so does one record
-#    *[other] { $name } runs Lua as it starts, and so do { $count } records
-# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
+tables-lua-about-start = { $count ->
+    [0] { $name } başlarken Lua çalıştırıyor
+    [one] { $name } başlarken Lua çalıştırıyor; ayrıca bir kayıt da Lua çalıştırıyor
+   *[other] { $name } başlarken Lua çalıştırıyor; ayrıca { $count } kayıt da Lua çalıştırıyor
+}. Lua bu bilgisayarda senin yapabileceğin her şeyi yapabilir. Bu tabloya yalnızca geldiği yere güveniyorsan güven.
 tables-trust-changed = Bu tablo bu arada değişti
 wand-files-unsigned = indirilen bir dosya WeMod tarafından imzalanmamış
 wand-browser-unfinished = WebView2 yükleyicisi tamamlanmadı
@@ -1535,8 +1529,8 @@ wand-trainer-file-missing = trainer dosyası bulunamadı (404): oyunu yeniden a�
 ## Panel
 
 panel-drawer-close = Kapat
-# panel-enter-fullscreen = Enter fullscreen
-# panel-exit-fullscreen = Exit fullscreen
+panel-enter-fullscreen = Tam ekrana geç
+panel-exit-fullscreen = Tam ekrandan çık
 panel-search-clear = Aramayı temizle
 panel-link-open = Çevrimiçi
 panel-link-connecting = Bağlanıyor
@@ -1584,7 +1578,7 @@ panel-run-live = Trainer açık
 panel-run-stopping = Trainer kapanıyor
 panel-run-failed = Başarısız
 panel-run-start = Başlat
-# panel-run-attach = Attach
+panel-run-attach = Bağla
 panel-run-stop = Durdur
 panel-session = Oturum
 panel-session-on = { $on }/{ $toggles } açık
@@ -1619,7 +1613,7 @@ panel-cheat-waits = Önce { $name } açılmalı
 panel-cheat-unsupported = Desteklenmiyor
 panel-cheat-refused = Uygulanmadı
 panel-cheat-sent = Gönderilen: { $value }
-# panel-cheat-game = Game { $value }
+panel-cheat-game = Oyun { $value }
 panel-actions-reset = Sıfırla
 panel-actions-collect = Koleksiyon
 panel-actions-forget = { $name } koleksiyonunu sil
@@ -1637,12 +1631,12 @@ panel-collect-name = Ad
 panel-collect-save = Kaydet
 panel-control-press = Uygula
 panel-control-apply = Uygula
-# panel-control-add = Add
-# panel-control-choose = Choose…
+panel-control-add = Ekle
+panel-control-choose = Seç…
 panel-control-send = Gönder
 panel-control-value-placeholder = değer
-# panel-control-text-placeholder = text
-# panel-control-bytes-placeholder = hex bytes
+panel-control-text-placeholder = metin
+panel-control-bytes-placeholder = hex bayt
 panel-control-staged = Uygulanmadı
 panel-control-value = { $name }: değer
 panel-control-decrease = { $name } değerini azalt
@@ -1651,65 +1645,65 @@ panel-control-no-options = Seçenek yok
 panel-notes = Notlar
 panel-note-dismiss = Kapat
 panel-scan = QR kodu tara
-# panel-map = Map
-# panel-map-loading = Loading map
-# panel-map-failed = Can’t load the map
-# panel-map-retry = Try again
-# panel-map-missing = Some tiles are missing
-# panel-map-browse = Places
-# panel-map-search = Search places and groups
-# panel-map-search-in = Search in this group
-# panel-map-view = View
-# panel-map-view-count = { $view } ({ $count })
-# panel-map-built-in = Built-in
-# panel-map-my-views = My views
-# panel-map-everything = Everything
-# panel-map-nothing = Nothing
-# panel-map-custom = Custom
-# panel-map-unlisted = Saved view
-# panel-map-changed = Changed
-# panel-map-found = Found
-# panel-map-unfound = Unfound
-# panel-map-found-in = Found · { $group }
-# panel-map-progress = { $done } / { $total } · { $percent }%
-# panel-map-on-map = On map
-# panel-map-show-only = Show only this
-# panel-map-teleportable = Teleportable only
-# panel-map-my-pins = My pins
-# panel-map-pack-pins = Pack pins
-# panel-map-manage = Show hidden and empty groups
-# panel-map-matches = Show matching groups only
-# panel-map-layers = Layers
-# panel-map-style = Map style
-# panel-map-labels = Place names
-# panel-map-regions = Regions
-# panel-map-clusters = Group close pins
-# panel-map-groups = Groups
-# panel-map-empty = No matching places
-# panel-map-zoom-in = Zoom in
-# panel-map-zoom-out = Zoom out
-# panel-map-tilt = Tilt
-# panel-map-fit = Reset view
-# panel-map-card-failed = Can’t load details
-# panel-map-photo = Photo
-# panel-map-photo-failed = Can’t load this photo
-# panel-map-mine = My pin
-# panel-map-above = Above ground
-# panel-map-below = Below ground
-# panel-map-stack = Places here
-# panel-map-next = Next
-# panel-map-previous = Previous
-# panel-map-track = Track
-# panel-map-stop = Stop
-# panel-map-follow = Follow player
-# panel-map-unfollow = Stop following
-# panel-map-teleport = Teleport
-# panel-map-teleport-confirm = Teleport to { $name }?
-# panel-map-start = Trainer not running
-# panel-map-teleport-done = Teleported
-# panel-map-no-fix = Waiting for player position
-# panel-map-no-height = Player height unavailable
-# panel-map-refused = Action failed. Check the map on your PC.
+panel-map = Harita
+panel-map-loading = Harita yükleniyor
+panel-map-failed = Harita yüklenemedi
+panel-map-retry = Tekrar dene
+panel-map-missing = Bazı harita parçaları eksik
+panel-map-browse = Yerler
+panel-map-search = Yer ve grup ara
+panel-map-search-in = Bu grupta ara
+panel-map-view = Görünüm
+panel-map-view-count = { $view } ({ $count })
+panel-map-built-in = Yerleşik
+panel-map-my-views = Görünümlerim
+panel-map-everything = Tümü
+panel-map-nothing = Hiçbiri
+panel-map-custom = Özel
+panel-map-unlisted = Kayıtlı görünüm
+panel-map-changed = Değiştirildi
+panel-map-found = Bulundu
+panel-map-unfound = Bulunmayan
+panel-map-found-in = Bulundu · { $group }
+panel-map-progress = { $done } / { $total } · %{ $percent }
+panel-map-on-map = Haritada
+panel-map-show-only = Yalnızca bunu göster
+panel-map-teleportable = Yalnızca ışınlanabilirler
+panel-map-my-pins = İşaretlerim
+panel-map-pack-pins = Paket işaretleri
+panel-map-manage = Gizli ve boş grupları göster
+panel-map-matches = Yalnızca eşleşen grupları göster
+panel-map-layers = Katmanlar
+panel-map-style = Harita stili
+panel-map-labels = Yer adları
+panel-map-regions = Bölgeler
+panel-map-clusters = Yakın işaretleri grupla
+panel-map-groups = Gruplar
+panel-map-empty = Eşleşen yer yok
+panel-map-zoom-in = Yakınlaştır
+panel-map-zoom-out = Uzaklaştır
+panel-map-tilt = Eğim
+panel-map-fit = Görünümü sıfırla
+panel-map-card-failed = Ayrıntılar yüklenemedi
+panel-map-photo = Fotoğraf
+panel-map-photo-failed = Bu fotoğraf yüklenemedi
+panel-map-mine = İşaretim
+panel-map-above = Yerin üstünde
+panel-map-below = Yerin altında
+panel-map-stack = Buradaki yerler
+panel-map-next = Sonraki
+panel-map-previous = Önceki
+panel-map-track = Takip et
+panel-map-stop = Durdur
+panel-map-follow = Oyuncuyu takip et
+panel-map-unfollow = Takibi bırak
+panel-map-teleport = Işınlan
+panel-map-teleport-confirm = { $name } konumuna ışınlanılsın mı?
+panel-map-start = Trainer çalışmıyor
+panel-map-teleport-done = Işınlanıldı
+panel-map-no-fix = Oyuncu konumu bekleniyor
+panel-map-no-height = Oyuncu yüksekliği alınamıyor
+panel-map-refused = İşlem başarısız. PC'deki haritayı kontrol et.
 
 ## Android app
 

@@ -32,15 +32,14 @@ number-decimal = ,
 ## Tray: Windows menu words
 
 tray-open = Відкрити Impulse
-# outdated, English now: Stop all trainers
-tray-stop = Зупинити трейнер
+tray-stop = Зупинити всі трейнери
 tray-overlay = Оверлей
 tray-quit = Вийти
 
 ## Failures: a kind's words fit after "It could not be loaded:"
 
 failure-offline = немає з'єднання
-# failure-server = the server did not send the file: try again later
+failure-server = сервер не надіслав файл: спробуйте пізніше
 failure-no-browser = не встановлено Microsoft Edge WebView2 Runtime
 failure-signed-out = ви не ввійшли
 failure-full = немає вільного місця
@@ -87,9 +86,9 @@ page-hotkeys = Гарячі клавіші
 page-inherited = { $value } · Стандартно
 page-star = Додати до обраного
 page-unstar = Прибрати з обраного
-# page-hide = Hide from list
-# page-unhide = Show in list
-# page-hidden = { $name } hidden from the list
+page-hide = Сховати зі списку
+page-unhide = Показати у списку
+page-hidden = { $name } сховано зі списку
 page-folder = Відкрити папку гри
 page-launcher = Відкрити в { $launcher }
 page-source = Параметри гри
@@ -207,8 +206,8 @@ page-restore = Відновити
 
 library-favorites = Обране
 library-games = Ігри
-# library-hidden = Hidden
-# library-show-hidden = Show hidden games
+library-hidden = Сховано
+library-show-hidden = Показати сховані ігри
 library-no-match = Ігор не знайдено
 library-filtered = { $shown } з { $total }
 library-no-trainers = Сховано фільтром трейнерів
@@ -318,7 +317,7 @@ library-version-newest = { $date } (остання)
 library-version-undated = Без дати
 library-version-loading = Завантаження...
 library-version-none = Версій не вказано
-# library-version-reset = A newer trainer is out: the version you chose was reset
+library-version-reset = Вийшов новіший трейнер: вибрану версію скинуто
 
 ## Picker
 
@@ -366,18 +365,17 @@ drop-refused = Перетягніть один файл: { $types }
 cheats-failed-tag = [ Немає даних ]
 cheats-failed = Список читів не завантажено
 cheats-failed-body = Не вдалося завантажити список: { $why }. Impulse спробує ще раз, коли ви знову відкриєте гру.
-# outdated, English now: Search mods, paths or hotkeys
-cheats-filter = пишіть для пошуку модів
-# cheats-all = All
-# cheats-layout = Display
-# cheats-auto = Auto
-# cheats-list = List
-# cheats-grid = Table
-# cheats-collection = Collection
-# cheats-toggle = Toggle
-# cheats-reveal = Show in context
-# cheats-match = { $name } { $count }
-# cheats-state = Value / state
+cheats-filter = пошук модів, шляхів або клавіш
+cheats-all = Усі
+cheats-layout = Відображення
+cheats-auto = Авто
+cheats-list = Список
+cheats-grid = Таблиця
+cheats-collection = Колекція
+cheats-toggle = Перемикач
+cheats-reveal = Показати у списку
+cheats-match = { $name } { $count }
+cheats-state = Значення / стан
 cheats-filter-key = Ctrl F
 cheats-pinned = Закріплені
 cheats-kept = Після першого завантаження список залишиться на диску.
@@ -409,12 +407,12 @@ cheats-clashes = { $count ->
 cheats-all-hidden = Усі категорії сховано
 cheats-no-visible-match = У видимих категоріях збігів немає
 cheats-no-match = Модів не знайдено
-# cheats-no-pinned = No pinned mods match
-# cheats-no-active = No active mods match
+cheats-no-pinned = Серед закріплених немає збігів
+cheats-no-active = Серед активних немає збігів
 cheats-updated = Гру оновлено
 cheats-updated-body = Трейнер ще не підтримує цю версію гри. Деякі моди можуть не працювати, доки трейнер не оновлять.
-# cheats-retired = Retired trainer
-# cheats-retired-body = It gets no more updates and may only work with older versions of the game.
+cheats-retired = Трейнер не оновлюється
+cheats-retired-body = Він більше не оновлюється й може працювати лише зі старішими версіями гри.
 cheats-refused = { $count ->
     [one] { $count } мод не застосувався: трейнер може не підходити до цієї версії гри
     [few] { $count } моди не застосувалися: трейнер може не підходити до цієї версії гри
@@ -425,19 +423,19 @@ cheats-refused-body = Нижче вони позначені для цієї с�
 cheats-refused-show = Показати їх
 cheats-refused-all = Показати всі
 cheats-set = Задати
-# cheats-add = Add
-# cheats-apply = Apply
-# cheats-choose = Choose…
+cheats-add = Додати
+cheats-apply = Застосувати
+cheats-choose = Вибрати…
 cheats-set-done = OK
 cheats-send = Надіслати
-# cheats-actions = Actions
+cheats-actions = Дії
 cheats-sent = Надіслано
 cheats-game = У грі
-# cheats-game-tip = In the game: { $value }
-# cheats-sent-tip = Sent: { $value }
+cheats-game-tip = У грі: { $value }
+cheats-sent-tip = Надіслано: { $value }
 cheats-value = значення
-# cheats-text = text
-# cheats-bytes = hex bytes
+cheats-text = текст
+cheats-bytes = hex-байти
 cheats-not-applied = Не застосовано
 cheats-execute = Виконати
 cheats-execute-done = Готово
@@ -506,9 +504,9 @@ hotkeys-works-in-hint = у режимі «У грі» клавіші діють,
 hotkeys-bind-hint = Esc скасувати · Bksp стандартна · Del зняти
 hotkeys-bind-hint-required = Esc скасувати · Bksp стандартна
 hotkeys-clash-tip = Також спрацьовує: { $names } · Клацніть правою, щоб виправити
-# hotkeys-conflict = Hotkeys: conflict
-# hotkeys-special = Hotkeys: block or hold enabled
-# hotkeys-conflict-special = Hotkeys: conflict · block or hold enabled
+hotkeys-conflict = Клавіші: конфлікт
+hotkeys-special = Клавіші: блокування або утримання
+hotkeys-conflict-special = Клавіші: конфлікт · блокування або утримання
 hotkeys-menu = Гаряча клавіша
 hotkeys-change = Змінити клавіші
 hotkeys-unset = Зняти
@@ -529,13 +527,13 @@ hotkeys-reset-app = Скинути клавіші програми
 hotkeys-reset-app-ask = Усі гарячі клавіші програми повернуться до стандартних.
 hotkeys-unset-app = Зняти клавіші програми
 hotkeys-unset-app-ask = Усі гарячі клавіші програми буде знято, крім клавіші оверлея.
-# hotkeys-button = Hotkeys
-# hotkeys-set-to = Set to { $value }
-# hotkeys-toggle-values = Toggle { $first } ↔ { $second }
-# hotkeys-second-value = Second value
-# hotkeys-add-value = Add value key
-# hotkeys-remove = Remove
-# hotkeys-bind-hint-value = Esc cancel · Del unset
+hotkeys-button = Клавіші
+hotkeys-set-to = Задати { $value }
+hotkeys-toggle-values = Перемикати { $first } ↔ { $second }
+hotkeys-second-value = Друге значення
+hotkeys-add-value = Додати клавішу для значення
+hotkeys-remove = Прибрати
+hotkeys-bind-hint-value = Esc скасувати · Del зняти
 
 ## Trainer
 
@@ -563,10 +561,10 @@ trainer-played-hours = { $hours } год у грі
 
 ## Run
 
-# run-conflict-title = Use both trainers?
-# run-conflict-body = Mods that change the same thing can conflict. Enable just one version of each mod.
-# run-incompatible = These engines can’t run together.
-# run-first-only = Start this trainer first. It needs to launch the game.
+run-conflict-title = Використовувати обидва трейнери?
+run-conflict-body = Моди, які змінюють те саме, можуть конфліктувати. Вмикайте лише одну версію кожного мода.
+run-incompatible = Ці рушії не можуть працювати разом.
+run-first-only = Запустіть цей трейнер першим: він має сам запустити гру.
 run-switching = рушій перемикається, спробуйте за мить
 run-preparing = Підготовка трейнера
 run-launching = Запуск гри
@@ -617,31 +615,31 @@ map-link-empty = Не знайшли карт для гри з такою наз
 map-refresh = Оновити
 map-tour = Огляд карти
 map-data = Дані
-# map-download-media = Download pin media…
-# map-download-title = Pin media
-# map-download-region = Download this region…
-# map-download-whole = Entire map
-# map-download-pictures = Previews & originals
-# map-download-videos = Videos
-# map-download-cached = Cached
-# map-download-missing = { $count } unavailable
-# map-download-budget = Available
-# map-download-estimate = Est. size
-# map-download-unknown = Unknown
-# map-download-rate = Speed
-# map-download-eta = Time left
-# map-download-parallel = Parallel downloads
-# map-download-volume = { $size } / ~{ $total }
-# map-download-speed = { $size }/s
-# map-download-seconds = ~{ $n } s
-# map-download-minutes = ~{ $n } min
-# map-download-hours = ~{ $n } h
-# map-download-empty = No pin media left to download
-# map-download-progress = Files: { $done } / { $total }
-# map-download-percent = { $percent }%
-# map-download-failed = Couldn’t download: { $count }
-# map-download-full = Download limit reached. Check cache space before resuming.
-# map-download-hint = Keep the map open. You can resume later.
+map-download-media = Завантажити медіа міток…
+map-download-title = Медіа міток
+map-download-region = Завантажити цей регіон…
+map-download-whole = Уся карта
+map-download-pictures = Мініатюри й оригінали
+map-download-videos = Відео
+map-download-cached = У кеші
+map-download-missing = Недоступно: { $count }
+map-download-budget = Доступно
+map-download-estimate = Орієнт. розмір
+map-download-unknown = Невідомо
+map-download-rate = Швидкість
+map-download-eta = Залишилося
+map-download-parallel = Одночасні завантаження
+map-download-volume = { $size } / ~{ $total }
+map-download-speed = { $size }/с
+map-download-seconds = ~{ $n } с
+map-download-minutes = ~{ $n } хв
+map-download-hours = ~{ $n } год
+map-download-empty = Усі медіа міток уже завантажено
+map-download-progress = Файли: { $done } / { $total }
+map-download-percent = { $percent }%
+map-download-failed = Не вдалося завантажити: { $count }
+map-download-full = Досягнуто ліміту завантаження. Перевірте вільне місце в кеші, перш ніж продовжити.
+map-download-hint = Не закривайте карту. Продовжити можна пізніше.
 map-import-from = Імпортувати з { $source }
 map-loading-tag = [ Завантаження ]
 map-loading = Завантажуємо карту
@@ -684,12 +682,12 @@ map-found-percent = · { $percent }%
 map-mark-found = Позначити як знайдену
 map-mark-all-found = Позначити всі як знайдені
 map-clear-found = Очистити знайдені
-# map-bulk-mark = Mark { $name } as found?
-# map-bulk-clear = Clear found marks from { $name }?
-# map-results-groups = Groups
-# map-results-list = Places
-# map-manage-groups = Show hidden and empty groups
-# map-results-only = Show matching groups only
+map-bulk-mark = Позначити все в «{ $name }» як знайдене?
+map-bulk-clear = Прибрати позначки «Знайдено» з «{ $name }»?
+map-results-groups = Групи
+map-results-list = Місця
+map-manage-groups = Показувати сховані та порожні групи
+map-results-only = Показувати лише відповідні групи
 map-unfound = Незнайдені
 map-back = Назад до всіх груп
 map-on-map = На карті
@@ -740,10 +738,6 @@ map-my-icon = Мій значок
 map-regions = Регіони
 map-layer-regions = Регіони
 # Optional selector: $count
-# outdated, English now: { $places ->
-#     [one] { $places } place
-#    *[other] { $places } places
-# }
 map-places = { $count ->
     [one] { $places } місце
     [few] { $places } місця
@@ -751,14 +745,13 @@ map-places = { $count ->
    *[other] { $places } місця
 }
 map-no-matches = Нічого не знайдено. Спробуйте ввести назву групи або коротше слово.
-# map-empty-view = No places match this view.
+map-empty-view = Для цього виду немає місць.
 map-show-more = Показати ще { $count }
 map-nearby = Поруч
 map-copy = Копіювати
 map-copied = Скопійовано
 map-hide-group = Сховати всю групу «{ $group }» на карті
-# outdated, English now: Use the eye in Groups to show hidden groups
-map-hide-group-hint = Повернути можна перемикачем «На карті» в списку групи
+map-hide-group-hint = Щоб показати сховані групи, натисніть значок ока в «Групах»
 map-this-pin = Ця мітка
 map-pin-hide = Сховати цю мітку
 map-pin-hide-hint = Прибирає з карти й із підрахунку
@@ -771,8 +764,8 @@ map-media-remove = Прибрати
 map-hidden-pins = Сховані мітки
 map-pin-drag = Перенесення: Alt + перетягнути
 map-video = Відео
-# map-video-no-av1 = Windows needs a free extension to play AV1 video
-# map-video-get-av1 = Get AV1 Video Extension
+map-video-no-av1 = Для відтворення відео AV1 у Windows потрібне безкоштовне розширення
+map-video-get-av1 = Отримати AV1 Video Extension
 map-photo = Фото
 map-layer-labels = Назви місць
 map-layer-clusters = Об'єднувати мітки поруч
@@ -1035,8 +1028,8 @@ overlay-exclusive-ask-hint = питати, коли оверлей відкри�
 ## Settings
 
 settings = Налаштування
-# settings-find = Search settings
-# settings-find-none = No setting matches
+settings-find = пошук у налаштуваннях
+settings-find-none = Налаштувань не знайдено
 settings-appearance = Вигляд
 settings-sources = Джерела
 settings-overlay = Оверлей
@@ -1104,8 +1097,8 @@ sounds-button = Кнопки
 sounds-button-hint = клацання під час виконання мода з кнопкою
 sounds-selection = Вибір
 sounds-selection-hint = звук, коли вибираєте інший варіант
-# sounds-rejected = Mod not applied
-# sounds-rejected-hint = a tone when the trainer refuses a change
+sounds-rejected = Мод не застосовано
+sounds-rejected-hint = сигнал, коли трейнер відхиляє зміну
 sounds-listen = Прослухати
 sounds-choose = Вибрати свій WAV-файл
 sounds-reset = Повернути стандартний звук
@@ -1119,7 +1112,7 @@ look-preset-hint = Завантажити або зберегти вигляд
 look-preset-default = Стандартний
 look-preset-oled = Стандартний-OLED
 look-preset-web = Веб
-# look-preset-winter = New Year
+look-preset-winter = Новий рік
 look-name = Назва
 look-save = Зберегти
 look-rename = Перейменувати
@@ -1149,7 +1142,7 @@ look-stage-noisy = Зернисте
 look-stage-grid = Сітка
 look-stage-image = Зображення
 look-stage-video = Відео
-# look-stage-snow = Snow
+look-stage-snow = Сніг
 look-media = Файл
 look-media-none = Файл не вибрано
 look-media-choose = Вибрати файл
@@ -1169,8 +1162,8 @@ look-motion-hint = Скільки руху в інтерфейсі
 look-motion-none = Вимкнено
 look-motion-reduced = Зменшена
 look-motion-full = Повна
-# look-smooth = Smooth scrolling
-# look-smooth-hint = Mouse wheel glide with Full motion (0 = off)
+look-smooth = Плавна прокрутка
+look-smooth-hint = Плавний рух коліщатком за повної анімації (0 = вимк)
 look-theme = Тема
 look-layout = Макет
 look-color = Колір
@@ -1233,8 +1226,8 @@ remote = Пульт
 remote-open = Пульт: керуйте Impulse з телефона
 remote-switch = Доступ з телефона
 remote-hint = керуйте Impulse з телефона в тій самій мережі
-# remote-map-media = Share map photos
-# remote-map-media-hint = let paired devices see photos on personal and pack pins
+remote-map-media = Ділитися фото з карти
+remote-map-media-hint = дозволити прив'язаним пристроям бачити фото на власних мітках і мітках паків
 remote-address = Адреса
 remote-address-hint = відскануйте QR-код камерою телефона. Код одноразовий і оновлюється кожні п'ять хвилин
 remote-copy-link = скопіювати посилання для прив'язки
@@ -1270,7 +1263,7 @@ remote-tips = Якщо телефон не підключається
 remote-tip-network = Підключіть телефон до тієї ж мережі, що й ПК. Не використовуйте мобільний інтернет, гостьовий Wi-Fi чи VPN.
 remote-tip-firewall = Брандмауер Windows може заблокувати Impulse без попередження, особливо в загальнодоступній мережі. Змініть тип мережі на приватний або додайте Impulse до дозволених програм: Безпека Windows > Брандмауер і захист мережі > Дозволити роботу з програмою через брандмауер.
 remote-tip-isolation = Деякі роутери не дають пристроям у Wi-Fi бачити одне одного. Вимкніть ізоляцію AP або клієнтів у налаштуваннях роутера чи спробуйте іншу мережу.
-# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
+remote-tip-tailscale = Якщо Tailscale увімкнено на обох пристроях, виберіть його адресу в пункті «Мережа».
 remote-note-changed = Список змінився. Спробуйте ще раз.
 remote-note-not-live = Спершу запустіть гру.
 remote-note-busy = Уже запущено іншу сесію або трейнер ще недоступний.
@@ -1329,7 +1322,7 @@ resources-limit-500m = 500 МБ
 resources-limit-1g = 1 ГБ
 resources-limit-2g = 2 ГБ
 resources-limit-5g = 5 ГБ
-# resources-limit-10g = 10 GB
+resources-limit-10g = 10 ГБ
 resources-limit-none = Без ліміту
 resources-kept = Ваші дані
 resources-progress = Прогрес на картах
@@ -1452,10 +1445,8 @@ tour-onboarding-search-own = Знаходьте свої ігри тут або 
 tour-onboarding-add = Гри немає у списку? Додайте її тут, вибравши .exe-файл.
 tour-onboarding-links = Приєднуйтеся до нашого Discord, щоб стежити за новинами, повідомляйте про помилки на GitHub або підтримайте Impulse як спонсор.
 tour-onboarding-log = Щось пішло не так? Причину видно тут, у лозі. Додайте його, коли повідомлятимете про помилку.
-# outdated, English now: Click a keycap to bind it. The keyboard icon opens more bindings.
-tour-onboarding-hotkey = Хочете іншу клавішу? Натисніть на гарячу клавішу мода й укажіть потрібну комбінацію.
-# outdated, English now: Hotkeys work while a game runs. Right-click a keycap for options.
-tour-onboarding-hotkeys = Гарячі клавіші працюють, поки запущено гру. Щоб змінити комбінацію, відкрийте гру й натисніть на гарячу клавішу мода.
+tour-onboarding-hotkey = Клацніть на позначці клавіші, щоб призначити комбінацію. Значок клавіатури відкриває додаткові прив'язки.
+tour-onboarding-hotkeys = Гарячі клавіші працюють, поки запущено гру. Клацніть правою кнопкою на позначці клавіші, щоб відкрити параметри.
 tour-onboarding-settings = Відкрийте «Налаштування», щоб налаштувати оверлей, клавіші, звуки, мову й вигляд Impulse.
 tour-onboarding-remote = Керуйте модами з телефона або з браузера в оверлеї Steam.
 tour-onboarding-help = Маєте запитання? Огляди й відповіді завжди тут, а ще їх відкриває F1.
@@ -1490,7 +1481,7 @@ wand-store-trainer-files-hint = DLL трейнерів із CDN
 wand-store-browser = Браузер
 wand-store-browser-hint = кеш WebView2
 wand-engine = Трейнери Wand
-# wand-mod-broken = This mod is marked as broken for this trainer.
+wand-mod-broken = Цей мод позначено як неробочий для цього трейнера.
 wand-engine-hint = Трейнери з каталогу Wand, які запускаються середовищем Wand. Потрібен ваш обліковий запис Wand і його компоненти.
 wand-engine-tag = Wand
 wand-engine-about = Трейнери з каталогу Wand для тисяч ігор: з описом версій, перевіркою збірки гри, картами з вашою позицією та оверлеєм у грі.
@@ -1538,15 +1529,19 @@ tables-changed = Ця таблиця змінилася після переві�
 tables-ce-closed = Cheat Engine закрився
 tables-set-refused = Таблиця може не підходити до цієї версії гри
 tables-unreached = Ще не досягнуто: пограйте далі й спробуйте знову
-# tables-text-long = { $count ->
-#     [one] At most 1 character
-#    *[other] At most { $count } characters
-# }
-# tables-bytes-long = { $count ->
-#     [one] At most 1 byte
-#    *[other] At most { $count } bytes
-# }
-# tables-bytes-bad = Hex bytes, like 90 90 ??
+tables-text-long = { $count ->
+    [one] Щонайбільше { $count } символ
+    [few] Щонайбільше { $count } символи
+    [many] Щонайбільше { $count } символів
+   *[other] Щонайбільше { $count } символу
+}
+tables-bytes-long = { $count ->
+    [one] Щонайбільше { $count } байт
+    [few] Щонайбільше { $count } байти
+    [many] Щонайбільше { $count } байтів
+   *[other] Щонайбільше { $count } байта
+}
+tables-bytes-bad = Hex-байти, наприклад 90 90 ??
 tables-ungrouped = Загальні
 tables-freeze = Заморозити
 tables-unsupported-lua = Lua
@@ -1558,11 +1553,14 @@ tables-lua-about = { $count ->
     [many] { $count } записів у { $name } запускають Lua
    *[other] { $count } запису в { $name } запускають Lua
 }. Lua може робити на цьому ПК усе, що й ви. Довіряйте цій таблиці, лише якщо впевнені в її джерелі.
-# tables-lua-about-start = { $count ->
-#     [0] { $name } runs Lua as it starts
-#     [one] { $name } runs Lua as it starts, and so does one record
-#    *[other] { $name } runs Lua as it starts, and so do { $count } records
-# }. Lua can do anything on this PC that you can. Trust this table only if you trust where it came from.
+tables-lua-about-start = { $count ->
+    [0] { $name } запускає Lua під час старту
+    [1] { $name } запускає Lua під час старту, як і один запис
+    [one] { $name } запускає Lua під час старту, як і { $count } запис
+    [few] { $name } запускає Lua під час старту, як і { $count } записи
+    [many] { $name } запускає Lua під час старту, як і { $count } записів
+   *[other] { $name } запускає Lua під час старту, як і { $count } запису
+}. Lua може робити на цьому ПК усе, що й ви. Довіряйте цій таблиці, лише якщо впевнені в її джерелі.
 tables-trust-changed = Тим часом ця таблиця змінилася
 wand-files-unsigned = завантажений файл не має підпису WeMod
 wand-browser-unfinished = інсталятор WebView2 не завершив роботу
@@ -1596,8 +1594,8 @@ wand-trainer-file-missing = файл трейнера не знайдено (404
 ## Panel
 
 panel-drawer-close = Закрити
-# panel-enter-fullscreen = Enter fullscreen
-# panel-exit-fullscreen = Exit fullscreen
+panel-enter-fullscreen = На весь екран
+panel-exit-fullscreen = Вийти з повного екрана
 panel-search-clear = Очистити пошук
 panel-link-open = Онлайн
 panel-link-connecting = Підключення
@@ -1647,7 +1645,7 @@ panel-run-live = Трейнер активний
 panel-run-stopping = Зупиняємо
 panel-run-failed = Помилка
 panel-run-start = Запустити
-# panel-run-attach = Attach
+panel-run-attach = Підключити
 panel-run-stop = Зупинити
 panel-session = Сесія
 panel-session-on = { $on }/{ $toggles } увімкнено
@@ -1688,7 +1686,7 @@ panel-cheat-waits = Спершу ввімкніть «{ $name }»
 panel-cheat-unsupported = Не підтримується
 panel-cheat-refused = Не застосовано
 panel-cheat-sent = Надіслано { $value }
-# panel-cheat-game = Game { $value }
+panel-cheat-game = У грі: { $value }
 panel-actions-reset = Скинути
 panel-actions-collect = Колекція
 panel-actions-forget = Видалити колекцію «{ $name }»
@@ -1706,12 +1704,12 @@ panel-collect-name = Назва
 panel-collect-save = Зберегти
 panel-control-press = Активувати
 panel-control-apply = Застосувати
-# panel-control-add = Add
-# panel-control-choose = Choose…
+panel-control-add = Додати
+panel-control-choose = Вибрати…
 panel-control-send = Надіслати
 panel-control-value-placeholder = значення
-# panel-control-text-placeholder = text
-# panel-control-bytes-placeholder = hex bytes
+panel-control-text-placeholder = текст
+panel-control-bytes-placeholder = hex-байти
 panel-control-staged = Не застосовано
 panel-control-value = { $name }: значення
 panel-control-decrease = Зменшити значення «{ $name }»
@@ -1720,65 +1718,65 @@ panel-control-no-options = Немає варіантів
 panel-notes = Примітки
 panel-note-dismiss = Закрити
 panel-scan = Сканувати QR-код
-# panel-map = Map
-# panel-map-loading = Loading map
-# panel-map-failed = Can’t load the map
-# panel-map-retry = Try again
-# panel-map-missing = Some tiles are missing
-# panel-map-browse = Places
-# panel-map-search = Search places and groups
-# panel-map-search-in = Search in this group
-# panel-map-view = View
-# panel-map-view-count = { $view } ({ $count })
-# panel-map-built-in = Built-in
-# panel-map-my-views = My views
-# panel-map-everything = Everything
-# panel-map-nothing = Nothing
-# panel-map-custom = Custom
-# panel-map-unlisted = Saved view
-# panel-map-changed = Changed
-# panel-map-found = Found
-# panel-map-unfound = Unfound
-# panel-map-found-in = Found · { $group }
-# panel-map-progress = { $done } / { $total } · { $percent }%
-# panel-map-on-map = On map
-# panel-map-show-only = Show only this
-# panel-map-teleportable = Teleportable only
-# panel-map-my-pins = My pins
-# panel-map-pack-pins = Pack pins
-# panel-map-manage = Show hidden and empty groups
-# panel-map-matches = Show matching groups only
-# panel-map-layers = Layers
-# panel-map-style = Map style
-# panel-map-labels = Place names
-# panel-map-regions = Regions
-# panel-map-clusters = Group close pins
-# panel-map-groups = Groups
-# panel-map-empty = No matching places
-# panel-map-zoom-in = Zoom in
-# panel-map-zoom-out = Zoom out
-# panel-map-tilt = Tilt
-# panel-map-fit = Reset view
-# panel-map-card-failed = Can’t load details
-# panel-map-photo = Photo
-# panel-map-photo-failed = Can’t load this photo
-# panel-map-mine = My pin
-# panel-map-above = Above ground
-# panel-map-below = Below ground
-# panel-map-stack = Places here
-# panel-map-next = Next
-# panel-map-previous = Previous
-# panel-map-track = Track
-# panel-map-stop = Stop
-# panel-map-follow = Follow player
-# panel-map-unfollow = Stop following
-# panel-map-teleport = Teleport
-# panel-map-teleport-confirm = Teleport to { $name }?
-# panel-map-start = Trainer not running
-# panel-map-teleport-done = Teleported
-# panel-map-no-fix = Waiting for player position
-# panel-map-no-height = Player height unavailable
-# panel-map-refused = Action failed. Check the map on your PC.
+panel-map = Карта
+panel-map-loading = Завантажуємо карту
+panel-map-failed = Не вдалося завантажити карту
+panel-map-retry = Спробувати ще раз
+panel-map-missing = Деяких тайлів бракує
+panel-map-browse = Місця
+panel-map-search = Пошук місць і груп
+panel-map-search-in = Пошук у цій групі
+panel-map-view = Показ
+panel-map-view-count = { $view } ({ $count })
+panel-map-built-in = Вбудовані
+panel-map-my-views = Мої види
+panel-map-everything = Усе
+panel-map-nothing = Нічого
+panel-map-custom = Вибране
+panel-map-unlisted = Збережений вид
+panel-map-changed = Змінено
+panel-map-found = Знайдено
+panel-map-unfound = Незнайдені
+panel-map-found-in = Знайдено · { $group }
+panel-map-progress = { $done } / { $total } · { $percent }%
+panel-map-on-map = На карті
+panel-map-show-only = Показати лише це
+panel-map-teleportable = Лише з телепортом
+panel-map-my-pins = Мої мітки
+panel-map-pack-pins = Мітки паків
+panel-map-manage = Показувати сховані та порожні групи
+panel-map-matches = Показувати лише відповідні групи
+panel-map-layers = Шари
+panel-map-style = Стиль карти
+panel-map-labels = Назви місць
+panel-map-regions = Регіони
+panel-map-clusters = Об'єднувати мітки поруч
+panel-map-groups = Групи
+panel-map-empty = Місць не знайдено
+panel-map-zoom-in = Наблизити
+panel-map-zoom-out = Віддалити
+panel-map-tilt = Нахил
+panel-map-fit = Скинути вид
+panel-map-card-failed = Не вдалося завантажити деталі
+panel-map-photo = Фото
+panel-map-photo-failed = Не вдалося завантажити це фото
+panel-map-mine = Моя мітка
+panel-map-above = Над землею
+panel-map-below = Під землею
+panel-map-stack = Місця тут
+panel-map-next = Далі
+panel-map-previous = Назад
+panel-map-track = Відстежувати
+panel-map-stop = Зупинити
+panel-map-follow = Стежити за гравцем
+panel-map-unfollow = Припинити стеження
+panel-map-teleport = Телепорт
+panel-map-teleport-confirm = Телепортуватися до «{ $name }»?
+panel-map-start = Трейнер не запущено
+panel-map-teleport-done = Телепортовано
+panel-map-no-fix = Чекаємо на позицію гравця
+panel-map-no-height = Висота гравця недоступна
+panel-map-refused = Дія не вдалася. Перевірте карту на ПК.
 
 ## Android app
 

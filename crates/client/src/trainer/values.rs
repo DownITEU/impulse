@@ -3,7 +3,7 @@ mod tests;
 
 use std::collections::HashSet;
 
-use model::{Cheat, Kind};
+use model::{Apply, Cheat, Kind};
 
 use super::{Outline, Sheet, Step, Values, in_options, round_to, settle};
 
@@ -100,34 +100,46 @@ impl Sheet {
         self.cheats
             .iter()
             .enumerate()
-            .filter(|&(i, _)| self.restores(i) && self.held(i, self.taken[i]))
+            .filter(|&(i, _)| self.restores(i) && (self.held(i, self.taken[i]) || self.resent(i) && self.sent[i]))
             .map(|(i, c)| (c.id.clone(), self.taken[i]))
             .collect()
     }
 
     pub fn restores(&self, index: usize) -> bool {
-        self.defaults[index].is_some() && !self.cheats[index].args.unkept
+        !self.cheats[index].args.unkept && (self.defaults[index].is_some() || self.resent(index))
+    }
+
+    /// A value applied by its Set button comes back at the next run, but has no known rest: never reset.
+    fn resent(&self, index: usize) -> bool {
+        let args = &self.cheats[index].args;
+        args.button == Some(Apply::Set) && !args.once && !args.unkept && !self.unsupported(index)
     }
 
     pub fn can_save(&self) -> bool {
         (0..self.cheats.len()).any(|i| self.restores(i))
     }
 
-    pub fn restorable<'a>(&'a self, values: &'a Values) -> impl Iterator<Item = (&'a String, &'a f64)> {
-        self.wanted(values)
-            .filter(|&(i, value)| self.restores(i) && self.held(i, value))
-            .filter_map(|(i, _)| values.get_key_value(&self.cheats[i].id))
+    /// What a run starts with of the kept `values`, one per variable.
+    pub fn restorable(&self, values: &Values) -> Vec<(usize, f64)> {
+        let mut targets = HashSet::new();
+        self.valid(values)
+            .filter(|&(i, value)| self.restores(i) && (self.resent(i) || self.held(i, value)))
+            .filter(|&(i, _)| self.cheats[i].key.as_deref().is_none_or(|key| targets.insert(key)))
+            .collect()
     }
 
-    fn wanted<'a>(&'a self, values: &'a Values) -> impl Iterator<Item = (usize, f64)> + 'a {
+    fn valid<'a>(&'a self, values: &'a Values) -> impl Iterator<Item = (usize, f64)> + 'a {
         self.cheats.iter().enumerate().filter_map(|(i, cheat)| {
-            self.defaults[i]?;
             let value = *values.get(&cheat.id)?;
             if !in_options(cheat, value) {
                 return None;
             }
             Some((i, settle(cheat, value)?))
         })
+    }
+
+    fn wanted<'a>(&'a self, values: &'a Values) -> impl Iterator<Item = (usize, f64)> + 'a {
+        self.valid(values).filter(|&(i, _)| self.defaults[i].is_some())
     }
 
     fn reset_value(&self, index: usize) -> Option<f64> {

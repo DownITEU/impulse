@@ -80,8 +80,8 @@ impl Runs {
             trainers.reset(sheet, cx);
             trainers.saved_mods(sheet)
         });
-        if let Some(kept) = kept {
-            self.apply(id, &kept, cx);
+        for (index, value) in kept.into_iter().flatten() {
+            self.set(id, index, value, cx);
         }
         if first {
             cx.emit(GameEvent::Live);

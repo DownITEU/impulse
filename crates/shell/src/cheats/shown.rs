@@ -143,7 +143,7 @@ impl CheatList {
             })
             .collect();
         let active = running && (listing.active > 0 || (listing.hidden > 0 && sheet.active() > 0));
-        let kept = if running { 0 } else { sheet.restorable(&profile.values).count() };
+        let kept = if running { 0 } else { sheet.restorable(&profile.values).len() };
         let held = profile.collections.iter().map(|collection| running && sheet.holds(&collection.mods)).collect();
         let tabs = (0..keys.len()).collect();
         Shown {
