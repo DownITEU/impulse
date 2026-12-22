@@ -5,6 +5,10 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 
 ## [Unreleased]
 
+### Library
+
+- Hide any game from the list: right-click it, or open ⋯ next to its Attach button, and choose Hide from list. Search still finds it, and Show hidden games in the list's menu brings the hidden ones back into view. Your phone's list hides them too. (#86)
+
 ### Appearance
 
 - Impulse dresses up for New Year: falling snow, snowdrifts on panels and buttons, a string of lights and a hat on the title. From December 15 to January 14 this look replaces the default one, and it comes back by itself every winter. If you use a look of your own, nothing changes until you press New Year in Settings › Appearance. Press it again, or pick another look, to turn it off until next winter.

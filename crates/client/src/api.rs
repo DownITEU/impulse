@@ -12,7 +12,7 @@ pub mod map;
 pub use link::{Ask, Feed, MapDemand, Seen, ServerSide, Views, Watch, coalesce, link};
 
 /// Bumped with any change of a view's or a command's shape.
-pub const VERSION: u32 = 13;
+pub const VERSION: u32 = 14;
 
 /// A face from this app's theme, identified only within the running app.
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
@@ -132,6 +132,8 @@ pub struct Game {
     pub game: u32,
     pub name: String,
     pub favorite: bool,
+    /// Listed only while it plays or a search finds it.
+    pub hidden: bool,
     pub open: bool,
     pub live: bool,
     /// Why a run cannot start, worded; none when it can.

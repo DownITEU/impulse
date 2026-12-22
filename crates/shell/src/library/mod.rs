@@ -40,7 +40,7 @@ pub use importing::{Changes, Doing, Done, Importing, import};
 pub use picker::GamePicker;
 pub use search::{Commands, Games};
 pub use sidebar::{Actions, Favorite, Marks, Played, Sidebar, catalog_failed, edge as sidebar_edge, vacant};
-pub use source_menu::{pick_source, source_options, version_rows};
+pub use source_menu::{hide_face, pick_source, source_options, version_rows};
 pub use tables::{remove_from_game, replace_file};
 pub use tables_list::TablesList;
 

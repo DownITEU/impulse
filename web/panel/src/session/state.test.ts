@@ -102,6 +102,7 @@ describe('the session state', () => {
             game: 0,
             name: 'A',
             favorite: false,
+            hidden: false,
             open: true,
             live: true,
             blocked: null,

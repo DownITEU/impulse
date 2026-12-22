@@ -121,6 +121,8 @@ pub struct Prefs {
     pub sort: Sort,
     /// The game list leaves out games no engine on has a trainer for, but the starred ones.
     pub with_trainer_only: bool,
+    /// The game list shows the hidden games too, in a section of their own.
+    pub show_hidden: bool,
     /// The game list's width as the user dragged it: 0 hides it, the rail's shows thumbnails only; `None` the default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar: Option<f32>,

@@ -1,6 +1,6 @@
 // Generated from crates/client/src/api.rs by its tests; `IMPULSE_BLESS=1 cargo test -p client api` rewrites it.
 
-export const VERSION = 13;
+export const VERSION = 14;
 
 export const MAP_LIMITS = {"bulk":3,"card":262144,"page":1048576,"reads":4,"scene":16777216,"tile":16777216} as const;
 
@@ -18,7 +18,11 @@ export type FontFace = { id: number, family: string,
  */
 weight: string, italic: boolean, };
 
-export type Game = { game: number, name: string, favorite: boolean, open: boolean, live: boolean,
+export type Game = { game: number, name: string, favorite: boolean,
+/**
+ * Listed only while it plays or a search finds it.
+ */
+hidden: boolean, open: boolean, live: boolean,
 /**
  * Why a run cannot start, worded; none when it can.
  */

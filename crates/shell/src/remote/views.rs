@@ -232,14 +232,18 @@ fn script(language: Language) -> PanelScript {
 
 fn games(handles: &mut Handles, library: &Entity<Library>, trainers: &Entity<Trainers>, runs: &Entity<Runs>, cx: &App) -> View {
     let (library, trainers, runs) = (library.read(cx), trainers.read(cx), runs.read(cx));
-    let games = library.games().iter().map(|game| Game {
-        game: handles.of(&game.id),
-        name: game.name.to_string(),
-        favorite: trainers.game_profile(&game.id).favorite,
-        open: library.open_id() == Some(&game.id),
-        live: runs.live_game() == Some(&game.id),
-        blocked: runs.blocked(game, cx).map(|reason| t(cx, blocked(reason)).to_string()),
-        art: game.thumbnail.is_some(),
+    let games = library.games().iter().map(|game| {
+        let profile = trainers.game_profile(&game.id);
+        Game {
+            game: handles.of(&game.id),
+            name: game.name.to_string(),
+            favorite: profile.favorite,
+            hidden: profile.hidden,
+            open: library.open_id() == Some(&game.id),
+            live: runs.live_game() == Some(&game.id),
+            blocked: runs.blocked(game, cx).map(|reason| t(cx, blocked(reason)).to_string()),
+            art: game.thumbnail.is_some(),
+        }
     });
     View::Library { games: games.collect() }
 }

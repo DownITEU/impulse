@@ -8,7 +8,7 @@ use client::{
     },
 };
 use gpui_kit::{App, Entity, SharedString, Window};
-use i18n::Arg;
+use i18n::{Arg, Key};
 use model::TrainerVersion;
 
 use super::{GamePicker, Library, importing::import, picker::pick_exe, tables::remove_from_game};
@@ -34,8 +34,9 @@ impl SourceMenu {
         self.rows.get(at).map(|(entry, _)| entry)
     }
 
-    pub fn options(&self, cx: &App) -> Vec<(SharedString, &'static str)> {
-        self.rows.iter().map(|(_, label)| option(label, cx)).collect()
+    /// `hidden`: the game is off the list, so its row puts it back.
+    pub fn options(&self, hidden: bool, cx: &App) -> Vec<(SharedString, &'static str)> {
+        self.rows.iter().map(|(_, label)| option(label, hidden, cx)).collect()
     }
 }
 
@@ -53,7 +54,12 @@ pub fn source_options(library: &Library, game: &Game, held: bool) -> SourceMenu 
     SourceMenu { rows, current, engine }
 }
 
-fn option(label: &Label, cx: &App) -> (SharedString, &'static str) {
+/// The caption and icon of the command that hides a game, or shows a `hidden` one.
+pub fn hide_face(hidden: bool) -> (Key, &'static str) {
+    if hidden { (key::PAGE_UNHIDE, Icon::Eye.path()) } else { (key::PAGE_HIDE, Icon::EyeOff.path()) }
+}
+
+fn option(label: &Label, hidden: bool, cx: &App) -> (SharedString, &'static str) {
     match label {
         Label::Store(store) => (store.clone().into(), "icons/hard-drive.svg"),
         Label::Exe(file) => (tf(cx, key::LIBRARY_SOURCE_EXE, &[("file", Arg::Str(file))]), Icon::File.path()),
@@ -67,6 +73,10 @@ fn option(label: &Label, cx: &App) -> (SharedString, &'static str) {
         Label::Version => (t(cx, key::LIBRARY_SOURCE_VERSION), Icon::Clock.path()),
         Label::Overlay => (t(cx, key::PAGE_OVERLAY_MODE), Icon::Layers.path()),
         Label::Hotkeys => (t(cx, key::PAGE_HOTKEYS), Icon::Keyboard.path()),
+        Label::Hide => {
+            let (caption, icon) = hide_face(hidden);
+            (t(cx, caption), icon)
+        }
     }
 }
 
@@ -134,6 +144,6 @@ pub fn pick_source(library: &Entity<Library>, picker: &Entity<GamePicker>, id: G
                 remove_from_game(library, &id, &trainer, window, cx);
             }
         }
-        Entry::Use(false) | Entry::Version | Entry::Overlay | Entry::Hotkeys => {}
+        Entry::Use(false) | Entry::Version | Entry::Overlay | Entry::Hotkeys | Entry::Hide => {}
     }
 }

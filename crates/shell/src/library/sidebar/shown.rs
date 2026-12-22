@@ -12,7 +12,7 @@ use gpui_kit::{
 use tweak_ui::tokens;
 
 use super::{
-    CELL, Shape, Sidebar,
+    CELL, HIDDEN, Shape, Sidebar,
     row::{TITLE, section_title},
 };
 use crate::ui::{key, text::t};
@@ -58,6 +58,8 @@ pub(super) struct Shown {
     items: Vec<Item>,
     sizes: Rc<Vec<Size<Pixels>>>,
     pub(super) matches: usize,
+    /// Hidden games the list leaves out: neither asked for nor searched.
+    pub(super) left_out: usize,
     trainer_filtered: bool,
 }
 
@@ -68,7 +70,7 @@ impl Shown {
     }
 }
 
-fn items<T>(sections: &[Vec<T>; 2], keep: impl Fn(&T) -> bool, rail: bool) -> (Vec<Item>, usize) {
+fn items<T>(sections: &[Vec<T>], keep: impl Fn(&T) -> bool, rail: bool) -> (Vec<Item>, usize) {
     // The list measures item zero even when scrolled away. Measure the inset, never a game or its art.
     let mut items = vec![Item::Inset];
     let (mut matches, mut first) = (0, 1);
@@ -83,7 +85,7 @@ fn items<T>(sections: &[Vec<T>; 2], keep: impl Fn(&T) -> bool, rail: bool) -> (V
         }
         if rail && matches > 0 {
             items.insert(start, Item::Rule);
-        } else if !rail && !sections[0].is_empty() {
+        } else if !rail && (section == HIDDEN || !sections[0].is_empty()) {
             items.insert(start, Item::Title { section, count });
         }
         matches += count;
@@ -101,7 +103,10 @@ impl Sidebar {
     pub(super) fn refilter(&mut self, cx: &App) {
         let rail = self.shape(cx) == Shape::Rail;
         let query = &self.query;
-        (self.shown.items, self.shown.matches) = items(&self.sections, |entry| self.search(entry).contains(query), rail);
+        let all = self.listing.show_hidden || !(rail || query.is_empty());
+        self.shown.left_out = if all { 0 } else { self.sections[HIDDEN].len() };
+        let sections = if all { &self.sections[..] } else { &self.sections[..HIDDEN] };
+        (self.shown.items, self.shown.matches) = items(sections, |entry| self.search(entry).contains(query), rail);
         self.shown.trainer_filtered = self.shown.matches == 0
             && self.listing.trainer_only
             && (rail || query.is_empty() || self.library.read(cx).games().iter().any(|game| game.search.contains(query)));
@@ -166,7 +171,7 @@ impl Sidebar {
         match item {
             Item::Inset => div().w_full().h(height).into_any_element(),
             Item::Title { section, count } => {
-                let name = if section == 0 { key::LIBRARY_FAVORITES } else { key::LIBRARY_GAMES };
+                let name = [key::LIBRARY_FAVORITES, key::LIBRARY_GAMES, key::LIBRARY_HIDDEN][section];
                 section_title(t(cx, name), count, height, cx).into_any_element()
             }
             Item::Rule => h_flex()
@@ -201,6 +206,22 @@ mod tests {
         );
         assert_eq!(matches, 2);
         assert_eq!(of(&["zeta"], &["ark"], "qq", false), (vec![Inset], 0));
+    }
+
+    #[test]
+    fn hidden_games_come_last_under_a_title_of_their_own() {
+        let sections = [vec![], vec!["ark"], vec!["cube"]];
+        let (shown, matches) = items(&sections, |_| true, false);
+        assert_eq!(
+            shown,
+            [
+                Inset,
+                Entry { section: 1, at: 0, number: 1 },
+                Title { section: HIDDEN, count: 1 },
+                Entry { section: HIDDEN, at: 0, number: 2 }
+            ]
+        );
+        assert_eq!(matches, 2);
     }
 
     #[test]

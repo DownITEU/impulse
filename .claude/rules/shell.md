@@ -50,6 +50,7 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 
 ## Decisions
 - `Trainers` loads the open game's trainer only: the API cuts a client off after about ten trainer requests.
+- A hidden game leaves the list, the phone's list and Recent, starred or not, but never a typed search: that is the way back to it.
 - Every header control calls `occlude()`: GPUI picks the window control area by the first hitbox.
 - Quit drops the tray icon first (quitting skips drops), stops all trainers in parallel and waits for every cleanup or one 5 s deadline.
 - Game reports drive the display and relative inputs, never Reset, collections or Save Mods. A queued request wins until answered. The HUD and phone share the page's reads; neither starts polling.

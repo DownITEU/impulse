@@ -1,5 +1,6 @@
-//! The game list at the left: favorites first (those not installed after them), each part in the user's order, a
-//! filter, `+ ADD`; and the pane's notice before there is a game. Its edge sizes it: free, a rail of thumbnails, or hidden.
+//! The game list at the left: favorites first (those not installed after them), the hidden games last when asked for,
+//! each part in the user's order, a filter, `+ ADD`; and the pane's notice before there is a game. Its edge sizes it:
+//! free, a rail of thumbnails, or hidden.
 
 mod actions;
 mod away;
@@ -10,7 +11,7 @@ mod row;
 mod shown;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Weak},
     time::Duration,
 };
@@ -58,6 +59,8 @@ const RAIL: f32 = CELL + 16.;
 const SPAN: Span = Span { min: 200., max: 400., stops: &[0., RAIL] };
 /// Numbers for leads have no rail: nothing would be left of a row.
 const BARE: Span = Span { stops: &[0.], ..SPAN };
+/// The hidden games' place in `sections`.
+const HIDDEN: usize = 2;
 /// A drag moves the edge on every pointer move: the width is written once it rests.
 const SETTLE: Duration = Duration::from_millis(300);
 
@@ -66,6 +69,7 @@ const SETTLE: Duration = Duration::from_millis(300);
 pub struct Marks {
     /// The starred games, installed or not, each with the record it shows as while not listed.
     pub favorites: HashMap<GameId, Option<Ref>>,
+    pub hidden: HashSet<GameId>,
     pub played: Played,
     pub live: Option<GameId>,
     /// A run under way, not live yet.
@@ -99,6 +103,7 @@ struct Listing {
     badges: Badges,
     sort: Sort,
     trainer_only: bool,
+    show_hidden: bool,
     texts: u64,
 }
 
@@ -124,8 +129,8 @@ pub struct Sidebar {
     away: Vec<Away>,
     /// What `away` was made of: the catalog and the ids with their records, sorted.
     away_of: (Weak<Vec<model::Game>>, Vec<(GameId, Ref)>),
-    /// Favorites (those not installed after them), then the rest.
-    sections: [Vec<Entry>; 2],
+    /// Favorites (those not installed after them), the rest, then the hidden ones.
+    sections: [Vec<Entry>; 3],
     /// How the rows show their marks: words only while two or more engines are on.
     look: Badges,
     listing: Listing,
@@ -166,6 +171,8 @@ impl Sidebar {
             let was = std::mem::replace(&mut sidebar.listing, listing(&sidebar.settings, cx));
             if (was.sort, was.trainer_only) != (sidebar.listing.sort, sidebar.listing.trainer_only) {
                 sidebar.relist(cx);
+            } else if was.show_hidden != sidebar.listing.show_hidden {
+                sidebar.refilter(cx);
             } else if was != sidebar.listing {
                 sidebar.rebadge(cx);
             }
@@ -213,13 +220,14 @@ impl Sidebar {
         sidebar
     }
 
-    /// Takes the marks again: new favorites or play make the rows again, any change their marks.
+    /// Takes the marks again: new favorites, hidden games or play make the rows again, any change their marks.
     pub fn remark(&mut self, cx: &mut Context<Self>) {
         let marks = (self.marks_of)(cx);
         if marks == self.marks {
             return;
         }
-        let relist = marks.favorites != self.marks.favorites || marks.played != self.marks.played;
+        let was = &self.marks;
+        let relist = marks.favorites != was.favorites || marks.hidden != was.hidden || marks.played != was.played;
         self.marks = marks;
         match relist {
             true => self.relist(cx),
@@ -231,20 +239,22 @@ impl Sidebar {
     fn relist(&mut self, cx: &App) {
         self.row_menu.close();
         self.refresh_away(cx);
-        let favorites = &self.marks.favorites;
-        let games = self.library.read(cx).games().iter().map(|game| {
-            Entry::Game(Listed {
+        let mut sections: [Vec<Entry>; 3] = Default::default();
+        for game in self.library.read(cx).games() {
+            let section = match &game.id {
+                id if self.marks.hidden.contains(id) => HIDDEN,
+                id => usize::from(!self.marks.favorites.contains_key(id)),
+            };
+            sections[section].push(Entry::Game(Listed {
                 key: gpui_kit::hash(&game.id),
                 game: game.clone(),
                 marks: Vec::new(),
                 faint: false,
                 label: SharedString::default(),
-            })
-        });
-        let (mut starred, rest): (Vec<_>, Vec<_>) =
-            games.partition(|entry| matches!(entry, Entry::Game(listed) if favorites.contains_key(&listed.game.id)));
-        starred.extend((0..self.away.len()).map(Entry::Away));
-        self.sections = [starred, rest];
+            }));
+        }
+        sections[0].extend((0..self.away.len()).map(Entry::Away));
+        self.sections = sections;
         self.rebadge(cx);
         if self.listing.trainer_only {
             self.sections[1].retain(|entry| !matches!(entry, Entry::Game(listed) if listed.faint));
@@ -392,7 +402,7 @@ impl Render for Sidebar {
             return div().into_any_element();
         }
         let rail = shape == Shape::Rail;
-        let total = self.library.read(cx).games().len() + self.away.len();
+        let total = self.library.read(cx).games().len() + self.away.len() - self.shown.left_out;
         let list = self.list(rail, total, cx);
         let matches = self.shown.matches;
         let width = self.width(cx);
@@ -423,7 +433,7 @@ fn label(name: &str, marks: &[Mark], history: Option<SharedString>) -> SharedStr
 fn listing(settings: &Entity<Settings>, cx: &App) -> Listing {
     let prefs = settings.read(cx).prefs();
     let texts = cx.global::<Texts>().revision();
-    Listing { badges: prefs.badges, sort: prefs.sort, trainer_only: prefs.with_trainer_only, texts }
+    Listing { badges: prefs.badges, sort: prefs.sort, trainer_only: prefs.with_trainer_only, show_hidden: prefs.show_hidden, texts }
 }
 
 /// The list's edge, which the page lays over the pane's: dragged, it sizes the list. None while a tour shows the list.
