@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MAP_LIMITS as limits } from '@/api';
 import { Reader } from './reader';
-import { bytes, cardData, deferred, fetchMap, json, page, reply, scene } from './replies';
+import { bytes, cardData, deferred, fetchMap, json, page, reply, scene } from './replies.fixture';
 
 beforeEach(() => {
     vi.stubGlobal('fetch', fetchMap.mockReset());

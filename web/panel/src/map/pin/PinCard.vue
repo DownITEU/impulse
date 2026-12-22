@@ -52,7 +52,7 @@ watch([() => props.id, attempt, notes], async ([id], _, cleanup) => {
             <h2 class="type-lead line-clamp-2 text-ellipsis text-fg-1">{{ pin.name }}</h2>
             <p class="type-meta line-clamp-2 text-fg-3">{{ kind }}<template v-if="pin.mine && pin.group"> · {{ t('panel-map-mine') }}</template><template v-if="pin.above !== null"> · {{ pin.above ? t('panel-map-above') : t('panel-map-below') }}</template></p>
         </div>
-        <TwButton variant="ghost" size="lg" class="min-h-11 min-w-11" square icon="icon-[lucide--x]" :aria-label="t('panel-drawer-close')" @click="$emit('close')" />
+        <TwButton variant="ghost" size="lg" touch square icon="icon-[lucide--x]" :aria-label="t('panel-drawer-close')" @click="$emit('close')" />
     </header>
     <article class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-u-3 [overflow-wrap:anywhere]">
         <div v-if="card" class="flex flex-col gap-u-3 pb-u-3">

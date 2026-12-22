@@ -62,7 +62,7 @@ export function receive(view: View): void {
         mapFeed?.(view);
         return;
     }
-    if (view.type === 'theme' && isOnline(state)) themeFonts(view.fonts ?? []);
+    if (view.type === 'theme' && isOnline(state)) themeFonts(view.fonts);
     update(reduce(view));
     if (view.type === 'hello') update({ link: 'open', opened: Date.now(), refused: false });
 }

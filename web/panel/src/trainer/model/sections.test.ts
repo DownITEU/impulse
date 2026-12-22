@@ -11,9 +11,6 @@ import {
     displayed,
     interactive,
     isStaged,
-    type Node,
-    nest,
-    outline,
     pickOf,
     type Shown,
     shownSections,
@@ -57,13 +54,18 @@ const ready = (lines: Line[]): Ready => ({
     ],
     collections: [],
 });
-const shownOf = (sheet: Ready, query: string) => shownSections(outline(sheet), sheet, query);
-const names = (nodes: Node[]): string[] =>
-    nodes.map((node) => (node.kind === 'row' ? `#${node.cheat}` : node.key));
+const names = (lines: Line[] = []) =>
+    lines.map((line) => (line.line === 'row' ? `#${line.cheat}` : line.key));
+/** What the section draws under its header with `folds`. */
+const drawn = (lines: Line[], folds: Record<string, boolean>) =>
+    displayed(shownSections(ready(lines), ''), folds, false).flatMap((item) => {
+        if (item.kind === 'section') return [];
+        return item.kind === 'row' ? `#${item.cheat}` : item.line.key;
+    });
 
 const section = (name: string, rows: number): Shown => ({
     section: { key: name, name, pinned: false, lines: [] },
-    nodes: [],
+    lines: [],
     cheats: Array.from({ length: rows }, (_, index) => index),
 });
 
@@ -86,9 +88,9 @@ describe('columns', () => {
     });
 });
 
-describe('nest', () => {
-    it('holds the lines of a group until a group of its level or less', () => {
-        const nodes = nest([
+describe('displayed', () => {
+    it('folds the lines of a group until a group of its level or less', () => {
+        const lines = [
             row(0),
             group('A'),
             row(1, 1),
@@ -96,21 +98,17 @@ describe('nest', () => {
             row(2, 2),
             group('C'),
             row(3, 1),
-        ]);
-        expect(names(nodes)).toEqual(['#0', 'A', 'C']);
-        const [, a] = nodes;
-        expect(a?.kind === 'group' && names(a.nodes)).toEqual(['#1', 'B']);
+        ];
+        expect(drawn(lines, {})).toEqual(['#0', 'A', '#1', 'B', '#2', 'C', '#3']);
+        expect(drawn(lines, { A: false })).toEqual(['#0', 'A', 'C', '#3']);
+        expect(drawn(lines, { B: false })).toEqual(['#0', 'A', '#1', 'B', 'C', '#3']);
     });
 
-    it('puts a row or an unsupported line in the frame of its level', () => {
-        const fold = nest([group('A'), row(0, 1), unsupported(0, [4])]);
-        expect(fold.map((node) => node.kind)).toEqual(['group', 'unsupported']);
-        const a = fold[0];
-        expect(a?.kind === 'group' && names(a.nodes)).toEqual(['#0']);
-        const rows = nest([group('A'), row(0, 1), row(1, 0)]);
-        expect(rows.map((node) => node.kind)).toEqual(['group', 'row']);
-        const inner = rows[0];
-        expect(inner?.kind === 'group' && names(inner.nodes)).toEqual(['#0']);
+    it('leaves a row or an unsupported line of a lesser level out of the group above', () => {
+        const folds = { A: false, '0/unsupported': true };
+        const fold = [group('A'), row(0, 1), unsupported(0, [4])];
+        expect(drawn(fold, folds)).toEqual(['A', '0/unsupported', '#4']);
+        expect(drawn([group('A'), row(0, 1), row(1, 0)], folds)).toEqual(['A', '#1']);
     });
 });
 
@@ -124,33 +122,39 @@ describe('shownSections', () => {
     ];
 
     it('matches a row by the name of one of its actions', () => {
-        const [shown] = shownOf(ready(lines), 'freeze');
-        expect(shown && names(shown.nodes)).toEqual(['Cash']);
+        const [shown] = shownSections(ready(lines), 'freeze');
+        expect(names(shown?.lines)).toEqual(['Cash', '#1']);
     });
 
     it('drops groups and unsupported lines with nothing left, and the section too', () => {
-        expect(shownOf(ready(lines), 'zzz')).toEqual([]);
-        const [shown] = shownOf(ready(lines), 'health');
-        expect(shown && names(shown.nodes)).toEqual(['#0']);
+        expect(shownSections(ready(lines), 'zzz')).toEqual([]);
+        const [shown] = shownSections(ready(lines), 'health');
+        expect(names(shown?.lines)).toEqual(['#0']);
+    });
+
+    it('keeps the groups around a match, not those that ended before it', () => {
+        const nested = [group('A'), group('B', 2), row(1, 2), group('C', 2), row(0, 2), row(2, 0)];
+        const kept = (query: string) => names(shownSections(ready(nested), query)[0]?.lines);
+        expect(kept('health')).toEqual(['A', 'C', '#0']);
+        expect(kept('money')).toEqual(['A', 'B', '#1']);
+        expect(kept('freeze')).toEqual(['A', 'B', '#1', '#2']);
     });
 
     it('keeps an unsupported line with the cheats that match', () => {
-        const [shown] = shownOf(ready(lines), 'notes');
-        const cash = shown?.nodes[0];
-        const kept = cash?.kind === 'group' ? cash.nodes[0] : null;
-        expect(kept?.kind === 'unsupported' && kept.nodes.map((one) => one.cheat)).toEqual([5]);
+        const [shown] = shownSections(ready([...lines, unsupported(0, [4])]), 'notes');
+        expect(shown?.lines).toEqual([group('Empty'), unsupported(1, [5])]);
     });
 });
 
 it('keeps fold state, original indices and distinct pinned occurrences through search', () => {
     const sheet = ready([row(0), group('G'), row(1, 1), unsupported(1, [4, 5])]);
     sheet.sections.unshift({ key: 'pinned', name: 'Pinned', pinned: true, lines: [row(0)] });
-    const shown = shownOf(sheet, '');
+    const shown = shownSections(sheet, '');
     const folds = { G: false };
     const items = displayed(shown, folds, false);
     expect(items.map((item) => item.kind)).toEqual(['section', 'row', 'section', 'row', 'fold']);
     expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
-    expect(displayed(shownOf(sheet, 'notes'), folds, true).at(-1)).toMatchObject({
+    expect(displayed(shownSections(sheet, 'notes'), folds, true).at(-1)).toMatchObject({
         kind: 'row',
         cheat: 5,
     });
@@ -161,10 +165,10 @@ describe('counts', () => {
     const lines: Line[] = [row(0), row(1), group('G'), unsupported(1, [4, 5])];
 
     it('counts outline rows: an unsupported cheat is one, an action never', () => {
-        const [shown] = shownOf(ready(lines), '');
+        const [shown] = shownSections(ready(lines), '');
         expect(shown?.cheats.length).toBe(4);
-        expect(countShown(shownOf(ready(lines), ''))).toBe(4);
-        expect(countShown(shownOf(ready(lines), 'freeze'))).toBe(1);
+        expect(countShown(shownSections(ready(lines), ''))).toBe(4);
+        expect(countShown(shownSections(ready(lines), 'freeze'))).toBe(1);
     });
 
     it('counts the sheet mods without actions', () => {

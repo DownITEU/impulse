@@ -118,13 +118,13 @@ watch([highlight, status, view], ([id, state, controls]) => {
             <div class="flex items-start justify-between gap-u-2 p-u-3" :style="{ marginRight: side && sheet ? cardWidth : undefined }">
                 <div class="flex min-w-0 flex-col items-start gap-u-2">
                     <div class="tw-panel pointer-events-auto flex max-w-full items-center rounded-lg">
-                        <TwButton variant="ghost" square size="lg" class="min-h-11 min-w-11" icon="icon-[lucide--arrow-left]" :aria-label="t('panel-drawer-close')" @click="close" />
-                        <TwButton v-if="!dock" variant="ghost" size="lg" truncate class="min-h-11" icon="icon-[lucide--list]" :label="t('panel-map-browse')" @click="display('browse')" />
-                        <TwButton variant="ghost" square size="lg" class="min-h-11 min-w-11" icon="icon-[lucide--layers]" :aria-label="t('panel-map-layers')" @click="display('layers')" />
+                        <TwButton variant="ghost" square size="lg" touch icon="icon-[lucide--arrow-left]" :aria-label="t('panel-drawer-close')" @click="close" />
+                        <TwButton v-if="!dock" variant="ghost" size="lg" truncate touch icon="icon-[lucide--list]" :label="t('panel-map-browse')" @click="display('browse')" />
+                        <TwButton variant="ghost" square size="lg" touch icon="icon-[lucide--layers]" :aria-label="t('panel-map-layers')" @click="display('layers')" />
                         <FullscreenButton />
                     </div>
                     <div v-if="tracking != null" class="tw-panel pointer-events-auto flex max-w-full items-center rounded-lg">
-                        <TwButton variant="ghost" truncate icon="icon-[lucide--route]" class="min-h-11 min-w-0" :label="scene.pins[tracking]?.name" @click="choose(tracking)" />
+                        <TwButton variant="ghost" truncate icon="icon-[lucide--route]" touch class="min-w-0" :label="scene.pins[tracking]?.name" @click="choose(tracking)" />
                         <span v-if="player?.distance != null" class="type-meta shrink-0 pr-u-3 text-fg-2 tabular-nums">{{ Math.round(player.distance) }}</span>
                     </div>
                 </div>
@@ -165,7 +165,7 @@ watch([highlight, status, view], ([id, state, controls]) => {
             <template v-else-if="stack">
                 <div class="flex shrink-0 items-center gap-u-2 px-u-3 py-u-1">
                     <span class="type-name min-w-0 flex-1 truncate text-fg-1">{{ t('panel-map-stack') }} · {{ stack.count }}</span>
-                    <TwButton variant="ghost" size="lg" class="min-h-11 min-w-11" square icon="icon-[lucide--x]" :aria-label="t('panel-drawer-close')" @click="dismiss" />
+                    <TwButton variant="ghost" size="lg" touch square icon="icon-[lucide--x]" :aria-label="t('panel-drawer-close')" @click="dismiss" />
                 </div>
                 <div :key="stack.offset" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                     <PinList :ids="stack.ids" :list :scene @choose="choose" />

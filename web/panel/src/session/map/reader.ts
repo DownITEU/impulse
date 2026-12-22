@@ -71,7 +71,24 @@ async function withRequest<T>(
     }
 }
 
-type Resource = 'scene' | 'pin' | 'tile' | 'symbol' | 'media';
+type Read = { types: string[]; max: number; bulk?: true; headers?: Record<string, string> };
+const image: Read = {
+    types: ['image/png', 'image/jpeg', 'image/webp'],
+    max: limits.tile,
+    bulk: true,
+};
+/** What each resource asks for and accepts, at most `max` bytes. `bulk` waits for a slot: a card has room while the viewport fills. */
+const reads = {
+    scene: {
+        types: ['application/octet-stream'],
+        max: limits.page,
+        headers: { 'X-Map-Gzip': '1' },
+    },
+    pin: { types: ['application/json'], max: limits.card },
+    tile: image,
+    media: image,
+    symbol: { types: ['image/png'], max: limits.card, bulk: true },
+} satisfies Record<string, Read>;
 
 export type MapImages = Pick<Reader, 'tile' | 'symbol' | 'signal'>;
 export type MapResources = MapImages & Pick<Reader, 'pin' | 'picture'>;
@@ -82,7 +99,6 @@ export class Reader {
     readonly #scene: number;
     readonly #lifetime = new AbortController();
     #invalid?: (status: number) => void;
-    #metadata = false;
     #card?: Promise<unknown>;
     #bulk = 0;
     #waiting: (() => void)[] = [];
@@ -129,19 +145,21 @@ export class Reader {
         this.#bulk++;
     }
 
-    async #read(kind: Resource, ids: number[], max: number, signal?: AbortSignal) {
+    /** `exact`: the decoded length, for a page that may come compressed. */
+    async #read(
+        kind: keyof typeof reads,
+        ids: number[],
+        signal?: AbortSignal,
+        exact?: (headers: Headers) => number,
+    ) {
         this.signal.throwIfAborted();
         signal?.throwIfAborted();
         check(valid(this.#scene) && ids.every(valid));
-        const bulk = kind === 'tile' || kind === 'symbol' || kind === 'media';
-        const metadata = kind === 'scene';
-        if (metadata && this.#metadata) throw new MapReadError(503);
-        // Keep room for a card while the viewport fills.
+        const { types, max, bulk, headers }: Read = reads[kind];
         if (bulk) {
             if (this.#bulk < imageReads) this.#bulk++;
             else await this.#turn(signal);
         }
-        if (metadata) this.#metadata = true;
         try {
             return await withRequest(this.signal, signal, async (active) => {
                 const response = await fetch(`/api/map/${this.#scene}/${kind}/${ids.join('/')}`, {
@@ -149,7 +167,7 @@ export class Reader {
                     credentials: 'same-origin',
                     cache: 'no-store',
                     redirect: 'error',
-                    headers: metadata ? { 'X-Map-Gzip': '1' } : undefined,
+                    headers,
                     signal: active,
                 });
                 active.throwIfAborted();
@@ -158,28 +176,12 @@ export class Reader {
                         this.#invalid?.(response.status);
                     throw new MapReadError(response.status);
                 }
-                const type = response.headers.get('content-type');
-                if (kind === 'tile' || kind === 'media')
-                    check(type === 'image/png' || type === 'image/jpeg' || type === 'image/webp');
-                else if (kind === 'symbol') check(type === 'image/png');
-                else
-                    check(
-                        type ===
-                            (kind === 'scene' ? 'application/octet-stream' : 'application/json'),
-                    );
-                let exact: number | undefined;
-                if (metadata) {
-                    exact =
-                        ids[0] === 0
-                            ? Math.min(size(response.headers, 'x-map-bytes', limits.scene), max)
-                            : max;
-                }
-                const bytes = await readBody(response, max, active, exact);
+                check(types.includes(response.headers.get('content-type') ?? ''));
+                const bytes = await readBody(response, max, active, exact?.(response.headers));
                 active.throwIfAborted();
                 return { bytes, headers: response.headers };
             });
         } finally {
-            if (metadata) this.#metadata = false;
             if (bulk) {
                 this.#bulk--;
                 this.#waiting[0]?.();
@@ -188,8 +190,11 @@ export class Reader {
     }
 
     async scene(): Promise<MapScene> {
-        const first = await this.#read('scene', [0], limits.page);
-        const total = size(first.headers, 'x-map-bytes', limits.scene);
+        const sizeOf = (headers: Headers) => size(headers, 'x-map-bytes', limits.scene);
+        const first = await this.#read('scene', [0], undefined, (headers) =>
+            Math.min(sizeOf(headers), limits.page),
+        );
+        const total = sizeOf(first.headers);
         const pages = size(first.headers, 'x-map-pages', Math.ceil(limits.scene / limits.page));
         check(pages === Math.ceil(total / limits.page));
         const bytes = pages === 1 ? first.bytes : new Uint8Array(total);
@@ -197,7 +202,7 @@ export class Reader {
         for (let page = 1; page < pages; page++) {
             const offset = page * limits.page;
             const length = Math.min(limits.page, total - offset);
-            const part = await this.#read('scene', [page], length);
+            const part = await this.#read('scene', [page], undefined, () => length);
             bytes.set(part.bytes, offset);
         }
         this.signal.throwIfAborted();
@@ -221,7 +226,7 @@ export class Reader {
             await this.#card.catch(() => {});
             signal?.throwIfAborted();
         }
-        const card = this.#read('pin', [handle], limits.card, signal);
+        const card = this.#read('pin', [handle], signal);
         this.#card = card;
         try {
             return json<MapCard>((await card).bytes);
@@ -231,15 +236,15 @@ export class Reader {
     }
 
     async picture(pin: number, item: number, signal: AbortSignal) {
-        const { bytes, headers } = await this.#read('media', [pin, item], limits.tile, signal);
+        const { bytes, headers } = await this.#read('media', [pin, item], signal);
         return new Blob([bytes], { type: headers.get('content-type')! });
     }
 
     async tile(set: number, z: number, x: number, y: number, signal?: AbortSignal) {
-        return (await this.#read('tile', [set, z, x, y], limits.tile, signal)).bytes;
+        return (await this.#read('tile', [set, z, x, y], signal)).bytes;
     }
 
     async symbol(handle: number, signal?: AbortSignal) {
-        return (await this.#read('symbol', [handle], limits.card, signal)).bytes;
+        return (await this.#read('symbol', [handle], signal)).bytes;
     }
 }

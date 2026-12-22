@@ -33,89 +33,43 @@ export function isStaged(
 }
 
 export function enabled(row: CheatRow, cheat: number, live: boolean, values: Values | null) {
-    return live && (row.parent == null || values?.waits?.[cheat] === false);
+    return live && (row.parent == null || values?.waits[cheat] === false);
 }
 
-/** A row drawn on its own, `level` groups deep. */
-export type RowNode = { kind: 'row'; cheat: number; level: number };
-/** A deeper group: its header and the lines that are its own. `key` names its fold. */
-export type GroupNode = { kind: 'group'; key: string; name: string; level: number; nodes: Node[] };
-/** What cannot be set in the group above: one fold line, its rows inside. */
-export type UnsupportedNode = {
-    kind: 'unsupported';
-    key: string;
-    level: number;
-    kinds: string;
-    nodes: RowNode[];
-};
-export type Node = RowNode | GroupNode | UnsupportedNode;
+/** A line that opens and closes: a group over the lines up to the next of its level or less, or what cannot be set
+ *  in it, its rows inside. */
+type Fold = Exclude<Line, { line: 'row' }>;
 
-/** A section's lines as a tree. */
-export type Outline = { section: Section; nodes: Node[] };
 /** A section with only the lines the query leaves, and the cheats of its rows in order. */
-export type Shown = Outline & { cheats: number[] };
+export type Shown = { section: Section; lines: Line[]; cheats: number[] };
 
-type Frame = { level: number; nodes: Node[] };
+/** Whether `line` is in the group at `level` before it. */
+function inside(line: Line, level: number) {
+    return line.line === 'group' ? line.level > level : line.level >= level;
+}
 
-/** The flat lines as a tree: a group holds the lines up to the next group of its level or less, and a row or an
- *  unsupported line goes to the frame of its own level. */
-export function nest(lines: Line[]): Node[] {
-    const top: Frame = { level: 0, nodes: [] };
-    const stack = [top];
-    const current = () => stack.at(-1) ?? top;
+/** The lines `matches` leaves: a group or an unsupported line with nothing left goes. */
+function keep(lines: Line[], matches: (cheat: number) => boolean): Line[] {
+    const kept: Line[] = [];
+    // The groups around this line that are not kept yet.
+    let heads: Line[] = [];
     for (const line of lines) {
+        heads = heads.filter((head) => inside(line, head.level));
         if (line.line === 'group') {
-            while (stack.length > 1 && current().level >= line.level) stack.pop();
-            const group: GroupNode = {
-                kind: 'group',
-                key: line.key,
-                name: line.name,
-                level: line.level,
-                nodes: [],
-            };
-            current().nodes.push(group);
-            stack.push({ level: line.level, nodes: group.nodes });
-        } else if (line.line === 'row') {
-            while (stack.length > 1 && current().level > line.level) stack.pop();
-            current().nodes.push({ kind: 'row', cheat: line.cheat, level: line.level });
-        } else {
-            while (stack.length > 1 && current().level > line.level) stack.pop();
-            const nodes = line.cheats.map(
-                (cheat): RowNode => ({ kind: 'row', cheat, level: line.level }),
-            );
-            current().nodes.push({
-                kind: 'unsupported',
-                key: line.key,
-                level: line.level,
-                kinds: line.kinds,
-                nodes,
-            });
+            heads.push(line);
+            continue;
         }
+        const left = cheatsOf(line).filter(matches);
+        if (left.length === 0) continue;
+        kept.push(...heads, line.line === 'row' ? line : { ...line, cheats: left });
+        heads = [];
     }
-    return top.nodes;
+    return kept;
 }
 
-/** Each section's tree: made once per sheet, filtered per query. */
-export function outline(ready: Ready): Outline[] {
-    return ready.sections.map((section) => ({ section, nodes: nest(section.lines) }));
-}
-
-/** The nodes `matches` leaves: an empty group or unsupported line goes. */
-export function keep(nodes: Node[], matches: (cheat: number) => boolean): Node[] {
-    return nodes.flatMap((node): Node[] => {
-        if (node.kind === 'row') return matches(node.cheat) ? [node] : [];
-        if (node.kind === 'group') {
-            const inner = keep(node.nodes, matches);
-            return inner.length > 0 ? [{ ...node, nodes: inner }] : [];
-        }
-        const rows = node.nodes.filter((row) => matches(row.cheat));
-        return rows.length > 0 ? [{ ...node, nodes: rows }] : [];
-    });
-}
-
-/** The cheats of the rows in `nodes`, in order. */
-export function cheatsIn(nodes: Node[]): number[] {
-    return nodes.flatMap((node) => (node.kind === 'row' ? [node.cheat] : cheatsIn(node.nodes)));
+function cheatsOf(line: Line): number[] {
+    if (line.line === 'group') return [];
+    return line.line === 'row' ? [line.cheat] : line.cheats;
 }
 
 /** A row matches by its own name or any of its actions'. */
@@ -125,20 +79,20 @@ function matcher(ready: Ready, query: string): (cheat: number) => boolean {
 }
 
 /** The sections the cheat names match `query` in: their order, their grouping, their wording. */
-export function shownSections(outlined: Outline[], ready: Ready, query: string): Shown[] {
+export function shownSections(ready: Ready, query: string): Shown[] {
     const matches = matcher(ready, query);
-    return outlined
-        .map(({ section, nodes }) => {
-            const kept = query ? keep(nodes, matches) : nodes;
-            return { section, nodes: kept, cheats: cheatsIn(kept) };
+    return ready.sections
+        .map((section) => {
+            const lines = query ? keep(section.lines, matches) : section.lines;
+            return { section, lines, cheats: lines.flatMap(cheatsOf) };
         })
-        .filter((shown) => shown.nodes.length > 0);
+        .filter((shown) => shown.lines.length > 0);
 }
 
 export type LineItem = { key: string } & (
-    | RowNode
+    | { kind: 'row'; cheat: number; level: number }
     | { kind: 'section'; shown: Shown; open: boolean }
-    | { kind: 'fold'; node: GroupNode | UnsupportedNode; open: boolean }
+    | { kind: 'fold'; line: Fold; open: boolean }
 );
 
 /** A pinned row can also occur in its original section. Only the displayed occurrence owns focus. */
@@ -148,22 +102,31 @@ export function displayed(
     searching: boolean,
 ): LineItem[] {
     const result: LineItem[] = [];
-    function append(nodes: Node[], section: string) {
-        for (const node of nodes) {
-            if (node.kind === 'row') {
-                result.push({ ...node, key: `r:${section}:${node.cheat}` });
-            } else {
-                const open = searching || (folds[node.key] ?? node.kind === 'group');
-                result.push({ kind: 'fold', key: `g:${node.key}`, node, open });
-                if (open) append(node.nodes, section);
-            }
-        }
-    }
+    const isOpen = (key: string, untouched = true) => searching || (folds[key] ?? untouched);
     for (const shown of sections) {
-        const key = shown.section.key;
-        const open = searching || (folds[key] ?? true);
-        result.push({ kind: 'section', key: `s:${key}`, shown, open });
-        if (open) append(shown.nodes, key);
+        const section = shown.section.key;
+        const open = isOpen(section);
+        result.push({ kind: 'section', key: `s:${section}`, shown, open });
+        if (!open) continue;
+        // The level of the closed group these lines are in.
+        let closed = Number.POSITIVE_INFINITY;
+        for (const line of shown.lines) {
+            if (inside(line, closed)) continue;
+            closed = Number.POSITIVE_INFINITY;
+            if (line.line !== 'row') {
+                const open = isOpen(line.key, line.line === 'group');
+                result.push({ kind: 'fold', key: `g:${line.key}`, line, open });
+                if (!open && line.line === 'group') closed = line.level;
+                if (!open) continue;
+            }
+            for (const cheat of cheatsOf(line))
+                result.push({
+                    kind: 'row',
+                    key: `r:${section}:${cheat}`,
+                    cheat,
+                    level: line.level,
+                });
+        }
     }
     return result;
 }
