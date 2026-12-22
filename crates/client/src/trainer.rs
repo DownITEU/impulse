@@ -74,7 +74,7 @@ pub struct Sheet {
     taken: Vec<f64>,
     /// Per cheat, the number of its last write: only the answer to it puts a value back.
     writes: Vec<u32>,
-    /// One-time writes start without a current value, even if the input suggests zero.
+    /// Per cheat, whether the run's session took a write of it.
     sent: Vec<bool>,
     /// Per cheat, its parent's index; `None` too for a parent not listed, which never turns on.
     parents: Vec<Option<usize>>,
@@ -280,11 +280,10 @@ impl Sheet {
         }
         if taken {
             self.taken[index] = sent;
-            if self.cheats[index].args.once {
-                self.sent[index] = true;
-                return true;
-            }
-        } else if self.writes[index] == write {
+            self.sent[index] = true;
+            return self.cheats[index].args.once;
+        }
+        if self.writes[index] == write {
             self.values[index] = self.taken[index];
         }
         false
@@ -292,7 +291,7 @@ impl Sheet {
 
     /// The last value of a one-time cheat the run's session took: the game owns it from then on.
     pub fn sent(&self, index: usize) -> Option<f64> {
-        self.sent[index].then_some(self.taken[index])
+        (self.cheats[index].args.once && self.sent[index]).then_some(self.taken[index])
     }
 
     pub fn step(&self, index: usize, slot: usize, reported: Option<f64>) -> Option<Step> {

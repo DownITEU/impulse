@@ -5,7 +5,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use client::{
     library::GameId,
-    profile::Values,
     trainer::{Sheet, SheetId},
 };
 use futures::channel::oneshot;
@@ -101,10 +100,10 @@ impl Trainers {
     }
 
     /// The mods a run of `sheet` starts with: the kept ones it restores; `None` unless its trainer saves them.
-    pub fn saved_mods(&self, sheet: SheetId) -> Option<Values> {
+    pub fn saved_mods(&self, sheet: SheetId) -> Option<Vec<(usize, f64)>> {
         let sheet = self.shelf.exact(sheet)?;
         let kept = self.profiles.trainer(&sheet.trainer).saved()?;
-        Some(sheet.restorable(kept).map(|(id, &value)| (id.clone(), value)).collect())
+        Some(sheet.restorable(kept))
     }
 
     /// Keeps what a run of `sheet` leaves on, when its trainer saves mods; nothing if the sheet is gone.

@@ -54,7 +54,7 @@ fn a_list_starts_unselected_without_sending_the_sentinel_or_resetting_to_an_item
     assert_eq!(sheet.left(), kept);
     assert!(!sheet.can_reset() && sheet.rest(&kept).is_empty());
     sheet.reset();
-    assert_eq!(sheet.restorable(&kept).count(), 1);
+    assert_eq!(sheet.restorable(&kept), [(0, 0.)]);
     assert_eq!(sheet.changes(&kept), [(0, 0.)]);
 }
 
@@ -90,7 +90,7 @@ fn actions_and_shared_targets_are_manual_even_in_old_profiles() {
     let mut sheet = sheet(vec![
         add,
         alias,
-        cheat("set", Kind::Number, Args { button: Some(Apply::Set), ..Default::default() }),
+        cheat("set", Kind::Number, Args { button: Some(Apply::Set), unkept: true, ..Default::default() }),
         cheat("info", Kind::Readout, Args::default()),
         cheat("broken", Kind::Unknown, Args::default()),
     ]);
@@ -106,7 +106,22 @@ fn actions_and_shared_targets_are_manual_even_in_old_profiles() {
     assert!(!sheet.can_save() && sheet.left().is_empty());
     assert!(sheet.live_values().is_empty() && sheet.rest(&saved).is_empty());
     assert!(sheet.changes(&saved).is_empty() && !sheet.holds(&saved));
-    assert_eq!(sheet.restorable(&saved).count(), 0);
+    assert!(sheet.restorable(&saved).is_empty());
+}
+
+#[test]
+fn a_set_value_the_source_keeps_comes_back_even_at_its_minimum_but_is_never_reset() {
+    let set = |id| cheat(id, Kind::Number, Args { button: Some(Apply::Set), min: Some(0.1), ..Default::default() });
+    let mut sheet = sheet(vec![set("damage"), set("xp"), set("untouched")]);
+    accept(&mut sheet, 0, 0.1);
+    accept(&mut sheet, 1, 5.);
+    let kept = Values::from([("damage".to_owned(), 0.1), ("xp".to_owned(), 5.)]);
+    assert!(sheet.can_save());
+    assert_eq!(sheet.left(), kept);
+    assert!(!sheet.can_reset() && sheet.live_values().is_empty() && sheet.changes(&kept).is_empty());
+    sheet.reset();
+    assert!(sheet.left().is_empty());
+    assert_eq!(sheet.restorable(&kept), [(0, 0.1), (1, 5.)]);
 }
 
 #[test]

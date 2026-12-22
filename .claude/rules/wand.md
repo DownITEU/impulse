@@ -39,4 +39,4 @@ Everything WeMod/Wand: the catalog, the sign-in, trainers and their runs, maps, 
 - The session is client `infinity`'s, Wand's own: another client's token gets no trainers. `log_in` is Wand's own form (`app_password`, a Turnstile token); that session is ours, kept and refreshed.
 - Account maps' pictures and clips are not taken; the session's token is never kept.
 - A cheat's variable is Wand's: our write kept before it is sent, the trainer's reports over it in the stream's order; an activation answered `Changed` with a report of 0 before its verdict is refused (Wand's value error), because the trainer put it back.
-- Automatic restore needs `flags & 1` on both the blueprint and the cheat. A blueprint parent groups controls; it is not an activation dependency.
+- Automatic restore needs `flags & 1` on both the blueprint and the cheat, one with a Set button too (Wand restores those); Add never comes back, because it would add again. A blueprint parent groups controls; it is not an activation dependency.

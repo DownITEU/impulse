@@ -363,7 +363,7 @@ fn only_a_cheat_the_source_lets_come_back_is_left_or_restored() {
     assert_eq!(sheet.live_values().len(), 2, "both are on");
     assert_eq!(sheet.left(), Values::from([("god".to_owned(), 1.)]));
     let kept = Values::from([("god".to_owned(), 1.), ("speed".to_owned(), 5.), ("gold".to_owned(), 1.), ("gone".to_owned(), 1.)]);
-    assert_eq!(sheet.restorable(&kept).collect::<Vec<_>>(), [(&"god".to_owned(), &1.)]);
+    assert_eq!(sheet.restorable(&kept), [(0, 1.)]);
     assert!(sheet.restores(0) && !sheet.restores(1) && !sheet.restores(2));
 }
 
