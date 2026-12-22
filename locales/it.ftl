@@ -302,6 +302,7 @@ library-version-newest = { $date } (più recente)
 library-version-undated = Senza data
 library-version-loading = Caricamento...
 library-version-none = Nessuna versione in elenco
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 

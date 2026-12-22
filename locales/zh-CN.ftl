@@ -268,6 +268,7 @@ library-version-newest = { $date }（最新）
 library-version-undated = 无日期
 library-version-loading = 正在加载…
 library-version-none = 暂无可用版本
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 

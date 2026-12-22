@@ -56,7 +56,8 @@ pub struct Offer {
     pub cheats: u32,
     /// The game builds it supports; `None`: it names none, so no build is checked.
     pub builds: Option<Vec<u32>>,
-    /// Changes whenever the trainer does.
+    /// Changes whenever the trainer does. With a history (`Trainers::versions`) it is the newest release's date, as
+    /// `TrainerVersion::released` has it.
     pub revision: Option<String>,
 }
 

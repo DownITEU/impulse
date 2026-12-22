@@ -290,6 +290,7 @@ library-version-newest = { $date } (en yeni)
 library-version-undated = Tarihsiz
 library-version-loading = Yükleniyor...
 library-version-none = Listelenen sürüm yok
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 

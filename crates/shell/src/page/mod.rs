@@ -58,7 +58,8 @@ use crate::{
     sources::Sources,
     sync::{CloudSync, FilesCame, OpenSync, SyncChip, SyncView, Syncer},
     systray::TrayIcon,
-    trainer::{GameMarksChanged, Trainers},
+    trainer::{GameMarksChanged, ReleaseReset, Trainers},
+    ui::{key, text::t},
     update::{UpdatePanel, Updates},
 };
 use code_notice::CodeNotice;
@@ -70,6 +71,7 @@ use pane::Pane;
 use setup_notice::SetupNotice;
 use signed_out::SignedOut;
 use status::status_bar;
+use tweak_ui::widgets::{Toasts, toast};
 use update_notice::{Opened, Settled, UpdateNotice};
 
 pub struct Page {
@@ -166,6 +168,12 @@ impl Page {
         };
         let trainers = cx.new(|cx| Trainers::new(registry.clone(), &paths, library.clone(), &account, &sources, cx));
         cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&trainers, window, |_, _, _: &ReleaseReset, window, cx| {
+            if let Some(toasts) = Toasts::of(window, cx) {
+                toasts.push(toast(t(cx, key::LIBRARY_VERSION_RESET)), cx);
+            }
+        })
+        .detach();
         let import_dialog = cx.new(|cx| ImportDialog::new(library.clone(), trainers.clone(), setup_notice.clone(), window, cx));
         let runs = cx.new(|cx| Runs::new(library.clone(), trainers.clone(), engines, holds, elevation.resume, elevation.restart, cx));
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();

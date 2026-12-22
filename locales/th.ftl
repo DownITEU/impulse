@@ -281,6 +281,7 @@ library-version-newest = { $date } (ล่าสุด)
 library-version-undated = ไม่ระบุวันที่
 library-version-loading = กำลังโหลด...
 library-version-none = ไม่มีรายการเวอร์ชัน
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 

@@ -53,7 +53,8 @@ impl Trainers {
         if self.shelf.is_held(sheet.id) || self.shelf.selected(&game.id) != Some(&offer.engine) || sheet.trainer != offer.id {
             return None;
         }
-        let fits = if self.chosen.is_empty() { sheet.stamp == game.stamp } else { sheet.stamp == self.asked(game, &offer.engine) };
+        let picked = self.profiles.game(&game.id).releases.contains_key(&offer.id);
+        let fits = if picked { sheet.stamp == self.asked(game, &offer.engine) } else { sheet.stamp == game.stamp };
         fits.then_some(sheet)
     }
 

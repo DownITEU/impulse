@@ -1,6 +1,5 @@
 //! The trainer each game uses (`selection.json`): the engine in use and each engine's choice, kept apart so going back
-//! to one restores it, with the ones each replaced kept besides until removed. A release the user chose is the
-//! session's, never kept.
+//! to one restores it, with the ones each replaced kept besides until removed.
 
 use std::collections::BTreeMap;
 

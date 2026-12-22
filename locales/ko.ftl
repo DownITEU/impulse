@@ -281,6 +281,7 @@ library-version-newest = { $date } (최신)
 library-version-undated = 날짜 없음
 library-version-loading = 불러오는 중...
 library-version-none = 등록된 버전 없음
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
