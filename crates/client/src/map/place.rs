@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use model::{Map, Point};
+use model::{Map, Pin, Point};
 use rustc_hash::FxHashSet;
 
 use super::state::{Layers, Link, Saved, Tally, UserPin};
@@ -101,6 +101,14 @@ impl Pinned {
         }
     }
 
+    /// [`Pinned::index`]; of several pins of its id, the one closest to `at`.
+    pub fn index_near(&self, map: &Map, at: Point) -> Option<usize> {
+        let Pinned::Map(id) = self else { return None };
+        let far = |pin: &Pin| (pin.at.x - at.x).powi(2) + (pin.at.y - at.y).powi(2);
+        let same = map.pins.iter().enumerate().filter(|(_, pin)| *pin.id == **id);
+        same.min_by(|(_, a), (_, b)| far(a).total_cmp(&far(b))).map(|(index, _)| index)
+    }
+
     pub fn is(&self, map: &Map, place: &Place) -> bool {
         match (self, place) {
             (Pinned::Map(id), Place::Map(index)) => map.pins.get(*index).is_some_and(|pin| *pin.id == **id),
@@ -122,6 +130,14 @@ impl Place {
         match self {
             Place::Map(index) => Pinned::Map(map.pins[*index].id.as_str().into()),
             Place::Mine(id) => Pinned::Mine(id.clone()),
+        }
+    }
+
+    /// This place of `shown` in `map`, a new copy of it.
+    pub fn carried(&self, shown: &Map, map: &Map) -> Option<Place> {
+        match self {
+            Place::Map(index) => self.pinned(shown).index_near(map, shown.pins[*index].at).map(Place::Map),
+            Place::Mine(_) => Some(self.clone()),
         }
     }
 
@@ -182,4 +198,21 @@ impl<'a> ProgressTally<'a> {
 
 pub fn plane((x, y): (f64, f64)) -> Point {
     Point { x, y }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::state::tests::{map, pin};
+
+    #[test]
+    fn a_new_copy_tells_pins_of_one_id_apart_by_where_they_are() {
+        let (mut shown, mut fresh) = (map(), map());
+        shown.pins = vec![pin("b"), pin("a"), pin("a")];
+        shown.pins[2].at.x = 0.8;
+        fresh.pins = vec![pin("a"), pin("a")];
+        fresh.pins[1].at.x = 0.81;
+        let carried = |index| Place::Map(index).carried(&shown, &fresh);
+        assert_eq!([carried(0), carried(1), carried(2)], [None, Some(Place::Map(0)), Some(Place::Map(1))]);
+    }
 }

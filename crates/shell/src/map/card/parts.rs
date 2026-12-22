@@ -19,7 +19,7 @@ use super::Card;
 use crate::{
     map::{
         CARD_WIDTH, CONTROLS, MARGIN,
-        board::{Board, Pinned, Place},
+        board::{Board, Place},
     },
     ui::{assets::Icon, key, pressed_again, text::t},
 };
@@ -71,7 +71,7 @@ impl Card {
         let tk = tokens(cx);
         let reached = board.teleports(map) && place.destination(map, &board.saved).is_some();
         let teleport = reached.then(|| off(self.teleport(place.clone(), board, cx), key::MAP_TELEPORT_OFF));
-        let track = board.tracks(map).then(|| off(track(place.pinned(map), board, cx), key::MAP_ROUTE_OFF));
+        let track = board.tracks(map).then(|| off(track(place.clone(), board, cx), key::MAP_ROUTE_OFF));
         let first = h_flex().gap(tk.u(2.)).child(found(place.clone(), board, cx)).children(teleport);
         v_flex().gap(tk.u(2.)).child(first).children(track)
     }
@@ -219,9 +219,9 @@ fn found(place: Place, board: &Board, cx: &Context<Card>) -> Stateful<Div> {
 }
 
 /// TRACK THIS PIN (R), or STOP TRACKING while it is the tracked one.
-fn track(pin: Pinned, board: &Board, cx: &Context<Card>) -> Stateful<Div> {
+fn track(place: Place, board: &Board, cx: &Context<Card>) -> Stateful<Div> {
     let tk = tokens(cx);
-    let tracked = board.route() == Some(&pin);
+    let tracked = board.is_tracked(&place);
     let name = t(cx, if tracked { key::MAP_ROUTE_STOP_TRACKING } else { key::MAP_ROUTE_TRACK });
     let (variant, role) = if tracked { (Variant::Soft, Role::Accent) } else { (Variant::Outline, Role::Neutral) };
     let ink = if tracked { tk.color.accent.ink } else { tk.color.text_2 };
@@ -233,6 +233,6 @@ fn track(pin: Pinned, board: &Board, cx: &Context<Card>) -> Stateful<Div> {
         .child(clipped("card-track-label", Text::Label, name).flex_1().min_w_0())
         .child(keycap("card-track-key", t(cx, key::MAP_ROUTE_TRACK_KEY), cx).py(px(2.)).line_height(relative(1.2)))
         .on_press(cx.listener(move |card, _, _, cx| {
-            card.board.update(cx, |board, cx| if tracked { board.untrack(cx) } else { board.track(pin.clone(), cx) })
+            card.board.update(cx, |board, cx| if tracked { board.untrack(cx) } else { board.track(place.clone(), cx) })
         }))
 }

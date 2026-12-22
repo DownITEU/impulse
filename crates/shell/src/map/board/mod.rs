@@ -70,7 +70,7 @@ pub enum BoardEvent {
     /// A pin of the user's was deleted, to say so: what shows came with `Filtered`.
     MarkDeleted,
     /// TRACK THIS PIN (`None`: STOP): `Maps` owns what is tracked.
-    Track(Option<Pinned>),
+    Track(Option<Place>),
     /// NEXT UNFOUND.
     TrackNext,
     /// A word of a pin of the user's in a group changed: what a list or a search holds, not what the map counts.

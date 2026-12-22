@@ -19,9 +19,8 @@ pub(super) struct Route {
 }
 
 impl Board {
-    /// What `Maps` tracks, drawn here while this board shows its map.
-    pub(in crate::map) fn set_route(&mut self, spot: Option<Spot>, occurrence: Option<usize>, cx: &mut Context<Self>) {
-        let index = occurrence.or_else(|| spot.as_ref()?.pin.index(self.map.ready()?));
+    /// What `Maps` tracks, drawn here while this board shows its map; `index`: a map's pin in this copy.
+    pub(in crate::map) fn set_route(&mut self, spot: Option<Spot>, index: Option<usize>, cx: &mut Context<Self>) {
         if self.route.as_ref().map(|route| &route.spot) != spot.as_ref() || self.route.as_ref().and_then(|r| r.index) != index {
             self.route = spot.map(|spot| Route { spot, index });
             self.route_id += 1;
@@ -100,9 +99,14 @@ impl Board {
         matches!(&self.map, Load::Ready(map) if self.tracks(map)) && self.running()
     }
 
+    /// By its place: a map may have several pins of one id.
+    pub fn is_tracked(&self, place: &Place) -> bool {
+        self.routed().is_some_and(|pin| pin.place == *place)
+    }
+
     /// TRACK THIS PIN: `Maps` takes it up.
-    pub fn track(&mut self, pin: Pinned, cx: &mut Context<Self>) {
-        cx.emit(BoardEvent::Track(Some(pin)));
+    pub fn track(&mut self, place: Place, cx: &mut Context<Self>) {
+        cx.emit(BoardEvent::Track(Some(place)));
     }
 
     pub fn untrack(&mut self, cx: &mut Context<Self>) {
@@ -115,23 +119,21 @@ impl Board {
 
     /// TRACK NEAREST UNFOUND among the places a list shows.
     pub fn track_nearest(&mut self, among: &[Place], cx: &mut Context<Self>) {
-        let Load::Ready(map) = &self.map else { return };
         if !self.can_track() {
             return;
         }
         let pins = among.iter().filter_map(|place| self.locate(place));
         let near = pins.filter(|pin| !pin.found).filter_map(|pin| Some((self.course(&pin)?.distance, pin.place)));
         let Some((_, place)) = near.min_by(|a, b| a.0.total_cmp(&b.0)) else { return };
-        self.track(place.pinned(map), cx);
+        self.track(place, cx);
     }
 
     /// R: the open card's pin or mark; again, stops.
     pub fn track_selected(&mut self, cx: &mut Context<Self>) {
-        let (Load::Ready(map), Some(place), true) = (&self.map, &self.card, self.can_track()) else { return };
-        let pin = place.pinned(map);
-        match self.route() == Some(&pin) {
+        let Some(place) = self.card.clone().filter(|_| self.can_track()) else { return };
+        match self.is_tracked(&place) {
             true => self.untrack(cx),
-            false => self.track(pin, cx),
+            false => self.track(place, cx),
         }
     }
 }

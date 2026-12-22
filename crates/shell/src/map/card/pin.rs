@@ -68,7 +68,7 @@ fn nearest(board: &Board) -> Vec<usize> {
     let (Load::Ready(map), Some(index)) = (&board.map, board.selected()) else { return Vec::new() };
     let at = map.pins[index].at;
     let mut near: Vec<(f64, usize)> = Vec::with_capacity(NEARBY + 1);
-    for (other, pin) in map.pins.iter().enumerate().filter(|&(other, pin)| other != index && !board.saved.hides(&pin.id)) {
+    for (other, pin) in map.pins.iter().enumerate().filter(|&(other, _)| other != index && !board.layers.hides(other)) {
         let distance = (pin.at.x - at.x).powi(2) + (pin.at.y - at.y).powi(2);
         if near.len() < NEARBY || distance < near[NEARBY - 1].0 {
             near.insert(near.partition_point(|&(closer, _)| closer <= distance), (distance, other));
@@ -225,8 +225,8 @@ impl Card {
 mod tests {
     use std::{path::PathBuf, rc::Rc};
 
-    use client::storage::Paths;
-    use model::{Map, Pin, Point, Text, TileSet, Tiles};
+    use client::{map::state::Layers, storage::Paths};
+    use model::{Category, Group, Map, Pin, Point, Text, TileSet, Tiles};
 
     use super::*;
 
@@ -245,10 +245,11 @@ mod tests {
         };
         let tiles = Tiles { template: String::new(), flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None };
         let pins = [0.5, 0.9, 0.52, 0.3, 0.45, 0.6, 0.51].map(pin).into();
+        let groups = vec![Group { id: String::new(), name: String::new(), icon: None }];
         let map = Map {
             tile_sets: vec![TileSet { id: String::new(), name: Text::Plain(String::new()), tiles }],
             background: 0,
-            categories: Vec::new(),
+            categories: vec![Category { id: String::new(), name: String::new(), color: 0, shown: true, groups }],
             pins,
             regions: Vec::new(),
             labels: Vec::new(),
@@ -257,6 +258,7 @@ mod tests {
             unfinished: false,
         };
         let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+        board.layers = Rc::new(Layers::new(&map, &board.saved));
         board.map = Load::Ready(Rc::new(map));
         assert!(nearest(&board).is_empty());
         board.card = Some(Place::Map(0));

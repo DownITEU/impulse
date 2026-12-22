@@ -92,7 +92,7 @@ impl Board {
         if !self.saved.view().hidden_labels.is_empty() {
             self.saved_mut().view_mut().resolve(&map.regions);
         }
-        let card = self.map.ready().zip(self.card.as_ref()).and_then(|(shown, place)| place.pinned(shown).place(&map));
+        let card = self.map.ready().zip(self.card.as_ref()).and_then(|(shown, place)| place.carried(shown, &map));
         self.search.install(haystacks);
         (self.map, self.card) = (Load::Ready(map), card);
         self.index_route();

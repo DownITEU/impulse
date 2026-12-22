@@ -68,7 +68,11 @@ impl DownloadView {
         // THIS SPOT offers a region while none transfers.
         cx.observe_self(|view, cx| {
             let transferring = view.transferring();
-            view.stage.update(cx, |stage, _| stage.transferring = transferring);
+            view.stage.update(cx, |stage, cx| {
+                if mem::replace(&mut stage.transferring, transferring) != transferring {
+                    cx.notify();
+                }
+            });
         })
         .detach();
         cx.observe_in(&board, window, |view, board, window, cx| {

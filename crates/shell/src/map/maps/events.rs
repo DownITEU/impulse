@@ -7,8 +7,9 @@ use gpui_kit::{Context, Entity, EventEmitter, RenderImage, SharedString};
 use model::Failure;
 
 use super::{
-    super::board::{Board, BoardEvent, Found, Spot},
+    super::board::{Board, BoardEvent, Found},
     Maps,
+    route::Tracked,
 };
 
 pub enum MapsEvent {
@@ -61,9 +62,9 @@ impl Maps {
             BoardEvent::Edited => cx.emit(MapsEvent::Edited),
             BoardEvent::Found(found) => cx.emit(MapsEvent::Found(found.clone())),
             BoardEvent::Teleported { to, from } => maps.landed(*from, *to, cx),
-            BoardEvent::Track(Some(pin)) => {
-                if let Some(map) = board.read(cx).id().cloned() {
-                    maps.track(Spot { map, pin: pin.clone() }, cx);
+            BoardEvent::Track(Some(place)) => {
+                if let Some(tracked) = Tracked::at(board.read(cx), place) {
+                    maps.track(tracked, cx);
                 }
             }
             BoardEvent::Track(None) => maps.stop_tracking(cx),

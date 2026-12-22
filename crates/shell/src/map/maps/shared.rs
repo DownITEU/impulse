@@ -118,7 +118,7 @@ impl Maps {
         let current = board.run_id()?;
         match action {
             MapAction::Track { run } if current == run && board.can_track() => {
-                self.track_at(super::Tracked::at(board, place)?, cx);
+                self.track(super::Tracked::at(board, place)?, cx);
             }
             MapAction::Stop { run, route } if current == run && board.route_id == route && board.routed_enabled()?.place == *place => {
                 self.stop_tracking(cx);
