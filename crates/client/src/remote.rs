@@ -21,7 +21,7 @@ const APP_CLIENT: &str = "Impulse";
 const TRIES: u32 = 5;
 const LOCK: Duration = Duration::from_secs(60);
 
-/// An address this PC has on a private network, with its adapter's name.
+/// An address this PC has on a private network or Tailscale's, with its adapter's name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Network {
     pub adapter: String,

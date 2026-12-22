@@ -1169,6 +1169,7 @@ remote-tips = ถ้าโทรศัพท์เชื่อมต่อไม
 remote-tip-network = โทรศัพท์ต้องอยู่ในเครือข่ายเดียวกับพีซีเครื่องนี้ ไม่ใช่เน็ตมือถือ Wi-Fi แขก หรือ VPN
 remote-tip-firewall = Windows Firewall อาจบล็อก Impulse โดยไม่ถาม โดยเฉพาะเครือข่ายสาธารณะ: ตั้งเครือข่ายนี้เป็นส่วนตัว หรืออนุญาต Impulse ใน Windows Security > Firewall & network protection > Allow an app through firewall
 remote-tip-isolation = เราเตอร์บางตัวแยกอุปกรณ์ Wi-Fi ออกจากกัน (AP หรือ client isolation): ปิดการแยก หรือลองเครือข่ายอื่น
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = รายการเปลี่ยนแล้ว ลองใหม่
 remote-note-not-live = เปิดเกมก่อน
 remote-note-busy = มีการรันอื่นอยู่ หรือเทรนเนอร์ยังไม่พร้อม

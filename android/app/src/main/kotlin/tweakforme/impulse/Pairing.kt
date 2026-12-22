@@ -15,9 +15,10 @@ data class Pairing(val origin: String, val code: String) {
             return Pairing("http://${ip.joinToString(".")}:$port", parts[5])
         }
 
-        // The server's private ranges, less loopback: the phone's own 127.0.0.1 is not the PC.
+        // The ranges the server listens on (Tailscale's 100.64.0.0/10 too), less loopback: the phone's own is not the PC.
         private fun private(ip: List<Int>) = when (ip[0]) {
             10 -> true
+            100 -> ip[1] in 64..127
             172 -> ip[1] in 16..31
             192 -> ip[1] == 168
             169 -> ip[1] == 254

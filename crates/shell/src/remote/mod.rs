@@ -114,13 +114,14 @@ impl Remote {
         cx.observe(&settings, |remote, settings, cx| {
             let prefs = settings.read(cx).prefs();
             let enabled = serves(prefs);
-            let changed = mem::replace(&mut remote.chosen, prefs.remote_address) != prefs.remote_address;
+            let left = mem::replace(&mut remote.chosen, prefs.remote_address);
+            let changed = left != remote.chosen;
             if mem::replace(&mut remote.local_media, prefs.remote_map_media) != prefs.remote_map_media {
                 remote.map_changed(MapChange::Content, cx);
             }
             match (enabled, matches!(remote.state, State::Off)) {
                 (true, true) => remote.start(cx),
-                (true, false) if changed => remote.follow(cx),
+                (true, false) if changed => remote.follow(left, cx),
                 (false, false) => remote.stop(cx),
                 _ => remote.touch(Dirty::THEME, cx),
             }
@@ -200,7 +201,7 @@ impl Remote {
             remote
                 .update(cx, |remote, cx| {
                     remote.networks = networks;
-                    remote.follow(cx);
+                    remote.follow(None, cx);
                     cx.notify();
                 })
                 .ok();
@@ -215,11 +216,15 @@ impl Remote {
 
     /// Starts again when the server is off its target or failed. A phone pairs again on the new address: its cookie is
     /// the old one's. One on the same address keeps it: the old listener is dropped later, and holds its port till then.
-    fn follow(&mut self, cx: &mut Context<Self>) {
+    /// `left`: the address the user just stopped choosing, never served on after that.
+    fn follow(&mut self, left: Option<Ipv4Addr>, cx: &mut Context<Self>) {
         let moved = match &self.state {
             State::Off => return,
             State::Failed => true,
-            State::On(on) => self.target().is_some_and(|ip| on.address.ip() != ip),
+            State::On(on) => match self.target() {
+                Some(ip) => on.address.ip() != ip,
+                None => left.is_some_and(|ip| on.address.ip() == ip),
+            },
         };
         if moved {
             self.stop(cx);

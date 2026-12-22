@@ -86,9 +86,12 @@ struct Scope {
 }
 
 impl Scope {
-    /// Covers `program`'s TCP `port` for a device on the LAN. A narrower rule counts for nothing: one that lets every
-    /// program in only on another address (a VPN's) must not read as open.
-    fn covers(&self, program: &str, port: u16) -> bool {
+    /// Covers `program` on TCP `address` for a device on its network. A narrower rule counts for nothing: one that lets
+    /// every program in only on another address (a VPN's) must not read as open.
+    fn covers(&self, program: &str, address: SocketAddr) -> bool {
+        let port = address.port();
+        // Listed as `address/mask` or `first-last`.
+        let served = |listed: &str| listed.trim().split(['/', '-']).next().is_some_and(|ip| ip.parse() == Ok(address.ip()));
         let any = |list: &str| matches!(list.trim(), "" | "*");
         let ported = |range: &str| match range.split_once('-') {
             Some((low, high)) => {
@@ -101,7 +104,7 @@ impl Scope {
             && (self.app.is_empty() || self.app.eq_ignore_ascii_case(program))
             && matches!(self.protocol, TCP | ANY_PROTOCOL)
             && (any(&self.ports) || self.ports.split(',').any(ported))
-            && any(&self.local)
+            && (any(&self.local) || self.local.split(',').any(served))
             && (any(&self.remote) || self.remote.split(',').any(subnet))
             && matches!(self.interface_types.trim(), "" | "All")
     }
@@ -150,17 +153,19 @@ mod tests {
 
     #[test]
     fn a_rule_covers_its_program_protocol_ports_and_the_lan() {
+        let at = |port| SocketAddr::from(([192, 168, 8, 10], port));
         let rule = |app: &str, protocol, ports: &str| Scope { app: app.into(), protocol, ports: ports.into(), ..Scope::default() };
-        assert!(rule(r"c:\apps\impulse.exe", TCP, "").covers(EXE, 8742), "a path's case");
-        assert!(rule("", ANY_PROTOCOL, "*").covers(EXE, 8742), "every program");
-        assert!(rule(EXE, TCP, "80, 8742-8761").covers(EXE, 8750));
-        assert!(!rule(EXE, TCP, "8743-8761").covers(EXE, 8742));
-        assert!(!rule(EXE, 17, "").covers(EXE, 8742), "UDP");
-        assert!(!rule(EXE, TCP, "RPC").covers(EXE, 8742), "a keyword");
-        assert!(!rule(r"C:\Other.exe", TCP, "").covers(EXE, 8742));
-        let vpn = Scope { local: "100.78.112.46".into(), ..rule("", ANY_PROTOCOL, "*") };
-        assert!(!vpn.covers(EXE, 8742), "another address's");
-        assert!(Scope { remote: "LocalSubnet".into(), ..rule(EXE, TCP, "") }.covers(EXE, 8742));
-        assert!(!Scope { narrowed: true, ..rule("", ANY_PROTOCOL, "") }.covers(EXE, 8742), "a packaged app's");
+        assert!(rule(r"c:\apps\impulse.exe", TCP, "").covers(EXE, at(8742)), "a path's case");
+        assert!(rule("", ANY_PROTOCOL, "*").covers(EXE, at(8742)), "every program");
+        assert!(rule(EXE, TCP, "80, 8742-8761").covers(EXE, at(8750)));
+        assert!(!rule(EXE, TCP, "8743-8761").covers(EXE, at(8742)));
+        assert!(!rule(EXE, 17, "").covers(EXE, at(8742)), "UDP");
+        assert!(!rule(EXE, TCP, "RPC").covers(EXE, at(8742)), "a keyword");
+        assert!(!rule(r"C:\Other.exe", TCP, "").covers(EXE, at(8742)));
+        let vpn = Scope { local: "fd7a::1,100.64.0.2/255.255.255.255".into(), ..rule("", ANY_PROTOCOL, "*") };
+        assert!(vpn.covers(EXE, SocketAddr::from(([100, 64, 0, 2], 8742))), "served on it");
+        assert!(!vpn.covers(EXE, at(8742)), "another address's");
+        assert!(Scope { remote: "LocalSubnet".into(), ..rule(EXE, TCP, "") }.covers(EXE, at(8742)));
+        assert!(!Scope { narrowed: true, ..rule("", ANY_PROTOCOL, "") }.covers(EXE, at(8742)), "a packaged app's");
     }
 }

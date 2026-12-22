@@ -1281,6 +1281,7 @@ remote-tips = Gdy telefon się nie łączy
 remote-tip-network = Telefon i komputer muszą być w tej samej sieci. Połączenie nie zadziała przez dane komórkowe, sieć Wi-Fi dla gości ani VPN.
 remote-tip-firewall = Zapora Windows może zablokować Impulse bez ostrzeżenia, zwłaszcza w sieci publicznej. Zmień profil sieci na prywatny albo dodaj Impulse do wyjątków: Zabezpieczenia Windows → Zapora i ochrona sieci → Zezwalaj aplikacji na dostęp przez zaporę.
 remote-tip-isolation = Niektóre routery blokują połączenia między urządzeniami Wi-Fi (izolacja AP lub klientów). Wyłącz tę opcję albo użyj innej sieci.
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = Lista się zmieniła. Spróbuj ponownie.
 remote-note-not-live = Najpierw uruchom grę.
 remote-note-busy = Trwa inna sesja albo trainer jeszcze nie działa.

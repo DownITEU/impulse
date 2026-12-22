@@ -1155,6 +1155,7 @@ remote-tips = 手机连不上时
 remote-tip-network = 手机必须与这台电脑在同一网络：不能用移动数据、访客 Wi-Fi 或 VPN。
 remote-tip-firewall = Windows 防火墙可能不询问就拦下 Impulse，在公用网络上尤其常见：把这个网络设为专用，或在 Windows 安全中心 > 防火墙和网络保护 > 允许应用通过防火墙 中放行 Impulse。
 remote-tip-isolation = 有些路由器会把 Wi-Fi 设备互相隔离（AP 隔离或客户端隔离）：关掉它，或换一个网络。
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = 列表已变化：请重试。
 remote-note-not-live = 请先启动游戏。
 remote-note-busy = 已有一次运行在进行，或修改器还没准备好。

@@ -43,7 +43,7 @@ const MODULE: f32 = 4.;
 const QUIET: i32 = 4;
 
 /// What keeps a phone out most often, in the order to check it.
-const TIPS: [Key; 3] = [key::REMOTE_TIP_NETWORK, key::REMOTE_TIP_FIREWALL, key::REMOTE_TIP_ISOLATION];
+const TIPS: [Key; 4] = [key::REMOTE_TIP_NETWORK, key::REMOTE_TIP_FIREWALL, key::REMOTE_TIP_ISOLATION, key::REMOTE_TIP_TAILSCALE];
 
 pub struct RemoteView {
     remote: Entity<Remote>,

@@ -32,6 +32,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 ### Fixes
 
 - The open log no longer shows the page's text through its own in looks with a Subtle or Glass surface.
+- The remote panel works over Tailscale. Choose the Tailscale address under Network in Remote panel. It is never picked automatically.
 - In the remote panel, searching for `strasse` now finds `Straße` and highlights the right letters in the original name.
 - On Linux, the sign-in's security check runs again in Proton prefixes that lost the Tahoma font. WebView2 never finished starting there, under Proton 11.0 too. (#92)
 - On Linux, the sign-in's security check also starts when Impulse runs beside a running game in its Proton prefix, started from a second Steam Linux Runtime. WebView2 restarted its helpers over and over there and never showed a page. (#92)

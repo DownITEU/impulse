@@ -1256,6 +1256,7 @@ remote-tips = Si le téléphone ne se connecte pas
 remote-tip-network = Connectez votre téléphone au même réseau que ce PC, sans passer par les données mobiles, un Wi-Fi invité ni un VPN.
 remote-tip-firewall = Le pare-feu Windows peut bloquer Impulse sans vous prévenir, surtout sur un réseau public. Passez le réseau en mode privé ou autorisez Impulse dans Sécurité Windows > Pare-feu et protection du réseau > Autoriser une application via le pare-feu.
 remote-tip-isolation = Certains routeurs empêchent les appareils Wi-Fi de communiquer entre eux (isolation AP ou client). Désactivez cette option ou essayez un autre réseau.
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = La liste a changé. Réessayez.
 remote-note-not-live = Lancez d'abord le jeu.
 remote-note-busy = Une autre session est en cours ou le trainer n'est pas encore prêt.
