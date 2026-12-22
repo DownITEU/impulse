@@ -3,51 +3,45 @@
 This file is the source of truth for release notes: the release workflow publishes the newest section and the app shows it.
 The newest entry must match the version in `Cargo.toml`. A `-pre` build reads the section of its version. What is not released yet waits in `Unreleased` on top.
 
-## [Unreleased]
-
-### Library
-
-- Hide any game from the list: right-click it, or open ⋯ next to its Attach button, and choose Hide from list. Search still finds it, and Show hidden games in the list's menu brings the hidden ones back into view. Your phone's list hides them too. (#86)
-
-### Appearance
-
-- Impulse dresses up for New Year: falling snow, snowdrifts on panels and buttons, a string of lights and a hat on the title. From December 15 to January 14 this look replaces the default one, and it comes back by itself every winter. If you use a look of your own, nothing changes until you press New Year in Settings › Appearance. Press it again, or pick another look, to turn it off until next winter.
-- The snow stands still while a trainer is running, while the map is open and with reduced motion. You can also pick Snow as a background all year, without the holiday lights and hat.
-- The Soft style now uses 14 px body text by default, down from 15 px. List entries use regular weight and section headings use semibold. Dialog titles follow the selected style on the PC and in the remote panel.
-- Game names keep their original capitalization unless your style calls for all caps. In Soft, the library and map sidebars use 13 px text for game and group names by default.
-- Trainer notes and the cloud sync setup now use the same card layout. You can still fold the notes and follow links in them.
+## [0.14.0] - 2026-12-22
 
 ### Mods
 
-- You can use a Wand trainer and a Cheat Engine table in the same game. Switch between them on the PC, in the overlay or on your phone. Hotkeys work for both, and stopping one leaves the other running. (#105)
-- The Pinned tab stays selected when you reopen the overlay, switch games or restart Impulse, separately for each trainer. Active stays until that trainer stops. Clicking a mod's name no longer throws you out of the tab. (#104)
-- The trainer version you pick now survives a restart. When a newer trainer comes out, Impulse goes back to picking the version for you and tells you.
-- A retired trainer now says so above its mods: it gets no more updates and may only work with older versions of the game.
-- When a game has several trainers for your version, Impulse now picks the newest one that isn't retired. A trainer you chose yourself stays.
+- You can run a Wand trainer and a Cheat Engine table in the same game, and switch between them on the PC, in the overlay or on your phone. Hotkeys work for both. (#105)
+- The Pinned and Active tabs stay selected when you reopen the overlay or switch games. Clicking a mod's name no longer leaves them. (#104)
+- The trainer version you pick survives a restart, until a newer trainer comes out.
+- Impulse picks the newest trainer that isn't retired. A retired one now says so above its mods.
 
-### Settings
+### Library and settings
 
-- Settings reopens where you left it, on the same tab at the same scroll position.
+- Hide any game from the list: right-click it, or open ⋯ next to Attach. Search still finds it, and the list's menu can show hidden games again. (#86)
+- Settings reopens where you left it.
+
+### Appearance
+
+- Impulse dresses up for New Year from December 15 to January 14. Turn it on or off in Settings › Appearance.
+- Snow is also a new background you can pick at any time of year.
+- The Soft style has slightly smaller text and lighter list entries.
+- Game names keep their original capitalization unless your style uses all caps.
 
 ### Maps
 
-- The switches under Show on map, such as Group close pins, now apply to every map instead of one at a time. A saved view that keeps its own layers still changes only its map.
-- A game with several maps opens on the one you picked last. The map's sidebar and the Nearest order survive a restart, and quitting with the map open keeps its position.
-- The GPU now positions ungrouped pins as you pan, zoom or rotate the desktop map or minimap. In a Direct3D 11 test in Parallels with 5,000 simulated pins, the median time to draw the pin layer fell from 0.672 ms per frame with batched sprites to 0.285 ms with the GPU buffer (58% less).
+- A game with several maps opens on the one you picked last. The sidebar, the Nearest order and the map's position survive a restart too.
+- The switches under Show on map now apply to every map.
+- Maps with many pins draw faster: in our test with 5,000 pins, drawing them took 58% less time per frame.
+
+### Remote panel
+
+- The remote panel works over Tailscale: choose its address under Network in Remote panel.
 
 ### Fixes
 
-- Dragon Age: Inquisition no longer freezes when its trainer starts. Impulse picked a retired trainer from 2017 over the current one, and the retired one no longer freezes it either. (#96)
-- Attach now lights up when you start Warhammer 40,000: Dawn of War - Definitive Edition and any other game that shows its window the same unusual way. (#93)
-- Save keeps mods with a Set button again, such as Custom XP Multiplier. Since 0.12.0 they went back to their default every time you started the game. Mods that Wand itself doesn't save still start from their default.
-- The minimap no longer appears in the main menu of games whose trainer reports an empty position there, such as Kingdom Come: Deliverance II.
-- If a game can't save after you attach, your antivirus's ransomware protection may be blocking it, as AVG does. Allow `Impulse.exe` there. The log's first line now names your antivirus to make such reports easier to solve. (#95)
-- The open log no longer shows the page's text through its own in looks with a Subtle or Glass surface.
-- The remote panel works over Tailscale. Choose the Tailscale address under Network in Remote panel. It is never picked automatically.
-- In the remote panel, searching for `strasse` now finds `Straße` and highlights the right letters in the original name.
-- On Linux, the sign-in's security check runs again in Proton prefixes that lost the Tahoma font. WebView2 never finished starting there, under Proton 11.0 too. (#92)
-- On Linux, the sign-in's security check also starts when Impulse runs beside a running game in its Proton prefix, started from a second Steam Linux Runtime. WebView2 restarted its helpers over and over there and never showed a page. (#92)
-- On Linux with a newer Wine, such as Wine 11.23, WebView2 no longer crashes as the sign-in's security check starts. (#92)
+- Save works again for mods with a Set button, such as Custom XP Multiplier. It had skipped them since 0.12.0.
+- Dragon Age: Inquisition no longer freezes when its trainer starts. (#96)
+- Attach now lights up in Warhammer 40,000: Dawn of War - Definitive Edition. (#93)
+- The minimap no longer appears in the main menu of some games, such as Kingdom Come: Deliverance II.
+- The page's text no longer shows through the open log.
+- On Linux, the sign-in check no longer hangs or crashes in several Proton and Wine setups, including beside a running game. (#92)
 
 ## [0.13.0] - 2026-12-20
 
