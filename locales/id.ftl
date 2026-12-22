@@ -281,6 +281,7 @@ library-version-newest = { $date } (terbaru)
 library-version-undated = Tanpa tanggal
 library-version-loading = Memuat...
 library-version-none = Tidak ada daftar versi
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1165,6 +1166,7 @@ remote-tips = Jika ponsel tidak tersambung
 remote-tip-network = Ponsel harus berada di jaringan yang sama dengan PC ini: bukan data seluler, Wi-Fi tamu, atau VPN.
 remote-tip-firewall = Windows Firewall dapat memblokir Impulse tanpa bertanya, terutama di jaringan Publik: ubah jaringan ini ke Privat, atau izinkan Impulse di Windows Security > Firewall & network protection > Allow an app through firewall.
 remote-tip-isolation = Beberapa router memisahkan perangkat Wi-Fi (AP atau client isolation): matikan fitur itu, atau coba jaringan lain.
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = Daftar berubah: coba lagi.
 remote-note-not-live = Jalankan game terlebih dahulu.
 remote-note-busy = Sesi lain sedang berjalan, atau trainer belum siap.

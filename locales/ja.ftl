@@ -268,6 +268,7 @@ library-version-newest = { $date } (最新)
 library-version-undated = 日付なし
 library-version-loading = 読み込み中…
 library-version-none = バージョン一覧がありません
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1154,6 +1155,7 @@ remote-tips = スマートフォンが接続できない場合
 remote-tip-network = スマートフォンはこのPCと同じネットワークに接続する必要があります。モバイルデータ通信、ゲストWi-Fi、VPNは使用しないでください。
 remote-tip-firewall = Windowsファイアウォールが確認なしでImpulseをブロックする場合があります。特にパブリックネットワークで発生します。ネットワークをプライベートに変更するか、Windowsセキュリティ > ファイアウォールとネットワーク保護 > ファイアウォールによるアプリケーションの許可 でImpulseを許可してください。
 remote-tip-isolation = 一部のルーターではWi-Fiデバイス間の通信が遮断されています（AP分離またはクライアント分離）。この機能を無効にするか、別のネットワークを使用してください。
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = 一覧が変更されました。再試行してください。
 remote-note-not-live = 先にゲームを起動してください。
 remote-note-busy = 別のセッションが実行中か、トレーナーの準備ができていません。

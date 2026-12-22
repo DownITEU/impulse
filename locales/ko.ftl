@@ -281,6 +281,7 @@ library-version-newest = { $date } (최신)
 library-version-undated = 날짜 없음
 library-version-loading = 불러오는 중...
 library-version-none = 등록된 버전 없음
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1165,6 +1166,7 @@ remote-tips = 휴대폰이 연결되지 않는 경우
 remote-tip-network = 휴대폰이 이 PC와 같은 네트워크에 있어야 합니다. 모바일 데이터, 게스트 Wi-Fi, VPN은 사용할 수 없습니다.
 remote-tip-firewall = Windows 방화벽이 알림 없이 Impulse를 차단할 수 있으며 특히 공용 네트워크에서 자주 발생합니다. 이 네트워크를 개인으로 바꾸거나 Windows 보안 > 방화벽 및 네트워크 보호 > 방화벽에서 앱 허용에서 Impulse를 허용하세요.
 remote-tip-isolation = 일부 공유기는 Wi-Fi 기기 간 통신을 차단합니다(AP 또는 클라이언트 격리): 이 기능을 끄거나 다른 네트워크를 사용해 보세요.
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = 목록이 변경되었습니다: 다시 시도하세요.
 remote-note-not-live = 먼저 게임을 시작하세요.
 remote-note-busy = 다른 실행이 진행 중이거나 트레이너가 아직 준비되지 않았습니다.

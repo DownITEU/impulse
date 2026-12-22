@@ -11,7 +11,7 @@ The Android app (`tweakforme.impulse`): a WebView on the remote panel the PC ser
 ## Invariants
 - The page pairs itself and keeps the cookie, which the app never reads. A scanned code only passes through to the page in the URL fragment: never kept or logged. The app remembers the PC's origin only. `CookieManager.flush()` on pause.
 - One origin: other links open in the browser. The bridge `impulseShell` reaches that origin alone (`addWebMessageListener`, never `addJavascriptInterface`) and is set again when the origin changes.
-- A scanned text is remote data: only `http://<private IPv4>:<port>/#<32 hex>` passes (`PairingTest`).
+- A scanned text is remote data: only `http://<private or Tailscale IPv4>:<port>/#<32 hex>` passes (`PairingTest`).
 - Texts are `android-*` ids in `locales/en.ftl`; `res/values*/strings.xml` is made from them (`IMPULSE_BLESS=1 cargo test -p checks android`) and committed, so the build needs no Rust. Lint (warnings are errors) finds literal captions.
 - The keystore is made once and kept (secrets `ANDROID_KEYSTORE*`, `ANDROID_KEY_*`): another one cannot update an installed APK.
 - Nothing unverified is installed: an update is offered only for a published `android-v` release whose `impulse-android-<version>.apk` has a SHA-256 digest and an https address, and the download streams into the install session through that hash; a mismatch abandons the session.

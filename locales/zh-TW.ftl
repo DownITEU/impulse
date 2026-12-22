@@ -268,6 +268,7 @@ library-version-newest = { $date }（最新）
 library-version-undated = 無日期
 library-version-loading = 載入中…
 library-version-none = 沒有列出的版本
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1154,6 +1155,7 @@ remote-tips = 如果手機無法連線
 remote-tip-network = 手機必須與這台電腦位於相同網路：請勿使用行動數據、訪客 Wi-Fi 或 VPN。
 remote-tip-firewall = Windows 防火牆可能會在未詢問的情況下阻擋 Impulse（尤其在公用網路上）：請將此網路改為私人網路，或在「Windows 安全性 > 防火牆與網路保護 > 允許應用程式通過防火牆」中允許 Impulse。
 remote-tip-isolation = 部分路由器會隔離 Wi-Fi 裝置（AP 隔離或用戶端隔離）：請關閉該功能或改用其他網路。
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = 清單已變更：請再試一次。
 remote-note-not-live = 請先啟動遊戲。
 remote-note-busy = 已有其他遊戲執行中，或修改器尚未就緒。

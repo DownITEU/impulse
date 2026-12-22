@@ -63,7 +63,6 @@ pub(super) fn read(program: &str, address: SocketAddr) -> Result<Policy> {
     {
         current = kind;
     }
-    let port = address.port();
     let active = [DOMAIN, PRIVATE, PUBLIC].into_iter().filter(|kind| current & kind != 0).map(|kind| profile(&policy, kind));
     let active = active.collect::<Result<_>>()?;
     // SAFETY: the collection's enumerator, of a live policy.
@@ -76,7 +75,7 @@ pub(super) fn read(program: &str, address: SocketAddr) -> Result<Policy> {
         // SAFETY: `batch` holds empty VARIANTs, each one fetched is cleared before the next call.
         let more = unsafe { items.Next(&mut batch, &mut fetched) } == S_OK;
         for slot in &mut batch[..fetched as usize] {
-            rules.extend(rule_of(slot).and_then(|rule| covering(&rule, program, port)));
+            rules.extend(rule_of(slot).and_then(|rule| covering(&rule, program, address)));
             // SAFETY: the slot holds what `Next` put there, released once.
             unsafe { VariantClear(slot) }.ok();
         }
@@ -110,8 +109,8 @@ fn rule_of(slot: &VARIANT) -> Option<INetFwRule> {
     }
 }
 
-/// The rule, if it is on, inbound and covers the program's port; one that cannot be read counts for nothing.
-fn covering(rule: &INetFwRule, program: &str, port: u16) -> Option<Rule> {
+/// The rule, if it is on, inbound and covers the program there; one that cannot be read counts for nothing.
+fn covering(rule: &INetFwRule, program: &str, address: SocketAddr) -> Option<Rule> {
     let set = |field: windows::core::Result<BSTR>| field.is_ok_and(|value| !value.is_empty());
     // SAFETY: property reads on a live rule; the interfaces' VARIANT is cleared once.
     unsafe {
@@ -132,7 +131,7 @@ fn covering(rule: &INetFwRule, program: &str, port: u16) -> Option<Rule> {
             narrowed: owned || named || set(rule.ServiceName()),
         };
         let allow = rule.Action().ok()? == NET_FW_ACTION_ALLOW;
-        scope.covers(program, port).then(|| Some(Rule { profiles: rule.Profiles().ok()?, allow }))?
+        scope.covers(program, address).then(|| Some(Rule { profiles: rule.Profiles().ok()?, allow }))?
     }
 }
 

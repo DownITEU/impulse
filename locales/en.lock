@@ -252,6 +252,7 @@ library-version-newest f130e791a96344cf
 library-version-undated ebf54e0a4e7b860b
 library-version-loading 18786bf03452ea83
 library-version-none cd5ddc4959444e38
+library-version-reset 1602edbd3a89029f
 picker-title 9065c7edb803d487
 picker-owned a305cedf26e78ff6
 picker-unowned dcd3abea050f2b76
@@ -1090,6 +1091,7 @@ remote-tips 848c9a8ced1fc499
 remote-tip-network a9b10ab291fbb355
 remote-tip-firewall e0d459769257161d
 remote-tip-isolation ed2148dd1acebe1f
+remote-tip-tailscale 2bc9a11db6cf31ef
 remote-note-changed 309d9ed3bf7f390c
 remote-note-not-live fba16870c3e982b9
 remote-note-busy 083b14e82211b820

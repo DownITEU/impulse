@@ -12,7 +12,7 @@ use std::{collections::HashMap, sync::Arc};
 use client::{
     Load, Registry,
     library::{Game, GameId, Stamp},
-    profile::{Collection, GameProfile, Profiles, TrainerProfile},
+    profile::{Collection, GameProfile, Profiles, ReleasePick, TrainerProfile},
     storage::Paths,
     trainer::{Keys, Sheet, SheetId, Shelf},
 };
@@ -64,8 +64,6 @@ pub struct Trainers {
     shelf: Shelf,
     /// The loads under way, by slot and what each asks for: independent of the engine shown.
     loading: HashMap<(GameId, EngineId), (Stamp, gpui_kit::Task<()>)>,
-    /// The release the user chose, by game, engine and trainer: another game's copy of it keeps its own.
-    chosen: HashMap<(GameId, EngineId, Ref), String>,
     /// A trainer's releases, asked when the hero's menu opens; again after a failure.
     releases: HashMap<Ref, Load<Vec<TrainerVersion>>>,
     // What the copies were asked in: a new `Texts` in the same language (a source's catalogs) reloads nothing.
@@ -77,6 +75,10 @@ impl EventEmitter<TrainerEvent> for Trainers {}
 /// Stars or play history changed outside a run, including a moved install.
 pub struct GameMarksChanged;
 impl EventEmitter<GameMarksChanged> for Trainers {}
+
+/// A newer release ended the open game's chosen one.
+pub struct ReleaseReset;
+impl EventEmitter<ReleaseReset> for Trainers {}
 
 impl Trainers {
     pub fn new(
@@ -136,16 +138,7 @@ impl Trainers {
         })
         .detach();
         let (profiles, locale) = (Profiles::load(paths), content_locale(cx));
-        Self {
-            registry,
-            library,
-            profiles,
-            shelf: Shelf::default(),
-            loading: HashMap::new(),
-            chosen: HashMap::new(),
-            releases: HashMap::new(),
-            locale,
-        }
+        Self { registry, library, profiles, shelf: Shelf::default(), loading: HashMap::new(), releases: HashMap::new(), locale }
     }
 
     /// The releases asked for the trainer `game` uses, if any.
@@ -179,16 +172,13 @@ impl Trainers {
     /// engine in use.
     pub fn choose_release(&mut self, id: &GameId, trainer: &Ref, at: usize, cx: &mut Context<Self>) {
         let library = self.library.read(cx);
-        if library.open_id() != Some(id)
-            || library.held(id)
-            || library.opened().and_then(|game| game.offer()).map(|offer| &offer.id) != Some(trainer)
-        {
+        if library.open_id() != Some(id) || library.held(id) {
             return;
         }
-        let Some(engine) = library.opened().and_then(|game| load::engine_of(game)) else { return };
+        let Some(offer) = library.opened().and_then(|game| game.offer()).filter(|offer| offer.id == *trainer) else { return };
         let Some(Load::Ready(releases)) = self.releases.get(trainer) else { return };
-        let Some(release) = releases.get(at).map(|release| release.id.clone()) else { return };
-        self.chosen.insert((id.clone(), engine, trainer.clone()), release);
+        let Some(pick) = ReleasePick::new(releases, at, offer.revision.as_deref()) else { return };
+        self.profiles.edit_game(id, |profile| profile.releases.insert(trainer.clone(), pick));
         self.open(cx);
         cx.notify();
     }

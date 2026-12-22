@@ -311,6 +311,7 @@ library-version-newest = { $date } (последняя)
 library-version-undated = Без даты
 library-version-loading = Загрузка...
 library-version-none = Список версий пуст
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1270,6 +1271,7 @@ remote-tips = Если телефон не подключается
 remote-tip-network = Подключите телефон к той же сети, что и ПК. Не используйте мобильный интернет, гостевую сеть Wi-Fi или VPN.
 remote-tip-firewall = Брандмауэр Windows может заблокировать Impulse без предупреждения, особенно в общедоступной сети. Сделайте сеть частной или добавьте Impulse в список разрешённых приложений: «Безопасность Windows» → «Брандмауэр и защита сети» → «Разрешить работу с приложением через брандмауэр».
 remote-tip-isolation = Некоторые роутеры не дают устройствам в Wi-Fi видеть друг друга. Отключите изоляцию клиентов (AP Isolation) в настройках роутера или попробуйте другую сеть.
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = Список изменился. Попробуйте ещё раз.
 remote-note-not-live = Сначала запустите игру.
 remote-note-busy = Уже идёт сессия или трейнер ещё не готов.

@@ -191,6 +191,7 @@ pub const LIBRARY_VERSION_NEWEST: Key = Key("library-version-newest");
 pub const LIBRARY_VERSION_UNDATED: Key = Key("library-version-undated");
 pub const LIBRARY_VERSION_LOADING: Key = Key("library-version-loading");
 pub const LIBRARY_VERSION_NONE: Key = Key("library-version-none");
+pub const LIBRARY_VERSION_RESET: Key = Key("library-version-reset");
 
 pub const PICKER_TITLE: Key = Key("picker-title");
 pub const PICKER_OWNED: Key = Key("picker-owned");

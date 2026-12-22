@@ -61,7 +61,7 @@ impl Server {
             let accept = async { if full { future::pending().await } else { self.listener.accept().await } };
             select! {
                 accepted = accept.fuse() => match accepted {
-                    Ok((stream, peer)) if address::private(peer.ip()) => {
+                    Ok((stream, peer)) if address::admits(self.address.ip(), peer.ip()) => {
                         connections.push(http::connection(stream, self.address, &side));
                     }
                     Ok(_) => {}

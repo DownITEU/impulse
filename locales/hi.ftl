@@ -290,6 +290,7 @@ library-version-newest = { $date } (नवीनतम)
 library-version-undated = बिना तारीख
 library-version-loading = लोड हो रहा है...
 library-version-none = कोई वर्शन सूचीबद्ध नहीं
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1208,6 +1209,7 @@ remote-tips = अगर फ़ोन कनेक्ट न हो
 remote-tip-network = फ़ोन इसी PC के नेटवर्क पर होना चाहिए: मोबाइल डेटा, गेस्ट Wi-Fi या VPN पर नहीं।
 remote-tip-firewall = Windows फ़ायरवॉल बिना पूछे Impulse को ब्लॉक कर सकता है, खासकर Public नेटवर्क पर: इस नेटवर्क को Private बनाएँ, या Windows Security > Firewall & network protection > Allow an app through firewall में Impulse को अनुमति दें।
 remote-tip-isolation = कुछ राउटर Wi-Fi डिवाइस को एक-दूसरे से अलग रखते हैं (AP या क्लाइंट आइसोलेशन): इसे बंद करें, या दूसरा नेटवर्क आज़माएँ।
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = सूची बदल गई है: फिर कोशिश करें।
 remote-note-not-live = पहले गेम शुरू करें।
 remote-note-busy = कोई दूसरा गेम चल रहा है, या ट्रेनर अभी तैयार नहीं है।

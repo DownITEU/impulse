@@ -13,6 +13,7 @@ class PairingTest {
         assertEquals(Pairing("http://10.0.0.2:8750", code), Pairing.parse(" http://10.0.0.2:8750/#$code\n"))
         assertEquals(Pairing("http://172.31.0.1:8742", code), Pairing.parse("http://172.31.0.1:8742/#$code"))
         assertEquals(Pairing("http://169.254.1.1:8742", code), Pairing.parse("http://169.254.1.1:8742/#$code"))
+        assertEquals(Pairing("http://100.64.0.2:8742", code), Pairing.parse("http://100.64.0.2:8742/#$code"))
     }
 
     @Test
@@ -28,6 +29,8 @@ class PairingTest {
             "http://127.0.0.1:8742/#$code",
             "http://172.32.0.1:8742/#$code",
             "http://192.169.0.1:8742/#$code",
+            "http://100.63.0.1:8742/#$code",
+            "http://100.128.0.1:8742/#$code",
             "http://192.168.1.256:8742/#$code",
             "http://192.168.1.2:70000/#$code",
             "http://192.168.1.2:0/#$code",

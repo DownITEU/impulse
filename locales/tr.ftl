@@ -290,6 +290,7 @@ library-version-newest = { $date } (en yeni)
 library-version-undated = Tarihsiz
 library-version-loading = Yükleniyor...
 library-version-none = Listelenen sürüm yok
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1204,6 +1205,7 @@ remote-tips = Telefon bağlanmazsa
 remote-tip-network = Telefon ve bilgisayar aynı ağda olmalı. Mobil veri, misafir Wi-Fi ağı veya VPN kullanma.
 remote-tip-firewall = Windows Güvenlik Duvarı, özellikle genel ağlarda, Impulse'u uyarı vermeden engelleyebilir. Ağ profilini Özel yap veya Windows Güvenliği → Güvenlik duvarı ve ağ koruması → Güvenlik duvarı üzerinden bir uygulamaya izin ver yolunu izleyip Impulse'a izin ver.
 remote-tip-isolation = Bazı modem ve yönlendiriciler Wi-Fi cihazlarının birbirine bağlanmasını engeller. AP veya istemci izolasyonunu kapat ya da başka bir ağ dene.
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = Liste değişti. Tekrar dene.
 remote-note-not-live = Önce oyunu başlat.
 remote-note-busy = Başka bir oturum açık ya da trainer henüz hazır değil.

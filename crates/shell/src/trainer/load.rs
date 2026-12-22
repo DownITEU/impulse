@@ -8,9 +8,9 @@ use futures::StreamExt;
 use gpui_kit::{App, Context};
 use model::{EngineId, Snapshot};
 
-use super::{TrainerEvent, Trainers, content_locale};
+use super::{ReleaseReset, TrainerEvent, Trainers, content_locale};
 
-pub(super) fn engine_of(game: &Game) -> Option<EngineId> {
+fn engine_of(game: &Game) -> Option<EngineId> {
     game.engine.clone().or_else(|| Some(game.offer()?.engine.clone()))
 }
 
@@ -18,7 +18,7 @@ impl Trainers {
     pub(super) fn asked(&self, game: &Game, engine: &EngineId) -> Stamp {
         let mut stamp = game.stamp_for(engine);
         if let Some(id) = &stamp.trainer {
-            stamp.version = self.chosen.get(&(game.id.clone(), engine.clone(), id.clone())).cloned();
+            stamp.version = self.profiles.game(&game.id).releases.get(id).map(|pick| pick.id.clone());
         }
         stamp
     }
@@ -73,6 +73,14 @@ impl Trainers {
             }
         }
         let (Some(engine), Some(offer)) = (engine, game.offer()) else { return };
+        if self.profiles.game(&id).releases.get(&offer.id).is_some_and(|pick| pick.outdated(offer.revision.as_deref())) {
+            self.profiles.edit_game(&id, |profile| profile.releases.remove(&offer.id));
+            // The menu's list is as old; the menu may be open.
+            if self.releases.remove(&offer.id).is_some() {
+                self.load_releases(cx);
+            }
+            cx.emit(ReleaseReset);
+        }
         let stamp = self.asked(&game, &engine);
         let key = (id.clone(), engine.clone());
         if self.shelf.is_current(&id, &engine, &stamp) || self.loading.get(&key).is_some_and(|(asked, _)| asked == &stamp) {

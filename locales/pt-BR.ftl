@@ -314,6 +314,7 @@ library-version-newest = { $date } (mais recente)
 library-version-undated = Sem data
 library-version-loading = Carregando...
 library-version-none = Nenhuma versão listada
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1261,6 +1262,7 @@ remote-tips = Se o celular não conectar
 remote-tip-network = Conecte o celular à mesma rede do PC, sem usar dados móveis, Wi-Fi de convidados ou VPN.
 remote-tip-firewall = O Firewall do Windows pode bloquear o Impulse sem avisar, principalmente em redes públicas. Mude o perfil para uma rede privada ou libere o Impulse em Segurança do Windows > Firewall e proteção de rede > Permitir um aplicativo pelo firewall.
 remote-tip-isolation = Alguns roteadores impedem que os dispositivos do Wi-Fi se comuniquem. Desative o isolamento de AP ou de cliente no roteador, ou tente outra rede.
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = A lista mudou. Tente de novo.
 remote-note-not-live = Inicie o jogo primeiro.
 remote-note-busy = Já tem uma sessão em andamento ou a lista de mods ainda não carregou.

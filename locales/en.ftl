@@ -289,6 +289,7 @@ library-version-newest = { $date } (latest)
 library-version-undated = Undated
 library-version-loading = Loading...
 library-version-none = No versions listed
+library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1200,6 +1201,7 @@ remote-tips = If the phone does not connect
 remote-tip-network = The phone must be on this PC's network: not on mobile data, a guest Wi-Fi or a VPN.
 remote-tip-firewall = Windows Firewall can block Impulse without asking, mostly on a Public network: make this network Private, or allow Impulse in Windows Security > Firewall & network protection > Allow an app through firewall.
 remote-tip-isolation = Some routers keep Wi-Fi devices apart (AP or client isolation): turn it off, or try another network.
+remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = The list changed: try again.
 remote-note-not-live = Start the game first.
 remote-note-busy = Another run is on, or the trainer is not there yet.

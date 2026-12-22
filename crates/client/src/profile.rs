@@ -6,7 +6,7 @@ use std::{
     sync::LazyLock,
 };
 
-use model::Ref;
+use model::{Ref, TrainerVersion};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -34,6 +34,27 @@ impl Collection {
     pub fn new(name: &str, icon: &str, mods: Values) -> Option<Self> {
         let name: String = name.trim().chars().take(NAME_LENGTH).collect();
         (!name.is_empty() && !mods.is_empty()).then(|| Self { name, icon: icon.to_owned(), mods })
+    }
+}
+
+/// A trainer's release the user chose, in place of the one that fits the build.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReleasePick {
+    /// Its `TrainerVersion::id`.
+    pub id: String,
+    /// The newest release's date when it was chosen: a newer one ends the choice.
+    newest: Option<String>,
+}
+
+impl ReleasePick {
+    /// The one at `at` in `releases`, newest first; the offer's `revision` may know a newer one than the list.
+    pub fn new(releases: &[TrainerVersion], at: usize, revision: Option<&str>) -> Option<Self> {
+        let newest = releases.first().and_then(|release| release.released.as_deref()).max(revision);
+        Some(Self { id: releases.get(at)?.id.clone(), newest: newest.map(str::to_owned) })
+    }
+
+    pub fn outdated(&self, revision: Option<&str>) -> bool {
+        revision > self.newest.as_deref()
     }
 }
 
@@ -71,6 +92,9 @@ pub struct GameProfile {
     /// The map its maps open on, the one the user picked last, as `source:id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     map: Option<String>,
+    /// The release chosen of each trainer it used.
+    #[serde(with = "crate::storage::by_ref", skip_serializing_if = "HashMap::is_empty")]
+    pub releases: HashMap<Ref, ReleasePick>,
     /// The source's game it showed as when starred: a favorite's while its install is gone.
     #[serde(skip_serializing_if = "Option::is_none")]
     record: Option<String>,
@@ -128,6 +152,9 @@ impl GameProfile {
         self.hotkeys = self.hotkeys.or(other.hotkeys);
         self.teleport_lift = self.teleport_lift.or(other.teleport_lift);
         self.map = self.map.take().or(other.map);
+        for (trainer, pick) in other.releases {
+            self.releases.entry(trainer).or_insert(pick);
+        }
         self.record = self.record.take().or(other.record);
     }
 
@@ -386,6 +413,26 @@ mod tests {
         starred.toggle_favorite(Ref::parse("s:9").as_ref());
         assert_eq!((starred.favorite, starred.record.as_deref()), (true, Some("s:9")));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_chosen_release_is_kept_until_a_newer_one_than_the_user_saw() {
+        let release = |id: &str, date: &str| TrainerVersion { id: id.into(), released: Some(date.into()), cheats: 1, builds: Vec::new() };
+        let (old, seen, new) = ("2026-11-05T23:23:32Z", "2026-11-22T19:12:07Z", "2026-12-01T00:00:00Z");
+        let releases = [release("2", seen), release("1", old)];
+        let pick = ReleasePick::new(&releases, 1, Some(old)).unwrap();
+        assert!(!pick.outdated(Some(old)) && !pick.outdated(Some(seen)), "the catalog catching up with the list ends nothing");
+        assert!(pick.outdated(Some(new)) && !pick.outdated(None));
+        assert!(!ReleasePick::new(&releases, 1, Some(new)).unwrap().outdated(Some(new)), "a list older than the catalog");
+        assert_eq!(ReleasePick::new(&releases, 2, None), None);
+
+        let trainer = Ref::parse("s:1").unwrap();
+        let kept = GameProfile { releases: HashMap::from([(trainer.clone(), pick.clone())]), ..Default::default() };
+        let back: GameProfile = serde_json::from_str(&serde_json::to_string(&kept).unwrap()).unwrap();
+        let mut row = GameProfile::default();
+        assert!(!serde_json::to_string(&row).unwrap().contains("releases"));
+        row.absorb(back);
+        assert_eq!(row.releases[&trainer], pick, "kept through a restart and a move");
     }
 
     #[test]

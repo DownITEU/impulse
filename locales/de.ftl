@@ -299,6 +299,7 @@ library-version-newest = { $date } (neueste)
 library-version-undated = Ohne Datum
 library-version-loading = Wird geladen...
 library-version-none = Keine Versionen aufgeführt
+# library-version-reset = A newer trainer is out: the version you chose was reset
 
 ## Picker
 
@@ -1228,6 +1229,7 @@ remote-tips = Wenn sich das Handy nicht verbindet
 remote-tip-network = Das Handy muss im selben Netzwerk wie der PC sein. Mobilfunk, Gast-WLAN oder VPN funktionieren dafür nicht.
 remote-tip-firewall = Die Windows-Firewall kann Impulse ohne Nachfrage blockieren, besonders in öffentlichen Netzwerken. Das Netzwerkprofil auf „Privat“ umstellen oder eine Ausnahme für Impulse hinzufügen: Windows-Sicherheit > Firewall- & Netzwerkschutz > App durch die Firewall zulassen.
 remote-tip-isolation = Manche Router trennen Geräte im WLAN voneinander (AP- oder Client-Isolation). Die Einstellung im Router abschalten oder ein anderes Netzwerk nutzen.
+# remote-tip-tailscale = With Tailscale on both devices, choose its address under Network.
 remote-note-changed = Die Liste hat sich geändert. Bitte noch mal versuchen.
 remote-note-not-live = Zuerst das Spiel starten.
 remote-note-busy = Es läuft schon eine andere Sitzung oder der Trainer ist noch nicht verfügbar.
