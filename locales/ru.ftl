@@ -810,6 +810,7 @@ map-keys-game = Когда игра на переднем плане
 map-pin-off = Запустите игру, чтобы поставить точку на своём месте
 map-follow-off = Запустите игру, чтобы следовать за игроком
 map-teleport-off = Запустите игру для телепорта
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = Это место
 map-pin-name-new = Моя точка { $number }
 map-teleported = Телепорт выполнен

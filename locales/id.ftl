@@ -732,6 +732,7 @@ map-keys-game = Saat game di depan
 map-pin-off = Jalankan game untuk memasang pin di posisi Anda
 map-follow-off = Jalankan game untuk mengikuti posisi
 map-teleport-off = Jalankan game untuk teleport
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = Titik ini
 map-pin-name-new = Pin saya { $number }
 map-teleported = Berhasil teleport

@@ -62,16 +62,16 @@ impl Card {
     }
 
     /// FOUND then TELEPORT across what is left, then TRACK under them. The last two only where the trainer and the map
-    /// allow them; their tip says why they are off until the game runs.
+    /// allow them; their tip says why they are off.
     pub(super) fn foot(&self, place: &Place, map: &Map, board: &Board, cx: &Context<Self>) -> Div {
-        let off = |button: Stateful<Div>, why: Key| match board.running() {
-            true => button.into_any_element(),
-            false => button.tip(tip(t(cx, why))).into_any_element(),
+        let off = |button: Stateful<Div>, why: Option<Key>| match why {
+            None => button.into_any_element(),
+            Some(why) => button.tip(tip(t(cx, why))).into_any_element(),
         };
         let tk = tokens(cx);
         let reached = board.teleports(map) && place.destination(map, &board.saved).is_some();
-        let teleport = reached.then(|| off(self.teleport(place.clone(), board, cx), key::MAP_TELEPORT_OFF));
-        let track = board.tracks(map).then(|| off(track(place.clone(), board, cx), key::MAP_ROUTE_OFF));
+        let teleport = reached.then(|| off(self.teleport(place.clone(), board, cx), board.teleport_off(board.can_teleport_to(place))));
+        let track = board.tracks(map).then(|| off(track(place.clone(), board, cx), (!board.running()).then_some(key::MAP_ROUTE_OFF)));
         let first = h_flex().gap(tk.u(2.)).child(found(place.clone(), board, cx)).children(teleport);
         v_flex().gap(tk.u(2.)).child(first).children(track)
     }
@@ -86,7 +86,7 @@ impl Card {
             }))
     }
 
-    /// TELEPORT, which asks to be pressed again; off while it cannot go (the game not running).
+    /// TELEPORT, which asks to be pressed again; off while it cannot go.
     fn teleport(&self, place: Place, board: &Board, cx: &Context<Self>) -> Stateful<Div> {
         let tk = tokens(cx);
         let armed = self.confirm == Some(Confirm::Teleport);

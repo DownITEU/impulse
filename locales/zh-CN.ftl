@@ -721,6 +721,7 @@ map-keys-game = 游戏在前台时
 map-pin-off = 启动游戏后才能标记当前位置
 map-follow-off = 启动游戏后才能跟随
 map-teleport-off = 启动游戏后才能传送
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = 此处
 map-pin-name-new = 我的标记 { $number }
 map-teleported = 已传送

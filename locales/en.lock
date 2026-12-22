@@ -675,6 +675,7 @@ map-keys-game 4e5309969ce982f7
 map-pin-off 50c03a0ba52926ab
 map-follow-off 2803a5d369a80977
 map-teleport-off bcc1b002b34ec4cb
+map-teleport-no-height abe2498bd0dee370
 map-this-spot 2d70c1cb2864734a
 map-pin-name-new ccead818effaa4e1
 map-teleported 83f9754d12db1ad9

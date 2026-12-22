@@ -808,6 +808,7 @@ map-keys-game = Quand le jeu est au premier plan
 map-pin-off = Lancez le jeu pour poser un repère sur votre position
 map-follow-off = Lancez le jeu pour suivre
 map-teleport-off = Lancez le jeu pour téléporter
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = Cet endroit
 map-pin-name-new = Mon repère { $number }
 map-teleported = Téléporté

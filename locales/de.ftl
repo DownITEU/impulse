@@ -778,6 +778,7 @@ map-keys-game = Bei aktivem Spiel
 map-pin-off = Spiel starten, um deinen Standort zu markieren
 map-follow-off = Spiel starten, um zu folgen
 map-teleport-off = Spiel starten, um zu teleportieren
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = Dieser Ort
 map-pin-name-new = Mein Marker { $number }
 map-teleported = Teleportiert

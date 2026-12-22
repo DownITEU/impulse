@@ -3,10 +3,11 @@
 
 use client::map::{Destination, Place};
 use gpui_kit::{Context, Task};
+use i18n::Key;
 use model::{Map, Point};
 
 use super::{Board, BoardEvent};
-use crate::Load;
+use crate::{Load, ui::key};
 
 /// What the open game's trainer can do, known before it runs.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -75,14 +76,25 @@ impl Board {
         self.running() && self.teleports(map)
     }
 
-    /// Whether the player can be moved to a plane point: the height comes from where the player is.
+    /// Where the player is or was last, its height told: what a plane point takes its own from. At 0, one never told, the
+    /// player could land under the ground.
+    fn grounded(&self) -> Option<[f64; 3]> {
+        self.player.filter(|fix| fix.height).map(|fix| fix.position)
+    }
+
+    /// Whether the player can be moved to a plane point.
     pub fn can_teleport_to_plane(&self, map: &Map) -> bool {
-        self.player.is_some() && self.can_teleport(map)
+        self.grounded().is_some() && self.can_teleport(map)
+    }
+
+    /// Why TELEPORT is off on a map the trainer teleports on, unless it `can`.
+    pub fn teleport_off(&self, can: bool) -> Option<Key> {
+        (!can).then_some(if self.running() { key::MAP_TELEPORT_NO_HEIGHT } else { key::MAP_TELEPORT_OFF })
     }
 
     /// Moves the player to `at` on the plane, at the height the player is at now.
     pub fn teleport_to_plane(&mut self, at: Point, cx: &mut Context<Self>) {
-        self.move_player(Destination::Plane(at), self.player(), || true, cx).detach();
+        self.move_player(Destination::Plane(at), self.grounded(), || true, cx).detach();
     }
 
     /// Whether the player can be moved to `place` now: one with its own position needs no fix of the player.
@@ -98,7 +110,7 @@ impl Board {
     /// Moves the player to `place`: to its own position, else to its point at the height the player is at now.
     pub fn teleport_to(&mut self, place: &Place, cx: &mut Context<Self>) {
         let Some(to) = self.map.ready().and_then(|map| place.destination(map, &self.saved)) else { return };
-        self.move_player(to, self.player(), || true, cx).detach();
+        self.move_player(to, self.grounded(), || true, cx).detach();
     }
 
     /// T: to the open card's place, as its TELEPORT would.
@@ -171,5 +183,26 @@ impl Board {
                 })
                 .unwrap_or(false)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use client::storage::Paths;
+
+    use super::*;
+    use crate::run::Fix;
+
+    #[test]
+    fn a_plane_point_takes_only_a_height_the_trainer_told() {
+        let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+        let fix = |height| Some(Fix { position: [1., 0., 2.], bearing: None, height });
+        assert_eq!(board.grounded(), None);
+        board.player = fix(false);
+        assert_eq!(board.grounded(), None);
+        board.player = fix(true);
+        assert_eq!(board.grounded(), Some([1., 0., 2.]), "the last one, though no fix is current");
     }
 }

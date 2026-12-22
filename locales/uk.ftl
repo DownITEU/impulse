@@ -802,6 +802,7 @@ map-keys-game = Коли вікно гри активне
 map-pin-off = Запустіть гру, щоб поставити мітку там, де ви стоїте
 map-follow-off = Запустіть гру, щоб увімкнути стеження
 map-teleport-off = Запустіть гру, щоб телепортуватися
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = Це місце
 map-pin-name-new = Моя мітка { $number }
 map-teleported = Телепортовано

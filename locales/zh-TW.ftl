@@ -721,6 +721,7 @@ map-keys-game = 遊戲位於前景時
 map-pin-off = 啟動遊戲後即可標記目前位置
 map-follow-off = 啟動遊戲後即可追蹤玩家
 map-teleport-off = 啟動遊戲後即可傳送
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = 此位置
 map-pin-name-new = 我的標記 { $number }
 map-teleported = 已傳送

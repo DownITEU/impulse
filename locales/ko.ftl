@@ -732,6 +732,7 @@ map-keys-game = 게임 창이 활성일 때
 map-pin-off = 서 있는 위치에 핀을 찍으려면 게임을 시작하세요
 map-follow-off = 따라가려면 게임을 시작하세요
 map-teleport-off = 텔레포트하려면 게임을 시작하세요
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = 이 지점
 map-pin-name-new = 내 핀 { $number }
 map-teleported = 텔레포트됨

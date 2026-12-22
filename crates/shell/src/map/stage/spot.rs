@@ -75,15 +75,15 @@ impl Stage {
             stage.board.update(cx, |board, cx| board.add_mark(at, None, false, cx));
         }));
         let teleport = board.teleports(map).then(|| {
-            let off = !board.can_teleport_to_plane(map);
+            let off = board.teleport_off(board.can_teleport_to_plane(map));
             let teleport = action("map-spot-teleport", key::MAP_TELEPORT_HERE, Icon::Zap, cx).on_press_unless(
-                off,
+                off.is_some(),
                 cx.listener(move |stage, _, window, cx| {
                     stage.close_spot(window, cx);
                     stage.board.update(cx, |board, cx| board.teleport_to_plane(at, cx));
                 }),
             );
-            let reason = (!board.running()).then(|| text(Text::Hint, t(cx, key::MAP_TELEPORT_OFF), cx).text_color(tk.color.text_4));
+            let reason = off.map(|why| text(Text::Hint, t(cx, why), cx).text_color(tk.color.text_4));
             v_flex().gap(tk.u(1.5)).child(teleport).children(reason)
         });
         let ring = div()

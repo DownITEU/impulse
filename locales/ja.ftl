@@ -721,6 +721,7 @@ map-keys-game = ゲームが最前面のとき
 map-pin-off = 現在地にピン留めするにはゲームを起動してください
 map-follow-off = 追従するにはゲームを起動してください
 map-teleport-off = テレポートするにはゲームを起動してください
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = この地点
 map-pin-name-new = カスタムピン { $number }
 map-teleported = テレポートしました

@@ -757,6 +757,7 @@ map-keys-game = गेम सामने होने पर
 map-pin-off = जहाँ आप खड़े हैं वहाँ पिन करने के लिए गेम शुरू करें
 map-follow-off = फ़ॉलो करने के लिए गेम शुरू करें
 map-teleport-off = टेलीपोर्ट करने के लिए गेम शुरू करें
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = यह जगह
 map-pin-name-new = मेरा पिन { $number }
 map-teleported = टेलीपोर्ट हो गया

@@ -793,6 +793,7 @@ map-keys-game = Con il gioco in primo piano
 map-pin-off = Avvia il gioco per mettere un pin dove ti trovi
 map-follow-off = Avvia il gioco per seguire
 map-teleport-off = Avvia il gioco per teletrasportarti
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = Questo punto
 map-pin-name-new = Il mio pin { $number }
 map-teleported = Teletrasportato
