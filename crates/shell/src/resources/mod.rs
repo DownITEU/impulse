@@ -201,8 +201,8 @@ impl Resources {
             for id in ids {
                 match media_of(&id) {
                     Some(media) => {
-                        let paths = paths.clone();
-                        unblock(move || limit::clear(media, &paths)).await;
+                        let dir = media.dir(&paths);
+                        unblock(move || std::fs::remove_dir_all(dir)).await.ok();
                         evicted = true;
                     }
                     None => {
@@ -239,11 +239,11 @@ impl Resources {
             self._sweep = Task::ready(());
             return;
         };
-        let dirs = Media::ALL.map(|media| media.dir(&self.paths));
+        let paths = self.paths.clone();
         self._sweep = cx.spawn(async move |view, cx| {
             loop {
-                let dirs = dirs.clone();
-                let evicted = unblock(move || limit::sweep(&dirs, limit)).await;
+                let paths = paths.clone();
+                let evicted = unblock(move || limit::sweep(&paths, limit)).await;
                 if view
                     .update(cx, |view, cx| {
                         if evicted {

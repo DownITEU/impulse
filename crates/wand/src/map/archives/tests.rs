@@ -1,4 +1,8 @@
-use std::{io::Write as _, net::TcpListener, thread};
+use std::{
+    io::{Read as _, Write as _},
+    net::TcpListener,
+    thread,
+};
 
 use flate2::{Compression as Level, write::GzEncoder};
 

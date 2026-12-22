@@ -4,7 +4,7 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     fs,
-    io::{self, Cursor, Read},
+    io::{self, Cursor},
     mem,
     os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
@@ -46,7 +46,7 @@ pub fn download(release: &Release, exe: &Path) -> Result<()> {
     ensure!(secure(&release.url), "the download is not https");
     let stream = fetch::open(&release.url)?;
     ensure!(stream.status == 200, "the download answered {}", stream.status);
-    let body = bounded(stream.body, "the download")?;
+    let body = disk::bounded(stream.body, MAX_SIZE).context("read the download")?;
     verify(&body, &release.sha256)?;
     let bytes = if release.zip { unzip(&body)? } else { body };
     disk::replace(&beside(exe, ".new"), &bytes)
@@ -56,15 +56,8 @@ pub fn download(release: &Release, exe: &Path) -> Result<()> {
 fn unzip(archive: &[u8]) -> Result<Vec<u8>> {
     let mut zip = ZipArchive::new(Cursor::new(archive)).context("the download is not a zip")?;
     // A header may lie about the size: the read is bounded.
-    bounded(zip.by_name(ENTRY).context("the zip has no Impulse.exe")?, "Impulse.exe in the zip")
-}
-
-/// All of `read`, up to `MAX_SIZE`.
-fn bounded(read: impl Read, what: &str) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    read.take(MAX_SIZE + 1).read_to_end(&mut bytes).with_context(|| format!("read {what}"))?;
-    ensure!(bytes.len() as u64 <= MAX_SIZE, "{what} is too large");
-    Ok(bytes)
+    let entry = zip.by_name(ENTRY).context("the zip has no Impulse.exe")?;
+    disk::bounded(entry, MAX_SIZE).context("read Impulse.exe in the zip")
 }
 
 fn verify(body: &[u8], sha256: &str) -> Result<()> {

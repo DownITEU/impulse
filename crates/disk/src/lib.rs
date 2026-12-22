@@ -5,7 +5,7 @@ mod stored;
 
 use std::{
     fs::{self, File},
-    io::{self, Seek, SeekFrom, Write},
+    io::{self, ErrorKind, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicU32, Ordering},
@@ -109,6 +109,26 @@ impl Drop for Staged {
     }
 }
 
+/// All of `from`; past `most` bytes it is an error, `FileTooLarge`.
+pub fn bounded(from: impl Read, most: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    // Judged by the bytes that came: the size a header or a listing tells may be wrong.
+    from.take(most + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > most {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    Ok(bytes)
+}
+
+/// [`bounded`] of a file; one that is larger already is not read.
+pub fn bounded_file(path: &Path, most: u64) -> io::Result<Vec<u8>> {
+    let file = File::open(path)?;
+    if file.metadata()?.len() > most {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    bounded(file, most)
+}
+
 /// Whether two paths name one folder: through links, else by their text in any case.
 pub fn same_dir(a: &Path, b: &Path) -> bool {
     match (fs::canonicalize(a), fs::canonicalize(b)) {
@@ -156,6 +176,12 @@ mod tests {
         let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         assert_eq!((names, fs::read(dir.join("kept")).unwrap()), (vec!["kept".into()], b"kept".to_vec()));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_bounded_read_is_whole_or_an_error() {
+        assert_eq!(bounded(&b"four"[..], 4).unwrap(), b"four");
+        assert_eq!(bounded(&b"fives"[..], 4).unwrap_err().kind(), ErrorKind::FileTooLarge);
     }
 
     #[test]

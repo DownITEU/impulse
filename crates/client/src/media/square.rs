@@ -26,7 +26,7 @@ const LARGEST_SIDE: u32 = 8192;
 
 /// Local launcher art can change between the scan and the read.
 pub fn local_picture(path: &Path) -> Option<Vec<u8>> {
-    super::bounded(path, LARGEST_FILE as usize).ok().filter(|bytes| bytes.len() as u64 <= LARGEST_FILE)
+    disk::bounded_file(path, LARGEST_FILE).ok()
 }
 
 /// Whether a square not there yet is made now (the scan) or left to the scan (the kept list, a browsed game).
@@ -75,7 +75,7 @@ fn square(cache: &Path, source: &Path, squares: Squares) -> Option<PathBuf> {
         .and_then(|bytes| cut(&bytes))
         .inspect_err(|e| log::debug!("square of {}: {e:#}", source.display()))
         .unwrap_or_default();
-    match super::limit::store(&file, &square) {
+    match disk::replace(&file, &square) {
         Ok(()) => (!square.is_empty()).then_some(file),
         Err(e) => {
             log::warn!("square not kept: {e:#}");

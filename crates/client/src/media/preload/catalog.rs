@@ -18,17 +18,17 @@ struct File {
 #[derive(Default)]
 struct Area {
     rings: Vec<Vec<Point>>,
-    members: OnceLock<Vec<u64>>,
+    members: OnceLock<Vec<bool>>,
 }
 
 impl Area {
-    fn include(&self, rows: &[(usize, Point)], selected: &mut [u64]) {
+    fn include(&self, rows: &[(usize, Point)], selected: &mut [bool]) {
         let members = self.members.get_or_init(|| {
-            let mut area = vec![0; selected.len()];
-            let mut ring = vec![0; selected.len()];
+            let mut area = vec![false; selected.len()];
+            let mut ring = vec![false; selected.len()];
             for outline in &self.rings {
-                ring.fill(0);
-                crossings(outline, rows, |i| ring[i / 64] ^= 1 << (i % 64));
+                ring.fill(false);
+                crossings(outline, rows, |i| ring[i] ^= true);
                 // Each outline is an outer ring, including where two of them overlap.
                 union(&mut area, &ring);
             }
@@ -38,13 +38,13 @@ impl Area {
     }
 }
 
-fn union(target: &mut [u64], source: &[u64]) {
+fn union(target: &mut [bool], source: &[bool]) {
     for (to, from) in target.iter_mut().zip(source) {
-        *to |= *from;
+        *to |= from;
     }
 }
 
-/// One cache snapshot and one live allowance for all choices in a download popup.
+/// One cache snapshot and one budget for all choices in a download popup.
 pub struct Catalog {
     paths: Paths,
     // Preview, original and clip indices for each media pin in map order.
@@ -114,7 +114,7 @@ impl Catalog {
     }
 
     fn select(&self, regions: Vec<String>) -> Plan {
-        let mut selected = vec![if regions.is_empty() { u64::MAX } else { 0 }; self.pins.len().div_ceil(64)];
+        let mut selected = vec![regions.is_empty(); self.pins.len()];
         for id in regions.into_iter().collect::<FxHashSet<_>>() {
             if let Some(area) = self.regions.get(&id) {
                 area.include(&self.rows, &mut selected);
@@ -128,9 +128,9 @@ impl Catalog {
             sample: Default::default(),
             unavailable: 0,
         });
-        let pins = self.pins.iter().enumerate().filter(|(i, _)| selected[i / 64] & (1 << (i % 64)) != 0);
+        let pins = self.pins.iter().zip(&selected).filter_map(|(pin, on)| on.then_some(pin));
         for (phase, group) in groups.iter_mut().enumerate() {
-            for index in pins.clone().filter_map(|(_, pin)| pin[phase]) {
+            for index in pins.clone().filter_map(|pin| pin[phase]) {
                 if std::mem::replace(&mut seen[index], true) {
                     continue;
                 }

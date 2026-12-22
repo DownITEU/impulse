@@ -4,11 +4,10 @@
 use std::{
     collections::HashMap,
     fmt,
-    io::Read,
     sync::{Arc, Mutex},
 };
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail};
 use flate2::read::MultiGzDecoder;
 use model::{Failure, FailureKind};
 use uuid::Uuid;
@@ -181,12 +180,7 @@ fn within(bytes: &[u8], (at, len): Section) -> Option<&[u8]> {
 fn unpack(bytes: Vec<u8>, compression: Compression) -> Result<Vec<u8>> {
     match compression {
         Compression::None => Ok(bytes),
-        Compression::Gzip => {
-            let mut out = Vec::new();
-            MultiGzDecoder::new(bytes.as_slice()).take(MOST + 1).read_to_end(&mut out).context("unpack gzip")?;
-            ensure!(out.len() as u64 <= MOST, "unpacked past {MOST} bytes");
-            Ok(out)
-        }
+        Compression::Gzip => disk::bounded(MultiGzDecoder::new(bytes.as_slice()), MOST).context("unpack gzip"),
     }
 }
 

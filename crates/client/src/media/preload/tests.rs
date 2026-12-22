@@ -10,7 +10,7 @@ use crate::{
     Capabilities,
     map::state::tests::{map, pin},
     media::{
-        Fetched, cached, known_missing, panel_picture, path, picture,
+        Fetched, known_missing, panel, path, picture,
         tests::{asked, served},
     },
 };
@@ -60,7 +60,7 @@ fn ten_thousand_pins_share_previews_and_originals_but_videos_are_opt_in() {
     assert_eq!(result.bytes, (SMALL.len() + FULL.len()) as u64);
     assert!(!result.full && result.failed == 0 && !paths.videos().exists());
     assert_eq!(picture(&paths.pictures(), FULL, &registry).unwrap().unwrap(), FULL.as_bytes());
-    assert!(matches!(panel_picture(&paths.pictures(), SMALL, &registry, 1024), Fetched::Ready(b) if b == SMALL.as_bytes()));
+    assert!(matches!(panel::picture(&paths.pictures(), SMALL, &registry, 1024), Fetched::Ready(b) if b == SMALL.as_bytes()));
     let plan = inspect();
     assert_eq!((plan.progress(PICTURES).cached, plan.total(PICTURES), plan.total(BOTH), asked(&server)), (2, 0, 1, 2));
     let result = block_on(plan.run(BOTH, registry.clone(), Arc::default(), |_| {}));
@@ -129,7 +129,7 @@ fn simultaneous_batch_card_and_panel_reads_fetch_a_single_copy() {
         });
         scope.spawn(|| {
             start.wait();
-            assert!(matches!(panel_picture(&paths.pictures(), SMALL, &registry, 1024), Fetched::Ready(b) if b == SMALL.as_bytes()));
+            assert!(matches!(panel::picture(&paths.pictures(), SMALL, &registry, 1024), Fetched::Ready(b) if b == SMALL.as_bytes()));
         });
         start.wait();
         let result = block_on(plan.run(PICTURES, registry.clone(), Arc::default(), |_| {}));
@@ -224,85 +224,6 @@ fn a_background_refresh_only_invalidates_changed_media() {
     let mut moved = photos(SMALL, FULL);
     moved.pins[0].at = Point { x: 0.25, y: 0.75 };
     assert!(!same_media(&first, &moved));
-}
-
-#[test]
-fn live_space_counts_foreground_writes_even_if_a_batch_file_still_fits() {
-    let (root, registry, _) = served("preload-background");
-    let paths = Paths::new(root.clone());
-    let plan = block_on(everything(&photos(SMALL, SMALL), paths.clone(), Some(100)));
-    for _ in 0..2 {
-        crate::media::limit::store(&paths.tiles().join("tile"), &[0; 70]).unwrap();
-        assert_eq!(plan.progress(PICTURES).available, 30);
-    }
-    let step = block_on(plan.run(PICTURES, Arc::new(registry), Arc::default(), |_| {}));
-    assert_eq!(step.available, 30 - SMALL.len() as u64);
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn staged_chunks_share_the_budget_and_a_sweep_or_discard_returns_space() {
-    let (root, _, _) = served("preload-staged");
-    let paths = Paths::new(root.clone());
-    let budget = Budget::measure(&paths, Some(20));
-    let mut first = budget.reservation();
-    assert!(first.reserve(16));
-    assert!(!budget.reservation().reserve(16));
-    assert_eq!(budget.remaining(), 4);
-    drop(first);
-    assert_eq!(budget.remaining(), 20);
-    crate::media::limit::store(&paths.tiles().join("tile"), &[0; 20]).unwrap();
-    assert_eq!(budget.remaining(), 0);
-    crate::media::limit::sweep(&[paths.tiles()], 0);
-    assert_eq!(budget.remaining(), 20);
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn competing_streams_leave_room_for_one_to_finish_before_the_loser_unwinds() {
-    let (root, _, _) = served("preload-competing");
-    let paths = Paths::new(root.clone());
-    let budget = Budget::measure(&paths, Some(40));
-    let (mut first, mut second) = (budget.reservation(), budget.reservation());
-    assert!(first.reserve(16) && second.reserve(16));
-    assert!(!first.reserve(14));
-    assert!(second.reserve(14));
-    let path = paths.pictures().join("winner");
-    assert!(second.publish(&path, || disk::replace(&path, &[1; 30])).unwrap());
-    drop(first);
-    assert_eq!(budget.remaining(), 10);
-    crate::media::limit::clear(Media::Pictures, &paths);
-    assert_eq!(budget.remaining(), 40);
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn after_an_oversize_file_an_admitted_smaller_file_can_still_finish() {
-    let (root, _, _) = served("preload-drain");
-    let paths = Paths::new(root.clone());
-    let budget = Budget::measure(&paths, Some(15));
-    let path = paths.pictures().join("small");
-    assert!(!budget.allows(16));
-    assert!(budget.full());
-    let mut small = budget.reservation();
-    assert!(small.reserve(10));
-    assert!(small.publish(&path, || disk::replace(&path, &[1; 10])).unwrap());
-    assert_eq!(budget.remaining(), 5);
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn foreground_downloads_share_the_space_that_was_free_at_inspection() {
-    let (root, registry, _) = served("preload-space");
-    let paths = Paths::new(root.clone());
-    let plan = block_on(everything(&photos(SMALL, SMALL), paths.clone(), Some(SMALL.len() as u64)));
-    let tile = "server://cdn/tile";
-    assert!(matches!(crate::media::tile(&paths.tiles(), tile, &registry), Fetched::Ready(_)));
-    let result = block_on(plan.run(PICTURES, Arc::new(registry), Arc::default(), |_| {}));
-    assert!(result.full && result.bytes == 0);
-    assert!(!file(&paths.pictures(), SMALL).exists());
-    assert_eq!(cached(&paths.tiles(), tile).unwrap(), tile.as_bytes());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

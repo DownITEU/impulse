@@ -2,8 +2,6 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    fs::File,
-    io::Read,
     path::Path,
 };
 
@@ -28,9 +26,7 @@ pub(super) fn read(dir: &Path, apps: &HashSet<u32>, found: &mut HashMap<u32, Nod
         if std::mem::replace(&mut seen[slot as usize], true) {
             continue;
         }
-        let Ok(file) = File::open(dir.join(format!("appinfo_{slot:02x}.vdf"))) else { continue };
-        let mut bytes = Vec::new();
-        if file.take(MAX_SHARD + 1).read_to_end(&mut bytes).is_ok() && bytes.len() as u64 <= MAX_SHARD {
+        if let Ok(bytes) = disk::bounded_file(&dir.join(format!("appinfo_{slot:02x}.vdf")), MAX_SHARD) {
             parse(&bytes, slot, apps, found);
         }
     }

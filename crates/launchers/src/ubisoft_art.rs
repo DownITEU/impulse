@@ -2,10 +2,7 @@
 
 use std::{
     collections::{HashMap, hash_map::Entry},
-    env,
-    fs::File,
-    io::Read,
-    iter,
+    env, iter,
     path::{Path, PathBuf},
     str,
 };
@@ -37,17 +34,10 @@ fn cache(dir: &Path) -> Option<Vec<u8>> {
     let plain = dir.join(CACHE);
     let encrypted = plain.with_extension("vdat");
     if encrypted.try_exists().is_ok_and(|found| !found) {
-        return small(&plain, MAX_FILE);
+        return disk::bounded_file(&plain, MAX_FILE).ok();
     }
-    let opened = small(&encrypted, MAX_FILE).context("unreadable").and_then(|vdat| decrypt(&vdat, &dir.join("store")));
+    let opened = disk::bounded_file(&encrypted, MAX_FILE).context("unreadable").and_then(|vdat| decrypt(&vdat, &dir.join("store")));
     opened.inspect_err(|e| log::debug!("Ubisoft's product cache not read: {e:#}")).ok()
-}
-
-fn small(path: &Path, max: u64) -> Option<Vec<u8>> {
-    let file = File::open(path).ok()?;
-    let mut data = Vec::with_capacity(usize::try_from(file.metadata().ok()?.len().min(max)).ok()?);
-    file.take(max + 1).read_to_end(&mut data).ok()?;
-    (data.len() as u64 <= max).then_some(data)
 }
 
 /// A `.vdat`'s plaintext: its envelope (field 1) holds a header (1) and the AES-256-GCM ciphertext (2); the header's
@@ -60,7 +50,7 @@ fn decrypt(vdat: &[u8], store: &Path) -> Result<Vec<u8>> {
     let nonce = bytes(key, 3).and_then(|nonce| Nonce::try_assume_unique_for_key(nonce).ok()).context("bad nonce")?;
     let tag = bytes(key, 4).filter(|tag| tag.len() == AES_256_GCM.tag_len()).context("bad tag")?;
     let file = store.join(format!("{}.bin", str::from_utf8(id)?));
-    let secret = small(&file, MAX_KEY).and_then(|sealed| disk::unprotect(&sealed)).context("key not opened")?;
+    let secret = disk::bounded_file(&file, MAX_KEY).ok().and_then(|sealed| disk::unprotect(&sealed)).context("key not opened")?;
     let secret = UnboundKey::new(&AES_256_GCM, &secret).ok().context("not an AES-256 key")?;
     let mut data = [bytes(envelope, 2).context("no ciphertext")?, tag].concat();
     let len = LessSafeKey::new(secret).open_in_place(nonce, Aad::empty(), &mut data).ok().context("not authentic")?.len();

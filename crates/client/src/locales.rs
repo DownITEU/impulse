@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, OpenOptions},
-    io::{self, ErrorKind, Read, Write},
+    io::{self, ErrorKind, Write},
     path::{Path, PathBuf},
 };
 
@@ -89,24 +89,12 @@ pub fn export(dir: &Path, tag: &str, text: &str) -> io::Result<bool> {
 
 /// A file's bytes, at most `most` of them; a missing file quietly `None`.
 fn bounded(path: &Path, most: u64) -> Option<Vec<u8>> {
-    let read = fs::File::open(path).and_then(|file| {
-        let meta = file.metadata()?;
-        if !meta.is_file() || meta.len() > most {
-            return Err(io::Error::other("not a file or too big"));
-        }
-        let mut bytes = Vec::with_capacity(meta.len() as usize);
-        file.take(most + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > most {
-            return Err(io::Error::other("too big"));
-        }
-        Ok(bytes)
-    });
-    read.inspect_err(|error| {
+    let skipped = |error: &io::Error| {
         if error.kind() != ErrorKind::NotFound {
             log::warn!("skipped {}: {error}", path.file_name().unwrap_or_default().to_string_lossy());
         }
-    })
-    .ok()
+    };
+    disk::bounded_file(path, most).inspect_err(skipped).ok()
 }
 
 #[cfg(test)]
