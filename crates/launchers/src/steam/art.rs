@@ -2,7 +2,7 @@
 
 use model::AntiCheat;
 
-use crate::vdf::Node;
+use super::vdf::Node;
 
 /// What an app record says of the app's pictures; each name is checked, so it is safe to join to a path or a URL.
 #[derive(Debug, Default, PartialEq)]
@@ -77,7 +77,7 @@ mod tests {
     use std::{collections::HashSet, fs};
 
     use super::*;
-    use crate::appinfo::{
+    use crate::steam::appinfo::{
         self,
         tests::{cache, text, tree},
     };

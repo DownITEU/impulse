@@ -1,16 +1,19 @@
 //! Stores as the app names them, and a game's page to open in one the user does not have it from.
 
-use crate::registry::{self, CLASSES_ROOT, View};
+use model::StoreId;
 
-pub(crate) const GOG_OPEN: &str = "goggalaxy://openGameView/";
-pub(crate) const STORE_PDP: &str = "ms-windows-store://pdp/";
+use crate::{
+    gog,
+    registry::{self, CLASSES_ROOT, View},
+    steam, xbox,
+};
 
 /// The store apps' page routes; any other app link is refused: the links come from a remote catalog.
 const APP_PAGES: [(&str, &str); 5] = [
     ("steam://store/", "STEAM"),
     ("com.epicgames.launcher://store/", "EPIC"),
-    (GOG_OPEN, "GOG"),
-    (STORE_PDP, "XBOX"),
+    (gog::PAGE, "GOG"),
+    (xbox::PAGE, "XBOX"),
     ("msxbox://game/", "XBOX"),
 ];
 
@@ -39,6 +42,17 @@ pub fn store_name(store: &str) -> String {
         "uplay" => "UBISOFT".into(),
         _ => store.to_uppercase(),
     }
+}
+
+/// The launcher's name and the URI of the game's page in it, for the stores that have one.
+pub fn page(store_id: &StoreId) -> Option<(&'static str, String)> {
+    let id = store_id.id();
+    Some(match store_id.store() {
+        "steam" => ("Steam", steam::page(store_id.steam_app()?)),
+        "gog" => ("GOG Galaxy", gog::page(id)?),
+        "uwp" => ("Microsoft Store", xbox::page(id)?),
+        _ => return None,
+    })
 }
 
 /// One page per store of `uris`, by the store's name: its app's page when Windows has the app (blocking: the registry),

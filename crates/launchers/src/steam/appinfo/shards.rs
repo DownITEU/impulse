@@ -71,7 +71,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::appinfo::{
+    use crate::steam::appinfo::{
         describe,
         tests::{cache, tree},
     };

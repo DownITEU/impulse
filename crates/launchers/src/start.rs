@@ -1,32 +1,34 @@
 //! Starting a game through its launcher, or the executable the user picked.
 
-use std::{
-    ffi::{OsStr, OsString},
-    io,
-    os::windows::ffi::OsStrExt,
-    path::{Path, PathBuf},
-    ptr,
-};
+use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
-use base64::{Engine, engine::general_purpose::STANDARD};
+use anyhow::{Context, Result};
 use model::{Failure, FailureKind, Origin};
-use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
 use crate::{
-    appinfo, custom, gog, rockstar, steam, ubisoft,
-    xbox::{self, Manifest},
+    command::{Ask, Command},
+    custom, epic, gog, rockstar, steam, ubisoft, xbox,
 };
 
-// ShellExecuteW's answer when no program handles a URI's scheme: that launcher is not installed.
-const SE_ERR_NOASSOC: usize = 31;
+/// How a store's games start.
+struct Store {
+    /// Its launcher's folder, when it is installed and a start uses it.
+    launcher: fn() -> Option<PathBuf>,
+    /// `None` without the launcher it uses.
+    command: fn(&Ask, Option<PathBuf>) -> Result<Option<Command>>,
+}
 
-/// What the shell is handed: a file or URI, its arguments, the folder it runs in.
-#[derive(Debug, PartialEq)]
-struct Command {
-    target: OsString,
-    params: Option<String>,
-    dir: Option<PathBuf>,
+/// The stores whose games are started: EA and standalone games are not.
+fn store(name: &str) -> Option<Store> {
+    Some(match name {
+        "steam" => Store { launcher: steam::launcher, command: steam::command },
+        "epic" => Store { launcher: || None, command: epic::command },
+        "gog" => Store { launcher: gog::launcher, command: gog::command },
+        "uplay" => Store { launcher: ubisoft::launcher, command: ubisoft::command },
+        "rockstar" => Store { launcher: rockstar::launcher, command: rockstar::command },
+        "uwp" => Store { launcher: || None, command: xbox::command },
+        _ => return None,
+    })
 }
 
 /// Starts the game through its launcher, or the executable the user picked in its own folder (blocking). `app`: the
@@ -47,7 +49,7 @@ fn start_with(
     let Some(command) = command(origin, location, app, arguments, launcher).context(Failure::new(FailureKind::LaunchFailed))? else {
         return Ok(false);
     };
-    let opened = open(&command);
+    let opened = command.open();
     let kind = match origin {
         Origin::Picked(_) => FailureKind::GameNotFound,
         Origin::Launcher(_) => FailureKind::LaunchFailed,
@@ -55,25 +57,16 @@ fn start_with(
     opened.context(Failure::new(kind))
 }
 
-/// Whether `command` starts a game of `store`: EA and standalone games are not.
-pub(crate) fn starts(store: &str) -> bool {
-    matches!(store, "steam" | "epic" | "gog" | "uplay" | "rockstar" | "uwp")
+pub(crate) fn starts(name: &str) -> bool {
+    store(name).is_some()
 }
 
-fn launcher(store: &str) -> Option<PathBuf> {
-    let dir = match store {
-        "steam" => steam::launcher(),
-        "gog" => gog::launcher(),
-        "uplay" => ubisoft::launcher(),
-        "rockstar" => rockstar::launcher(),
-        _ => None,
-    };
+fn launcher(name: &str) -> Option<PathBuf> {
     // A relative registry value would run whatever sits in the current folder.
-    dir.filter(|dir| dir.is_absolute())
+    store(name).and_then(|store| (store.launcher)()).filter(|dir| dir.is_absolute())
 }
 
-/// Ids come from local records, the folders from the launchers' registry: each is checked to be plain before it reaches
-/// a URI or an argument. `launcher` is a store's launcher folder, when it is installed.
+/// `launcher` is a store's launcher folder, when it is installed.
 fn command(
     origin: &Origin,
     location: &Path,
@@ -81,115 +74,12 @@ fn command(
     arguments: Option<&str>,
     launcher: impl Fn(&str) -> Option<PathBuf>,
 ) -> Result<Option<Command>> {
-    let id = match origin {
-        Origin::Picked(exe) => {
-            // A store package's executable starts only through its package (a GDK game's stub exits at once).
-            if let Some(Manifest { family: Some(family), first_app, .. }) = custom::above(exe).find_map(xbox::package_in) {
-                return Ok(Some(package(&family, first_app.as_deref())));
-            }
-            let params = arguments.map(passed).transpose()?.map(str::to_owned);
-            return Ok(Some(Command { target: exe.into(), params, dir: exe.parent().map(Path::to_owned) }));
-        }
-        Origin::Launcher(id) => id,
-    };
-    let uri = |uri: String| Some(Command { target: uri.into(), params: None, dir: None });
-    let run = |dir: PathBuf, exe: &str, params: String| Command { target: dir.join(exe).into(), params: Some(params), dir: Some(dir) };
-    let plain_id = |extra: &[u8]| {
-        let value = id.id();
-        ensure!(plain(value, extra), "unexpected {} id '{value}'", id.store());
-        Ok::<_, anyhow::Error>(value)
-    };
-    let dir = launcher(id.store());
-    Ok(match id.store() {
-        // The id comes from a remote catalog: only a number reaches the URI.
-        "steam" => {
-            let app = id.steam_app().with_context(|| format!("unexpected Steam app id '{}'", id.id()))?;
-            // The launch option without anti-cheat, when Steam lists one, wins over the trainer's arguments.
-            match (dir.as_ref().and_then(|steam| appinfo::anti_cheat_off(steam, app)), arguments) {
-                (Some(kind), _) => uri(format!("steam://launch/{app}/{kind}")),
-                (None, None) => uri(format!("steam://rungameid/{app}")),
-                (None, Some(arguments)) if arguments.starts_with(['-', '/']) => {
-                    let arguments = passed(arguments)?;
-                    dir.map(|dir| run(dir, steam::CLIENT, format!("-applaunch {app} {arguments}")))
-                }
-                // Else they go in Steam's route as a launch type: only a plain word does.
-                (None, Some(kind)) => {
-                    ensure!(plain(kind, b""), "unexpected Steam start arguments");
-                    uri(format!("steam://launch/{app}/{kind}"))
-                }
-            }
-        }
-        "epic" => uri(format!("com.epicgames.launcher://apps/{}?action=launch&silent=true", percent(id.id()))),
-        "gog" => {
-            let game = id.id();
-            ensure!(gog::valid_id(game), "unexpected gog id '{game}'");
-            let folder = location.to_str().filter(|folder| !folder.contains(['"', '\0'])).context("unexpected GOG folder")?;
-            // A backslash before the closing quote would escape it.
-            let folder = folder.trim_end_matches('\\');
-            dir.map(|dir| run(dir, gog::CLIENT, format!(r#"/command=runGame /gameId={game} /path="{folder}""#)))
-        }
-        "uplay" => {
-            let game = plain_id(b"")?;
-            let encoded = match arguments {
-                // Like JS `btoa`: a byte per character, Latin-1 only.
-                Some(arguments) => {
-                    let bytes: Option<Vec<u8>> = arguments.chars().map(|c| u8::try_from(c).ok()).collect();
-                    format!(" -upc_arguments {}", STANDARD.encode(bytes.context("unexpected Ubisoft start arguments")?))
-                }
-                None => String::new(),
-            };
-            dir.map(|dir| run(dir, ubisoft::LAUNCHER, format!("-upc_uplay_id {game}{encoded}")))
-        }
-        "rockstar" => {
-            let game = plain_id(b"_")?;
-            dir.map(|dir| run(dir, rockstar::LAUNCHER, format!("-minmodeApp={game}")))
-        }
-        "uwp" => {
-            let family = plain_id(b"._-")?;
-            // The source's choice is remote data: only a plain one, else the manifest's.
-            let app = app.filter(|app| plain(app, b".")).map(str::to_owned).or_else(|| Manifest::read(location).first_app);
-            Some(package(family, app.as_deref()))
-        }
-        _ => None,
-    })
-}
-
-/// A package's application, when plain, else `App`.
-fn package(family: &str, app: Option<&str>) -> Command {
-    let app = app.filter(|app| plain(app, b".")).unwrap_or("App");
-    Command { target: format!(r"shell:AppsFolder\{family}!{app}").into(), params: None, dir: None }
-}
-
-/// The trainer's arguments as they reach a command line: remote text, so no control character.
-fn passed(arguments: &str) -> Result<&str> {
-    ensure!(!arguments.contains(char::is_control), "unexpected start arguments");
-    Ok(arguments)
-}
-
-fn plain(value: &str, extra: &[u8]) -> bool {
-    !value.is_empty() && value.bytes().all(|b| b.is_ascii_alphanumeric() || extra.contains(&b))
-}
-
-fn percent(text: &str) -> String {
-    text.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") })
-        .collect()
-}
-
-/// `Ok(false)` when no program handles a URI's scheme.
-fn open(command: &Command) -> Result<bool> {
-    let wide = |text: &OsStr| text.encode_wide().chain([0]).collect::<Vec<u16>>();
-    let (target, verb) = (wide(&command.target), wide(OsStr::new("open")));
-    let params = command.params.as_deref().map(|params| wide(OsStr::new(params)));
-    let dir = command.dir.as_ref().map(|dir| wide(dir.as_os_str()));
-    let (params_w, dir_w) = (params.as_ref().map_or(ptr::null(), |p| p.as_ptr()), dir.as_ref().map_or(ptr::null(), |d| d.as_ptr()));
-    // SAFETY: the strings are NUL-terminated and outlive the call.
-    let result = unsafe { ShellExecuteW(ptr::null_mut(), verb.as_ptr(), target.as_ptr(), params_w, dir_w, SW_SHOWNORMAL) } as usize;
-    match result {
-        SE_ERR_NOASSOC => Ok(false),
-        // Values up to 32 are error codes.
-        0..=32 => bail!("cannot open {}: {}", command.target.display(), io::Error::last_os_error()),
-        _ => Ok(true),
+    match origin {
+        Origin::Picked(exe) => custom::command(exe, arguments).map(Some),
+        Origin::Launcher(id) => match store(id.store()) {
+            Some(store) => (store.command)(&Ask { id, location, app, arguments }, launcher(id.store())),
+            None => Ok(None),
+        },
     }
 }
 
@@ -236,15 +126,6 @@ mod tests {
         assert_eq!(command_of("rockstar:rdr2", "").unwrap(), None, "its launcher is not installed");
         assert_eq!(command_of("ea:Origin.OFR.1", "").unwrap(), None);
         assert_eq!(command_of("standalone:gta", "").unwrap(), None, "the catalog's own launcher file is not run");
-    }
-
-    #[test]
-    fn a_steam_game_starts_through_its_option_without_anti_cheat() {
-        let steam = crate::appinfo::tests::steam_folder("start", 976730, &[("0", "Play without EAC", Some("option1"))]);
-        let origin = Origin::Launcher(StoreId::parse("steam:976730").unwrap());
-        let target = command(&origin, Path::new(""), None, Some("-dx11"), |_| Some(steam.clone())).unwrap().unwrap().target;
-        assert_eq!(target, "steam://launch/976730/option1", "over the trainer's arguments");
-        fs::remove_dir_all(&steam).unwrap();
     }
 
     #[test]

@@ -4,20 +4,27 @@ use std::{
 };
 
 use aes::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+use anyhow::Result;
 use model::{Image, Install, normalize_folder};
 use serde_json::Value;
 
 use super::{
+    command::{Ask, Command},
     found,
     registry::{self, LOCAL_MACHINE, UNINSTALL, View},
 };
 
-pub const LAUNCHER: &str = "Launcher.exe";
+const LAUNCHER: &str = "Launcher.exe";
 
 /// The Rockstar Games Launcher's folder from its registry entry, when its launcher is there.
 pub fn launcher() -> Option<PathBuf> {
     let dir = PathBuf::from(registry::value(LOCAL_MACHINE, r"SOFTWARE\Rockstar Games\Launcher", "InstallFolder", View::Wow32)?);
     dir.join(LAUNCHER).is_file().then_some(dir)
+}
+
+pub fn command(ask: &Ask, launcher: Option<PathBuf>) -> Result<Option<Command>> {
+    let id = ask.plain_id(b"_")?;
+    Ok(launcher.map(|dir| Command::launcher(dir, LAUNCHER, format!("-minmodeApp={id}"))))
 }
 
 pub fn apps() -> Vec<Install> {

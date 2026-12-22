@@ -1,20 +1,25 @@
+mod appinfo;
+mod art;
+mod vdf;
+
 use std::{
     collections::HashSet,
     env, fs,
     path::{Path, PathBuf},
 };
 
+use anyhow::{Context, Result, ensure};
 use model::{Art, Image, Install, StoreId, normalize_folder};
+use vdf::Node;
 
 use super::{
-    appinfo, found,
+    command::{Ask, Command, passed, plain},
+    found,
     registry::{CURRENT_USER, LOCAL_MACHINE, View, value},
-    steam_art,
-    vdf::{self, Node},
 };
 
 const FULLY_INSTALLED: u32 = 4;
-pub const CLIENT: &str = "steam.exe";
+const CLIENT: &str = "steam.exe";
 // Serves plain and hashed asset paths alike; the older cloudflare host 404s for hashed ones.
 const ASSETS: &str = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 // Icons are not under `ASSETS`.
@@ -88,12 +93,12 @@ fn describe(root: &Path, installs: &mut [Install]) {
             (install.kind, install.exe) = (about.kind, about.exe.clone());
             install.anti_cheat.clone_from(&about.anti_cheat);
         }
-        install.art = art(root, app, about.map_or(&steam_art::Assets::default(), |about| &about.assets));
+        install.art = pictures(root, app, about.map_or(&art::Assets::default(), |about| &about.assets));
     }
 }
 
 /// The app's pictures: Steam's own file in its `librarycache` when it is there, else the CDN's.
-fn art(root: &Path, app: u32, assets: &steam_art::Assets) -> Art {
+fn pictures(root: &Path, app: u32, assets: &art::Assets) -> Art {
     let cache = root.join("appcache").join("librarycache").join(app.to_string());
     let image = |name: &str, url: String| {
         let file = cache.join(name);
@@ -143,6 +148,31 @@ fn registered_dirs() -> impl Iterator<Item = PathBuf> {
 /// Steam's folder from its registry entries, when `steam.exe` is there.
 pub(crate) fn launcher() -> Option<PathBuf> {
     registered_dirs().find(|p| p.join(CLIENT).is_file())
+}
+
+pub fn command(ask: &Ask, launcher: Option<PathBuf>) -> Result<Option<Command>> {
+    // The id comes from a remote catalog: only a number reaches the URI.
+    let app = ask.id.steam_app().with_context(|| format!("unexpected Steam app id '{}'", ask.id.id()))?;
+    // The launch option without anti-cheat, when Steam lists one, wins over the trainer's arguments.
+    if let Some(kind) = launcher.as_deref().and_then(|steam| appinfo::anti_cheat_off(steam, app)) {
+        return Ok(Some(Command::uri(format!("steam://launch/{app}/{kind}"))));
+    }
+    Ok(match ask.arguments {
+        None => Some(Command::uri(format!("steam://rungameid/{app}"))),
+        Some(arguments) if arguments.starts_with(['-', '/']) => {
+            let arguments = passed(arguments)?;
+            launcher.map(|dir| Command::launcher(dir, CLIENT, format!("-applaunch {app} {arguments}")))
+        }
+        // Else they go in Steam's route as a launch type: only a plain word does.
+        Some(kind) => {
+            ensure!(plain(kind, b""), "unexpected Steam start arguments");
+            Some(Command::uri(format!("steam://launch/{app}/{kind}")))
+        }
+    })
+}
+
+pub fn page(app: u32) -> String {
+    format!("steam://nav/games/details/{app}")
 }
 
 /// A Linux path as Wine sees it, under its `Z:` drive; a Windows path stays.
@@ -227,6 +257,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_game_starts_through_its_option_without_anti_cheat() {
+        let steam = appinfo::tests::steam_folder("start", 976730, &[("0", "Play without EAC", Some("option1"))]);
+        let id = StoreId::parse("steam:976730").unwrap();
+        let ask = Ask { id: &id, location: Path::new(""), app: None, arguments: Some("-dx11") };
+        let target = command(&ask, Some(steam.clone())).unwrap().unwrap().target;
+        assert_eq!(target, "steam://launch/976730/option1", "over the trainer's arguments");
+        fs::remove_dir_all(&steam).unwrap();
+    }
+
+    #[test]
     fn a_linux_path_goes_under_the_z_drive() {
         assert_eq!(from_unix("/var/home/me/.steam"), PathBuf::from(r"Z:\var\home\me\.steam"));
         assert_eq!(from_unix(r"D:\Games\Steam"), PathBuf::from(r"D:\Games\Steam"));
@@ -246,20 +286,20 @@ mod tests {
         let cache = root.join("appcache").join("librarycache").join("5");
         fs::create_dir_all(&cache).unwrap();
         fs::write(cache.join("library_600x900.jpg"), []).unwrap();
-        let assets = steam_art::Assets {
+        let assets = art::Assets {
             capsule: Some("library_600x900.jpg".into()),
             hero: Some("abc123/library_hero.jpg".into()),
             icon: Some("8dbc".into()),
         };
-        let made = art(&root, 5, &assets);
-        assert_eq!(art(&root, 5, &steam_art::Assets::default()).cover, made.cover);
-        let updated = steam_art::Assets { capsule: Some("new/library_capsule.jpg".into()), ..Default::default() };
-        assert_eq!(art(&root, 5, &updated).cover, made.cover);
+        let made = pictures(&root, 5, &assets);
+        assert_eq!(pictures(&root, 5, &art::Assets::default()).cover, made.cover);
+        let updated = art::Assets { capsule: Some("new/library_capsule.jpg".into()), ..Default::default() };
+        assert_eq!(pictures(&root, 5, &updated).cover, made.cover);
         let hashed = cache.with_file_name("6").join("a".repeat(40));
         fs::create_dir_all(&hashed).unwrap();
         let capsule = hashed.join("library_capsule.jpg");
         fs::write(&capsule, []).unwrap();
-        assert_eq!(art(&root, 6, &steam_art::Assets::default()).cover, Some(Image::File(capsule)));
+        assert_eq!(pictures(&root, 6, &art::Assets::default()).cover, Some(Image::File(capsule)));
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(made.cover, Some(Image::File(cache.join("library_600x900.jpg"))));
         assert_eq!(made.hero, Some(Image::Url(format!("{ASSETS}/5/abc123/library_hero.jpg"))));

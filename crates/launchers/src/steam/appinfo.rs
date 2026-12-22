@@ -11,7 +11,8 @@ use std::{
 
 use model::{AntiCheat, AppKind};
 
-use crate::{inside, steam_art, vdf::Node};
+use super::{art, vdf::Node};
+use crate::inside;
 
 // Single-file layouts; 0x29 keeps key names in a table at the end.
 const V28: u32 = 0x0756_4428;
@@ -32,7 +33,7 @@ pub struct About {
     pub kind: AppKind,
     /// The executable its plain start runs, relative to its install.
     pub exe: Option<String>,
-    pub assets: steam_art::Assets,
+    pub assets: art::Assets,
     pub anti_cheat: Vec<AntiCheat>,
 }
 
@@ -50,7 +51,7 @@ fn about(info: &Node) -> About {
     // Steam on 64-bit Windows passes over a 32-bit one when another is there; of equals, the first.
     let exe = starts.min_by_key(|(only_32_bit, _)| *only_32_bit).map(|(_, exe)| exe);
     let kind = if extra { AppKind::Extra } else { AppKind::Game };
-    About { kind, exe, assets: steam_art::read(info), anti_cheat: steam_art::anti_cheat(info) }
+    About { kind, exe, assets: art::read(info), anti_cheat: art::anti_cheat(info) }
 }
 
 fn only_32_bit(option: &Node) -> bool {

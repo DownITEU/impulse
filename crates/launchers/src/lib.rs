@@ -1,7 +1,7 @@
 //! Installed games, found through each launcher's own records.
 
 mod anti_cheat;
-mod appinfo;
+mod command;
 mod custom;
 mod ea;
 mod epic;
@@ -12,11 +12,8 @@ mod shortcut;
 mod standalone;
 mod start;
 mod steam;
-mod steam_art;
 mod store;
 mod ubisoft;
-mod ubisoft_art;
-mod vdf;
 mod version;
 mod xbox;
 
@@ -35,7 +32,7 @@ pub use custom::{install, owners};
 pub use shortcut::shortcut;
 pub use start::start;
 pub use steam::hero as steam_hero;
-pub use store::{store_links, store_name};
+pub use store::{page, store_links, store_name};
 
 /// What the launchers record (`discover`).
 struct Discovery {
@@ -304,22 +301,6 @@ fn index_by_store_id(games: &[Game]) -> ByStoreId<'_> {
         }
     }
     by_store_id
-}
-
-/// The launcher's name and the URI of the game's page in it, for the stores that have one.
-pub fn page(store_id: &StoreId) -> Option<(&'static str, String)> {
-    let id = store_id.id();
-    // Ids come from local records: only plain ones reach a URI.
-    let only = |ok: fn(u8) -> bool| !id.is_empty() && id.bytes().all(ok);
-    let digits = only(|b| b.is_ascii_digit());
-    match store_id.store() {
-        "steam" if digits => Some(("Steam", format!("steam://nav/games/details/{id}"))),
-        "gog" if gog::valid_id(id) => Some(("GOG Galaxy", format!("{}{id}", store::GOG_OPEN))),
-        "uwp" if only(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) => {
-            Some(("Microsoft Store", format!("{}?PFN={id}", store::STORE_PDP)))
-        }
-        _ => None,
-    }
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
