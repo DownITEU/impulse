@@ -34,6 +34,7 @@ The newest entry must match the version in `Cargo.toml`. A `-pre` build reads th
 ### Fixes
 
 - Dragon Age: Inquisition no longer freezes when its trainer starts. Impulse picked a retired trainer from 2017 over the current one, and the retired one no longer freezes it either. (#96)
+- Attach now lights up when you start Warhammer 40,000: Dawn of War - Definitive Edition and any other game that shows its window the same unusual way. (#93)
 - The open log no longer shows the page's text through its own in looks with a Subtle or Glass surface.
 - The remote panel works over Tailscale. Choose the Tailscale address under Network in Remote panel. It is never picked automatically.
 - In the remote panel, searching for `strasse` now finds `Straße` and highlights the right letters in the original name.

@@ -1,5 +1,5 @@
-//! Whether the game's process runs, told on each change. A WinEvent hook on new windows and the match's exit wake
-//! the thread; nothing polls.
+//! Whether the game's process runs, told on each change. WinEvent hooks on windows shown or brought to the front and
+//! the match's exit wake the thread; nothing polls.
 
 use std::{
     cell::RefCell,
@@ -17,9 +17,9 @@ use windows_sys::Win32::{
     UI::{
         Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
         WindowsAndMessaging::{
-            CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_SHOW, GA_ROOT, GetAncestor, GetWindowThreadProcessId, MSG, MWMO_INPUTAVAILABLE,
-            MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage, WINEVENT_OUTOFCONTEXT,
-            WINEVENT_SKIPOWNPROCESS,
+            CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GetAncestor, GetWindowThreadProcessId,
+            MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, OBJID_WINDOW, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage,
+            WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
         },
     },
 };
@@ -54,6 +54,16 @@ thread_local! {
 }
 
 struct Hook(HWINEVENTHOOK);
+
+impl Hook {
+    fn on(event: u32) -> Result<Self> {
+        // SAFETY: `shown` has the callback's signature; out of context, it runs on this thread while it pumps messages.
+        let hook =
+            unsafe { SetWinEventHook(event, event, ptr::null_mut(), Some(shown), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS) };
+        ensure!(!hook.is_null(), "cannot hook window events: {}", io::Error::last_os_error());
+        Ok(Self(hook))
+    }
+}
 
 impl Drop for Hook {
     fn drop(&mut self) {
@@ -90,20 +100,8 @@ impl Drop for Watch {
 
 fn serve(rule: Rule, stop: &Stop, mut seen: impl FnMut(Option<Process>) -> bool) -> Result<()> {
     STATE.replace(Some(State { rule: rule.clone(), current: None, pending: false }));
-    // SAFETY: `shown` has the callback's signature; out of context, it runs on this thread while it pumps messages.
-    let hook = unsafe {
-        SetWinEventHook(
-            EVENT_OBJECT_SHOW,
-            EVENT_OBJECT_SHOW,
-            ptr::null_mut(),
-            Some(shown),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-        )
-    };
-    ensure!(!hook.is_null(), "cannot hook window events: {}", io::Error::last_os_error());
-    let _hook = Hook(hook);
+    // A window made visible by a change of its style, as some games do, only tells that it came to the front.
+    let _hooks = [Hook::on(EVENT_OBJECT_SHOW)?, Hook::on(EVENT_SYSTEM_FOREGROUND)?];
 
     let mut told: Option<Option<Process>> = None;
     // Subscribed above, so a window shown during the first scan is not lost.
@@ -191,7 +189,8 @@ fn pump() {
     }
 }
 
-/// Marks a scan pending when a top-level window of another matching process shows. Cheap: no scan here.
+/// Marks a scan pending when a top-level window of another matching process shows or comes to the front. Cheap: no
+/// scan here.
 unsafe extern "system" fn shown(_hook: HWINEVENTHOOK, _event: u32, window: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
     if object != OBJID_WINDOW || child != CHILDID_SELF as i32 {
         return;
@@ -216,12 +215,14 @@ unsafe extern "system" fn shown(_hook: HWINEVENTHOOK, _event: u32, window: HWND,
 #[cfg(test)]
 mod tests {
     use std::{
+        env, fs,
         path::PathBuf,
         process::{Command, Stdio},
         sync::mpsc::{self, RecvTimeoutError},
     };
 
     use model::{Pick, Target};
+    use windows_sys::Win32::UI::{Accessibility::NotifyWinEvent, WindowsAndMessaging::CreateWindowExW};
 
     use super::*;
 
@@ -244,6 +245,56 @@ mod tests {
         ping.kill().unwrap();
         assert_eq!(rx.recv_timeout(WITHIN).unwrap(), None);
         ping.wait().unwrap();
+    }
+
+    /// Told as in front without being so: nothing takes the user's focus.
+    #[test]
+    #[ignore = "the program the next test watches"]
+    fn a_window_that_only_comes_to_the_front() {
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        // SAFETY: a system class and no parent, menu or data; the window is this process's and dies with it.
+        unsafe {
+            let window = CreateWindowExW(
+                0,
+                class.as_ptr(),
+                ptr::null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null(),
+            );
+            assert!(!window.is_null());
+            NotifyWinEvent(EVENT_SYSTEM_FOREGROUND, window, OBJID_WINDOW, CHILDID_SELF as i32);
+        }
+        thread::sleep(WITHIN);
+    }
+
+    #[test]
+    fn a_program_whose_window_is_never_told_shown_is_seen_in_front() {
+        let own = env::current_exe().unwrap();
+        // A copy: this process must not match the rule.
+        let name = format!("watched-{}.exe", std::process::id());
+        let copy = own.with_file_name(&name);
+        fs::copy(&own, &copy).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let _watch = watch(rule(&name), move |process| tx.send(process).is_ok()).unwrap();
+        let before = rx.recv_timeout(WITHIN);
+        let mut game = Command::new(&copy)
+            .args(["--ignored", "--exact", "watch::tests::a_window_that_only_comes_to_the_front"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let seen = rx.recv_timeout(WITHIN);
+        game.kill().unwrap();
+        game.wait().unwrap();
+        fs::remove_file(&copy).unwrap();
+        assert_eq!(before.unwrap(), None);
+        assert_eq!(seen.unwrap().unwrap().pid, game.id());
     }
 
     #[test]
