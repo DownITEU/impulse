@@ -36,6 +36,9 @@
 >
 > **Phone:** click the phone icon in the title bar, turn on **Phone access**, and scan the QR code. Use a trusted network. The connection uses plain HTTP, so traffic isn't encrypted.
 
+> [!NOTE]
+> **Game stops saving after you attach?** Allow `Impulse.exe` in your antivirus's ransomware protection. It can block a game's saves without telling you, as AVG does.
+
 On the PC, choose **⋯ > Data > Download pin media…** to cache photos, videos or both. Pick regions or leave the field empty for the entire map. Right-click inside a highlighted region and choose **Download this region…** to start with it selected. Photo previews download before originals.
 
 Click the percentage in the corner to see the speed, adjust parallel downloads or cancel. Size and time estimates use files already downloaded for the selected area. Closing the map stops the queue. Run it again to download only what’s still missing. The shared media cache defaults to 10 GB.
