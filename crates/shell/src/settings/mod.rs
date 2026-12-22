@@ -15,6 +15,7 @@ mod look_fields;
 mod mods;
 mod proxy;
 mod search;
+mod seasons;
 mod toasts;
 mod view;
 

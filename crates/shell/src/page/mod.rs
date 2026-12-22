@@ -3,6 +3,7 @@
 
 mod artwork;
 mod code_notice;
+mod decor;
 mod header;
 mod hero;
 mod hosted;
@@ -16,7 +17,6 @@ mod status;
 mod tables;
 mod trouble_notice;
 mod update_notice;
-mod winter;
 
 use std::{rc::Rc, sync::Arc};
 
@@ -454,6 +454,7 @@ impl Render for Page {
                 .child(pulse(cx))
                 .into_any_element();
         }
+        let covered = self.log.read(cx).is_open();
         v_flex()
             .relative()
             .size_full()
@@ -479,12 +480,10 @@ impl Render for Page {
                     .child(self.pane.clone().cached(StyleRefinement::default().flex_1().min_w_0().h_full()))
                     // After the pane, whose hitboxes would cover it.
                     .children(sidebar_edge(&self.sidebar, cx))
-                    .when(self.log.read(cx).is_open(), |body| {
-                        body.child(div().occlude().absolute().top_0().left_0().size_full().child(self.log.clone()))
-                    }),
+                    .when(covered, |body| body.child(div().occlude().absolute().top_0().left_0().size_full().child(self.log.clone()))),
             )
             .child(status_bar(&self.log, &self.updates, self.runs.read(cx), self.library.read(cx), self.hotkeys.read(cx), cx))
-            .children(winter::decor(self.log.read(cx).is_open(), cx))
+            .children(tweak_ui::effects::foreground(px(header::HEIGHT), px(status::HEIGHT), covered, cx))
             .child(pulse(cx))
             .into_any_element()
     }

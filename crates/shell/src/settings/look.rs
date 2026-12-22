@@ -1,9 +1,8 @@
-//! The user's look: the kit's `look` draws it, `theme.json` keeps it, written only here once a change settles and at
-//! quit; the looks saved by name in `looks.json`. Around New Year another look stands in for the default one.
+//! The kit draws the active patch of `theme.json`. Edits settle here; named copies go to `looks.json`.
 
 use std::{cell::RefCell, env, rc::Rc, time::Duration};
 
-use chrono::Datelike;
+use chrono::NaiveDate;
 use client::{
     looks::{self, Looks, Patch, Refused},
     storage::{Paths, Stored},
@@ -13,50 +12,57 @@ use serde_json::Value;
 use tweak_theme::{Knobs, Overrides, base, extending, read, resolve, stored};
 use tweak_ui::look;
 
-use super::Settings;
+use super::{Settings, seasons};
 use crate::ui::Look as Drawn;
 
 /// A slider's drag saves once it stops.
 pub(super) const SETTLE: Duration = Duration::from_millis(300);
 /// The default look.
 pub const BASE: &str = "hud";
-/// The New Year look.
-pub const WINTER: &str = "winter";
 /// Accents older builds kept by name in the prefs; lime is the base's own.
 const LEGACY: [(&str, u32); 3] = [("AMBER", 0xFFB020), ("CYAN", 0x4DE2FF), ("WHITE", 0xF2F2F2)];
 
-/// `theme.json`: a change is in it at once, on disk once it settles.
+struct Offer {
+    season: &'static seasons::Season,
+    year: i32,
+    automatic: bool,
+}
+
 struct Theme {
     file: Stored<looks::Theme>,
-    /// The winter whose New Year season it was at the start, and whether its look comes by itself.
-    season: Option<(i32, bool)>,
+    offer: Option<Offer>,
     write: Task<()>,
 }
 
 impl Theme {
-    fn is_winter(&self) -> bool {
-        self.season.is_some_and(|(winter, by_itself)| self.file.is_winter(winter, by_itself))
+    fn open(file: Stored<looks::Theme>, date: NaiveDate) -> Self {
+        let offer = seasons::current(date).map(|(season, year)| Offer { season, year, automatic: is_default(file.patch(None)) });
+        Self { file, offer, write: Task::ready(()) }
+    }
+
+    /// The destination of edits is not `extends`: a saved copy of a seasonal look is the user's own.
+    fn active(&self) -> Option<&'static str> {
+        let offer = self.offer.as_ref()?;
+        let id = offer.season.preset;
+        self.file.choice(id, offer.year).unwrap_or(offer.automatic).then_some(id)
     }
 
     fn preset(&self) -> Patch {
-        extending(if self.is_winter() { WINTER } else { BASE })
+        extending(self.active().unwrap_or(BASE))
     }
 
     fn on_screen(&self) -> Patch {
-        let look = if self.is_winter() { &self.file.winter } else { &self.file.look };
-        look.clone().unwrap_or_else(|| self.preset())
+        self.file.patch(self.active()).cloned().unwrap_or_else(|| self.preset())
     }
 
     fn keep(&mut self, patch: Patch) {
-        let winter = self.is_winter();
-        let file = self.file.get_mut();
-        *(if winter { &mut file.winter } else { &mut file.look }) = Some(patch);
+        let active = self.active();
+        self.file.get_mut().keep(active, patch);
     }
 
-    /// The New Year look on or off, for this winter only.
     fn turn(&mut self, on: bool) {
-        if let Some((winter, _)) = self.season {
-            self.file.get_mut().choose_winter(winter, on);
+        if let Some(offer) = &self.offer {
+            self.file.get_mut().choose(offer.season.preset, offer.year, on);
         }
     }
 }
@@ -72,10 +78,7 @@ impl Look {
     pub fn open(paths: &Paths, legacy: &str, cx: &mut App) -> (Self, bool) {
         let mut file = Stored::<looks::Theme>::load(paths.theme());
         let moved = migrate(&mut file, legacy);
-        let today = chrono::Local::now();
-        let season = looks::winter(today.year(), today.month(), today.day());
-        let season = season.map(|winter| (winter, is_default(file.look.as_ref())));
-        let theme = Rc::new(RefCell::new(Theme { file, season, write: Task::ready(()) }));
+        let theme = Rc::new(RefCell::new(Theme::open(file, chrono::Local::now().date_naive())));
         let text = serde_json::to_string(&theme.borrow().on_screen()).ok();
         let saver = theme.clone();
         look::open(cx, text.as_deref(), session().as_deref(), move |json, cx| changed(&saver, &json, cx));
@@ -115,25 +118,25 @@ impl Settings {
         }
     }
 
-    /// `file` as the user's own look, the New Year one off until the next winter.
+    /// Picking a look replaces the user's own and declines this occurrence, even when picking the default.
     fn replace(&mut self, file: &Patch, cx: &mut Context<Self>) {
         self.look.theme.borrow_mut().turn(false);
         show(file, cx);
     }
 
-    /// Whether the New Year look is on; `None` out of its season.
-    pub fn winter(&self) -> Option<bool> {
+    pub(super) fn seasonal(&self) -> Option<(i18n::Key, bool)> {
         let theme = self.look.theme.borrow();
-        theme.season.map(|_| theme.is_winter())
+        Some((theme.offer.as_ref()?.season.name, theme.active().is_some()))
     }
 
-    /// The New Year look on, or the user's own back as it was.
-    pub fn set_winter(&mut self, on: bool, cx: &mut Context<Self>) {
+    pub(super) fn set_seasonal(&mut self, on: bool, cx: &mut Context<Self>) {
         let mut theme = self.look.theme.borrow_mut();
         theme.turn(on);
+        theme.file.flush();
         let file = theme.on_screen();
         drop(theme);
-        show(&file, cx);
+        look::switch(cx, file);
+        looked(cx);
     }
 
     /// The look on screen back to its preset.
@@ -229,14 +232,14 @@ fn is_default(look: Option<&Patch>) -> bool {
         let (knobs, overrides) = read(&[look]);
         resolve(&knobs, &overrides, None)
     };
-    look.is_none_or(|look| drawn(look) == drawn(&base()))
+    look.is_none_or(|look| drawn(&tweak_theme::upgrade(look.clone())) == drawn(&base()))
 }
 
 /// Moves a legacy accent into a theme never saved; false only when that write failed.
 fn migrate(file: &mut Stored<looks::Theme>, legacy: &str) -> bool {
     match LEGACY.iter().find(|(name, _)| *name == legacy) {
-        Some(&(_, hex)) if file.look.is_none() => file
-            .try_edit(|theme| theme.look = Some(accented(hex)))
+        Some(&(_, hex)) if file.patch(None).is_none() => file
+            .try_edit(|theme| theme.keep(None, accented(hex)))
             .inspect_err(|error| log::warn!("the accent stays in the prefs: {error:#}"))
             .is_ok(),
         _ => true,
@@ -281,17 +284,19 @@ mod tests {
     #[test]
     fn an_old_accent_moves_only_into_a_theme_never_saved() {
         let mut file = theme("legacy");
-        assert!(migrate(&mut file, "LIME") && file.look.is_none(), "the base's own accent needs no file");
+        assert!(migrate(&mut file, "LIME") && file.patch(None).is_none(), "the base's own accent needs no file");
         assert!(migrate(&mut file, "CYAN"));
-        assert_eq!(file.look.as_ref().unwrap()["accent"], "#4DE2FF");
-        assert_eq!(file.look.as_ref().unwrap()["extends"], BASE);
+        assert_eq!(file.patch(None).unwrap()["accent"], "#4DE2FF");
+        assert_eq!(file.patch(None).unwrap()["extends"], BASE);
         assert!(migrate(&mut file, "AMBER"));
-        assert_eq!(file.look.as_ref().unwrap()["accent"], "#4DE2FF", "a saved theme wins over the prefs");
+        assert_eq!(file.patch(None).unwrap()["accent"], "#4DE2FF", "a saved theme wins over the prefs");
     }
 
     #[test]
-    fn the_new_year_look_stands_in_for_the_default_only() {
+    fn only_looks_that_draw_as_the_default_change_automatically() {
         assert!(is_default(None) && is_default(Some(&base())));
+        assert!(!is_default(Some(&patch(r#"{"font":18}"#))), "a legacy file extends the web preset");
+        assert!(!is_default(Some(&patch(r#"{"version":1,"decor":"new-year"}"#))));
         assert!(is_default(Some(&patch(r##"{"version":1,"extends":"hud","accent":"#C6FF3D"}"##))), "its own value set by hand");
         assert!(is_default(Some(&patch(r#"{"version":1,"extends":"hud","media":"C:/old.png"}"#))), "a file no stage shows");
         assert!(!is_default(Some(&patch(r#"{"version":1,"extends":"hud","text":16}"#))));
@@ -300,18 +305,47 @@ mod tests {
         assert!(!is_default(Some(&extending("oled"))));
     }
 
+    fn day(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
     #[test]
-    fn each_change_goes_into_the_look_on_screen() {
-        let mut theme = Theme { file: Stored::default(), season: Some((2026, false)), write: Task::ready(()) };
-        let (own, gold) = (patch(r#"{"radius":6}"#), patch(r#"{"extends":"winter","radius":8}"#));
-        theme.keep(own.clone());
-        theme.turn(true);
-        assert_eq!(theme.on_screen(), extending(WINTER), "never changed: the preset");
-        theme.keep(gold.clone());
+    fn declining_the_offer_preserves_edits_until_next_year() {
+        let mut theme = Theme::open(Stored::default(), day(2026, 12, 15));
+        let id = theme.active().unwrap();
+        assert_eq!(theme.on_screen(), extending(id));
+        let mut edited = theme.preset();
+        edited.insert("radius".into(), Value::from(8));
+        theme.keep(edited.clone());
         theme.turn(false);
-        assert_eq!(theme.on_screen(), own, "the user's own as it was");
+        assert!(theme.file.patch(None).is_none(), "switching back never writes the user's own slot");
+        theme.keep(base());
+        let january = Theme::open(theme.file, day(2027, 1, 14));
+        assert_eq!(january.active(), None);
+        let next = Theme::open(january.file, day(2027, 12, 15));
+        assert_eq!(next.on_screen(), edited);
+        assert_eq!(next.preset(), extending(id));
+    }
+
+    #[test]
+    fn a_saved_seasonal_copy_stays_the_users_own() {
+        let date = day(2026, 12, 22);
+        let own = extending(seasons::current(date).unwrap().0.preset);
+        let mut file = Stored::<looks::Theme>::default();
+        file.get_mut().keep(None, own.clone());
+        let mut theme = Theme::open(file, date);
+        assert_eq!(theme.active(), None);
         theme.turn(true);
-        assert_eq!(theme.on_screen(), gold);
-        assert!(theme.file.is_winter(2026, false) && !theme.file.is_winter(2027, false));
+        let mut edited = theme.preset();
+        edited.insert("radius".into(), Value::from(6));
+        theme.keep(edited.clone());
+        let same = Theme::open(theme.file, day(2027, 1, 1));
+        assert_eq!(same.on_screen(), edited);
+        let later = Theme::open(same.file, day(2027, 1, 15));
+        assert!(later.offer.is_none());
+        assert_eq!(later.on_screen(), own);
+        let next = Theme::open(later.file, day(2027, 12, 22));
+        assert_eq!(next.active(), None);
+        assert_eq!(next.on_screen(), own);
     }
 }

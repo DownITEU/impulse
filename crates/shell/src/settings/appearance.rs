@@ -6,7 +6,7 @@ use std::{path::Path, sync::Arc};
 
 use gpui_kit::{App, Context, Div, IntoElement, SharedString, div, prelude::*, px};
 use i18n::Key;
-use tweak_theme::{ACCENTS, Accent, BLUR, Choices, Density, FPS, Knobs, Mode, Motion, Oklch, PRESETS, RADIUS, Stage, Style, Surface, TEXT};
+use tweak_theme::{ACCENTS, Accent, BLUR, Choices, Density, FPS, Knobs, Mode, Motion, Oklch, RADIUS, Stage, Style, Surface, TEXT};
 use tweak_ui::{
     Role, Text, hsla, look, tokens,
     widgets::{
@@ -20,8 +20,8 @@ use super::{
     advanced::{LOOK_COLORS, LOOK_CONTRAST, LOOK_FILE, LOOK_GROUND, LOOK_LIFT, LOOK_NOSE, LOOK_POP_LIFT, LOOK_TINT},
     fonts::{LOOK_FONT, LOOK_MONO},
     index::Fold,
-    look::{BASE, WINTER},
-    setting,
+    look::BASE,
+    seasons, setting,
     view::{Menu, SettingsView},
 };
 use crate::ui::{
@@ -141,9 +141,8 @@ impl SettingsView {
         ]
     }
 
-    /// Snow is dark in both modes.
     pub(super) fn has_row(of: &Setting, cx: &App) -> bool {
-        of.title != key::LOOK_MODE || look::knobs(cx).stage != Stage::Snow
+        of.title != key::LOOK_MODE || look::knobs(cx).stage.fixed_mode().is_none()
     }
 
     pub(super) fn appearance(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -217,23 +216,22 @@ impl SettingsView {
             )
     }
 
-    /// The looks to load, a card each in two columns: the New Year one in its season, the built-in ones, then the
-    /// user's. Why a save or a rename was refused comes first.
+    /// The current seasonal offer, regular presets, then the user's saved looks.
     fn cards(&self, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let settings = self.settings.read(cx);
-        let winter = settings.winter().map(|on| {
-            let ((variant, role), name) = (toggle_look(on), t(cx, key::LOOK_PRESET_WINTER));
-            pressable("look-winter", name.clone(), variant, role, Size::Md, cx)
+        let offer = settings.seasonal().map(|(label, on)| {
+            let ((variant, role), name) = (toggle_look(on), t(cx, label));
+            pressable("look-season", name.clone(), variant, role, Size::Md, cx)
                 .aria_toggled(on.into())
                 .justify_start()
                 .child(text(Text::Name, name, cx))
                 .on_press(cx.listener(move |view, _, window, cx| {
-                    view.settings.update(cx, |settings, cx| settings.set_winter(!on, cx));
+                    view.settings.update(cx, |settings, cx| settings.set_seasonal(!on, cx));
                     view.fields_follow(window, cx);
                 }))
         });
-        let built_in = PRESETS.iter().map(|&(preset, _)| preset).filter(|&preset| preset != WINTER).map(|preset| {
+        let built_in = seasons::regular().map(|preset| {
             let name = match preset {
                 BASE => t(cx, key::LOOK_PRESET_DEFAULT),
                 "oled" => t(cx, key::LOOK_PRESET_OLED),
@@ -259,7 +257,7 @@ impl SettingsView {
             .flex_col()
             .gap(tk.u(1.5))
             .children(refused)
-            .child(div().grid().grid_cols(2).gap(tk.u(1.5)).children(winter).children(cards))
+            .child(div().grid().grid_cols(2).gap(tk.u(1.5)).children(offer).children(cards))
     }
 
     /// A look to load; a saved one has a pencil, which turns its name into a field, and a delete button.

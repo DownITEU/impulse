@@ -53,5 +53,5 @@ The GPUI UI: one entity per slice owns its state and emits events, views draw it
 - Every header control calls `occlude()`: GPUI picks the window control area by the first hitbox.
 - Quit drops the tray icon first (quitting skips drops), stops all trainers in parallel and waits for every cleanup or one 5 s deadline.
 - Game reports drive the display and relative inputs, never Reset, collections or Save Mods. A queued request wins until answered. The HUD and phone share the page's reads; neither starts polling.
-- The New Year look is a second look in `theme.json`, not a preset picked for the user: the season never writes their own. It is judged once, at the start, and comes by itself only over a look that draws what the default does. A choice holds for one winter.
+- Seasonal looks are separate patches by preset, never edits to the user's own. The calendar runs once at startup; only the default appearance changes automatically. A choice holds for one occurrence, keyed by its start year. Effects and title art follow the resolved look, not the calendar.
 - Value keys set one value or switch between two explicit values, never hold: a held value would owe a release across rebinds and could be saved as the next run's start.

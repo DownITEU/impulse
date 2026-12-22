@@ -1,6 +1,6 @@
 //! The custom title bar: gaps drag the window, controls occlude the drag area.
 
-use super::{signed_out::SignedOut, winter};
+use super::{decor, signed_out::SignedOut};
 use crate::{
     account::Account,
     help::Help,
@@ -155,7 +155,7 @@ fn title_bar(cx: &App) -> Div {
                     .text_size(tk.text(16.))
                     .letter_spacing(0.22)
                     .text_color(tk.color.text_1)
-                    .children(winter::hat(cx)),
+                    .children(decor::title(cx)),
             ),
         )
 }
