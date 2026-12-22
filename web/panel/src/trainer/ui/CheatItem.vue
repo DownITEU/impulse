@@ -41,8 +41,7 @@ const wide = useWide();
 const row = computed(() => props.cheats[props.cheat]!);
 const guides = computed(() => row.value.depth);
 const value = computed(() => props.values?.values[props.cheat]);
-// `waits?.`: an older app's values come without them.
-const waits = computed(() => props.values?.waits?.[props.cheat]);
+const waits = computed(() => props.values?.waits[props.cheat]);
 const parent = computed(() =>
     row.value.parent == null ? null : (props.cheats[row.value.parent]?.name ?? ''),
 );

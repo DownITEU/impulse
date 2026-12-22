@@ -26,9 +26,10 @@ use crate::{
 
 pub struct Closed;
 
-#[derive(PartialEq)]
-struct Request {
-    game: GameId,
+/// What the user saw when they were asked, or when a button was drawn.
+#[derive(Clone, PartialEq)]
+pub(super) struct Request {
+    pub(super) game: GameId,
     stamp: Stamp,
     sheet: Option<SheetId>,
     open: bool,
@@ -36,8 +37,14 @@ struct Request {
     since: Option<Instant>,
 }
 
+impl Request {
+    pub(super) fn holds(&self, runs: &Runs, cx: &App) -> bool {
+        runs.request(&self.game, cx).as_ref() == Some(self)
+    }
+}
+
 impl Runs {
-    fn request(&self, game: &GameId, cx: &App) -> Option<Request> {
+    pub(super) fn request(&self, game: &GameId, cx: &App) -> Option<Request> {
         let listed = self.library.read(cx).game(game)?;
         let sheet = self.trainers.read(cx).sheet(game).map(|sheet| sheet.id);
         let open = self.library.read(cx).open_id() == Some(game);
@@ -110,7 +117,7 @@ impl Ask {
         handle.close(window, cx);
         let Some((question, request)) = self.asking.as_ref().filter(|_| yes) else { return };
         self.runs.update(cx, |runs, cx| {
-            if runs.request(&request.game, cx).as_ref() != Some(request) {
+            if !request.holds(runs, cx) {
                 return;
             }
             match question {

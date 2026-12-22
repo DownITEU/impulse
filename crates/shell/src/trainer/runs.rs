@@ -24,12 +24,11 @@ impl Trainers {
                 .update(cx, |trainers, cx| {
                     let slot = trainers.shelf.release(sheet, &trainers.profiles);
                     let Some(game) = game else { return };
-                    if slot.is_some_and(|(_, engine)| trainers.shelf.selected(&game) == Some(&engine)) {
-                        trainers.installed(game.clone(), cx);
+                    if slot.is_some_and(|(_, engine)| trainers.shelf.shows(&game, &engine)) {
+                        trainers.installed(&game, cx);
                     } else if trainers.shelf.sheet(&game).is_some_and(|copy| copy.id == sheet) && !trainers.shelf.is_held(sheet) {
                         // Admission changed after Ended, even without a replacement sheet.
-                        cx.emit(TrainerEvent::Changed(game.clone()));
-                        cx.notify();
+                        trainers.changed(&game, cx);
                     }
                     // A trainer chosen while held may have had no copy waiting.
                     if trainers.library.read(cx).open_id() == Some(&game) {
@@ -49,7 +48,7 @@ impl Trainers {
     pub fn current(&self, game: &client::library::Game) -> Option<&Sheet> {
         let sheet = self.shelf.sheet(&game.id)?;
         let offer = game.offer()?;
-        if self.shelf.is_held(sheet.id) || self.shelf.selected(&game.id) != Some(&offer.engine) || sheet.trainer != offer.id {
+        if self.shelf.is_held(sheet.id) || !self.shelf.shows(&game.id, &offer.engine) || sheet.trainer != offer.id {
             return None;
         }
         let picked = self.profiles.game(&game.id).releases.contains_key(&offer.id);
@@ -88,8 +87,7 @@ impl Trainers {
         let Some(game) = self.shelf.game_of(sheet).cloned() else { return };
         let Some(copy) = self.shelf.exact_mut(sheet) else { return };
         copy.reset();
-        cx.emit(TrainerEvent::Changed(game));
-        cx.notify();
+        self.changed(&game, cx);
     }
 
     /// Counts a run that went live: the game's history only.

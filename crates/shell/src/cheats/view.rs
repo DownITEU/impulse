@@ -5,7 +5,7 @@ use gpui_kit::{App, Context, Div, IntoElement, SharedString, component::h_flex, 
 use i18n::Arg;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Press, Size, WithTip, clipped, icon, icon_button, segmented, text, tip},
+    widgets::{Press, Size, WithTip, clipped, icon, icon_button, segmented, text},
 };
 
 use super::{CheatList, Printed, controls::column, shown::Shown};
@@ -100,9 +100,8 @@ impl CheatList {
     }
 
     pub(super) fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
-        let Some(game) = self.selected(cx) else { return };
         if scope != Scope::Active {
-            self.trainers.update(cx, |trainers, cx| trainers.set_pinned_only(&game, scope == Scope::Pinned, cx));
+            self.to_trainer(cx, |trainers, game, cx| trainers.set_pinned_only(game, scope == Scope::Pinned, cx));
         }
         let run = self.attempt(cx);
         if scope == Scope::Active {
@@ -141,24 +140,19 @@ impl CheatList {
         let tk = tokens(cx);
         let numbers = shown.view.numbers;
         let ink = if numbers { tk.color.accent.ink } else { tk.color.text_3 };
-        let label = t(cx, key::OVERLAY_MODS_NUMBERS);
-        let numbers = icon_button("row-numbers", label.clone(), icon(Icon::Numbers.path(), 15., ink), 26., cx)
+        let numbers = icon_button("row-numbers", t(cx, key::OVERLAY_MODS_NUMBERS), icon(Icon::Numbers.path(), 15., ink), 26., cx)
             .when(numbers, |b| b.bg(tk.color.accent.soft))
             .on_press(self.action(cx, move |list, _, _, cx| {
-                if let Some(game) = list.selected(cx) {
-                    list.trainers.update(cx, |trainers, cx| trainers.set_numbers(&game, !numbers, cx));
-                }
+                list.to_trainer(cx, |trainers, game, cx| trainers.set_numbers(game, !numbers, cx));
             }))
-            .tip(tip(label));
+            .tipped();
         let fold = |folded, label, glyph: Icon| {
-            let said = t(cx, label);
-            icon_button(glyph.path(), said.clone(), icon(glyph.path(), 14., tk.color.text_3), 26., cx)
+            icon_button(glyph.path(), t(cx, label), icon(glyph.path(), 14., tk.color.text_3), 26., cx)
                 .on_press(self.action(cx, move |list, _, window, cx| {
-                    let Some(game) = list.selected(cx) else { return };
                     list.clear_filters(window, cx);
-                    list.trainers.update(cx, |trainers, cx| trainers.fold_all(&game, folded, cx));
+                    list.to_trainer(cx, |trainers, game, cx| trainers.fold_all(game, folded, cx));
                 }))
-                .tip(tip(said))
+                .tipped()
         };
         h_flex()
             .flex_none()

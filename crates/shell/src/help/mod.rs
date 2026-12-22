@@ -16,7 +16,7 @@ use crate::{
     ui::{
         dialog::{Kept, listed, show},
         input::filter_input,
-        key,
+        key, redraw_on,
     },
 };
 pub use guide::Bridge;
@@ -42,7 +42,7 @@ impl Help {
     pub fn new(bridge: Bridge, settings: Entity<Settings>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let tours = cx.new(|cx| Tours::new(bridge, window, cx));
         // Whoever reads `touring` observes HELP.
-        cx.observe(&tours, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&tours], cx);
         let onboard = settings.read(cx).first_start();
         Self { tours, settings, onboard, open: None, dialog: None }
     }

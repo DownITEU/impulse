@@ -34,6 +34,12 @@ const reports = computed(() => ({
 }));
 const totals = computed(() => new Map(props.column.map((one) => [one.section.key, countToggles(props.ready, props.values, one.cheats, reports.value.reported)])));
 
+function titleOf({ line }: Extract<LineItem, { kind: 'fold' }>) {
+    if (line.line === 'group') return line.name;
+    const count = line.cheats.length;
+    return props.query ? t('panel-section-unsupported-found', { count }) : t('panel-section-unsupported', { count, kinds: line.kinds });
+}
+
 function canFocus(item: LineItem) {
     if (item.kind !== 'row') return !props.query;
     const row = props.ready.cheats[item.cheat]!;
@@ -55,12 +61,12 @@ function canFocus(item: LineItem) {
             @update:open="emit('fold', item.shown.section.key, $event)" />
         <TwCollapsible
             v-else-if="item.kind === 'fold'"
-            :inline="item.node.kind === 'unsupported'"
+            :inline="item.line.line === 'unsupported'"
             :open="item.open"
             :disabled="query !== ''"
-            :title="item.node.kind === 'group' ? item.node.name : query ? t('panel-section-unsupported-found', { count: item.node.nodes.length }) : t('panel-section-unsupported', { count: item.node.nodes.length, kinds: item.node.kinds })"
-            :level="item.node.level"
-            @update:open="emit('fold', item.node.key, $event)" />
+            :title="titleOf(item)"
+            :level="item.line.level"
+            @update:open="emit('fold', item.line.key, $event)" />
         <CheatItem
             v-else
             :key="sheet"

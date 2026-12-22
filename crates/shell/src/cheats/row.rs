@@ -5,7 +5,7 @@ use client::{
     trainer::Sheet,
 };
 use gpui_kit::{
-    Context, Div, Hsla, IntoElement, SharedString, Stateful, Toggled,
+    Context, Div, Hsla, IntoElement, SharedString, Stateful,
     component::{h_flex, v_flex},
     div,
     prelude::*,
@@ -48,9 +48,14 @@ impl Draw<'_> {
         self.view.size()
     }
 
+    /// The game's own report, else the sheet's value.
+    pub fn value(&self, index: usize) -> f64 {
+        self.sheet.current(index, self.game.and_then(|game| game.value(index)))
+    }
+
     pub fn on(&self, index: usize) -> bool {
         if self.live {
-            return self.sheet.current(index, self.game.and_then(|game| game.value(index))) != 0.;
+            return self.value(index) != 0.;
         }
         let kept = self.kept.and_then(|kept| kept.get(&self.sheet.cheats()[index].id));
         self.sheet.restores(index) && kept.is_some_and(|&value| value != 0.)
@@ -147,11 +152,6 @@ impl CheatList {
         }))
     }
 
-    fn toggle_pin(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(game) = self.selected(cx) else { return };
-        self.trainers.update(cx, |trainers, cx| trainers.toggle_pin(&game, index, cx));
-    }
-
     /// `refused`: why its last write was not applied, said in its badge's tip.
     fn name_line(&self, draw: &Draw, index: usize, color: Hsla, refused: Option<SharedString>, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
@@ -160,11 +160,10 @@ impl CheatList {
         let step = indent(1, cx);
         let mut after = None;
         if draw.trail.is_some() {
-            let label = t(cx, key::CHEATS_REVEAL);
             line = line.child(
-                icon_button(("reveal", index), label.clone(), icon(Icon::ChevronRight.path(), 14., tk.color.text_3), 20., cx)
+                icon_button(("reveal", index), t(cx, key::CHEATS_REVEAL), icon(Icon::ChevronRight.path(), 14., tk.color.text_3), 20., cx)
                     .on_press(self.action(cx, move |list, _, window, cx| list.show_row(index, window, cx)))
-                    .tip(tip(label)),
+                    .tipped(),
             );
         } else if let Some(id) = sheet.branch(index) {
             let glyph = if sheet.folded.contains(id) { Icon::ChevronRight } else { Icon::ChevronDown };
@@ -201,9 +200,9 @@ impl CheatList {
         {
             let said = tf(cx, key::CHEATS_WAITS, &[("name", Arg::Str(&draw.printed.rows[parent].name))]);
             line = line.child(
-                icon_button(("lock", index), said.clone(), icon(Icon::Lock.path(), 13., tk.color.text_3), 18., cx)
+                icon_button(("lock", index), said, icon(Icon::Lock.path(), 13., tk.color.text_3), 18., cx)
                     .on_press(self.action(cx, move |list, _, window, cx| list.show_row(parent, window, cx)))
-                    .tip(tip(said)),
+                    .tipped(),
             );
         }
         for (id, said, ink) in [("note", &row.tip, note), ("reason", &row.unsupported, tk.color.warning.ink)] {
@@ -232,12 +231,14 @@ impl CheatList {
         let pinned = sheet.pinned.contains(&index);
         let label = t(cx, if pinned { key::CHEATS_UNPIN } else { key::CHEATS_PIN });
         let ink = if pinned { tk.color.accent.ink } else { tk.color.text_3 };
-        icon_button(("pin", index), label.clone(), icon(Icon::Pin.path(), 13., ink), 22., cx)
+        icon_button(("pin", index), label, icon(Icon::Pin.path(), 13., ink), 22., cx)
             .when(!pinned, |pin| {
                 pin.absolute().right_0().opacity(0.).group_hover(GROUP, |s| s.relative().opacity(1.)).focus(|s| s.relative().opacity(1.))
             })
-            .on_press(self.action(cx, move |list, _, _, cx| list.toggle_pin(index, cx)))
-            .tip(tip(label))
+            .on_press(self.action(cx, move |list, _, _, cx| {
+                list.to_trainer(cx, |trainers, game, cx| trainers.toggle_pin(game, index, cx));
+            }))
+            .tipped()
     }
 
     /// The freeze of a value, cheat `at`: a toggle drawn as a snowflake at the end of the value's line.
@@ -245,14 +246,13 @@ impl CheatList {
         let tk = tokens(cx);
         let active = draw.on(at);
         let label = draw.printed.rows[at].action_label();
-        let game = draw.printed.game.clone();
         let (variant, ink) = if active { (Variant::Soft, tk.color.info.ink) } else { (Variant::Ghost, tk.color.text_2) };
-        pressable(("freeze", at), label.clone(), variant, Role::Info, Size::Sm, cx)
+        pressable(("freeze", at), label, variant, Role::Info, Size::Sm, cx)
             .px_0()
             .w(px(tk.character.controls[Size::Sm as usize].height))
-            .aria_toggled(if active { Toggled::True } else { Toggled::False })
+            .aria_toggled(active.into())
             .child(icon(Icon::Snowflake.path(), 15., ink))
-            .on_press_unless(!draw.live || draw.sheet.waits(at), self.action(cx, move |list, _, _, cx| list.flip(&game, at, cx)))
-            .tip(tip(label))
+            .on_press_unless(!draw.live || draw.sheet.waits(at), self.action(cx, move |list, _, _, cx| list.flip(at, cx)))
+            .tipped()
     }
 }

@@ -21,7 +21,7 @@ use tweak_ui::{
 use super::{Layer, caps::key_hint};
 use crate::{
     map::{Face, KeptPictures, Maps, Picture, faint, fill, picture},
-    ui::{assets::Icon, key, text::t},
+    ui::{assets::Icon, key, redraw_on, text::t},
 };
 use client::bindings::Global;
 
@@ -45,10 +45,8 @@ pub(super) struct NearbyToast {
 impl NearbyToast {
     pub fn new(maps: Entity<Maps>, layer: Entity<Layer>, docked: bool, cx: &mut Context<Self>) -> Self {
         let nearby = maps.read(cx).live_map().read(cx).nearby().clone();
-        cx.observe(&nearby, |_, _, cx| cx.notify()).detach();
-        cx.observe(&layer, |_, _, cx| cx.notify()).detach();
         let pictures = maps.read(cx).pictures().clone();
-        cx.observe(&pictures, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&nearby, &layer, &pictures], cx);
         let view = cx.entity_id();
         cx.on_release(move |toast: &mut Self, cx| toast.pictures.update(cx, |pictures, cx| pictures.release(view, cx))).detach();
         Self { maps, layer, docked, pictures, kept: None, stale: Vec::new() }

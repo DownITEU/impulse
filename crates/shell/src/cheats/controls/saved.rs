@@ -46,8 +46,7 @@ impl CheatList {
                         .child(
                             switch("save-mods", t(cx, key::CHEATS_SAVE), save, cx)
                                 .on_press(self.action(cx, move |list, _, _, cx| {
-                                    let Some(game) = list.selected(cx) else { return };
-                                    list.trainers.update(cx, |trainers, cx| trainers.set_save_mods(&game, !save, cx));
+                                    list.to_trainer(cx, |trainers, game, cx| trainers.set_save_mods(game, !save, cx));
                                 }))
                                 .tip(tip(save_tip)),
                         ),

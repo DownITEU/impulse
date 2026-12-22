@@ -43,7 +43,7 @@ watch(view, (state) => {
         <template v-else>
             <div class="absolute inset-x-u-3 top-u-3 safe-pt flex items-center gap-u-2">
                 <div class="tw-panel flex rounded-lg">
-                    <TwButton variant="ghost" square size="lg" class="min-h-11 min-w-11" icon="icon-[lucide--arrow-left]" :aria-label="t('panel-drawer-close')" @click="emit('close')" />
+                    <TwButton variant="ghost" square size="lg" touch icon="icon-[lucide--arrow-left]" :aria-label="t('panel-drawer-close')" @click="emit('close')" />
                     <FullscreenButton />
                 </div>
                 <!-- A map that fails to load can still be left for another. -->

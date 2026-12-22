@@ -55,8 +55,7 @@ impl Board {
     }
 
     fn found(&self, place: &Place) -> Option<Found> {
-        let Load::Ready(map) = &self.map else { return None };
-        let pin = place.locate(map, &self.saved, &self.layers)?;
+        let pin = self.locate(place)?;
         let group = pin.group.map(|at| self.layers.group(at));
         Some(Found {
             name: pin.name.to_owned().into(),

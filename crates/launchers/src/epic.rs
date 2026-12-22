@@ -4,10 +4,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use anyhow::Result;
 use model::{AppKind, Install, StoreId, normalize_folder};
 use serde_json::Value;
 
 use super::{
+    command::{Ask, Command},
     found, inside,
     registry::{LOCAL_MACHINE, View, value},
     ubisoft,
@@ -128,6 +130,16 @@ fn redirect(item: &Value, uplay: &impl Fn(&str) -> Option<PathBuf>) -> Option<Pa
     let id = command.split_once("-uplayid=")?.1;
     let id: String = id.chars().take_while(char::is_ascii_digit).collect();
     uplay(&id)
+}
+
+pub fn command(ask: &Ask, _: Option<PathBuf>) -> Result<Option<Command>> {
+    Ok(Some(Command::uri(format!("com.epicgames.launcher://apps/{}?action=launch&silent=true", percent(ask.id.id())))))
+}
+
+fn percent(text: &str) -> String {
+    text.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") })
+        .collect()
 }
 
 #[cfg(test)]

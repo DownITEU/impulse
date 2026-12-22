@@ -16,14 +16,12 @@ mod tests;
 
 use std::{
     collections::HashSet,
-    fs,
-    io::{self, Read},
+    io::ErrorKind,
     path::Path,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use anyhow::{Context, anyhow};
 use blocking::unblock;
 use futures::{FutureExt, future::BoxFuture, stream::BoxStream};
 use model::{
@@ -178,15 +176,12 @@ impl Downloads for Plugin {
 /// A file of at most `most` bytes (blocking): a plugin's folder and its cache may hold anything. Missing: `NotFound`;
 /// larger: `Refused`; unreadable: `Internal`.
 fn read(path: &Path, most: u64) -> anyhow::Result<Vec<u8>> {
-    let file = fs::File::open(path).map_err(|e| {
-        let missing = e.kind() == io::ErrorKind::NotFound;
-        let e = anyhow::Error::new(e).context(format!("open {}", path.display()));
-        if missing { e.context(Failure::new(FailureKind::NotFound)) } else { e }
-    })?;
-    let mut bytes = Vec::new();
-    file.take(most + 1).read_to_end(&mut bytes).with_context(|| format!("read {}", path.display()))?;
-    if bytes.len() as u64 > most {
-        return Err(anyhow!("{} is past {most} bytes", path.display())).context(Failure::new(FailureKind::Refused));
-    }
-    Ok(bytes)
+    disk::bounded_file(path, most).map_err(|e| {
+        let kind = match e.kind() {
+            ErrorKind::NotFound => FailureKind::NotFound,
+            ErrorKind::FileTooLarge => FailureKind::Refused,
+            _ => FailureKind::Internal,
+        };
+        anyhow::Error::new(e).context(format!("read {}", path.display())).context(Failure::new(kind))
+    })
 }

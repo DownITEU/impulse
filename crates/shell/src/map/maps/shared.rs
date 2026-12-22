@@ -79,7 +79,8 @@ impl Maps {
     pub fn shared_player(&self, scene: u32, index: &MapIndex, cx: &App) -> Option<MapPlayer> {
         let board = self.board.read(cx);
         let map = board.map.ready()?;
-        let at = board.fix().zip(map.frame.as_ref()).map(|(position, frame)| frame.to_map(position));
+        let fix = board.fix();
+        let at = fix.zip(map.frame.as_ref()).map(|(fix, frame)| frame.to_map(fix.position));
         let target = board.routed_enabled().and_then(|pin| Some((index.handle(&pin.place)?, pin)));
         Some(MapPlayer {
             scene,
@@ -87,8 +88,8 @@ impl Maps {
             tracks: board.tracks(map),
             teleports: board.teleports(map),
             at: at.map(|p| (p.x, p.y)),
-            bearing: board.bearing.filter(|b| b.fresh && at.is_some()).map(|b| b.angle),
-            height: board.here && at.is_some(),
+            bearing: fix.and_then(|fix| fix.bearing).filter(|bearing| bearing.fresh).map(|bearing| bearing.angle),
+            height: fix.is_some_and(|fix| fix.height),
             route: board.route_id,
             target: target.as_ref().map(|(id, _)| *id),
             distance: target.and_then(|(_, pin)| board.course(&pin)).map(|course| course.distance),
@@ -103,7 +104,7 @@ impl Maps {
         cx: &mut Context<Self>,
     ) -> Option<gpui_kit::Task<bool>> {
         let board = self.board.read(cx);
-        if !board.presenting || place.geometry(board.map.ready()?, &board.saved).is_none() {
+        if !board.presenting || board.locate(place).is_none() {
             return None;
         }
         if let MapAction::Found { on } = action {
@@ -117,7 +118,7 @@ impl Maps {
         let current = board.run_id()?;
         match action {
             MapAction::Track { run } if current == run && board.can_track() => {
-                self.track_at(super::Tracked::at(board, place)?, cx);
+                self.track(super::Tracked::at(board, place)?, cx);
             }
             MapAction::Stop { run, route } if current == run && board.route_id == route && board.routed_enabled()?.place == *place => {
                 self.stop_tracking(cx);

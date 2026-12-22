@@ -22,7 +22,7 @@ use crate::{
     settings::{Folders, Settings},
     setup::Setup,
     ui::{
-        key,
+        key, redraw_on,
         text::{self as words, t},
     },
 };
@@ -60,10 +60,7 @@ impl FirstRunView {
     pub fn new(first_run: Entity<FirstRun>, parts: Parts, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let Parts { settings, registry, engines, setup, folders, account, sign_in } = parts;
         cx.observe(&first_run, |view, _, cx| view.stepped(cx)).detach();
-        cx.observe(&engines, |_, _, cx| cx.notify()).detach();
-        cx.observe(&setup, |_, _, cx| cx.notify()).detach();
-        cx.observe(&folders, |_, _, cx| cx.notify()).detach();
-        cx.observe(&account, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&engines, &setup, &folders, &account], cx);
         // Back from installing a part by hand: Set up shows it found.
         cx.observe_window_activation(window, |view, window, cx| {
             let first_run = view.first_run.read(cx);

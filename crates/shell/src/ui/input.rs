@@ -6,13 +6,13 @@ use futures::channel::oneshot;
 use gpui_kit::{
     App, Context, Entity, FileFilter, FontWeight, Hsla, PathPromptOptions, SharedString, Subscription, Window,
     base::input::{InputBaseState, InputModeKind},
-    component::input::InputState,
+    component::input::{InputEvent, InputState},
     prelude::*,
 };
 use i18n::Key;
 use tweak_ui::{
     Text, tokens,
-    widgets::{Press, TextField, WithTip, icon, icon_button, text, text_field, tip},
+    widgets::{Press, TextField, WithTip, icon, icon_button, text, text_field},
 };
 
 use super::{
@@ -64,6 +64,21 @@ pub fn input<V: 'static>(placeholder: Key, window: &mut Window, cx: &mut Context
     let state = cx.new(|cx| InputState::new(window, cx).placeholder(t(cx, placeholder)));
     let relabel = relabel(&state, placeholder, window, cx);
     (state, relabel)
+}
+
+/// A form's field: Enter runs `keep`, typing draws the form again, whose button waits for a name.
+pub fn form_input<V: 'static>(
+    placeholder: Key,
+    keep: fn(&mut V, &mut Window, &mut Context<V>),
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> (Entity<InputState>, Subscription) {
+    let (state, relabel) = input(placeholder, window, cx);
+    let typed = cx.subscribe_in(&state, window, move |view, _, event: &InputEvent, window, cx| match event {
+        InputEvent::PressEnter { .. } => keep(view, window, cx),
+        _ => cx.notify(),
+    });
+    (state, Subscription::join(typed, relabel))
 }
 
 /// What `state` holds, trimmed; `None` when that is nothing.
@@ -127,16 +142,15 @@ pub fn choose_folder<V: 'static>(
 }
 
 pub fn clear_filter(id: &'static str, state: &Entity<InputState>, cx: &App) -> impl IntoElement + use<> {
-    let label = t(cx, key::CLEAR_FILTER);
     let state = state.clone();
-    icon_button(id, label.clone(), icon(Icon::Close.path(), 10., tokens(cx).color.text_3), 24., cx)
+    icon_button(id, t(cx, key::CLEAR_FILTER), icon(Icon::Close.path(), 10., tokens(cx).color.text_3), 24., cx)
         .on_press(move |_, window, cx| {
             state.update(cx, |field, cx| {
                 field.set_value("", window, cx);
                 field.focus(window, cx);
             });
         })
-        .tip(tip(label))
+        .tipped()
 }
 
 /// The "/" before a filter.

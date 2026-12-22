@@ -150,12 +150,8 @@ impl Pack {
         clean(&mut layer.icons)?;
         clean(&mut layer.pins)?;
         unique(pack.views.iter().map(|view| view.id.as_str()))?;
-        ensure!(layer.icons.iter().all(|icon| media::canonical(&icon.media, true)), "an icon of an odd name");
-        for pin in &mut layer.pins {
-            let placed = [pin.at.0, pin.at.1].into_iter().chain(pin.position.into_iter().flatten()).all(f64::is_finite);
-            ensure!(placed && pin.media.iter().all(|name| media::canonical(name, false)), "a pin out of place or of odd files");
-            pin.account = None;
-        }
+        layer.check()?;
+        layer.pins.iter_mut().for_each(|pin| pin.account = None);
         Ok(pack)
     }
 

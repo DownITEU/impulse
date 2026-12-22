@@ -4,7 +4,7 @@
 use std::{
     cell::Cell,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc,
         atomic::{AtomicU8, AtomicU32, Ordering::Relaxed},
         mpsc as sync,
     },
@@ -44,6 +44,7 @@ pub type Action = Arc<dyn Fn() + Send + Sync>;
 
 /// A key bound, and where it acts. `hide`: its press is hidden from every app while the live game is in front; a `Hud`
 /// key's always is. `release`: what the up of the key that fired it does.
+#[derive(Clone)]
 pub struct Bound {
     pub trigger: Trigger,
     pub scope: Scope,
@@ -85,12 +86,6 @@ struct Running {
     configs: sync::Sender<Config>,
 }
 
-impl Drop for Input {
-    fn drop(&mut self) {
-        self.stop();
-    }
-}
-
 /// Read by the hook thread as keys come: a press is judged when it happens, a change restarts nothing.
 #[derive(Default)]
 struct Shared {
@@ -111,7 +106,7 @@ impl Shared {
 
 /// What the hook thread acts on; it takes a new one at the next key and keeps the keys held.
 struct Config {
-    bound: Vec<(Trigger, Binding<Act>)>,
+    bound: Vec<(Trigger, Binding<Bound>)>,
     capture: Option<mpsc::UnboundedSender<Step>>,
 }
 
@@ -213,13 +208,11 @@ impl Input {
         self.start(config, mouse, cx);
     }
 
-    /// A hook on its way is dropped as it comes; a running one ends off this thread (its thread is joined).
+    /// A hook on its way is dropped as it comes.
     fn stop(&mut self) {
         self.generation += 1;
         self.starting = None;
-        if let Some(running) = self.hook.take() {
-            unblock(move || drop(running)).detach();
-        }
+        self.hook = None;
     }
 
     fn mouse(&self) -> bool {
@@ -228,15 +221,8 @@ impl Input {
 
     /// Every owner's bindings and the capture, for the hook thread.
     fn config(&self) -> Config {
-        let bound = self.bindings();
-        Config {
-            bound: bound
-                .map(|Bound { trigger, scope, hide, action, release }| {
-                    (*trigger, Binding { action: (*scope, *hide, action.clone(), release.clone()), block: *scope == Scope::Hud })
-                })
-                .collect(),
-            capture: self.capture.clone(),
-        }
+        let bound = self.bindings().map(|bound| (bound.trigger, Binding { action: bound.clone(), block: bound.scope == Scope::Hud }));
+        Config { bound: bound.collect(), capture: self.capture.clone() }
     }
 
     /// Starts the hook off this thread; it is taken in only while it is still wanted, with the mouse as asked by then.
@@ -256,13 +242,10 @@ impl Input {
         };
         let task = cx.spawn(async move |input, cx| match unblock(move || Hook::start(mouse, move |stroke| judge.stroke(stroke))).await {
             Ok(hook) => {
-                let slot = Arc::new(Mutex::new(Some(hook)));
-                let hold = slot.clone();
                 let _ = input.update(cx, |input, _| {
                     if input.generation == generation
                         && input.wanted()
                         && let Some(starting) = input.starting.take()
-                        && let Some(hook) = hold.lock().unwrap_or_else(PoisonError::into_inner).take()
                     {
                         if starting.mouse != mouse
                             && let Err(e) = hook.set_mouse(starting.mouse)
@@ -272,10 +255,6 @@ impl Input {
                         input.hook = Some(Running { hook, mouse: starting.mouse, configs: starting.configs });
                     }
                 });
-                let unused = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
-                if let Some(unused) = unused {
-                    unblock(move || drop(unused)).await;
-                }
             }
             Err(e) => {
                 log::warn!("hotkeys are off: {e}");
@@ -291,14 +270,10 @@ impl Input {
     }
 }
 
-/// A binding as the hook thread holds it: where it acts, whether it hides its press from the game, what its press and
-/// its release do.
-type Act = (Scope, bool, Action, Option<Action>);
-
 /// The hook thread's side.
 struct Judge {
     // Also the ledger of the keys held, fed every key.
-    matcher: Matcher<Act>,
+    matcher: Matcher<Bound>,
     capture: Option<(Capture, mpsc::UnboundedSender<Step>)>,
     typing: mpsc::UnboundedSender<HudKey>,
     shared: Arc<Shared>,
@@ -351,17 +326,17 @@ impl Judge {
                 }
             });
         }
-        let active = |(scope, ..): &Act| match scope {
+        let active = |bound: &Bound| match bound.scope {
             Scope::Anywhere => true,
             Scope::Game => hud == Hud::Off && in_front(),
             Scope::Hud => hud != Hud::Off || in_front(),
         };
         // Judged as it fires: a key the user hid from the game still reaches another app in front.
         let (Self { matcher, holding, .. }, mut hide) = (&mut *self, false);
-        let fire = |(_, hides, action, release): &Act| {
-            action();
-            hide |= *hides && in_front();
-            holding.extend(release.clone().map(|release| (vk, release)));
+        let fire = |bound: &Bound| {
+            (bound.action)();
+            hide |= bound.hide && in_front();
+            holding.extend(bound.release.clone().map(|release| (vk, release)));
         };
         let hidden = !repeat && (matcher.key(vk, down, active, fire) || hide);
         // What would reach a focused HUD over the game goes to the one inside it, hidden from the game whatever input
@@ -381,8 +356,8 @@ impl Judge {
     fn apply(&mut self, Config { bound, capture }: Config) {
         // A capture consumes key-up. Otherwise a surviving binding still owns its release.
         self.holding.retain(|(_, release)| {
-            let keep =
-                capture.is_none() && bound.iter().any(|(_, binding)| binding.action.3.as_ref().is_some_and(|up| Arc::ptr_eq(up, release)));
+            let keep = capture.is_none()
+                && bound.iter().any(|(_, binding)| binding.action.release.as_ref().is_some_and(|up| Arc::ptr_eq(up, release)));
             if !keep {
                 release();
             }
@@ -416,8 +391,8 @@ mod tests {
         let up: Action = Arc::new(move || sent.send(()).unwrap());
         let key = |vk, release| {
             let trigger = Trigger::Chord(model::Chord::from_vks(&[vk]).unwrap());
-            let action: Act = (Scope::Anywhere, false, Arc::new(|| {}), release);
-            (trigger, Binding { action, block: false })
+            let bound = Bound { trigger, scope: Scope::Anywhere, hide: false, action: Arc::new(|| {}), release };
+            (trigger, Binding { action: bound, block: false })
         };
         let a = || key(65, Some(up.clone()));
         let b = || key(66, None);

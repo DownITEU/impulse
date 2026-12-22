@@ -352,8 +352,8 @@ impl Published {
                 let url = index.tile(set, z, x, y).ok_or(MapError::Missing)?;
                 let (dir, registry) = (paths.tiles(), Router::registry(cx));
                 Box::new(move || {
-                    let bytes = served(media::panel_tile(&dir, &url, &registry, TILE_BYTES))?;
-                    media::panel_raster(&bytes).is_some().then(|| Arc::new(bytes)).ok_or(MapError::Missing)
+                    let bytes = served(media::panel::tile(&dir, &url, &registry, TILE_BYTES))?;
+                    media::panel::raster(&bytes).is_some().then(|| Arc::new(bytes)).ok_or(MapError::Missing)
                 })
             }
             MapResource::Picture { pin, item } => {

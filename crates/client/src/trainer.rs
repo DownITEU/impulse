@@ -17,7 +17,7 @@ use std::{
 use model::{Args, Cheat, Chord, Kind, Plan, Ref, Trainer};
 use outline::Outline;
 pub use outline::{Line, Listing, PanelLine};
-pub use shelf::Shelf;
+pub use shelf::{Shelf, Slot};
 pub use value_keys::settle_key;
 
 use crate::{

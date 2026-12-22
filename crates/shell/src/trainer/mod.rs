@@ -14,11 +14,11 @@ use client::{
     library::{Game, GameId, Stamp},
     profile::{Collection, GameProfile, Profiles, ReleasePick, TrainerProfile},
     storage::Paths,
-    trainer::{Keys, Sheet, SheetId, Shelf},
+    trainer::{Keys, Sheet, SheetId, Shelf, Slot},
 };
 use futures::channel::oneshot;
 use gpui_kit::{App, Context, Entity, EventEmitter};
-use model::{EngineId, Locale, Ref, TrainerVersion};
+use model::{Locale, Ref, TrainerVersion};
 
 use crate::{
     account::{Account, SignedIn},
@@ -63,7 +63,7 @@ pub struct Trainers {
     profiles: Profiles,
     shelf: Shelf,
     /// The loads under way, by slot and what each asks for: independent of the engine shown.
-    loading: HashMap<(GameId, EngineId), (Stamp, gpui_kit::Task<()>)>,
+    loading: HashMap<Slot, (Stamp, gpui_kit::Task<()>)>,
     /// A trainer's releases, asked when the hero's menu opens; again after a failure.
     releases: HashMap<Ref, Load<Vec<TrainerVersion>>>,
     // What the copies were asked in: a new `Texts` in the same language (a source's catalogs) reloads nothing.
@@ -112,8 +112,8 @@ impl Trainers {
                 let library = trainers.library.read(cx);
                 let moved = library.scanned().is_some_and(|list| trainers.profiles.moved(|id| list.moved_to(id).cloned()));
                 if moved {
-                    if let Some(open) = library.open_id() {
-                        cx.emit(TrainerEvent::Changed(open.clone()));
+                    if let Some(open) = library.open_id().cloned() {
+                        trainers.changed(&open, cx);
                     }
                     cx.emit(GameMarksChanged);
                 }
@@ -139,6 +139,16 @@ impl Trainers {
         .detach();
         let (profiles, locale) = (Profiles::load(paths), content_locale(cx));
         Self { registry, library, profiles, shelf: Shelf::default(), loading: HashMap::new(), releases: HashMap::new(), locale }
+    }
+
+    fn installed(&self, game: &GameId, cx: &mut Context<Self>) {
+        cx.emit(TrainerEvent::Installed(game.clone()));
+        cx.notify();
+    }
+
+    fn changed(&self, game: &GameId, cx: &mut Context<Self>) {
+        cx.emit(TrainerEvent::Changed(game.clone()));
+        cx.notify();
     }
 
     /// The releases asked for the trainer `game` uses, if any.
@@ -223,10 +233,9 @@ impl Trainers {
 
     /// Changes the shown copy's trainer profile; nothing without a copy.
     fn edit_trainer(&mut self, game: &GameId, change: impl FnOnce(&mut TrainerProfile), cx: &mut Context<Self>) {
-        let Some(trainer) = self.shelf.sheet(game).map(|sheet| sheet.trainer.clone()) else { return };
-        self.profiles.edit_trainer(&trainer, change);
-        cx.emit(TrainerEvent::Changed(game.clone()));
-        cx.notify();
+        let Some(sheet) = self.shelf.sheet(game) else { return };
+        self.profiles.edit_trainer(&sheet.trainer, change);
+        self.changed(game, cx);
     }
 
     /// The caches were cleared: the copies go but a run's, and the open game's loads with the next list.

@@ -151,7 +151,7 @@ impl CheatList {
                     .child(self.saved_bar(&game.id, projection, cx)),
             );
         let search = text_field(&self.filter, t(cx, key::CHEATS_FILTER))
-            .leading(icon("icons/search.svg", 14., tk.color.accent.ink))
+            .leading(icon(Icon::Search.path(), 14., tk.color.accent.ink))
             .flex_1()
             .min_w_0()
             .max_w(px(540.))
@@ -175,7 +175,7 @@ impl CheatList {
                     .gap(tk.u(2.5))
                     .child(h_flex().flex_1().min_w_0().child(search))
                     .child(self.scopes(projection, cx))
-                    .child(self.list_menu(&game.id, sheet, printed, listing, cx)),
+                    .child(self.list_menu(sheet, listing.hidden, cx)),
             )
             .row(self.columns(printed, projection, shown_text(shown, listing.total, cx), cx))
             .map(|rows| self.lines(rows, projection, cx))
@@ -195,12 +195,12 @@ impl CheatList {
                     .child(text(Text::Meta, t(cx, message), cx).text_color(tk.color.text_3));
                 let categories = listing.hidden_match;
                 list.row(row.when(categories || projection.scope != Scope::All, |row| {
-                    let id = game.id.clone();
                     let label = if categories { key::CHEATS_MENU_RESET_FILTERS } else { key::CHEATS_REFUSED_ALL };
-                    row.child(button("show-all", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(cx.listener(
+                    row.child(button("show-all", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(self.action(
+                        cx,
                         move |list, _, window, cx| {
                             if categories {
-                                list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&id, None, cx));
+                                list.to_trainer(cx, |trainers, game, cx| trainers.toggle_hidden(game, None, cx));
                             } else {
                                 list.clear_filters(window, cx);
                             }
@@ -225,8 +225,7 @@ impl CheatList {
     }
 
     pub(super) fn toggle_fold(&mut self, section: &str, cx: &mut Context<Self>) {
-        let Some(game) = self.selected(cx) else { return };
-        self.trainers.update(cx, |trainers, cx| trainers.toggle_fold(&game, section, cx));
+        self.to_trainer(cx, |trainers, game, cx| trainers.toggle_fold(game, section, cx));
     }
 }
 

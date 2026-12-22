@@ -16,9 +16,9 @@ const t = useT();
             <PinPhoto :pin :item :resources />
         </div>
         <div v-if="pictures > 1" class="flex items-center justify-between px-u-1">
-            <TwButton size="lg" variant="ghost" square class="min-h-11 min-w-11" icon="icon-[lucide--chevron-left]" :aria-label="t('panel-map-previous')" :disabled="item === 0" @click="item--" />
+            <TwButton size="lg" variant="ghost" square touch icon="icon-[lucide--chevron-left]" :aria-label="t('panel-map-previous')" :disabled="item === 0" @click="item--" />
             <span class="type-meta text-fg-2 tabular-nums">{{ item + 1 }} / {{ pictures }}</span>
-            <TwButton size="lg" variant="ghost" square class="min-h-11 min-w-11" icon="icon-[lucide--chevron-right]" :aria-label="t('panel-map-next')" :disabled="item + 1 === pictures" @click="item++" />
+            <TwButton size="lg" variant="ghost" square touch icon="icon-[lucide--chevron-right]" :aria-label="t('panel-map-next')" :disabled="item + 1 === pictures" @click="item++" />
         </div>
     </div>
 </template>

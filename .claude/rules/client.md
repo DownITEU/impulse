@@ -38,5 +38,6 @@ The app's logic without GPUI: what `shell`'s entities hold and decide, and the f
 - `games`, `sign_in`, `form`, `log_in` are the first source's: one game source is assumed; a second one needs them merged.
 - Sync files are one object each (`f-<name>`), never packed: already compressed, and one copy serves every map and PC.
 - A view, `Preset.pack` and packs are not synced (a view is this device's; packs not yet).
+- A pin download's room is measured once: what browsing stores meanwhile waits for the next sweep. Counting every writer took a global lock and rescans.
 - Steps preserve fractional starts as well as fractional strides. Numeric presets keep source order and use their actual values, not option indices.
 - A row's thumbnail is a 96 px square file cut from the launcher's local cover, else its icon (an exe's through `pe::icon`), made by the scan only (`media::thumbnail`): `img` keeps every picture decoded until quit, and the kept list at start never waits on a decode. A source that gives none is an empty square, not read again.

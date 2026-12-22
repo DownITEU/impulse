@@ -8,7 +8,7 @@ use blocking::unblock;
 use client::{
     map::{
         media,
-        state::{PinEdit, UserPin},
+        state::{PinEdit, UserPin, pack_of},
     },
     media::Media,
 };
@@ -60,7 +60,7 @@ impl Board {
 
     /// The open mark, taken before a picker opens.
     pub fn mark_target(&self) -> Option<Target> {
-        self.target(self.mark.clone()?)
+        self.target(self.selected_mark()?.clone())
     }
 
     /// The map shown, for what lands on it alone.
@@ -78,7 +78,7 @@ impl Board {
     /// a change may reach.
     pub fn target_pin(&self, target: &Target) -> Option<&UserPin> {
         let id = target.id.as_ref()?;
-        self.saved.my_pins().find(|pin| pin.id == *id).filter(|_| self.holds_map(target))
+        self.saved.pin(id).filter(|_| pack_of(id).is_none() && self.holds_map(target))
     }
 
     pub(in crate::map) fn holds_map(&self, target: &Target) -> bool {

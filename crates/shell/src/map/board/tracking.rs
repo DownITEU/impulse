@@ -8,6 +8,21 @@ use super::{Board, BoardEvent, MapChange};
 use crate::run::{Fix, Run, Tracked};
 
 impl Board {
+    /// Where the player is, or was last.
+    pub fn player(&self) -> Option<[f64; 3]> {
+        self.player.map(|fix| fix.position)
+    }
+
+    /// Where the player is, while the tracker places them now.
+    pub fn fix(&self) -> Option<Fix> {
+        self.player.filter(|_| self.fixed)
+    }
+
+    /// Where the player is now, once the height is told too: what a pin can keep.
+    pub fn standing(&self) -> Option<[f64; 3]> {
+        self.fix().filter(|fix| fix.height).map(|fix| fix.position)
+    }
+
     pub fn set_run(&mut self, run: Option<Run>, cx: &mut Context<Self>) {
         let before = self.abilities();
         let same = match (&self.run, &run) {
@@ -21,7 +36,7 @@ impl Board {
         }
         // Moves made for the session before are dropped (`teleport`'s `valid`).
         self.run_id = Arc::new(*self.run_id + 1);
-        (self.player, self.bearing, self.here, self.fixed) = (None, None, false, false);
+        (self.player, self.fixed) = (None, false);
         cx.emit(MapChange::Player);
         self.run = run;
         self.abilities_changed(before, cx);
@@ -64,22 +79,19 @@ impl Board {
     }
 
     fn lost(&mut self, cx: &mut Context<Self>) {
-        let fixed = mem::take(&mut self.fixed);
-        self.here = false;
-        if self.bearing.take().is_some() || fixed {
+        if mem::take(&mut self.fixed) {
             cx.emit(BoardEvent::Moved { fix: false });
         }
     }
 
     fn fixed(&mut self, fix: Fix, cx: &mut Context<Self>) {
-        if self.fixed && self.player == Some(fix.position) && self.bearing == fix.bearing && self.here == fix.height {
+        if self.fix() == Some(fix) {
             return;
         }
         self.fixed = true;
-        if self.player.replace(fix.position).is_none() {
+        if self.player.replace(fix).is_none() {
             cx.notify();
         }
-        (self.bearing, self.here) = (fix.bearing, fix.height);
         cx.emit(BoardEvent::Moved { fix: true });
     }
 }

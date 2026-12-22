@@ -735,6 +735,7 @@ map-keys-game = ขณะเกมอยู่หน้าสุด
 map-pin-off = เริ่มเกมเพื่อปักหมุดตรงจุดที่ยืนอยู่
 map-follow-off = เริ่มเกมเพื่อติดตาม
 map-teleport-off = เริ่มเกมเพื่อเทเลพอร์ต
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = จุดนี้
 map-pin-name-new = หมุดของฉัน { $number }
 map-teleported = เทเลพอร์ตแล้ว

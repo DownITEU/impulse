@@ -121,10 +121,7 @@ impl Archive {
     }
 
     fn get(&mut self, name: &str, most: u64) -> Result<Vec<u8>> {
-        let mut bytes = Vec::new();
-        self.entry(name, most)?.read_to_end(&mut bytes).with_context(|| format!("read {name}"))?;
-        ensure!(bytes.len() as u64 <= most, "{name} is past {most} bytes");
-        Ok(bytes)
+        disk::bounded(self.entry(name, most)?, most).with_context(|| format!("read {name}"))
     }
 
     fn size(&self, name: &str) -> Option<u64> {

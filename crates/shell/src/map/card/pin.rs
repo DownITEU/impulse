@@ -2,7 +2,8 @@
 
 use client::map::state::Face;
 use gpui_kit::{
-    AnyElement, ClipboardItem, Context, Div, Role as Aria, SharedString, Stateful, Window, component::v_flex, div, img, prelude::*, px, rgb,
+    AnyElement, App, ClipboardItem, Context, Div, Role as Aria, SharedString, Stateful, Window, component::v_flex, div, img, prelude::*,
+    px, rgb,
 };
 use i18n::Arg;
 use model::{Map, PIN_LINK};
@@ -13,13 +14,13 @@ use tweak_ui::{
 
 use super::{
     Card, PICTURE, pages,
-    parts::{action, badge, foot, found, head, name, named, section, title, track},
+    parts::{action, badge, head, name, named, section, title},
 };
 use crate::{
     Load,
     map::{
         CARD_WIDTH,
-        board::{Board, Pinned},
+        board::{Board, Place},
         group, kind,
         markers::{MarkerPalette, ink, legible},
         picture::{fill, picture, stand_in},
@@ -28,19 +29,46 @@ use crate::{
     ui::{
         assets::Icon,
         flash::flash,
-        key,
+        key, open_web,
         text::{t, tf},
     },
 };
 
 const NEARBY: usize = 4;
 
+/// What the open pin's card says of what is around it, made as any of it changes: the card redraws with each frame of
+/// its clip.
+#[derive(Default)]
+pub(super) struct Details {
+    /// The pins closest to it.
+    near: Vec<usize>,
+    /// HIDE ALL of its group.
+    hide_group: SharedString,
+    /// HIDDEN BY the user and the packs that hide it; `None` while it shows.
+    hidden_by: Option<SharedString>,
+}
+
+impl Details {
+    pub(super) fn of(board: &Board, cx: &App) -> Self {
+        let (Load::Ready(map), Some(index)) = (&board.map, board.selected()) else { return Self::default() };
+        let pin = &map.pins[index];
+        let hidden_by = board.layers.hides(index).then(|| {
+            let you = board.saved.hidden(&pin.id).then(|| t(cx, key::MAP_HIDDEN_BY_YOU));
+            let packs = board.saved.hidden_by(&pin.id).map(|pack| pack.about.name.as_str());
+            let who: Vec<&str> = you.as_deref().into_iter().chain(packs).collect();
+            tf(cx, key::MAP_PIN_HIDDEN_BY, &[("who", Arg::Str(&who.join(", ")))])
+        });
+        let hide_group = tf(cx, key::MAP_HIDE_GROUP, &[("group", Arg::Str(&group(map, pin).name))]);
+        Self { near: nearest(board), hide_group, hidden_by }
+    }
+}
+
 /// The pins closest to the selected one, closest first: one pass, nothing the size of the map kept.
-pub(super) fn nearest(board: &Board) -> Vec<usize> {
-    let (Load::Ready(map), Some(index)) = (&board.map, board.selected) else { return Vec::new() };
+fn nearest(board: &Board) -> Vec<usize> {
+    let (Load::Ready(map), Some(index)) = (&board.map, board.selected()) else { return Vec::new() };
     let at = map.pins[index].at;
     let mut near: Vec<(f64, usize)> = Vec::with_capacity(NEARBY + 1);
-    for (other, pin) in map.pins.iter().enumerate().filter(|&(other, pin)| other != index && !board.saved.hides(&pin.id)) {
+    for (other, pin) in map.pins.iter().enumerate().filter(|&(other, _)| other != index && !board.layers.hides(other)) {
         let distance = (pin.at.x - at.x).powi(2) + (pin.at.y - at.y).powi(2);
         if near.len() < NEARBY || distance < near[NEARBY - 1].0 {
             near.insert(near.partition_point(|&(closer, _)| closer <= distance), (distance, other));
@@ -83,14 +111,14 @@ impl Card {
     }
 
     pub(super) fn pin_card(&mut self, map: &Map, board: &Board, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let index = board.selected?;
+        let index = board.selected()?;
         let tk = tokens(cx);
         let pin = &map.pins[index];
         let color = map.categories[pin.group.0].color;
         let face = Face::Map(pin.group);
         let glyph = self.images.glyph(board.icon(Some(&face), cx), rgb(ink(color, MarkerPalette::of(cx))), 20., window, cx);
         // Under the lightbox the card's clip does not play.
-        let clip = self.clip.as_ref().filter(|_| !self.lightbox).map(|clip| clip.view.clone().into_any_element());
+        let clip = self.clip.as_ref().filter(|_| !self.lightbox.open).map(|clip| clip.view.clone().into_any_element());
         let preview = pin.image.as_ref().map(|image| fill(img(image.preview.clone()), ("pin-media", index)));
         let shown = (pin.image.is_some() || pin.video.is_some()).then(|| {
             let under = stand_in(pin.group, map, board, &mut self.images, window, cx);
@@ -115,54 +143,35 @@ impl Card {
                         let id = id.to_owned();
                         board.update(cx, |board, cx| board.select_id(&id, cx)).ok();
                     }
-                    // Links into other apps are not followed from here.
-                    None if url.starts_with("https://") || url.starts_with("http://") => cx.open_url(url),
-                    None => {}
+                    None => open_web(url, cx),
                 }
             });
             div().px(tk.u(3.5)).child(body).into_any_element()
         });
         let this_pin = self.this_pin(map, board, index, cx);
         let parts = [Some(head.into_any_element()), coordinates, description, Some(this_pin), self.nearby(map, board, window, cx)];
-        let found = found(board.saved.found(&pin.id), cx)
-            .on_press(cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| board.toggle_found(index, cx))));
-        let teleport = pin
-            .position
-            .filter(|_| board.teleports(map))
-            .map(|to| self.teleport(board.running(), move |board, cx| board.teleport(to, cx), cx));
-        let track = track(board, map, Pinned::Map(pin.id.as_str().into()), cx);
-        Some(self.frame("pin-card", parts.into_iter().flatten(), foot(Some(found), teleport, track, board.running(), cx), cx))
+        Some(self.frame("pin-card", parts.into_iter().flatten(), self.foot(&Place::Map(index), map, board, cx), cx))
     }
 
     /// HIDE THIS PIN (or SHOW it again; SHOW ANYWAY while a pack hides it, saying who does), HIDE ALL of its group, MAKE
     /// MY OWN COPY.
-    fn this_pin(&mut self, map: &Map, board: &Board, index: usize, cx: &Context<Self>) -> AnyElement {
+    fn this_pin(&self, map: &Map, board: &Board, index: usize, cx: &Context<Self>) -> AnyElement {
         let pin = &map.pins[index];
         let hidden = board.layers.hides(index);
-        let packs = if hidden { board.saved.hidden_by(&pin.id).count() } else { 0 };
-        let (glyph, name, hint) = match (hidden, packs > 0) {
+        let packs = hidden && board.saved.hidden_by(&pin.id).next().is_some();
+        let (glyph, name, hint) = match (hidden, packs) {
             (false, _) => (Icon::EyeOff, key::MAP_PIN_HIDE, key::MAP_PIN_HIDE_HINT),
             (true, false) => (Icon::Eye, key::MAP_PIN_UNHIDE, key::MAP_PIN_UNHIDE_HINT),
             (true, true) => (Icon::Eye, key::MAP_PIN_SHOW_ANYWAY, key::MAP_PIN_SHOW_ANYWAY_HINT),
         };
         let hide = action("pin-hide", glyph, t(cx, name), hint, Role::Neutral, cx).on_press(cx.listener(move |card, _, _, cx| {
-            card.board.update(cx, |board, cx| if packs > 0 { board.show_anyway(index, cx) } else { board.toggle_hidden(index, cx) })
+            card.board.update(cx, |board, cx| if packs { board.show_anyway(index, cx) } else { board.toggle_hidden(index, cx) })
         }));
-        let by = hidden.then(|| {
-            let words = self.hidden_by(board, (index, &pin.id), packs, cx);
-            text(Text::Hint, words, cx).px(tokens(cx).u(1.5)).text_color(tokens(cx).color.text_3)
-        });
-        let group_name = match &self.hide {
-            Some((at, text)) if *at == index => text.clone(),
-            _ => {
-                let name = group(map, pin).name.clone();
-                let text = tf(cx, key::MAP_HIDE_GROUP, &[("group", Arg::Str(&name))]);
-                self.hide = Some((index, text.clone()));
-                text
-            }
-        };
+        let by = self.details.hidden_by.clone();
+        let by = by.map(|words| text(Text::Hint, words, cx).px(tokens(cx).u(1.5)).text_color(tokens(cx).color.text_3));
         let group_id = board.layers.group(pin.group).id.clone();
-        let hide_group = action("pin-hide-group", Icon::Layers, group_name, key::MAP_HIDE_GROUP_HINT, Role::Neutral, cx).on_press(
+        let hide_all = self.details.hide_group.clone();
+        let hide_group = action("pin-hide-group", Icon::Layers, hide_all, key::MAP_HIDE_GROUP_HINT, Role::Neutral, cx).on_press(
             cx.listener(move |card, _, _, cx| card.board.update(cx, |board, cx| board.filter(|view| view.hide(&group_id, true), cx))),
         );
         // The copy stands in for the pin, which it hides.
@@ -173,28 +182,14 @@ impl Card {
         section(cx).child(named(key::MAP_THIS_PIN, cx)).children(by).child(hide).child(hide_group).children(copy).into_any_element()
     }
 
-    /// HIDDEN BY the user and the packs that hide the map's pin `index`.
-    fn hidden_by(&mut self, board: &Board, (index, id): (usize, &str), packs: usize, cx: &Context<Self>) -> SharedString {
-        let at = (index, board.saved.hidden(id), packs);
-        if let Some((cached, words)) = &self.hidden_by
-            && *cached == at
-        {
-            return words.clone();
-        }
-        let you = at.1.then(|| t(cx, key::MAP_HIDDEN_BY_YOU));
-        let who: Vec<&str> = you.as_deref().into_iter().chain(board.saved.hidden_by(id).map(|pack| pack.about.name.as_str())).collect();
-        let words = tf(cx, key::MAP_PIN_HIDDEN_BY, &[("who", Arg::Str(&who.join(", ")))]);
-        self.hidden_by = Some((at, words.clone()));
-        words
-    }
-
     /// The pins closest to this one, folded until opened.
     fn nearby(&mut self, map: &Map, board: &Board, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        if self.near.is_empty() {
+        if self.details.near.is_empty() {
             return None;
         }
         let tk = tokens(cx);
         let rows: Vec<_> = self
+            .details
             .near
             .iter()
             .map(|&other| {
@@ -230,8 +225,8 @@ impl Card {
 mod tests {
     use std::{path::PathBuf, rc::Rc};
 
-    use client::storage::Paths;
-    use model::{Map, Pin, Point, Text, TileSet, Tiles};
+    use client::{map::state::Layers, storage::Paths};
+    use model::{Category, Group, Map, Pin, Point, Text, TileSet, Tiles};
 
     use super::*;
 
@@ -250,10 +245,11 @@ mod tests {
         };
         let tiles = Tiles { template: String::new(), flipped: false, size: 256, min_zoom: 0, max_zoom: 0, bounds: None };
         let pins = [0.5, 0.9, 0.52, 0.3, 0.45, 0.6, 0.51].map(pin).into();
+        let groups = vec![Group { id: String::new(), name: String::new(), icon: None }];
         let map = Map {
             tile_sets: vec![TileSet { id: String::new(), name: Text::Plain(String::new()), tiles }],
             background: 0,
-            categories: Vec::new(),
+            categories: vec![Category { id: String::new(), name: String::new(), color: 0, shown: true, groups }],
             pins,
             regions: Vec::new(),
             labels: Vec::new(),
@@ -262,9 +258,10 @@ mod tests {
             unfinished: false,
         };
         let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+        board.layers = Rc::new(Layers::new(&map, &board.saved));
         board.map = Load::Ready(Rc::new(map));
         assert!(nearest(&board).is_empty());
-        board.selected = Some(0);
+        board.card = Some(Place::Map(0));
         assert_eq!(nearest(&board), [6, 2, 4, 5]);
     }
 }

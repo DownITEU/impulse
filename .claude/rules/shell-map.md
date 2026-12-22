@@ -35,6 +35,7 @@ The map's model (`Maps`, `Board`), the modal, the minimap and the live map. The 
 
 ## Decisions
 - The camera turns about the view's middle: tiles drawn under one turn (`paint_image_transformed`, D3D11 only), pins, labels and regions upright through `to_view`.
+- A place with no height takes the player's only once the trainer told one, else its teleport is off and says so: at 0 the player could land under the ground.
 - A closed map forgets its pins after 3 minutes unless a trainer is live in its game.
 - COMPARE ON MAP's original is memory only.
 - The layers are one choice for every map (`MapScreen`), as a phone's are: set per map, each map had to be told again. A view that keeps its own changes its map alone; `View::look` is what a map shows, a projection.

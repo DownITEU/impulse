@@ -1,15 +1,19 @@
 use std::path::{Path, PathBuf};
 
+use anyhow::{Context, Result, ensure};
 use model::{AppKind, Art, Image, Install};
 
 use super::{
+    command::{Ask, Command},
     found, inside,
     registry::{self, LOCAL_MACHINE, View},
 };
 
-pub const CLIENT: &str = "GalaxyClient.exe";
+/// The route of a game's page in Galaxy.
+pub const PAGE: &str = "goggalaxy://openGameView/";
+const CLIENT: &str = "GalaxyClient.exe";
 
-pub fn valid_id(id: &str) -> bool {
+fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -17,6 +21,19 @@ pub fn valid_id(id: &str) -> bool {
 pub fn launcher() -> Option<PathBuf> {
     let dir = PathBuf::from(registry::value(LOCAL_MACHINE, r"SOFTWARE\GOG.com\GalaxyClient\paths", "client", View::Wow32)?);
     dir.join(CLIENT).is_file().then_some(dir)
+}
+
+pub fn command(ask: &Ask, launcher: Option<PathBuf>) -> Result<Option<Command>> {
+    let id = ask.id.id();
+    ensure!(valid_id(id), "unexpected gog id '{id}'");
+    let folder = ask.location.to_str().filter(|folder| !folder.contains(['"', '\0'])).context("unexpected GOG folder")?;
+    // A backslash before the closing quote would escape it.
+    let folder = folder.trim_end_matches('\\');
+    Ok(launcher.map(|dir| Command::launcher(dir, CLIENT, format!(r#"/command=runGame /gameId={id} /path="{folder}""#))))
+}
+
+pub fn page(id: &str) -> Option<String> {
+    valid_id(id).then(|| format!("{PAGE}{id}"))
 }
 
 fn relative_exe(location: &Path, raw: &str) -> Option<String> {

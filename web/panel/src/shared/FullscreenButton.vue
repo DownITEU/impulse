@@ -28,7 +28,7 @@ async function toggle() {
 </script>
 
 <template>
-    <TwButton v-if="supported" variant="ghost" square size="lg" class="min-h-11 min-w-11"
+    <TwButton v-if="supported" variant="ghost" square size="lg" touch
         :icon="active ? 'icon-[lucide--minimize]' : 'icon-[lucide--maximize]'"
         :aria-label="active ? t('panel-exit-fullscreen') : t('panel-enter-fullscreen')" @click="toggle" />
 </template>

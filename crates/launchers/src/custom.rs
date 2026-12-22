@@ -7,9 +7,15 @@ use std::{
     slice,
 };
 
+use anyhow::Result;
 use model::{Game, Install, Origin};
 
-use super::{Found, matched, present, settled};
+use super::{
+    Found,
+    command::{Command, passed},
+    matched, present, settled,
+    xbox::{self, Manifest},
+};
 
 /// Folders above a picked executable tried as the install or its package: `Binaries\Win64\x.exe` is three down.
 const DEPTH: usize = 5;
@@ -38,8 +44,17 @@ pub fn owners<'a>(games: &'a [Game], exe: &Path) -> Vec<(&'a Game, PathBuf)> {
     found
 }
 
+/// The executable in its own folder, or its store package, which starts no other way (a GDK game's stub exits at once).
+pub(crate) fn command(exe: &Path, arguments: Option<&str>) -> Result<Command> {
+    if let Some(Manifest { family: Some(family), first_app, .. }) = above(exe).find_map(xbox::package_in) {
+        return Ok(xbox::open(&family, first_app.as_deref()));
+    }
+    let params = arguments.map(passed).transpose()?.map(str::to_owned);
+    Ok(Command { target: exe.into(), params, dir: exe.parent().map(Path::to_owned) })
+}
+
 /// The folders above a picked executable that may hold its install, closest first.
-pub(crate) fn above(exe: &Path) -> impl Iterator<Item = &Path> {
+fn above(exe: &Path) -> impl Iterator<Item = &Path> {
     exe.ancestors().skip(1).take(DEPTH)
 }
 

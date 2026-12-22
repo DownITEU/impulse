@@ -820,6 +820,7 @@ map-keys-game = W aktywnym oknie gry
 map-pin-off = Uruchom grę, żeby przypiąć swoją pozycję
 map-follow-off = Uruchom grę, żeby śledzić
 map-teleport-off = Uruchom grę, żeby teleportować
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = To miejsce
 map-pin-name-new = Moja pinezka { $number }
 map-teleported = Teleportowano

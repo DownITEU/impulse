@@ -1,5 +1,6 @@
 //! One requested map's built-in pin media. Attachments already live on disk.
 
+mod budget;
 mod catalog;
 #[cfg(test)]
 mod tests;
@@ -20,8 +21,9 @@ use blocking::unblock;
 use futures::{StreamExt, stream::FuturesUnordered, task::AtomicWaker};
 use model::Map;
 
-use super::{Media, file, limit::Budget, web};
+use super::{Media, file, web};
 use crate::{Registry, storage::Paths};
+use budget::Budget;
 use transfer::{Batch, Saved, Speed};
 
 pub const MAX_PARALLEL: u8 = 16;
@@ -162,7 +164,7 @@ impl Plan {
             unavailable: selected.map(|g| g.unavailable).sum(),
             total: self.total(include),
             estimate: Group::estimate(&self.groups, include),
-            available: self.budget.remaining(),
+            available: self.budget.left(),
             ..Progress::default()
         }
     }
@@ -191,12 +193,14 @@ impl Plan {
             let mut active = FuturesUnordered::new();
             let mut permit = pin!(BUFFERED.acquire());
             let mut left = urls.len();
+            // No new file starts after one that did not fit; those under way still may.
+            let mut full = false;
             while let Some(result) = poll_fn(|cx| {
                 parallel.changed.register(cx.waker());
                 if !step.finished() && speed.sample(cx, &batch, &mut step) {
                     report(step);
                 }
-                while !batch.budget.full() && active.len() < parallel.get() as usize {
+                while !full && active.len() < parallel.get() as usize {
                     let Some(url) = urls.peek() else { break };
                     let guard = if web(url) {
                         None
@@ -212,7 +216,7 @@ impl Plan {
                         job.save(group.kind, &url)
                     }));
                 }
-                if active.is_empty() && urls.len() > 0 && !batch.budget.full() {
+                if active.is_empty() && urls.len() > 0 && !full {
                     return Poll::Pending;
                 }
                 active.poll_next_unpin(cx)
@@ -225,7 +229,10 @@ impl Plan {
                         committed += size;
                     }
                     Ok(Saved::Cached(size)) => sample.add(size),
-                    Ok(Saved::Full) => continue,
+                    Ok(Saved::Full) => {
+                        full = true;
+                        continue;
+                    }
                     Ok(Saved::Missing) | Err(_) => step.failed += 1,
                 }
                 left -= 1;
@@ -234,7 +241,7 @@ impl Plan {
                 step.estimate = later.and_then(|rest| rest.checked_add(sample.estimate(left)?)?.checked_add(committed));
                 report(step);
             }
-            if batch.budget.full() {
+            if full {
                 step.full = true;
                 batch.snapshot(&mut step);
                 report(step);

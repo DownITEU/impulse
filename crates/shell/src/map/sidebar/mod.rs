@@ -257,7 +257,7 @@ impl Render for Sidebar {
         let scroll =
             v_flex().id("map-sidebar").flex_1().min_h_0().overflow_y_scroll().child(v_flex().flex_none().pb(tk.u(2.5)).children(body));
         let scroll = match &board.map {
-            Load::Ready(map) => anchor(anchor::MAP_TREE, self.with_menu(scroll, map, board, cx)).into_any_element(),
+            Load::Ready(_) => anchor(anchor::MAP_TREE, self.with_menu(scroll, cx)).into_any_element(),
             _ => scroll.into_any_element(),
         };
         bar(Edge::Right, cx)

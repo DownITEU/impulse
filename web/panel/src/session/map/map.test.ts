@@ -12,7 +12,17 @@ import {
 
 import { answerLocally, receive } from '../store';
 import { openMap } from './index';
-import { bytes, cardData, deferred, fetchMap, json, page, reply, scene, status } from './replies';
+import {
+    bytes,
+    cardData,
+    deferred,
+    fetchMap,
+    json,
+    page,
+    reply,
+    scene,
+    status,
+} from './replies.fixture';
 
 const marked = 'AQ==';
 const unmarked = 'AA==';

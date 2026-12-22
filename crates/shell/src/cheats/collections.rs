@@ -7,13 +7,8 @@ use client::{
     trainer::Sheet,
 };
 use gpui_kit::{
-    App, Context, Div, Entity, EventEmitter, IntoElement, Render, Role as Aria, SharedString, Subscription, Toggled, Window,
-    component::{
-        h_flex,
-        input::{InputEvent, InputState},
-        scroll::ScrollableElement,
-        v_flex,
-    },
+    App, Context, Div, Entity, EventEmitter, IntoElement, Render, Role as Aria, SharedString, Subscription, Window,
+    component::{h_flex, input::InputState, scroll::ScrollableElement, v_flex},
     prelude::*,
     px,
 };
@@ -22,16 +17,16 @@ use i18n::{Arg, Key};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        DialogHandle, Item, Press, Size, Variant, WithTip, button, button_with_icon, context_menu, dialog, eyebrow, icon, pressable, text,
+        ContextMenu, DialogHandle, Item, Press, Size, Variant, WithTip, button, button_with_icon, dialog, eyebrow, icon, pressable, text,
         text_field, tip,
     },
 };
 
-use super::{CheatList, EditorClosed, Menu};
+use super::{CheatList, EditorClosed};
 use crate::ui::{
     assets::Icon,
     dialog::{Kept, headed, show},
-    input::input,
+    input::form_input,
     key,
     text::{t, tf},
 };
@@ -96,38 +91,26 @@ impl CheatList {
             (false, true) => tk.color.text_2,
             (false, false) => tk.color.text_3,
         };
-        let chip = pressable(("collection", at), collection.name.clone(), variant, role, Size::Sm, cx)
+        // By its name too: a device may delete one, and an open menu must not move to the next.
+        let id = ("collection", gpui_kit::hash(&(at, &collection.name)));
+        let chip = pressable(id, collection.name.clone(), variant, role, Size::Sm, cx)
             .px(tk.u(2.25))
             .gap(tk.u(1.75))
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .aria_toggled(on.into())
             .text_color(ink)
             .when(!running, |chip| chip.cursor_default().no_hover())
             .when(running, |chip| chip.on_press(self.action(cx, move |list, _, _, cx| list.toggle_collection(at, cx))))
             .child(icon(listed(&collection.icon).1.path(), 13., ink))
             .child(text(Text::Tag, collection.name.clone(), cx));
-        let (owner, opened) = (self.owner(cx), cx.weak_entity());
-        let pick = move |item: usize, window: &mut Window, cx: &mut App| {
-            owner.update(cx, |list, cx| match item {
-                0 => list.edit_collection(Some(at), window, cx),
-                _ => list.delete_collection(at, cx),
-            });
-        };
-        let on_open = move |open: bool, _: &mut Window, cx: &mut App| {
-            opened
-                .update(cx, |list, cx| {
-                    // A close that comes after another chip's menu opened must not take that one down.
-                    if open || list.menu == Some(Menu::Collection(at)) {
-                        list.menu = open.then_some(Menu::Collection(at));
-                        cx.notify();
-                    }
-                })
-                .ok();
-        };
-        let items = [
-            Item::new(t(cx, key::CHEATS_EDIT)).icon(Icon::Edit.path()),
-            Item::new(t(cx, key::CHEATS_DELETE)).icon(Icon::Trash.path()).danger(),
-        ];
-        context_menu(collection.name.clone(), chip, items, pick).open(self.menu == Some(Menu::Collection(at)), on_open)
+        let owner = self.owner(cx);
+        ContextMenu::new(collection.name.clone(), chip, move |cx: &App| {
+            let edit = Item::new(t(cx, key::CHEATS_EDIT)).icon(Icon::Edit.path());
+            let delete = Item::new(t(cx, key::CHEATS_DELETE)).icon(Icon::Trash.path()).danger();
+            [
+                owner.picks(edit, move |list, window, cx| list.edit_collection(Some(at), window, cx)),
+                owner.picks(delete, move |list, _, cx| list.to_trainer(cx, |trainers, game, cx| trainers.delete_collection(game, at, cx))),
+            ]
+        })
     }
 
     fn toggle_collection(&mut self, at: usize, cx: &mut Context<Self>) {
@@ -135,27 +118,22 @@ impl CheatList {
         self.runs.update(cx, |runs, cx| runs.toggle_collection(&game, at, cx));
     }
 
-    fn delete_collection(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(game) = self.selected(cx) else { return };
-        self.trainers.update(cx, |trainers, cx| trainers.delete_collection(&game, at, cx));
-    }
-
     /// Opens the editor on the collection at `at`, or on a new one of the mods that are on.
     fn edit_collection(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(game) = self.selected(cx) else { return };
         let trainers = self.trainers.read(cx);
-        let changed = at.and_then(|at| trainers.trainer_profile(&game).collections.get(at));
-        let was = changed.cloned();
-        let (title, key, mods) = match (changed, at) {
-            (Some(collection), _) => (collection.name.clone(), listed(&collection.icon).0, collection.mods.clone()),
-            (None, None) => (String::new(), DEFAULT_ICON, trainers.sheet(&game).map(Sheet::live_values).unwrap_or_default()),
-            (None, Some(_)) => return,
+        let (was, mods) = match at {
+            Some(at) => {
+                let Some(was) = trainers.trainer_profile(&game).collections.get(at) else { return };
+                (Some(was.clone()), was.mods.clone())
+            }
+            None => (None, trainers.sheet(&game).map(Sheet::live_values).unwrap_or_default()),
         };
         if mods.is_empty() {
             return;
         }
         let owner = self.owner(cx);
-        let editor = cx.new(|cx| CollectionEditor::new(owner, game, was, mods, key, title, window, cx));
+        let editor = cx.new(|cx| CollectionEditor::new(owner, game, was, mods, window, cx));
         cx.subscribe(&editor, |list, _, _: &EditorClosed, cx| {
             list.editor = None;
             cx.emit(EditorClosed);
@@ -185,27 +163,20 @@ pub struct CollectionEditor {
 impl EventEmitter<EditorClosed> for CollectionEditor {}
 
 impl CollectionEditor {
-    #[expect(clippy::too_many_arguments, reason = "the collection's game, old self, mods, icon and name")]
     fn new(
         owner: super::owner::Owner,
         game: GameId,
         was: Option<Collection>,
         mods: Values,
-        icon: &'static str,
-        title: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (name, relabel) = input(key::CHEATS_NAME_FIELD, window, cx);
+        let (named, icon) = was.as_ref().map_or((String::new(), DEFAULT_ICON), |was| (was.name.clone(), listed(&was.icon).0));
+        let (name, typed) = form_input(key::CHEATS_NAME_FIELD, Self::keep, window, cx);
         name.update(cx, |name, cx| {
-            name.set_value(title, window, cx);
+            name.set_value(named, window, cx);
             name.set_validator(|text, _| text.chars().count() <= NAME_LENGTH, cx);
         });
-        let typed = cx.subscribe_in(&name, window, |editor, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => editor.keep(window, cx),
-            _ => cx.notify(),
-        });
-        let typed = Subscription::join(typed, relabel);
         Self { owner, game, was, mods, icon, name, dialog: None, _typed: typed }
     }
 
@@ -259,7 +230,7 @@ impl Render for CollectionEditor {
             };
             pressable(key, key, variant, role, Size::Lg, cx)
                 .role(Aria::RadioButton)
-                .aria_toggled(if current { Toggled::True } else { Toggled::False })
+                .aria_toggled(current.into())
                 .size(px(TILE))
                 .px_0()
                 .child(icon(glyph.path(), 18., glyph_color))

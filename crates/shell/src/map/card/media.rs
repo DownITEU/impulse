@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Radius, Role, Text, tokens,
-    widgets::{ContextMenu, Item as MenuItem, Pager, Press, Size, Variant, context_menu, control, icon, pressable, text},
+    widgets::{ContextMenu, Item as MenuItem, Pager, Press, Size, Variant, control, icon, pressable, text},
 };
 
 use super::{Card, PICTURE, Playing};
@@ -108,15 +108,15 @@ impl Card {
     }
 
     /// The open mark's clip due on its card, by its name.
-    pub(super) fn mark_clip(&self) -> Option<&str> {
-        self.shown_item().filter(|item| item.clip).map(|item| &*item.name)
+    pub(super) fn mark_clip(&self) -> Option<Rc<str>> {
+        self.shown_item().filter(|item| item.clip).map(|item| item.name.clone())
     }
 
     /// The shown picture or clip across the card's top, paged through the media; a right click on it offers REMOVE when
     /// `editable`.
     pub(super) fn mark_picture(&self, mark: &UserPin, editable: bool, cx: &Context<Self>) -> Option<Pager> {
         let item = self.shown_item()?;
-        let layer = self.layer(item, !self.lightbox, || self.small(item, cx).map(|small| fill(img(small), "mark-small")));
+        let layer = self.layer(item, !self.lightbox.open, || self.small(item, cx).map(|small| fill(img(small), "mark-small")));
         let picture = div().id("mark-picture").h(px(PICTURE)).flex_none().cursor_pointer().child(framed(
             ("mark-pictures", mark.created as usize),
             layer,
@@ -158,15 +158,14 @@ impl Card {
     /// `area` with REMOVE at a right click: the media leaves the pin, its file stays.
     fn removable(&self, mark: &UserPin, name: Rc<str>, area: Stateful<Div>, cx: &Context<Self>) -> ContextMenu {
         let (board, id) = (self.board.downgrade(), mark.id.clone());
-        let remove = [MenuItem::new(t(cx, key::MAP_MEDIA_REMOVE)).danger()];
-        context_menu(t(cx, key::MAP_MEDIA), area, remove, move |_, _, cx| {
-            board.update(cx, |board, cx| board.detach(&id, &name, cx)).ok();
+        ContextMenu::new(t(cx, key::MAP_MEDIA), area, move |cx: &App| {
+            [MenuItem::new(t(cx, key::MAP_MEDIA_REMOVE)).danger().on_pick_in(&board, move |board, _, cx| board.detach(&id, &name, cx))]
         })
     }
 
     /// The open mark's shown picture full size, or its clip, over the whole map, paged through the media.
     pub(super) fn mark_lightbox(&self, board: &Board, cx: &Context<Self>) -> Option<AnyElement> {
-        let mark = board.open_mark().filter(|_| self.lightbox)?;
+        let mark = board.open_mark().filter(|_| self.lightbox.open)?;
         let item = self.shown_item()?;
         let full = || Some(fill(img(media::path(&self.media_dir, &item.name)), "mark-full"));
         // Its own cache: the full picture goes once the lightbox closes.
@@ -177,7 +176,7 @@ impl Card {
     /// A clip while it plays here (`here`), else `picture`'s.
     fn layer(&self, item: &Item, here: bool, picture: impl FnOnce() -> Option<AnyElement>) -> Option<AnyElement> {
         match &self.clip {
-            Some(clip) if here && matches!(&clip.playing, Playing::Kept(name) if **name == *item.name) => {
+            Some(clip) if here && matches!(&clip.playing, Playing::Kept(name) if *name == item.name) => {
                 Some(clip.view.clone().into_any_element())
             }
             _ if item.clip => None,

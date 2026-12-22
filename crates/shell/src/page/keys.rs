@@ -9,10 +9,10 @@ impl Page {
     /// Something over the page has the input: the game, a dialog, a tour, the log or the map.
     pub(super) fn covered(&self, window: &Window, cx: &App) -> bool {
         Dialogs::of(window, cx).is_some_and(|dialogs| dialogs.any_open(cx))
-            || self.first_run.read(cx).is_up()
+            || self.owners.first_run.read(cx).is_up()
             || self.help.read(cx).touring(cx)
             || self.log.read(cx).is_open()
-            || self.layer.read(cx).is_over()
+            || self.owners.layer.read(cx).is_over()
             || self.map_modal(cx)
     }
 
@@ -21,7 +21,7 @@ impl Page {
         self.hero.update(cx, |hero, cx| hero.close(cx));
         self.sidebar.update(cx, |sidebar, cx| sidebar.close(cx));
         self.help.update(cx, |help, cx| help.close(window, cx));
-        self.picker.update(cx, |picker, cx| picker.dismiss(window, cx));
+        self.owners.picker.update(cx, |picker, cx| picker.dismiss(window, cx));
         self.search.update(cx, |search, cx| search.dismiss(window, cx));
         self.settings_view.update(cx, |view, cx| view.close(window, cx));
         if let Some(remote) = &self.remote_view {

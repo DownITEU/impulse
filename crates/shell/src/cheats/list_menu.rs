@@ -1,14 +1,14 @@
 //! List settings: categories, display, keyboard and resets.
 
 use client::{library::GameId, profile::ModLayout, trainer::Sheet};
-use gpui_kit::{App, Context, IntoElement, SharedString, Window, base::Align, prelude::*, px};
-use i18n::Arg;
+use gpui_kit::{App, Context, IntoElement, Window, base::Align, prelude::*, px};
+use i18n::{Arg, Key};
 use tweak_ui::{
     Role,
-    widgets::{Dropdown, MenuEvent, WithTip, badge, tip},
+    widgets::{Item, Menu, badge},
 };
 
-use super::{CheatList, Menu, Printed};
+use super::{CheatList, owner::Owner};
 use crate::ui::{
     assets::Icon,
     dialog::ask,
@@ -19,112 +19,90 @@ use crate::ui::{
 
 /// The menu's least width.
 const MENU: f32 = 260.;
-
-/// What a row of the menu does.
-enum Pick {
-    /// Opens the sections beside it, by id: a pick there shows or hides one.
-    Categories(Vec<String>),
-    Layout(ModLayout),
-    Numpad,
-    ResetHotkeys,
-    UnsetHotkeys,
-    ResetFilters,
-}
+const LAYOUTS: [(ModLayout, Key, Icon); 3] = [
+    (ModLayout::Auto, key::CHEATS_AUTO, Icon::Auto),
+    (ModLayout::List, key::CHEATS_LIST, Icon::Mods),
+    (ModLayout::Table, key::CHEATS_GRID, Icon::Table),
+];
 
 impl CheatList {
-    pub(super) fn list_menu(
-        &self,
-        game: &GameId,
-        sheet: &Sheet,
-        printed: &Printed,
-        listing: &client::trainer::Listing,
-        cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let profile = self.trainers.read(cx).trainer_profile(game);
-        let (hidden_count, hotkeys) = (listing.hidden, self.hotkeys.read(cx));
-        let clashes = hotkeys.clash_count(&sheet.trainer);
-        let label = match (clashes, hidden_count) {
+    pub(super) fn list_menu(&self, sheet: &Sheet, hidden: usize, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let clashes = self.hotkeys.read(cx).clash_count(&sheet.trainer);
+        let label = match (clashes, hidden) {
             (0, 0) => t(cx, key::CHEATS_MENU),
             (0, n) => tf(cx, key::CHEATS_HIDDEN, &[("count", Arg::Num(n as f64))]),
             (n, _) => tf(cx, key::CHEATS_CLASHES, &[("count", Arg::Num(n as f64))]),
         };
-        let open = self.menu == Some(Menu::List);
+        let (owner, name, id) = (self.owner(cx), label.clone(), ("list-menu", self.edition));
         // The clashes' count takes the corner the filter's dot would.
-        let trigger =
-            list_options("list-menu", &label, Icon::Settings, hidden_count > 0 && clashes == 0, open, cx).when(clashes > 0, |trigger| {
+        let trigger = move |open: bool, cx: &App| {
+            list_options(id, &name, Icon::Settings, hidden > 0 && clashes == 0, open, cx).when(clashes > 0, |trigger| {
                 let count = badge(clashes.to_string(), Role::Warning).small().absolute().top(px(-4.)).right(px(-4.));
                 trigger.relative().child(count)
-            });
-        // Rows are made only while it is open.
-        let mut rows = Vec::new();
+            })
+        };
+        let items = move |cx: &App| owner.current(cx).map(|list| list.read(cx).list_items(&owner, cx)).unwrap_or_default();
+        Menu::new(label, trigger, items).align(Align::End).width(px(MENU)).tipped()
+    }
+
+    /// The categories, the layout, the numpad, then the resets, each while it would do something.
+    fn list_items(&self, owner: &Owner, cx: &App) -> Vec<Item> {
+        let (Some(printed), Some(sheet), Some(shown)) = (&self.printed, self.sheet(cx), &self.shown) else { return Vec::new() };
+        let profile = self.trainers.read(cx).trainer_profile(&printed.game);
+        // A category's pick keeps the menu open: the user may hide several.
+        let category = |(id, first, count): (&str, usize, usize)| {
+            let row = Item::new(printed.rows[first].section.clone()).checked(!profile.hidden.contains(id)).meta(count.to_string());
+            let id = id.to_owned();
+            owner.picks(row, move |list, _, cx| list.to_trainer(cx, |trainers, game, cx| trainers.toggle_hidden(game, Some(&id), cx)))
+        };
+        let categories: Vec<Item> = sheet.sections().map(category).collect();
         let mut items = Vec::new();
-        if open {
-            let mut ids = Vec::new();
-            for (id, first, count) in sheet.sections() {
-                ids.push(id.to_owned());
-                items.push((
-                    printed.rows[first].section.clone(),
-                    !profile.hidden.contains(id),
-                    Some(SharedString::from(count.to_string())),
-                ));
-            }
-            if !ids.is_empty() {
-                rows.push((Pick::Categories(ids), (key::CHEATS_MENU_CATEGORIES, Icon::Mods.path())));
-            }
+        if !categories.is_empty() {
+            let (total, hidden) = (categories.len(), shown.listing.hidden);
+            let shown = format!("{} / {total}", total - hidden);
+            items.push(row(key::CHEATS_MENU_CATEGORIES, Icon::Mods, cx).meta(shown).branch(categories));
         }
-        let display = rows.len();
-        let layouts = [
-            (ModLayout::Auto, key::CHEATS_AUTO, Icon::Auto),
-            (ModLayout::List, key::CHEATS_LIST, Icon::Mods),
-            (ModLayout::Table, key::CHEATS_GRID, Icon::Table),
-        ];
-        if open {
-            rows.extend(layouts.map(|(layout, label, icon)| (Pick::Layout(layout), (label, icon.path()))));
+        let auto = ModLayout::Auto.resolve(shown.listing.total);
+        for (layout, label, icon) in LAYOUTS {
+            let row = row(label, icon, cx).checked(profile.layout == layout);
+            let row = match LAYOUTS.iter().find(|(now, ..)| layout == ModLayout::Auto && *now == auto) {
+                Some((_, now, _)) => row.group(t(cx, key::CHEATS_LAYOUT)).meta(t(cx, *now)),
+                None => row,
+            };
+            let set = move |list: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
+                list.to_trainer(cx, |trainers, game, cx| trainers.set_layout(game, layout, cx));
+            };
+            items.push(owner.picks(row, set));
         }
-        let numpad = (open && hotkeys.adaptable(game, cx)).then_some(rows.len());
-        if numpad.is_some() {
-            rows.push((Pick::Numpad, (key::CHEATS_MENU_NUMPAD, Icon::Keyboard.path())));
+        if self.hotkeys.read(cx).adaptable(&printed.game, cx) {
+            let row = row(key::CHEATS_MENU_NUMPAD, Icon::Keyboard, cx).group(t(cx, key::CHEATS_MENU_KEYBOARD));
+            let game = printed.game.clone();
+            items.push(owner.picks(row, move |list, window, cx| {
+                list.hotkeys.update(cx, |hotkeys, cx| hotkeys.adapt_numpad(&game, window, cx));
+            }));
         }
-        let resets = rows.len();
-        if open && hotkeys.chose(game, cx) {
-            rows.push((Pick::ResetHotkeys, (key::CHEATS_MENU_RESET_HOTKEYS, "icons/undo-2.svg")));
+        let mut resets = self.resets(owner, &printed.game, sheet, shown.listing.hidden, cx).into_iter();
+        items.extend(resets.next().map(Item::rule));
+        items.extend(resets);
+        items
+    }
+
+    fn resets(&self, owner: &Owner, game: &GameId, sheet: &Sheet, hidden: usize, cx: &App) -> Vec<Item> {
+        let mut resets = Vec::new();
+        if self.hotkeys.read(cx).chose(game, cx) {
+            let row = row(key::CHEATS_MENU_RESET_HOTKEYS, Icon::Undo, cx);
+            resets.push(owner.picks(row, |list, window, cx| list.ask_hotkeys(false, window, cx)));
         }
-        if open && sheet.hotkeys.iter().flatten().any(Option::is_some) {
-            rows.push((Pick::UnsetHotkeys, (key::CHEATS_MENU_UNSET_HOTKEYS, Icon::Close.path())));
+        let bound = sheet.hotkeys.iter().flatten().any(Option::is_some);
+        if bound || sheet.value_keys.iter().flatten().any(|key| key.chord.is_some()) {
+            let row = row(key::CHEATS_MENU_UNSET_HOTKEYS, Icon::Close, cx);
+            resets.push(owner.picks(row, |list, window, cx| list.ask_hotkeys(true, window, cx)));
         }
-        if open && hidden_count > 0 {
-            rows.push((Pick::ResetFilters, (key::CHEATS_MENU_RESET_FILTERS, Icon::Eye.path())));
+        if hidden > 0 {
+            let row = row(key::CHEATS_MENU_RESET_FILTERS, Icon::Eye, cx);
+            resets.push(owner.picks(row, |list, _, cx| list.to_trainer(cx, |trainers, game, cx| trainers.toggle_hidden(game, None, cx))));
         }
-        let (picks, options): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
-        let captions = options.iter().map(|&(key, _)| t(cx, key));
-        let mut menu = Dropdown::new(move |_| trigger, label.clone(), captions, usize::MAX, on_pick(game, self.owner(cx), picks))
-            .commands()
-            .align(Align::End)
-            .width(px(MENU))
-            .list_style(|list| list.max_h(px(400.)))
-            .open(open)
-            .footer(resets);
-        for (at, (_, icon)) in options.into_iter().enumerate() {
-            menu = menu.icon(at, icon);
-        }
-        if !items.is_empty() {
-            let total = items.len();
-            menu = menu.meta(0, format!("{} / {total}", total - hidden_count)).branch_checked(0, items);
-        }
-        if open {
-            let auto = ModLayout::Auto.resolve(listing.total);
-            menu = menu.group(display, t(cx, key::CHEATS_LAYOUT), None);
-            for (at, (layout, label, _)) in layouts.into_iter().enumerate() {
-                menu = menu.checked(display + at, profile.layout == layout);
-                if layout == auto {
-                    menu = menu.meta(display, t(cx, label));
-                }
-            }
-        }
-        if let Some(at) = numpad {
-            menu = menu.group(at, t(cx, key::CHEATS_MENU_KEYBOARD), None);
-        }
-        menu.tip(tip(label))
+        resets
     }
 
     /// Asks, then turns every key of the open game's trainer back to the trainer's own, or off (`unset`).
@@ -150,36 +128,6 @@ impl CheatList {
     }
 }
 
-/// The menu's answers for `game`, the list's open game: the menu closes when another opens.
-fn on_pick(game: &GameId, owner: super::owner::Owner, picks: Vec<Pick>) -> impl Fn(MenuEvent, &mut Window, &mut App) + 'static {
-    let game = game.clone();
-    move |event, window, cx| {
-        owner.update(cx, |list, cx| {
-            let stale = list.menu != Some(Menu::List);
-            match event {
-                MenuEvent::Open(open) => list.menu = open.then_some(Menu::List),
-                MenuEvent::Pick(_) | MenuEvent::PickIn(..) if stale => {}
-                MenuEvent::Pick(at) => {
-                    list.menu = None;
-                    match picks.get(at) {
-                        Some(Pick::Layout(layout)) => list.trainers.update(cx, |trainers, cx| trainers.set_layout(&game, *layout, cx)),
-                        Some(Pick::Numpad) => list.hotkeys.update(cx, |hotkeys, cx| hotkeys.adapt_numpad(&game, window, cx)),
-                        Some(Pick::ResetHotkeys) => list.ask_hotkeys(false, window, cx),
-                        Some(Pick::UnsetHotkeys) => list.ask_hotkeys(true, window, cx),
-                        Some(Pick::ResetFilters) => list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&game, None, cx)),
-                        Some(Pick::Categories(_)) | None => {}
-                    }
-                }
-                // A category's pick keeps the menu open: the user may hide several.
-                MenuEvent::PickIn(row, item) => {
-                    if let Some(Pick::Categories(ids)) = picks.get(row)
-                        && let Some(section) = ids.get(item)
-                    {
-                        list.trainers.update(cx, |trainers, cx| trainers.toggle_hidden(&game, Some(section), cx));
-                    }
-                }
-            }
-            cx.notify();
-        });
-    }
+fn row(label: Key, icon: Icon, cx: &App) -> Item {
+    Item::new(t(cx, label)).icon(icon.path())
 }

@@ -4,7 +4,7 @@
 
 use client::map::state::{Link, View};
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, MouseButton, Role as Aria, Toggled, Window, component::h_flex, div, prelude::*, px, rgb,
+    AnyElement, App, Context, Entity, IntoElement, MouseButton, Role as Aria, Window, component::h_flex, div, prelude::*, px, rgb,
 };
 use model::Map;
 use rustc_hash::FxHashSet;
@@ -96,8 +96,7 @@ impl Sidebar {
                     .child(clipped(("map-region-name", index), Text::Name, name.to_owned()).flex_1().min_w_0());
                 let toggle =
                     cx.listener(move |sidebar, _, _, cx| flip(&sidebar.board, |view| &mut view.filters.hidden_regions, &parts, shown, cx));
-                let row =
-                    control(row, Aria::CheckBox, name.to_owned(), cx).aria_toggled(if shown { Toggled::True } else { Toggled::False });
+                let row = control(row, Aria::CheckBox, name.to_owned(), cx).aria_toggled(shown.into());
                 rows.push(row.on_press(toggle).into_any_element());
             }
         }

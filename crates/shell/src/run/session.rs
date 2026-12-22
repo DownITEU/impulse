@@ -74,7 +74,7 @@ impl Runs {
         }
         log::info!("trainer is live in {game}");
         let trainer = self.trainer_session(id, sheet, live, cx);
-        self.slots.iter_mut().find(|slot| slot.id == id).unwrap().play = Play::Live(trainer);
+        self.slot_mut(id).unwrap().play = Play::Live(trainer);
         self.follow_map();
         let kept = self.trainers.update(cx, |trainers, cx| {
             trainers.reset(sheet, cx);
@@ -137,7 +137,7 @@ impl Runs {
     }
 
     pub fn stop(&mut self, id: RunId, cx: &mut Context<Self>) {
-        let Some(slot) = self.slots.iter_mut().find(|slot| slot.id == id) else { return };
+        let Some(slot) = self.slot_mut(id) else { return };
         match &slot.play {
             Play::Stopping => return,
             Play::Busy { .. } => {
@@ -163,7 +163,7 @@ impl Runs {
             let done = events::stop(cleanup, || exited.is_some_and(|exit| exit.now_or_never().is_some())).await;
             runs.update(cx, |runs, cx| runs.stopped(id, done, cx)).ok();
         });
-        let slot = self.slots.iter_mut().find(|slot| slot.id == id).unwrap();
+        let slot = self.slot_mut(id).unwrap();
         (slot.play, slot._task) = (Play::Stopping, stop);
     }
 

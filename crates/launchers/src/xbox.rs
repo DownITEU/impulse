@@ -6,16 +6,20 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use anyhow::Result;
 use model::{AppKind, Art, Image, Install};
 use sha2::{Digest, Sha256};
 use windows::{Win32::UI::Shell::SHLoadIndirectString, core::HSTRING};
 
 use super::{
+    command::{Ask, Command, plain},
     final_path, found, inside,
     registry::{self, CLASSES_ROOT, LOCAL_MACHINE, View},
     same_path,
 };
 
+/// The route of an app's page in Microsoft Store.
+pub(crate) const PAGE: &str = "ms-windows-store://pdp/";
 const PACKAGES: &str = r"Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 const PACKAGE_DATA: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModel\StateRepository\Cache\Package\Data";
 const GAMING_PACKAGES: &str = r"SOFTWARE\Microsoft\GamingServices\PackageRepository\Package";
@@ -173,6 +177,23 @@ fn logo_file(folder: &Path, logo: &str) -> Option<PathBuf> {
     let siblings = fs::read_dir(file.parent()?).ok()?;
     let best = siblings.flatten().filter_map(|entry| Some((scale(entry.file_name().to_str()?)?, entry.path())));
     best.filter(|(_, path)| path.is_file()).max_by_key(|(scale, _)| *scale).map(|(_, path)| path)
+}
+
+pub(crate) fn command(ask: &Ask, _: Option<PathBuf>) -> Result<Option<Command>> {
+    let family = ask.plain_id(b"._-")?;
+    // The source's choice is remote data: only a plain one, else the manifest's.
+    let app = ask.app.filter(|app| plain(app, b".")).map(str::to_owned).or_else(|| Manifest::read(ask.location).first_app);
+    Ok(Some(open(family, app.as_deref())))
+}
+
+/// Opens a package's application, when plain, else `App`.
+pub(crate) fn open(family: &str, app: Option<&str>) -> Command {
+    let app = app.filter(|app| plain(app, b".")).unwrap_or("App");
+    Command::uri(format!(r"shell:AppsFolder\{family}!{app}"))
+}
+
+pub(crate) fn page(family: &str) -> Option<String> {
+    plain(family, b"._-").then(|| format!("{PAGE}?PFN={family}"))
 }
 
 /// What a package's manifest names.

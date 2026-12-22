@@ -19,7 +19,7 @@ use crate::{
     settings::{Setting, label, setting},
     ui::{
         assets::Icon,
-        key,
+        key, redraw_on,
         text::{sized, t, tf, why},
     },
 };
@@ -39,7 +39,7 @@ impl PluginsView {
     }
 
     pub fn new(plugins: Entity<Plugins>, scroll: gpui_kit::ScrollHandle, cx: &mut Context<Self>) -> Self {
-        cx.observe(&plugins, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&plugins], cx);
         Self { plugins, scroll, editing: None }
     }
 

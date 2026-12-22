@@ -12,7 +12,7 @@ use model::{Imported, Ref, Trust};
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        DialogHandle, Press, Size, Variant, WithTip, button, button_with_icon, clipped, dialog, hint, icon, icon_button, rows, text, tip,
+        DialogHandle, Press, Size, Variant, WithTip, button, button_with_icon, clipped, dialog, hint, icon, icon_button, rows, text,
     },
 };
 
@@ -99,7 +99,7 @@ impl TablesList {
             .child(clipped("table-info", Text::Hint, about).text_color(tk.color.text_3));
         h_flex()
             .gap(tk.u(3.))
-            .child(icon("icons/file-text.svg", 17., tk.color.text_3))
+            .child(icon(Icon::FileText.path(), 17., tk.color.text_3))
             .child(info)
             .child(h_flex().flex_none().gap(tk.u(1.)).children(self.actions(imported, cx)))
     }
@@ -107,7 +107,7 @@ impl TablesList {
     fn actions(&self, imported: &Imported, cx: &Context<Self>) -> Vec<AnyElement> {
         let tk = tokens(cx);
         let square = |id: &'static str, label: &SharedString, glyph: Icon| {
-            icon_button(id, label.clone(), icon(glyph.path(), 14., tk.color.text_3), ICON_SIDE, cx).tip(tip(label.clone()))
+            icon_button(id, label.clone(), icon(glyph.path(), 14., tk.color.text_3), ICON_SIDE, cx).tipped()
         };
         let trainer = imported.offer.id.clone();
         let mut actions = Vec::new();

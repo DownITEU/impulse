@@ -1,12 +1,12 @@
 //! A value's actions stay on its line: a single one as its own button, more in one menu, as its hotkeys do.
 
-use gpui_kit::{AnyElement, App, Context, IntoElement, SharedString, Window, base::Align, prelude::*, px};
+use gpui_kit::{AnyElement, App, Context, IntoElement, base::Align, prelude::*, px};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Dropdown, MenuEvent, Press, Size, Variant, WithTip, clipped, icon, icon_button, pressable, tip},
+    widgets::{Item, Menu, Press, Size, Variant, WithTip, clipped, icon, icon_button, pressable},
 };
 
-use super::{CheatList, Menu, row::Draw};
+use super::{CheatList, row::Draw};
 use crate::ui::{assets::Icon, key, text::t};
 
 /// A label wider than this is cut; its tip says it whole.
@@ -25,48 +25,30 @@ impl CheatList {
                 .flex_none()
                 .max_w(px(LABEL))
                 .px(tk.u(1.5))
-                .child(clipped(("action-label", at), Text::Label, label.clone()).min_w_0())
+                .child(clipped(("action-label", at), Text::Label, label).min_w_0())
                 .on_press_unless(!draw.live || sheet.waits(at), self.action(cx, move |list, _, _, cx| list.run_action(at, cx)));
-            return Some(face.tip(tip(label)).into_any_element());
+            return Some(face.tipped().into_any_element());
         }
         if actions.is_empty() {
             return None;
         }
         let label = t(cx, key::CHEATS_ACTIONS);
-        let open = self.menu == Some(Menu::Actions(index));
-        let lit = open || actions.iter().any(|&at| self.is_flashed(at));
-        let ink = if lit { tk.color.accent.ink } else { tk.color.text_3 };
-        let actions: Vec<usize> = actions.into_iter().filter(|&at| !sheet.waits(at)).collect();
-        let face = icon_button(("actions", index), label.clone(), icon(Icon::Zap.path(), 14., ink), 24., cx);
-        let idle = actions.is_empty();
-        let captions: Vec<SharedString> = actions.iter().map(|&at| printed.rows[at].action_label()).collect();
-        let owner = self.owner(cx);
-        let on_event = move |event, _: &mut Window, cx: &mut App| {
-            owner.update(cx, |list, cx| {
-                match event {
-                    MenuEvent::Open(open) => list.menu = open.then_some(Menu::Actions(index)),
-                    MenuEvent::Pick(at) if list.menu == Some(Menu::Actions(index)) => {
-                        list.menu = None;
-                        if let Some(&at) = actions.get(at) {
-                            list.run_action(at, cx);
-                        }
-                    }
-                    _ => return,
-                }
-                cx.notify();
-            });
+        let flashed = actions.iter().any(|&at| self.is_flashed(at));
+        let ready: Vec<_> = actions.into_iter().filter(|&at| !sheet.waits(at)).map(|at| (at, printed.rows[at].action_label())).collect();
+        let (idle, owner, name) = (ready.is_empty(), self.owner(cx), label.clone());
+        let trigger = move |open: bool, cx: &App| {
+            let c = &tokens(cx).color;
+            let ink = if open || flashed { c.accent.ink } else { c.text_3 };
+            icon_button(("actions", index), name.clone(), icon(Icon::Zap.path(), 14., ink), 24., cx)
         };
-        let menu = Dropdown::new(move |_| face, label.clone(), captions, usize::MAX, on_event)
-            .commands()
-            .align(Align::End)
-            .width(px(200.))
-            .open(open)
-            .disabled(!draw.live || idle);
-        Some(menu.tip(tip(label)).into_any_element())
+        let items = move |_: &App| {
+            ready.into_iter().map(move |(at, name)| owner.picks(Item::new(name), move |list, _, cx| list.run_action(at, cx)))
+        };
+        let menu = Menu::new(label.clone(), trigger, items).align(Align::End).width(px(200.)).disabled(!draw.live || idle);
+        Some(menu.tipped().into_any_element())
     }
 
     fn run_action(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(id) = self.attempt(cx) else { return };
-        self.runs.update(cx, |runs, cx| runs.press(id, at, cx));
+        self.to_run(cx, |runs, run, cx| runs.press(run, at, cx));
     }
 }

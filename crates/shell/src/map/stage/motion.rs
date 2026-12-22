@@ -141,6 +141,8 @@ impl Stage {
             if left.abs() < TILT {
                 camera.set_angle(to);
                 self.turn = None;
+                // The north button goes with the next one.
+                window.request_animation_frame();
             } else {
                 camera.set_angle(camera.angle() + left * (1. - (-seconds / TURN).exp()));
             }

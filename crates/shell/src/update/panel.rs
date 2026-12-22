@@ -18,7 +18,7 @@ use crate::{
     settings::{Setting, Settings},
     ui::{
         assets::Icon,
-        key,
+        key, redraw_on,
         text::{t, tf},
     },
 };
@@ -39,8 +39,7 @@ impl UpdatePanel {
     }
 
     pub fn new(updates: Entity<Updates>, settings: Entity<Settings>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&updates, |_, _, cx| cx.notify()).detach();
-        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&updates, &settings], cx);
         Self { updates, settings }
     }
 }

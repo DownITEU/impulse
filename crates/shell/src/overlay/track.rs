@@ -16,7 +16,7 @@ use tweak_ui::{
 use super::{Layer, caps::key_hint};
 use crate::{
     map::{Maps, Tracking, Walked, reading},
-    ui::{key, text::t},
+    ui::{key, redraw_on, text::t},
 };
 use client::bindings::Global;
 
@@ -34,9 +34,8 @@ pub(super) struct TrackStrip {
 impl TrackStrip {
     pub fn new(maps: Entity<Maps>, layer: Entity<Layer>, docked: bool, cx: &mut Context<Self>) -> Self {
         let live = maps.read(cx).live_map().clone();
-        cx.observe(&live, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&live, &layer], cx);
         cx.subscribe(&live, |_, _, _: &Walked, cx| cx.notify()).detach();
-        cx.observe(&layer, |_, _, cx| cx.notify()).detach();
         Self { maps, layer, docked }
     }
 

@@ -4,7 +4,7 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs::{self, File},
-    io::{BufReader, Read},
+    io::BufReader,
     path::{Path, PathBuf},
 };
 
@@ -181,7 +181,7 @@ fn root(names: &[(String, usize)]) -> Result<String> {
 impl Reader for Archive {
     fn get(&mut self, name: &str, most: u64) -> Result<Vec<u8>> {
         let n = *self.index.get(name).ok_or_else(|| anyhow!("{name} is not in the zip")).context(Failure::new(FailureKind::NotFound))?;
-        let mut entry = self.zip.by_index(n).map_err(|e| refused(format!("{name} in the zip: {e}")))?;
+        let entry = self.zip.by_index(n).map_err(|e| refused(format!("{name} in the zip: {e}")))?;
         let plain = matches!(entry.compression(), CompressionMethod::Stored | CompressionMethod::Deflated);
         if !(entry.is_file() && plain && !entry.encrypted()) {
             return Err(refused(format!("{name} in the zip is not a plain file")));
@@ -189,13 +189,8 @@ impl Reader for Archive {
         if entry.size() > most {
             return Err(refused(format!("{name} is past {most} bytes")));
         }
-        let mut bytes = Vec::new();
         // The header may lie about the size: the read is bounded too.
-        (&mut entry).take(most + 1).read_to_end(&mut bytes).map_err(|e| refused(format!("read {name} from the zip: {e}")))?;
-        if bytes.len() as u64 > most {
-            return Err(refused(format!("{name} is past {most} bytes")));
-        }
-        Ok(bytes)
+        disk::bounded(entry, most).map_err(|e| refused(format!("read {name} from the zip: {e}")))
     }
 
     fn locales(&self) -> Vec<String> {

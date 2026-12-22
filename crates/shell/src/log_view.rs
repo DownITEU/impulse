@@ -8,7 +8,7 @@ use std::{
 use futures::StreamExt;
 use gpui_kit::{
     App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Hsla, IntoElement, KeyBinding, Modifiers, Render, SharedString,
-    Subscription, Task, Toggled, UniformListScrollHandle, Window, actions,
+    Subscription, Task, UniformListScrollHandle, Window, actions,
     base::SelectableText,
     component::{
         h_flex,
@@ -22,8 +22,7 @@ use gpui_kit::{
 use tweak_ui::{
     Role, Text, tokens,
     widgets::{
-        Edge, Press, Size, Variant, WithTip, bar, button, chrome, icon, icon_button, list_row, pressable, styled, text, text_field, tip,
-        toggle,
+        Edge, Press, Size, Variant, WithTip, bar, button, chrome, icon, icon_button, list_row, pressable, styled, text, text_field, toggle,
     },
 };
 
@@ -281,7 +280,7 @@ impl LogView {
             pressable(("log-level", slot), label.clone(), variant, role, Size::Sm, cx)
                 .px(tk.u(2.))
                 .gap(tk.u(1.5))
-                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .aria_toggled(on.into())
                 .on_press(cx.listener(move |view, _, _, cx| {
                     view.picked[slot] = !on;
                     view.refilter(cx);
@@ -324,10 +323,9 @@ impl LogView {
             }))
             .child({
                 // An icon: the toolbar already fills the narrowest window.
-                let label = t(cx, key::ABOUT_BUG);
-                icon_button("report", label.clone(), icon(Icon::Bug.path(), 14., tk.color.text_3), 32., cx)
+                icon_button("report", t(cx, key::ABOUT_BUG), icon(Icon::Bug.path(), 14., tk.color.text_3), 32., cx)
                     .on_press(|_, _, cx| Link::Bug.open(cx))
-                    .tip(tip(label))
+                    .tipped()
             })
             .child(
                 icon_button("log-close", t(cx, key::CLOSE), icon(Icon::Close.path(), 12., tk.color.text_3), 32., cx)

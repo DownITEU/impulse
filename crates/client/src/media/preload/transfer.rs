@@ -19,7 +19,7 @@ use crate::media::{ABSENT, Download, TIMEOUT, claim::Claim, present, request};
 pub(super) struct Batch {
     paths: Paths,
     registry: Arc<Registry>,
-    pub budget: Arc<Budget>,
+    budget: Arc<Budget>,
     live: Weak<()>,
     received: AtomicU64,
     discarded: AtomicU64,
@@ -39,7 +39,7 @@ impl Batch {
 
     pub fn snapshot(&self, step: &mut Progress) {
         step.bytes = self.received.load(Relaxed).saturating_sub(self.discarded.load(Relaxed));
-        step.available = self.budget.remaining();
+        step.available = self.budget.left();
     }
 
     fn check(&self) -> Result<()> {
@@ -57,7 +57,7 @@ impl Batch {
             Err(e) => return Err(e.into()),
         }
         self.check()?;
-        if !self.budget.allows(1) {
+        if self.budget.left() == 0 {
             return Ok(Saved::Full);
         }
         let mut staged = disk::stage(&cache)?;
@@ -76,10 +76,9 @@ impl Batch {
         });
         let result = response.and_then(|status| {
             let exists = present(url, &ABSENT, status, size == 0)?;
-            full = !reservation.publish(&path, || {
-                self.check()?;
-                staged.publish(&path)
-            })?;
+            self.check()?;
+            staged.publish(&path)?;
+            reservation.keep();
             Ok(if exists { Saved::New(size) } else { Saved::Missing })
         });
         if full || result.is_err() {

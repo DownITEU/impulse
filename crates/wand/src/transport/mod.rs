@@ -1,3 +1,4 @@
+mod bridge;
 mod webview;
 
 use std::{
@@ -49,19 +50,29 @@ pub struct Response {
 }
 
 enum Cmd {
-    Fetch(Request, oneshot::Sender<Result<Response>>),
-    /// By the ask's id.
-    Challenge(u64, oneshot::Sender<Result<String>>, Asked),
+    Ask(Job),
     Answer(Answer),
-    /// The ask's waiter is gone: the challenge ends if it is still that one's, queued or shown.
+    /// The asker of this challenge is gone: the challenge ends if it is still that one's, queued or shown.
     Left(u64),
     Ready,
+    /// The browser lost its page: no answer comes.
+    Died,
     /// Its owner is done (`Transport::close`).
     Close,
 }
 
-/// Told once Cloudflare asks for a click, as the window shows.
-type Asked = Box<dyn FnOnce() + Send>;
+/// What needs the page.
+enum Job {
+    Fetch(Request, oneshot::Sender<Result<Response>>),
+    Challenge(Challenge),
+}
+
+struct Challenge {
+    id: u64,
+    token: oneshot::Sender<Result<String>>,
+    /// Told once Cloudflare asks for a click, as the window shows.
+    asked: Option<Box<dyn FnOnce() + Send>>,
+}
 
 /// What WeMod's Turnstile page said to the bridge.
 enum Answer {
@@ -71,13 +82,11 @@ enum Answer {
     Failed(String),
 }
 
-impl Cmd {
-    /// A request that is not made after all.
+impl Job {
     fn fail(self, why: anyhow::Error) {
         match self {
             Self::Fetch(_, tx) => drop(tx.send(Err(why))),
-            Self::Challenge(_, tx, _) => drop(tx.send(Err(why))),
-            Self::Answer(_) | Self::Left(_) | Self::Ready | Self::Close => {}
+            Self::Challenge(challenge) => drop(challenge.token.send(Err(why))),
         }
     }
 }
@@ -131,7 +140,7 @@ impl Transport {
 
     pub async fn fetch(&self, request: Request) -> Result<Response> {
         let (tx, rx) = oneshot::channel();
-        self.send(Cmd::Fetch(request, tx))?;
+        self.send(Cmd::Ask(Job::Fetch(request, tx)))?;
         rx.await.map_err(|_| offline("transport dropped the request"))?
     }
 
@@ -140,8 +149,8 @@ impl Transport {
     pub async fn challenge(&self, asked: impl FnOnce() + Send + 'static) -> Result<String> {
         static ASKS: AtomicU64 = AtomicU64::new(0);
         let id = ASKS.fetch_add(1, Ordering::Relaxed);
-        let (tx, rx) = oneshot::channel();
-        self.send(Cmd::Challenge(id, tx, Box::new(asked)))?;
+        let (token, rx) = oneshot::channel();
+        self.send(Cmd::Ask(Job::Challenge(Challenge { id, token, asked: Some(Box::new(asked)) })))?;
         let _leave = Leave(self.proxy.clone(), id);
         rx.await.map_err(|_| offline("transport dropped the request"))?
     }
@@ -164,7 +173,7 @@ fn start(data_dir: PathBuf) -> Result<EventLoopProxy<Cmd>> {
     let (started, wait) = mpsc::sync_channel(0);
     thread::Builder::new()
         .name("impulse-transport".into())
-        .spawn(move || webview::run(&data_dir, started))
+        .spawn(move || bridge::run(data_dir, started))
         .context("start transport thread")?;
     wait.recv().context("transport thread exited")
 }
@@ -187,10 +196,23 @@ mod tests {
     use std::{
         io::{Read, Write},
         net::TcpListener,
+        process::Command,
         time::Duration,
     };
 
     use super::*;
+
+    /// Answers the first GET; a connection opened ahead and left idle is skipped.
+    fn answer(listener: &TcpListener) {
+        for mut stream in listener.incoming().flatten() {
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut head = [0; 4096];
+            if stream.read(&mut head).is_ok_and(|n| head[..n].starts_with(b"GET / ")) {
+                let ok = "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                return stream.write_all(ok.as_bytes()).unwrap();
+            }
+        }
+    }
 
     /// Needs WebView2: installed, or a fixed runtime's folder in `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` (Wine too).
     #[tokio::test]
@@ -198,22 +220,38 @@ mod tests {
     async fn a_local_request_goes_through_the_bridge() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
-        let server = thread::spawn(move || {
-            // A connection opened ahead and left idle is skipped.
-            for mut stream in listener.incoming().flatten() {
-                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-                let mut head = [0; 4096];
-                if stream.read(&mut head).is_ok_and(|n| head[..n].starts_with(b"GET / ")) {
-                    let ok = "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
-                    return stream.write_all(ok.as_bytes()).unwrap();
-                }
-            }
-        });
+        let server = thread::spawn(move || answer(&listener));
         let dir = std::env::temp_dir().join(format!("impulse-bridge-local-{}", std::process::id()));
         let request = Request { method: "GET".into(), url, headers: Vec::new(), body: None };
         let response = Transport::spawn(dir).unwrap().fetch(request).await.unwrap();
         server.join().unwrap();
         assert_eq!((response.status, response.body.as_str()), (200, "ok"));
+    }
+
+    /// Needs WebView2, as the one above. Kills the page's process of this test's own browser.
+    #[tokio::test]
+    #[ignore = "starts WebView2"]
+    async fn a_dead_page_fails_its_request_at_once_and_the_next_gets_a_new_one() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let name = format!("impulse-bridge-dead-{}", std::process::id());
+        let transport = Transport::spawn(std::env::temp_dir().join(&name)).unwrap();
+        let server = thread::spawn(move || {
+            // The page has sent its request, which gets no answer.
+            let _held = listener.accept().unwrap();
+            let kill = format!(
+                "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | \
+                 Where-Object {{ $_.CommandLine -like '*{name}*' -and $_.CommandLine -like '*--type=renderer*' }} | \
+                 ForEach-Object {{ Stop-Process -Force -Id $_.ProcessId }}"
+            );
+            assert!(Command::new("powershell").args(["-NoProfile", "-Command", &kill]).status().unwrap().success());
+            answer(&listener);
+        });
+        let get = || transport.fetch(Request { method: "GET".into(), url: url.clone(), headers: Vec::new(), body: None });
+        let failed = tokio::time::timeout(Duration::from_secs(30), get()).await.expect("long before the request's own timeout");
+        assert!(failed.is_err_and(|e| format!("{e:#}").contains("lost the bridge page")));
+        assert_eq!(get().await.unwrap().status, 200);
+        server.join().unwrap();
     }
 
     #[tokio::test]

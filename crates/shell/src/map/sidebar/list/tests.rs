@@ -7,7 +7,7 @@ use client::{
 use model::{Category, Frame, Group, Point};
 
 use super::*;
-use crate::{Load, map::sidebar::Results};
+use crate::{Load, map::sidebar::Results, run::Fix};
 
 fn blank() -> Map {
     let frame = Frame { axes: [0, 2, 1], origin: Point { x: 0., y: 0. }, scale: (1., 1.) };
@@ -40,16 +40,16 @@ fn totals_cover_every_page_and_only_order_changes_with_a_fix() {
     let last = ids.last().unwrap();
     saved.set_found_mine(last, true);
     board.layers = Rc::new(Layers::new(&map, saved));
-    board.mark = Some(last.clone());
+    board.card = Some(Place::Mine(last.clone()));
     let matches = Results::new(&map, &board);
     let mut results = Listed::new(&matches, &board);
     assert_eq!((results.places.len(), matches.progress.found), (ids.len(), 1));
-    assert_eq!(matches.changes(&map, &board, None, true).len(), ids.len() - 1);
-    assert_eq!(matches.changes(&map, &board, None, false).len(), 1);
+    assert_eq!(matches.changes(&board, None, true).len(), ids.len() - 1);
+    assert_eq!(matches.changes(&board, None, false).len(), 1);
     assert_eq!(results.selected(&board, SHOWN), None);
     assert_eq!(results.selected(&board, ids.len()), Some(ids.len() - 1));
     board.fixed = true;
-    board.player = Some([ids.len() as f64, 0., 0.]);
+    board.player = Some(Fix { position: [ids.len() as f64, 0., 0.], bearing: None, height: true });
     results.order(&board, true);
     assert_eq!(results.selected(&board, SHOWN), Some(0));
     results.order(&board, false);
@@ -64,9 +64,9 @@ fn totals_cover_every_page_and_only_order_changes_with_a_fix() {
     let filtered = Listed::new(&sections, &board);
     assert_eq!((filtered.places.len(), sections.progress.found), (ids.len() - 2, 0));
     assert_eq!(sections.groups[0][0].total, ids.len() - 3);
-    assert_eq!(sections.changes(&map, &board, Some((0, None)), true).len(), ids.len() - 3);
+    assert_eq!(sections.changes(&board, Some((0, None)), true).len(), ids.len() - 3);
     assert_eq!(&*sections.mine, &ids[..1]);
-    board.mark = Some(ids[0].clone());
+    board.card = Some(Place::Mine(ids[0].clone()));
     assert_eq!(sections.selected(&board, &sections.mine), Some(0));
 }
 
@@ -114,9 +114,9 @@ fn search_intersects_the_view_across_groups_loose_pins_and_bulk_actions() {
     assert_eq!(&*all.categories[0].visible, &[0, 1]);
     assert!(all.categories[1].visible.is_empty());
     assert_eq!(all.mine.len(), 1);
-    assert_eq!(all.changes(&map, &board, Some((0, Some(1))), true).len(), 2);
-    assert_eq!(all.changes(&map, &board, None, true).len(), 3);
-    assert_eq!(all.changes(&map, &board, None, false).len(), 1);
+    assert_eq!(all.changes(&board, Some((0, Some(1))), true).len(), 2);
+    assert_eq!(all.changes(&board, None, true).len(), 3);
+    assert_eq!(all.changes(&board, None, false).len(), 1);
 
     Rc::make_mut(&mut board.saved).view_mut().apply(Builtin::Found, &board.layers);
     let found = Results::new(&map, &board);
@@ -129,7 +129,7 @@ fn search_intersects_the_view_across_groups_loose_pins_and_bulk_actions() {
     view.hide(&Link::Map("h".into()), true);
     let loose = Results::new(&map, &board);
     assert!(loose.categories.iter().all(|category| category.visible.is_empty()));
-    assert_eq!(loose.changes(&map, &board, None, true).len(), 1);
+    assert_eq!(loose.changes(&board, None, true).len(), 1);
     assert!(!board.listing(&map).shows(1));
     Rc::make_mut(&mut board.saved).view_mut().toggle_pins();
     assert!(Results::new(&map, &board).places.is_empty());
@@ -139,7 +139,9 @@ fn search_intersects_the_view_across_groups_loose_pins_and_bulk_actions() {
 fn copies_share_one_bulk_change_even_when_the_original_was_unhidden() {
     let mut map = blank();
     map.pins.push(pin("a", "Stone", (0, 0)));
+    let map = Rc::new(map);
     let mut board = Board::new(Paths::new(PathBuf::new()), PathBuf::new());
+    board.map = Load::Ready(map.clone());
     let saved = Rc::make_mut(&mut board.saved);
     let id = saved.clone_pin(&map, &map.pins[0]);
     saved.toggle_hidden("a");
@@ -147,9 +149,9 @@ fn copies_share_one_bulk_change_even_when_the_original_was_unhidden() {
     let all = Results::new(&map, &board);
     assert_eq!(all.places.len(), 2);
     assert_eq!(all.progress.total, 1);
-    assert_eq!(all.changes(&map, &board, None, true).len(), 1);
+    assert_eq!(all.changes(&board, None, true).len(), 1);
     Rc::make_mut(&mut board.saved).set_found_mine(&id, true);
     let found = Results::new(&map, &board);
-    assert_eq!(found.changes(&map, &board, None, false).len(), 1);
-    assert!(found.changes(&map, &board, None, true).is_empty());
+    assert_eq!(found.changes(&board, None, false).len(), 1);
+    assert!(found.changes(&board, None, true).is_empty());
 }

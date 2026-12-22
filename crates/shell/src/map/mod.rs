@@ -37,7 +37,7 @@ use i18n::Arg;
 use model::{MapOffer, Ref};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Edge, Press, Size, Toasts, Variant, bar, button, icon, icon_button, note, text, toast, toggle},
+    widgets::{Edge, Press, Size, Variant, bar, button, icon, icon_button, note, text, toast, toggle},
 };
 
 use crate::{
@@ -45,7 +45,7 @@ use crate::{
     library::{Library, LibraryEvent},
     ui::{
         assets::Icon,
-        key,
+        key, say,
         text::{failed, t, tf},
     },
 };
@@ -138,6 +138,7 @@ impl MapView {
             cx.notify();
         })
         .detach();
+        cx.subscribe_in(&maps, window, Self::maps_event).detach();
         cx.observe(&board, |view, _, cx| {
             view.tell_up(cx);
             cx.notify();
@@ -150,9 +151,7 @@ impl MapView {
                 BoardEvent::MarkDeleted => toast(t(cx, key::MAP_PIN_DELETED)),
                 _ => return,
             };
-            if let Some(toasts) = Toasts::of(window, cx) {
-                toasts.push(note, cx);
-            }
+            say(note, window, cx);
         })
         .detach();
         let focus = cx.focus_handle();
@@ -161,24 +160,6 @@ impl MapView {
         let stage = cx.new(|cx| Stage::new(board.clone(), Media::Tiles.dir(paths), more.clone(), beside, cx));
         cx.subscribe(&stage, |_, _, event: &MapEvent, cx| cx.emit(event.clone())).detach();
         let download = cx.new(|cx| stage::DownloadView::new(stage.clone(), window, cx));
-        cx.subscribe_in(&maps, window, |view, _, event: &MapsEvent, window, cx| match event {
-            MapsEvent::Retile => view.stage.update(cx, |stage, cx| stage.retile(cx)),
-            MapsEvent::PinWithShot | MapsEvent::Teleported { .. } | MapsEvent::Found(_) | MapsEvent::Pinned { .. } | MapsEvent::Edited => {}
-            MapsEvent::Imported(result) => {
-                let note = match result {
-                    Ok(Imported { found, added, updated }) => {
-                        let count = |n: &usize| Arg::Num(*n as f64);
-                        let counts = [("found", count(found)), ("added", count(added)), ("updated", count(updated))];
-                        toast(t(cx, key::MAP_IMPORTED)).description(tf(cx, key::MAP_IMPORT_COUNTS, &counts)).role(Role::Success)
-                    }
-                    Err(failure) => note(failed(cx, key::MAP_IMPORT_FAILED, failure)).role(Role::Danger),
-                };
-                if let Some(toasts) = Toasts::of(window, cx) {
-                    toasts.push(note, cx);
-                }
-            }
-        })
-        .detach();
         let sidebar = cx.new(|cx| Sidebar::new(maps.clone(), window, cx));
         let card = cx
             .new(|cx| Card::new(board.clone(), maps.read(cx).pictures().clone(), Media::Videos.dir(paths), paths.map_media(), window, cx));
@@ -212,6 +193,24 @@ impl MapView {
             docked: false,
             up: None,
             focus,
+        }
+    }
+
+    fn maps_event(&mut self, _: &Entity<Maps>, event: &MapsEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            MapsEvent::Retile => self.stage.update(cx, |stage, cx| stage.retile(cx)),
+            MapsEvent::Imported(result) => {
+                let note = match result {
+                    Ok(Imported { found, added, updated }) => {
+                        let count = |n: &usize| Arg::Num(*n as f64);
+                        let counts = [("found", count(found)), ("added", count(added)), ("updated", count(updated))];
+                        toast(t(cx, key::MAP_IMPORTED)).description(tf(cx, key::MAP_IMPORT_COUNTS, &counts)).role(Role::Success)
+                    }
+                    Err(failure) => note(failed(cx, key::MAP_IMPORT_FAILED, failure)).role(Role::Danger),
+                };
+                say(note, window, cx);
+            }
+            MapsEvent::PinWithShot | MapsEvent::Teleported { .. } | MapsEvent::Found(_) | MapsEvent::Pinned { .. } | MapsEvent::Edited => {}
         }
     }
 
@@ -251,11 +250,11 @@ impl MapView {
     }
 
     pub fn media_evicted(&self, cx: &mut Context<Self>) {
-        self.stage.update(cx, |stage, cx| stage.media_evicted(cx));
+        self.download.update(cx, |download, cx| download.media_evicted(cx));
     }
 
     pub fn pin_media(&self, region: Option<&str>, limit: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
-        self.stage.update(cx, |stage, cx| stage.pin_media(region, limit, window, cx));
+        self.download.update(cx, |download, cx| download.open(region, limit, window, cx));
     }
 
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -285,7 +284,8 @@ impl MapView {
         // First: what the card's fields hold goes to the map while it still shows.
         self.card.update(cx, |card, cx| card.hide(window, cx));
         self.maps.update(cx, |maps, cx| maps.close(cx));
-        self.stage.update(cx, |stage, cx| stage.hide(window, cx));
+        self.download.update(cx, |download, cx| download.clear(window, cx));
+        self.stage.update(cx, |stage, _| stage.hide(window));
         self.sidebar.update(cx, |sidebar, cx| sidebar.hide(window, cx));
     }
 
@@ -397,7 +397,7 @@ impl Minimap {
 
     /// Lets go of its tiles and images; `window` is the one it was drawn in.
     pub fn hide(&self, window: &mut Window, cx: &mut App) {
-        self.stage.update(cx, |stage, cx| stage.hide(window, cx));
+        self.stage.update(cx, |stage, _| stage.hide(window));
     }
 }
 

@@ -178,9 +178,39 @@ impl Style {
 pub fn map(raw: &str) -> Result<(model::Map, Vec<Vec<String>>)> {
     let Response { metadata, geojson, regions, labels } = serde_json::from_str(raw).context("unexpected map format")?;
     let tiles = tiles(metadata.tile_source)?;
-    let frame = metadata.player_location_deltas.and_then(|located| located.deltas).and_then(frame);
+    let layers = layers(metadata.categories, metadata.subcategories);
 
-    let mut ordered = metadata.categories;
+    let mut pins: Vec<model::Pin> = features(geojson).filter_map(|feature| pin(feature, &layers)).collect();
+    let ids: HashSet<String> = pins.iter().map(|pin| pin.id.clone()).collect();
+    for pin in &mut pins {
+        pin.description = relink(&pin.description, &ids);
+    }
+
+    let map = model::Map {
+        // Wand has one; a lone set's name never shows.
+        tile_sets: vec![model::TileSet { id: "base".into(), name: model::Text::Plain(String::new()), tiles }],
+        background: color(metadata.background_color.as_deref(), 0),
+        categories: layers.categories,
+        pins,
+        regions: features(regions).filter_map(region).collect(),
+        labels: features(labels).filter_map(label).collect(),
+        teleport: metadata.supports_teleport == Some(true),
+        frame: metadata.player_location_deltas.and_then(|located| located.deltas).and_then(frame),
+        unfinished: metadata.is_in_active_development == Some(true),
+    };
+    Ok((map, layers.icons))
+}
+
+/// The categories in their order, with their groups.
+struct Layers {
+    categories: Vec<model::Category>,
+    // Per group, the raw name of its icon.
+    icons: Vec<Vec<String>>,
+    // Where a group is, by its id.
+    groups: HashMap<String, (usize, usize)>,
+}
+
+fn layers(mut ordered: Vec<Category>, subcategories: Vec<Subcategory>) -> Layers {
     // Without an order a category goes last, in the given order.
     ordered.sort_by(|a, b| {
         a.display_order
@@ -202,91 +232,70 @@ pub fn map(raw: &str) -> Result<(model::Map, Vec<Vec<String>>)> {
         .collect();
     let mut icons = vec![Vec::new(); categories.len()];
     let mut groups = HashMap::new();
-    for sub in metadata.subcategories {
+    for sub in subcategories {
         let Some(&category) = position.get(sub.category_external_id.as_str()) else { continue };
         groups.insert(sub.external_id.clone(), (category, categories[category].groups.len()));
         icons[category].push(sub.icon.unwrap_or_default());
         categories[category].groups.push(Group { id: sub.external_id, name: sub.title.unwrap_or_default(), icon: None });
     }
+    Layers { categories, icons, groups }
+}
 
-    let pins = features::<PinProperties>(geojson).filter_map(|Feature { geometry, properties: p }| {
-        let Geometry::Point(at) = geometry else { return None };
-        let at = point(&at)?;
-        let group = *groups.get(p.subcategory_external_id.as_deref()?)?;
-        // The CDN has 250, 750 and 1920 px; 750 stays sharp on the card.
-        let path = match (p.image_id, p.image_path) {
-            (Some(id), _) => Some(format!("{ART_CDN}/game_map_pin/{id}/{{size}}.webp")),
-            (None, Some(path)) if https(&path) => Some(path),
-            (None, Some(path)) => art_path(&path).map(|path| format!("{STORAGE_CDN}{path}")),
-            (None, None) => None,
-        };
-        let image = path.map(|path| model::Picture { preview: path.replace("{size}", "750"), full: path.replace("{size}", "1920") });
-        Some(model::Pin {
-            // Where it lies outlives its place in the list, so found marks stay on it.
-            id: p.external_id.unwrap_or_else(|| format!("@{:.7},{:.7}", at.x, at.y)),
-            at,
-            // Untitled pins go by their group, as on Wand's map.
-            name: p.title.filter(|title| !title.is_empty()).unwrap_or_else(|| categories[group.0].groups[group.1].name.clone()),
-            description: p.description.unwrap_or_default(),
-            group,
-            image,
-            video: p.video_path.filter(|video| https(video)),
-            position: p.game_coords.as_ref().map(Coords::position),
-            level: match p.vertical_level.as_deref() {
-                Some("above") => Some(Level::Above),
-                Some("below") => Some(Level::Below),
-                _ => None,
-            },
-        })
-    });
-    let mut pins: Vec<model::Pin> = pins.collect();
-    let ids: HashSet<String> = pins.iter().map(|pin| pin.id.clone()).collect();
-    for pin in &mut pins {
-        pin.description = relink(&pin.description, &ids);
-    }
-
-    let regions = features::<Style>(regions)
-        .filter_map(|Feature { geometry, properties: style }| {
-            let Geometry::Polygon(rings) = geometry else { return None };
-            let outer: Vec<Point> = rings.first()?.iter().filter_map(|at| point(at)).collect();
-            let zoom = style.zoom();
-            let id = style.external_id.unwrap_or_else(|| region_id(&outer));
-            Some(model::Region {
-                outlines: vec![outer],
-                color: color(style.color.as_deref(), GRAY),
-                thickness: style.line_thickness.unwrap_or(1.),
-                zoom,
-                id,
-                name: style.title.unwrap_or_default(),
-            })
-        })
-        .collect();
-    let labels = features::<Style>(labels)
-        .filter_map(|Feature { geometry, properties: style }| {
-            let Geometry::Point(at) = geometry else { return None };
-            Some(model::Label {
-                at: point(&at)?,
-                color: color(style.color.as_deref(), GRAY),
-                size: style.font_size.unwrap_or(14.),
-                zoom: style.zoom(),
-                text: style.title.unwrap_or_default(),
-            })
-        })
-        .collect();
-
-    let map = model::Map {
-        // Wand has one; a lone set's name never shows.
-        tile_sets: vec![model::TileSet { id: "base".into(), name: model::Text::Plain(String::new()), tiles }],
-        background: color(metadata.background_color.as_deref(), 0),
-        categories,
-        pins,
-        regions,
-        labels,
-        teleport: metadata.supports_teleport == Some(true),
-        frame,
-        unfinished: metadata.is_in_active_development == Some(true),
+fn pin(Feature { geometry, properties: p }: Feature<PinProperties>, layers: &Layers) -> Option<model::Pin> {
+    let Geometry::Point(at) = geometry else { return None };
+    let at = point(&at)?;
+    let group = *layers.groups.get(p.subcategory_external_id.as_deref()?)?;
+    // The CDN has 250, 750 and 1920 px; 750 stays sharp on the card.
+    let path = match (p.image_id, p.image_path) {
+        (Some(id), _) => Some(format!("{ART_CDN}/game_map_pin/{id}/{{size}}.webp")),
+        (None, Some(path)) if https(&path) => Some(path),
+        (None, Some(path)) => art_path(&path).map(|path| format!("{STORAGE_CDN}{path}")),
+        (None, None) => None,
     };
-    Ok((map, icons))
+    let image = path.map(|path| model::Picture { preview: path.replace("{size}", "750"), full: path.replace("{size}", "1920") });
+    Some(model::Pin {
+        // Where it lies outlives its place in the list, so found marks stay on it.
+        id: p.external_id.unwrap_or_else(|| format!("@{:.7},{:.7}", at.x, at.y)),
+        at,
+        // Untitled pins go by their group, as on Wand's map.
+        name: p.title.filter(|title| !title.is_empty()).unwrap_or_else(|| layers.categories[group.0].groups[group.1].name.clone()),
+        description: p.description.unwrap_or_default(),
+        group,
+        image,
+        video: p.video_path.filter(|video| https(video)),
+        position: p.game_coords.as_ref().map(Coords::position),
+        level: match p.vertical_level.as_deref() {
+            Some("above") => Some(Level::Above),
+            Some("below") => Some(Level::Below),
+            _ => None,
+        },
+    })
+}
+
+fn region(Feature { geometry, properties: style }: Feature<Style>) -> Option<model::Region> {
+    let Geometry::Polygon(rings) = geometry else { return None };
+    let outer: Vec<Point> = rings.first()?.iter().filter_map(|at| point(at)).collect();
+    let zoom = style.zoom();
+    let id = style.external_id.unwrap_or_else(|| region_id(&outer));
+    Some(model::Region {
+        outlines: vec![outer],
+        color: color(style.color.as_deref(), GRAY),
+        thickness: style.line_thickness.unwrap_or(1.),
+        zoom,
+        id,
+        name: style.title.unwrap_or_default(),
+    })
+}
+
+fn label(Feature { geometry, properties: style }: Feature<Style>) -> Option<model::Label> {
+    let Geometry::Point(at) = geometry else { return None };
+    Some(model::Label {
+        at: point(&at)?,
+        color: color(style.color.as_deref(), GRAY),
+        size: style.font_size.unwrap_or(14.),
+        zoom: style.zoom(),
+        text: style.title.unwrap_or_default(),
+    })
 }
 
 pub(super) fn features<'a, P: Deserialize<'a>>(collection: Collection<'a>) -> impl Iterator<Item = Feature<P>> {

@@ -374,7 +374,7 @@ impl Remote {
             Ask::Art { game, reply } => {
                 let (pictures, url) = (self.pictures.clone(), self.art(game, cx));
                 // From the cache only: the panel shows no art rather than download it.
-                let read = blocking::unblock(move || media::panel_art(&pictures, &url?));
+                let read = blocking::unblock(move || media::panel::art(&pictures, &url?));
                 cx.background_spawn(async move { drop(reply.send(read.await)) }).detach();
             }
         }

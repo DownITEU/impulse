@@ -2,11 +2,8 @@
 
 use client::map::state::Look;
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, Render, Role as Aria, SharedString, Subscription, Toggled, Window,
-    component::{
-        h_flex,
-        input::{InputEvent, InputState},
-    },
+    App, Context, Div, Entity, IntoElement, Render, Role as Aria, SharedString, Subscription, Window,
+    component::{h_flex, input::InputState},
     prelude::*,
     px,
 };
@@ -23,7 +20,7 @@ use crate::{
     map::board::Board,
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
-        input::{input, trimmed},
+        input::{form_input, trimmed},
         key,
         text::t,
     },
@@ -46,18 +43,14 @@ pub struct ViewEditor {
 
 impl ViewEditor {
     pub fn new(board: Entity<Board>, rename: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (name, relabel) = input(key::MAP_VIEW_NAME, window, cx);
-        let typed = cx.subscribe_in(&name, window, |editor, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => editor.keep(window, cx),
-            _ => cx.notify(),
-        });
+        let (name, typed) = form_input(key::MAP_VIEW_NAME, Self::keep, window, cx);
         let shown = board.read(cx);
         let old = rename.as_ref().and_then(|id| shown.saved.views().iter().find(|view| view.id == *id)).map(|view| view.name.clone());
         let map = shown.id().cloned();
         if let Some(old) = old {
             name.update(cx, |name, cx| name.set_value(old, window, cx));
         }
-        Self { board, map, rename, name, look: false, dialog: None, _typed: Subscription::join(typed, relabel) }
+        Self { board, map, rename, name, look: false, dialog: None, _typed: typed }
     }
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -112,12 +105,10 @@ impl ViewEditor {
             .gap(tk.u(2.))
             .child(checkbox("map-view-look-box", name.clone(), self.look, cx))
             .child(text(Text::Meta, name.clone(), cx).text_color(tk.color.text_3));
-        let ticked = control(ticked, Aria::CheckBox, name, cx)
-            .aria_toggled(if self.look { Toggled::True } else { Toggled::False })
-            .on_press(cx.listener(|editor, _, _, cx| {
-                editor.look ^= true;
-                cx.notify();
-            }));
+        let ticked = control(ticked, Aria::CheckBox, name, cx).aria_toggled(self.look.into()).on_press(cx.listener(|editor, _, _, cx| {
+            editor.look ^= true;
+            cx.notify();
+        }));
         let layers =
             h_flex().gap(tk.u(2.)).child(ticked).child(clipped("map-view-look", Text::Name, layers(view.look, cx)).flex_1().min_w_0());
         Some(

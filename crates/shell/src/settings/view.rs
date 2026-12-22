@@ -17,15 +17,13 @@ use tweak_ui::{
 
 use super::{
     Folders, Prefs, Setting, Settings, Shown, TabView,
-    appearance::section,
-    engine_rows::ENGINES,
-    fonts::Matches,
-    index::Fold,
+    appearance::{LookFields, Matches},
+    index::{Fold, section},
     language::LANGUAGE,
-    look_fields::LookFields,
     proxy::{PROXY, proxy_field},
     search::{Finder, Named, row_of},
     setting,
+    sources::ENGINES,
 };
 use crate::{
     engines::Engines,
@@ -33,7 +31,7 @@ use crate::{
     ui::{
         assets::Icon,
         dialog::{Kept, headed, show},
-        key, section_head,
+        key, redraw_on, section_head,
         text::t,
     },
 };
@@ -67,13 +65,13 @@ pub enum Tab {
 }
 
 const TABS: [(Tab, Key, &str); 10] = [
-    (Tab::Appearance, key::SETTINGS_APPEARANCE, "icons/palette.svg"),
-    (Tab::Sources, key::SETTINGS_SOURCES, "icons/cpu.svg"),
+    (Tab::Appearance, key::SETTINGS_APPEARANCE, Icon::Palette.path()),
+    (Tab::Sources, key::SETTINGS_SOURCES, Icon::Cpu.path()),
     (Tab::Overlay, key::SETTINGS_OVERLAY, Icon::Layers.path()),
     (Tab::Hotkeys, key::SETTINGS_HOTKEYS, Icon::Keyboard.path()),
     (Tab::Sounds, key::SETTINGS_SOUNDS, Icon::Volume.path()),
     (Tab::App, key::SETTINGS_APP, Icon::Settings.path()),
-    (Tab::Resources, key::SETTINGS_RESOURCES, "icons/hard-drive.svg"),
+    (Tab::Resources, key::SETTINGS_RESOURCES, Icon::Drive.path()),
     (Tab::Sync, key::SETTINGS_SYNC, Icon::Cloud.path()),
     (Tab::Plugins, key::SETTINGS_PLUGINS, Icon::Code.path()),
     (Tab::About, key::SETTINGS_ABOUT, Icon::Info.path()),
@@ -196,9 +194,7 @@ impl SettingsView {
             }
         })
         .detach();
-        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        cx.observe(&folders, |_, _, cx| cx.notify()).detach();
-        cx.observe(&engines, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&settings, &folders, &engines], cx);
         cx.subscribe_in(&folders, window, |view, folders, &Shown(at), window, cx| view.folder_shown(folders, at, window, cx)).detach();
         let (look_fields, proxy, finder) = (LookFields::new(window, cx), proxy_field(window, cx), Finder::new(window, cx));
         let mut view = Self {

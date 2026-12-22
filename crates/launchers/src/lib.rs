@@ -1,7 +1,7 @@
 //! Installed games, found through each launcher's own records.
 
 mod anti_cheat;
-mod appinfo;
+mod command;
 mod custom;
 mod ea;
 mod epic;
@@ -12,11 +12,8 @@ mod shortcut;
 mod standalone;
 mod start;
 mod steam;
-mod steam_art;
 mod store;
 mod ubisoft;
-mod ubisoft_art;
-mod vdf;
 mod version;
 mod xbox;
 
@@ -35,7 +32,7 @@ pub use custom::{install, owners};
 pub use shortcut::shortcut;
 pub use start::start;
 pub use steam::hero as steam_hero;
-pub use store::{store_links, store_name};
+pub use store::{page, store_links, store_name};
 
 /// What the launchers record (`discover`).
 struct Discovery {
@@ -146,31 +143,7 @@ pub fn scan(games: &[Game]) -> Vec<Found> {
 /// catalog, is one only with a record.
 fn launched(games: &[Game], by_store_id: &ByStoreId, discovered: &[Install], probed: &[Install]) -> Vec<Found> {
     let installs: Vec<&Install> = discovered.iter().chain(probed).collect();
-    let mut best = HashMap::<&Ref, (usize, usize, Match)>::new();
-    for (at, install) in installs.iter().enumerate() {
-        // The launcher's own name for the game: which of the records sharing its store id it is.
-        let label = install.label.as_deref().map(words).unwrap_or_default();
-        let names = |game: &Game| !label.is_empty() && words(&game.name) == label;
-        for id in store_ids(install) {
-            let editions = by_store_id.get(store_key(id.as_str()).as_ref()).map_or(&[][..], Vec::as_slice);
-            // A collection's games share a store id too: only a record with the same files gives way.
-            let renamed = |game: &Game| !names(game) && editions.iter().any(|other| names(other) && same_install(other, game, id));
-            for game in editions.iter().filter(|game| !renamed(game)) {
-                let rank = game.store_ids.iter().position(|own| own.as_str().eq_ignore_ascii_case(id.as_str())).unwrap_or(usize::MAX);
-                if best.get(&game.id).is_some_and(|(had, ..)| *had <= rank) {
-                    continue;
-                }
-                let matched = matched(game, install);
-                // A record naming no version file stays: another release of its title may have the trainer.
-                let protected = || id.store() == "uwp" && game.exe.as_deref().is_some_and(|exe| present(&install.location.join(exe)));
-                if matched.build.is_some() || game.exe.is_none() || protected() {
-                    best.insert(&game.id, (rank, at, matched));
-                } else {
-                    log::debug!("{} {id} @ {}: no build of its version file", game.id, install.location.display());
-                }
-            }
-        }
-    }
+    let mut best = best(&installs, by_store_id);
     let mut first_at = HashMap::new();
     let lead: Vec<usize> = installs
         .iter()
@@ -184,7 +157,7 @@ fn launched(games: &[Game], by_store_id: &ByStoreId, discovered: &[Install], pro
     }
     let mut matches: Vec<Vec<(&Game, Match)>> = installs.iter().map(|_| Vec::new()).collect();
     for game in games {
-        if let Some((_, at, mut matched)) = best.remove(&game.id) {
+        if let Some(Best { at, mut matched, .. }) = best.remove(&game.id) {
             let own = installs[lead[at]].origin.store_id();
             matched.via = installs[at].origin.store_id().filter(|&id| Some(id) != own && start::starts(id.store())).cloned();
             matches[lead[at]].push((game, matched));
@@ -199,20 +172,63 @@ fn launched(games: &[Game], by_store_id: &ByStoreId, discovered: &[Install], pro
         .filter(|(at, (_, matches))| shown(*at, matches))
         .map(|(at, (install, matches))| {
             let exes: Vec<&str> = matches.iter().filter_map(|(game, _)| game.exe.as_deref()).collect();
-            let mut install = (*install).clone();
-            for other in &donors[at] {
-                install.art.fill(&other.art);
-                for folder in &other.alternates {
-                    if !install.alternates.iter().any(|had| same_path(had, folder)) {
-                        install.alternates.push(folder.clone());
-                    }
-                }
-            }
-            Found { install: settled(install, &exes), matches: ranked(matches) }
+            Found { install: settled(joined(install, &donors[at]), &exes), matches: ranked(matches) }
         })
         .collect();
     log::debug!("final paths and anti-cheat: {} installs read in {:?}", out.len(), started.elapsed());
     out
+}
+
+/// The install a record matches best.
+struct Best {
+    // The place of the install's store id among the record's own.
+    rank: usize,
+    // Which install.
+    at: usize,
+    matched: Match,
+}
+
+fn best<'a>(installs: &[&Install], by_store_id: &ByStoreId<'a>) -> HashMap<&'a Ref, Best> {
+    let mut best = HashMap::<&Ref, Best>::new();
+    for (at, install) in installs.iter().enumerate() {
+        // The launcher's own name for the game: which of the records sharing its store id it is.
+        let label = install.label.as_deref().map(words).unwrap_or_default();
+        let names = |game: &Game| !label.is_empty() && words(&game.name) == label;
+        for id in store_ids(install) {
+            let editions = by_store_id.get(store_key(id.as_str()).as_ref()).map_or(&[][..], Vec::as_slice);
+            // A collection's games share a store id too: only a record with the same files gives way.
+            let renamed = |game: &Game| !names(game) && editions.iter().any(|other| names(other) && same_install(other, game, id));
+            for game in editions.iter().filter(|game| !renamed(game)) {
+                let rank = game.store_ids.iter().position(|own| own.as_str().eq_ignore_ascii_case(id.as_str())).unwrap_or(usize::MAX);
+                if best.get(&game.id).is_some_and(|had| had.rank <= rank) {
+                    continue;
+                }
+                let matched = matched(game, install);
+                // A record naming no version file stays: another release of its title may have the trainer.
+                let protected = || id.store() == "uwp" && game.exe.as_deref().is_some_and(|exe| present(&install.location.join(exe)));
+                if matched.build.is_some() || game.exe.is_none() || protected() {
+                    best.insert(&game.id, Best { rank, at, matched });
+                } else {
+                    log::debug!("{} {id} @ {}: no build of its version file", game.id, install.location.display());
+                }
+            }
+        }
+    }
+    best
+}
+
+/// `install` with the art and folders it lacks, from the others at its location.
+fn joined(install: &Install, others: &[&Install]) -> Install {
+    let mut install = install.clone();
+    for other in others {
+        install.art.fill(&other.art);
+        for folder in &other.alternates {
+            if !install.alternates.iter().any(|had| same_path(had, folder)) {
+                install.alternates.push(folder.clone());
+            }
+        }
+    }
+    install
 }
 
 /// An install's records, the shown one first: the one whose trainer knows the build, else one with a trainer; of
@@ -304,22 +320,6 @@ fn index_by_store_id(games: &[Game]) -> ByStoreId<'_> {
         }
     }
     by_store_id
-}
-
-/// The launcher's name and the URI of the game's page in it, for the stores that have one.
-pub fn page(store_id: &StoreId) -> Option<(&'static str, String)> {
-    let id = store_id.id();
-    // Ids come from local records: only plain ones reach a URI.
-    let only = |ok: fn(u8) -> bool| !id.is_empty() && id.bytes().all(ok);
-    let digits = only(|b| b.is_ascii_digit());
-    match store_id.store() {
-        "steam" if digits => Some(("Steam", format!("steam://nav/games/details/{id}"))),
-        "gog" if gog::valid_id(id) => Some(("GOG Galaxy", format!("{}{id}", store::GOG_OPEN))),
-        "uwp" if only(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) => {
-            Some(("Microsoft Store", format!("{}?PFN={id}", store::STORE_PDP)))
-        }
-        _ => None,
-    }
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {

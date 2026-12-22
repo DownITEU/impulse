@@ -19,7 +19,7 @@ use crate::{
     trainer::Trainers,
     ui::{
         assets::Icon,
-        key,
+        key, redraw_on,
         text::{t, tf},
     },
 };
@@ -42,9 +42,7 @@ impl TableSelect {
         open_sources: OpenSources,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
-        cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
-        cx.observe(&runs, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&library, &trainers, &runs], cx);
         Self { library, trainers, open_sources, open: None }
     }
 
@@ -91,13 +89,12 @@ impl TableSelect {
                             None => open_sources(window, cx),
                         }
                     }
-                    MenuEvent::PickIn(..) => {}
                 }
                 cx.notify();
             })
             .ok();
         };
-        let current = if current.is_some() { 0 } else { usize::MAX };
+        let current = current.map(|_| 0);
         let name = t(cx, key::PAGE_TABLES);
         let Some((_, labels)) = &self.open else {
             let held = self.library.read(cx).held(&game.id);

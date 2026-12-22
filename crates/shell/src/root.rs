@@ -18,6 +18,7 @@ use crate::{
     overlay::Layer,
     page::{Page, Provided},
     placement::{self, Keeper},
+    ui::redraw_on,
 };
 
 const MAP_INSET: f32 = 40.;
@@ -61,8 +62,7 @@ impl Root {
         placement::show(&stage, window, cx);
         let (map, layer, help) = (page.read(cx).map().clone(), page.read(cx).layer().clone(), page.read(cx).help().clone());
         let drops = page.read(cx).drops().clone();
-        cx.observe(&map, |_, _, cx| cx.notify()).detach();
-        cx.observe(&layer, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&map, &layer], cx);
         let focus = cx.focus_handle();
         // A dialog the page opened (the disclaimer) keeps its focus.
         if window.focused(cx).is_none() {

@@ -1,12 +1,9 @@
 //! The custom title bar: gaps drag the window, controls occlude the drag area.
 
-use super::{decor, signed_out::SignedOut};
+use super::{Page, decor, notices::SignedOut};
 use crate::{
-    account::Account,
-    help::Help,
     remote::RemoteView,
     search::Search,
-    settings::SettingsView,
     ui::{anchor, assets::Icon, key, text::t},
 };
 use std::cell::RefCell;
@@ -83,50 +80,42 @@ fn beat(corner: Point<Pixels>) -> Option<Path> {
     beat.build().ok()
 }
 
-#[expect(clippy::too_many_arguments, reason = "the slices the title bar draws")]
-pub fn header(
-    search: impl IntoElement,
-    account: &Account,
-    signed_out: &Entity<SignedOut>,
-    settings: &Entity<SettingsView>,
-    remote: Option<&Entity<RemoteView>>,
-    help: &Entity<Help>,
-    elevated: bool,
-    window: &Window,
-    cx: &App,
-) -> impl IntoElement {
-    let tk = tokens(cx);
-    // A kept name is no session: NOT SIGNED IN wins, and opens the sign-in again.
-    let sign_in = account.signed_out().then(|| sign_in_button(signed_out, cx));
-    let name = account.user().filter(|_| sign_in.is_none()).map(|user| SharedString::from(user.name.clone()));
-    let (settings, help) = (settings.clone(), help.clone());
-    let help_label = t(cx, key::HELP);
-    title_bar(cx).child(search).child(
-        h_flex()
-            .flex_1()
-            .justify_end()
-            .h_full()
-            .gap(tk.u(3.5))
-            .when(elevated, |row| row.child(elevated_mark(cx)))
-            .children(remote.map(|remote| anchor(anchor::REMOTE, remote_button(remote, cx))))
-            .child(anchor(
-                anchor::HELP,
-                header_control("help", help_label.clone(), Icon::Help, cx)
-                    .on_press(move |_, window, cx| help.update(cx, |help, cx| help.open(window, cx)))
-                    .tip(tip(help_label)),
-            ))
-            .children(sign_in)
-            .child(anchor(
-                anchor::SETTINGS,
-                header_control("settings", t(cx, key::SETTINGS), Icon::Settings, cx)
-                    .gap(tk.u(2.5))
-                    .on_press(move |_, window, cx| settings.update(cx, |view, cx| view.open(window, cx)))
-                    .when_some(name.filter(|name| !name.is_empty()), |button, name| {
-                        button.child(clipped("account-name", Text::Name, name).max_w(px(160.)).text_color(tk.color.text_1))
-                    }),
-            ))
-            .child(window_buttons(window, cx)),
-    )
+impl Page {
+    pub(super) fn header(&self, window: &Window, cx: &App) -> impl IntoElement {
+        let tk = tokens(cx);
+        let account = self.owners.account.read(cx);
+        // A kept name is no session: NOT SIGNED IN wins, and opens the sign-in again.
+        let sign_in = account.signed_out().then(|| sign_in_button(&self.notices.signed_out, cx));
+        let name = account.user().filter(|_| sign_in.is_none()).map(|user| SharedString::from(user.name.clone()));
+        let (settings, help) = (self.settings_view.clone(), self.help.clone());
+        let help_label = t(cx, key::HELP);
+        title_bar(cx).child(search_box(&self.search, cx)).child(
+            h_flex()
+                .flex_1()
+                .justify_end()
+                .h_full()
+                .gap(tk.u(3.5))
+                .when(self.elevated, |row| row.child(elevated_mark(cx)))
+                .children(self.remote_view.as_ref().map(|remote| anchor(anchor::REMOTE, remote_button(remote, cx))))
+                .child(anchor(
+                    anchor::HELP,
+                    header_control("help", help_label, Icon::Help, cx)
+                        .on_press(move |_, window, cx| help.update(cx, |help, cx| help.open(window, cx)))
+                        .tipped(),
+                ))
+                .children(sign_in)
+                .child(anchor(
+                    anchor::SETTINGS,
+                    header_control("settings", t(cx, key::SETTINGS), Icon::Settings, cx)
+                        .gap(tk.u(2.5))
+                        .on_press(move |_, window, cx| settings.update(cx, |view, cx| view.open(window, cx)))
+                        .when_some(name.filter(|name| !name.is_empty()), |button, name| {
+                            button.child(clipped("account-name", Text::Name, name).max_w(px(160.)).text_color(tk.color.text_1))
+                        }),
+                ))
+                .child(window_buttons(window, cx)),
+        )
+    }
 }
 
 /// The title bar of the first run: the brand and the window's buttons only.
@@ -173,7 +162,7 @@ fn window_buttons(window: &Window, cx: &App) -> Div {
 }
 
 /// `> SEARCH EVERYTHING  CTRL K`: opens the search.
-pub fn search_box(search: &Entity<Search>, cx: &App) -> impl IntoElement {
+fn search_box(search: &Entity<Search>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
     let (caption, search) = (t(cx, key::PAGE_SEARCH), search.clone());
     let button = pressable("search", caption.clone(), Variant::Outline, Role::Neutral, Size::Md, cx)
@@ -202,24 +191,24 @@ fn elevated_mark(cx: &App) -> impl IntoElement {
 /// NOT SIGNED IN, a press away from the sign-in a closed notice left.
 fn sign_in_button(signed_out: &Entity<SignedOut>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
-    let (signed_out, label) = (signed_out.clone(), t(cx, key::SIGNED_OUT_SIGN_IN));
-    pressable("sign-in", label.clone(), Variant::Ghost, Role::Accent, Size::Md, cx)
+    let signed_out = signed_out.clone();
+    pressable("sign-in", t(cx, key::SIGNED_OUT_SIGN_IN), Variant::Ghost, Role::Accent, Size::Md, cx)
         .occlude()
         .px(tk.u(2.25))
         .child(text(Text::Name, t(cx, key::PAGE_SIGNED_OUT), cx).text_color(tk.color.accent.ink))
         .on_press(move |_, window, cx| signed_out.update(cx, |notice, cx| notice.open(window, cx)))
-        .tip(tip(label))
+        .tipped()
 }
 
 /// The phone opens the REMOTE PANEL dialog; the mark shows the server is on.
 fn remote_button(remote: &Entity<RemoteView>, cx: &App) -> impl IntoElement {
     let tk = tokens(cx);
-    let (remote, label) = (remote.clone(), t(cx, key::REMOTE_OPEN));
-    header_control("remote", label.clone(), Icon::Phone, cx)
+    let remote = remote.clone();
+    header_control("remote", t(cx, key::REMOTE_OPEN), Icon::Phone, cx)
         .gap(tk.u(1.75))
         .when(remote.read(cx).serving(cx), |button| button.child(div().size(px(6.)).flex_none().bg(tk.color.accent.base)))
         .on_press(move |_, window, cx| remote.update(cx, |view, cx| view.open(window, cx)))
-        .tip(tip(label))
+        .tipped()
 }
 
 /// A title bar button: its glyph lights on hover; the caller adds the rest.

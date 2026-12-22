@@ -7,7 +7,7 @@ use tweak_ui::widgets::{Size, segmented, switch};
 use crate::{
     hotkeys::{GlobalCap, Hotkeys, setting as global_setting},
     settings::{Setting, Settings, row, setting},
-    ui::{key, text::t},
+    ui::{key, redraw_on, text::t},
 };
 
 /// The tab's hotkey rows: the overlay's own, then the minimap's and Nearby's. PIN HERE's are the map's. The HUD's docks
@@ -31,7 +31,7 @@ pub struct OverlaySettings {
 
 impl OverlaySettings {
     pub fn new(hotkeys: Entity<Hotkeys>, settings: Entity<Settings>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&settings], cx);
         let caps = ROWS.map(|global| GlobalCap::make(global, false, &hotkeys, cx));
         Self { settings, caps }
     }

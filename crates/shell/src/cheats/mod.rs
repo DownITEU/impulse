@@ -30,7 +30,7 @@ use crate::{
     run::{ReadLease, Readout, RunEvent, Runs},
     settings::ModsChoices,
     trainer::{TrainerEvent, Trainers},
-    ui::{flash::flash, input::filter_with, key, text::Texts},
+    ui::{flash::flash, input::filter_with, key, redraw_on, text::Texts},
 };
 use collections::CollectionEditor;
 pub use collections::DEFAULT_ICON;
@@ -41,10 +41,7 @@ pub use printed::{kinds_of, section};
 #[derive(PartialEq)]
 enum Menu {
     Cheat(usize),
-    Collection(usize),
-    List,
     Keys(usize, Option<Entity<keys::Adding>>),
-    Actions(usize),
 }
 
 /// The collection editor closed: whoever drew it takes the focus back.
@@ -91,7 +88,7 @@ impl CheatList {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&library, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&library, &hotkeys], cx);
         // Folds and hidden sections notify without a TrainerEvent.
         cx.observe(&trainers, |list, _, cx| {
             list.shown = None;
@@ -109,7 +106,6 @@ impl CheatList {
             cx.notify();
         })
         .detach();
-        cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
         cx.subscribe_in(&library, window, |list, _, event: &LibraryEvent, window, cx| {
             if matches!(event, LibraryEvent::Opened | LibraryEvent::Retrained(_)) {
                 // Another trainer's names: the old filter would hide them.
@@ -122,41 +118,8 @@ impl CheatList {
         .detach();
         cx.subscribe_in(&trainers, window, Self::trainer_changed).detach();
         // Categories are worded in the user's language.
-        cx.observe_global::<Texts>(|list, cx| {
-            let of = |list: &Self| list.printed.as_ref().map(|printed| (printed.sheet, printed.run));
-            let (was, edition) = (of(list), list.edition);
-            let picks = list.printed.as_mut().map(|printed| std::mem::take(&mut printed.picks));
-            list.print(cx);
-            // The same rows in other words: an open menu or dialog still acts on them.
-            if of(list) == was {
-                list.edition = edition;
-            }
-            if let (Some(printed), Some(picks)) = (&mut list.printed, picks) {
-                printed.picks = picks;
-            }
-        })
-        .detach();
-        cx.subscribe_in(&runs, window, |list, _, event: &RunEvent, window, cx| {
-            if event.changes_state() {
-                let runs = list.runs.read(cx);
-                list.active_in.retain(|run| run.is_none_or(|id| runs.live_slots().any(|slot| slot.id == id)));
-                if let Some(printed) = &mut list.printed {
-                    let run = runs.live_id(&printed.game, cx);
-                    if printed.run != run {
-                        printed.attempt(run);
-                        list.edition += 1;
-                        list.drop_state(window, cx);
-                    }
-                }
-            }
-            match event {
-                RunEvent::Pressed(id, index) if list.attempt(cx) == Some(*id) => list.flash(*index, cx),
-                RunEvent::Written(id, index, text) if list.attempt(cx) == Some(*id) => list.written(*index, text, window, cx),
-                RunEvent::Refusals { run, .. } if list.attempt(cx) == Some(*run) => list.shown = None,
-                _ => {}
-            }
-        })
-        .detach();
+        cx.observe_global::<Texts>(Self::reworded).detach();
+        cx.subscribe_in(&runs, window, Self::run_changed).detach();
         let (filter, typed) = filter_with(key::CHEATS_FILTER, window, cx, |list, _, _| list.shown = None);
         typed.detach();
         Self {
@@ -289,6 +252,41 @@ impl CheatList {
         cx.notify();
     }
 
+    fn reworded(&mut self, cx: &mut Context<Self>) {
+        let of = |list: &Self| list.printed.as_ref().map(|printed| (printed.sheet, printed.run));
+        let (was, edition) = (of(self), self.edition);
+        let picks = self.printed.as_mut().map(|printed| std::mem::take(&mut printed.picks));
+        self.print(cx);
+        // The same rows in other words: an open menu or dialog still acts on them.
+        if of(self) == was {
+            self.edition = edition;
+        }
+        if let (Some(printed), Some(picks)) = (&mut self.printed, picks) {
+            printed.picks = picks;
+        }
+    }
+
+    fn run_changed(&mut self, _: &Entity<Runs>, event: &RunEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.changes_state() {
+            let runs = self.runs.read(cx);
+            self.active_in.retain(|run| run.is_none_or(|id| runs.live_slots().any(|slot| slot.id == id)));
+            if let Some(printed) = &mut self.printed {
+                let run = runs.live_id(&printed.game, cx);
+                if printed.run != run {
+                    printed.attempt(run);
+                    self.edition += 1;
+                    self.drop_state(window, cx);
+                }
+            }
+        }
+        match event {
+            RunEvent::Pressed(id, index) if self.attempt(cx) == Some(*id) => self.flash(*index, cx),
+            RunEvent::Written(id, index, text) if self.attempt(cx) == Some(*id) => self.written(*index, text, window, cx),
+            RunEvent::Refusals { run, .. } if self.attempt(cx) == Some(*run) => self.shown = None,
+            _ => {}
+        }
+    }
+
     fn trainer_changed(&mut self, trainers: &Entity<Trainers>, event: &TrainerEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             TrainerEvent::Installed(game) => {
@@ -309,17 +307,13 @@ impl CheatList {
                     printed.put(*index, *value, window, cx);
                 }
             }
-            TrainerEvent::Sent { game, sheet, index, value } => {
+            TrainerEvent::Sent { sheet, index, value, .. } => {
                 if self.printed.as_ref().is_some_and(|printed| printed.sheet == *sheet) {
-                    self.sent(game, *index, *value, window, cx);
+                    self.sent(*index, *value, window, cx);
                 }
             }
             TrainerEvent::HotkeysSwitched(_) => {}
             TrainerEvent::Changed(game) => {
-                // A device may have deleted a collection: an open menu's index would mean another.
-                if matches!(self.menu, Some(Menu::Collection(_))) {
-                    self.menu = None;
-                }
                 // Live values arrive through Set. A pin or collection change must not discard drafts.
                 if !self.is_running(cx)
                     && let Some(printed) = self.printed.as_mut().filter(|printed| printed.game == *game)

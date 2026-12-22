@@ -45,7 +45,7 @@ use crate::{
     run::{Ask, AskClosed, RunEvent, Runs, run_button, session_panel},
     settings::Settings,
     trainer::{Trainers, title},
-    ui::{assets::Icon, key, text::t},
+    ui::{assets::Icon, key, redraw_on, text::t},
 };
 
 actions!(hud, [LeaveOverlay, FindMod]);
@@ -136,89 +136,6 @@ impl Hud {
             (TRACKING, track::tweaks(&hotkeys, cx)),
             (TOASTS, toasts::tweaks(settings)),
         ];
-        // The focus must not stay in a gone dialog or editor.
-        cx.subscribe_in(&warning, window, |hud, _, _: &Closed, window, cx| hud.refocus(window, cx)).detach();
-        cx.subscribe_in(&ask, window, |hud, _, _: &AskClosed, window, cx| hud.refocus(window, cx)).detach();
-        cx.subscribe_in(&cheat_list, window, |hud, _, _: &EditorClosed, window, cx| hud.refocus(window, cx)).detach();
-        cx.observe(settings, |hud, _, cx| {
-            hud.tell_nearby(cx);
-            hud.tell_mods(cx);
-        })
-        .detach();
-        cx.observe_in(&library, window, |hud, _, window, cx| {
-            hud.let_go(window, cx);
-            cx.notify();
-        })
-        .detach();
-        cx.observe(&trainers, |_, _, cx| cx.notify()).detach();
-        cx.observe(&runs, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&runs, |hud, _, event: &RunEvent, cx| {
-            if hud.over && matches!(event, RunEvent::Stopping | RunEvent::Ended) {
-                hud.show_live_mods(cx);
-            }
-        })
-        .detach();
-        cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
-        cx.observe(&cheat_list, |_, _, cx| cx.notify()).detach();
-        cx.observe_in(&layer, window, |hud, layer, window, cx| {
-            let over = layer.read(cx).is_over();
-            if over != hud.over {
-                hud.switched(over, window, cx);
-            }
-            cx.notify();
-        })
-        .detach();
-        // The map's own: its card opens there.
-        cx.subscribe(&maps, |hud, _, event: &MapsEvent, cx| {
-            if let MapsEvent::PinWithShot = event {
-                hud.pin_here(true, cx);
-            }
-        })
-        .detach();
-        cx.subscribe_in(&layer, window, |hud, _, &Pressed(global), window, cx| match global {
-            // The layer runs its own key.
-            Global::Overlay => {}
-            Global::Minimap => hud.minimap_key(cx),
-            Global::ZoomIn => hud.maps.update(cx, |maps, cx| maps.zoom_minimap(ZOOM_STEP, cx)),
-            Global::ZoomOut => hud.maps.update(cx, |maps, cx| maps.zoom_minimap(-ZOOM_STEP, cx)),
-            Global::PinHere => hud.pin_here(false, cx),
-            Global::PinShot => hud.pin_here(true, cx),
-            Global::MarkNearby => hud.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),
-            Global::ShowNearby => hud.show_nearby(window, cx),
-            Global::TeleportNearby => hud.maps.update(cx, |maps, cx| maps.teleport_nearby(cx)),
-            Global::TeleportBack => hud.maps.update(cx, |maps, cx| maps.teleport_back(cx)),
-            Global::TrackNext => hud.maps.update(cx, |maps, cx| maps.track_next(cx)),
-        })
-        .detach();
-        cx.observe_in(&docks, window, |hud, _, window, cx| {
-            hud.place_map(window, cx);
-            hud.dock_minimap(cx);
-            hud.let_go(window, cx);
-            cx.notify();
-        })
-        .detach();
-        // Another game's map closes by itself (`MapView`); over a game the dock opens the new game's, whichever
-        // of the two hears `Opened` first.
-        cx.subscribe_in(&library, window, |hud, _, event: &LibraryEvent, window, cx| {
-            if matches!(event, LibraryEvent::Opened) && hud.over {
-                // The old game's map may have gone with the focus; a dialog open keeps it (`take_focus`, and
-                // `place_map` ends with the same), or the map's Escape would leave the overlay with it still up.
-                if !hud.docked(cx) {
-                    hud.take_focus(window, cx);
-                }
-                hud.place_map(window, cx);
-            }
-        })
-        .detach();
-        cx.observe_in(&maps, window, |hud, _, window, cx| hud.place_map(window, cx)).detach();
-        cx.observe_in(&live_map, window, |hud, _, window, cx| hud.let_go(window, cx)).detach();
-        // Nor in the gone picker; open, its filter keeps the focus it was given.
-        cx.observe_in(&picker, window, |hud, picker, window, cx| {
-            if hud.over && !picker.read(cx).is_open(cx) {
-                hud.take_focus(window, cx);
-            }
-        })
-        .detach();
         let mods = cx.new(|_| Mods { list: cheat_list.clone(), library: library.clone(), runs: runs.clone() });
         let hud = Self {
             layer,
@@ -245,9 +162,94 @@ impl Hud {
             over: false,
             focus: cx.focus_handle(),
         };
+        hud.watch(&picker, window, cx);
         hud.dock_minimap(cx);
         hud.tell_nearby(cx);
         hud
+    }
+
+    fn watch(&self, picker: &Entity<GamePicker>, window: &mut Window, cx: &mut Context<Self>) {
+        redraw_on(&[&self.trainers, &self.runs, &self.hotkeys, &self.cheat_list], cx);
+        // The focus must not stay in a gone dialog or editor.
+        cx.subscribe_in(&self.warning, window, |hud, _, _: &Closed, window, cx| hud.refocus(window, cx)).detach();
+        cx.subscribe_in(&self.ask, window, |hud, _, _: &AskClosed, window, cx| hud.refocus(window, cx)).detach();
+        cx.subscribe_in(&self.cheat_list, window, |hud, _, _: &EditorClosed, window, cx| hud.refocus(window, cx)).detach();
+        cx.observe(&self.settings, |hud, _, cx| {
+            hud.tell_nearby(cx);
+            hud.tell_mods(cx);
+        })
+        .detach();
+        cx.observe_in(&self.library, window, |hud, _, window, cx| {
+            hud.let_go(window, cx);
+            cx.notify();
+        })
+        .detach();
+        cx.subscribe(&self.runs, |hud, _, event: &RunEvent, cx| {
+            if hud.over && matches!(event, RunEvent::Stopping | RunEvent::Ended) {
+                hud.show_live_mods(cx);
+            }
+        })
+        .detach();
+        cx.observe_in(&self.layer, window, |hud, layer, window, cx| {
+            let over = layer.read(cx).is_over();
+            if over != hud.over {
+                hud.switched(over, window, cx);
+            }
+            cx.notify();
+        })
+        .detach();
+        // The map's own: its card opens there.
+        cx.subscribe(&self.maps, |hud, _, event: &MapsEvent, cx| {
+            if let MapsEvent::PinWithShot = event {
+                hud.pin_here(true, cx);
+            }
+        })
+        .detach();
+        cx.subscribe_in(&self.layer, window, |hud, _, &Pressed(global), window, cx| match global {
+            // The layer runs its own key.
+            Global::Overlay => {}
+            Global::Minimap => hud.minimap_key(cx),
+            Global::ZoomIn => hud.maps.update(cx, |maps, cx| maps.zoom_minimap(ZOOM_STEP, cx)),
+            Global::ZoomOut => hud.maps.update(cx, |maps, cx| maps.zoom_minimap(-ZOOM_STEP, cx)),
+            Global::PinHere => hud.pin_here(false, cx),
+            Global::PinShot => hud.pin_here(true, cx),
+            Global::MarkNearby => hud.maps.update(cx, |maps, cx| maps.mark_nearby(cx)),
+            Global::ShowNearby => hud.show_nearby(window, cx),
+            Global::TeleportNearby => hud.maps.update(cx, |maps, cx| maps.teleport_nearby(cx)),
+            Global::TeleportBack => hud.maps.update(cx, |maps, cx| maps.teleport_back(cx)),
+            Global::TrackNext => hud.maps.update(cx, |maps, cx| maps.track_next(cx)),
+        })
+        .detach();
+        cx.observe_in(&self.docks, window, |hud, _, window, cx| {
+            hud.place_map(window, cx);
+            hud.dock_minimap(cx);
+            hud.let_go(window, cx);
+            cx.notify();
+        })
+        .detach();
+        // Another game's map closes by itself (`MapView`); over a game the dock opens the new game's, whichever
+        // of the two hears `Opened` first.
+        cx.subscribe_in(&self.library, window, |hud, _, event: &LibraryEvent, window, cx| {
+            if matches!(event, LibraryEvent::Opened) && hud.over {
+                // The old game's map may have gone with the focus; a dialog open keeps it (`take_focus`, and
+                // `place_map` ends with the same), or the map's Escape would leave the overlay with it still up.
+                if !hud.docked(cx) {
+                    hud.take_focus(window, cx);
+                }
+                hud.place_map(window, cx);
+            }
+        })
+        .detach();
+        cx.observe_in(&self.maps, window, |hud, _, window, cx| hud.place_map(window, cx)).detach();
+        let live_map = self.maps.read(cx).live_map().clone();
+        cx.observe_in(&live_map, window, |hud, _, window, cx| hud.let_go(window, cx)).detach();
+        // Nor in the gone picker; open, its filter keeps the focus it was given.
+        cx.observe_in(picker, window, |hud, picker, window, cx| {
+            if hud.over && !picker.read(cx).is_open(cx) {
+                hud.take_focus(window, cx);
+            }
+        })
+        .detach();
     }
 
     fn switched(&mut self, over: bool, window: &mut Window, cx: &mut Context<Self>) {

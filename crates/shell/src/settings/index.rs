@@ -1,8 +1,11 @@
 //! A setting as Settings' search knows it; `setting` draws its row from the same value, so what is drawn is what is found.
 
-use gpui_kit::{AnyView, App, Div, SharedString};
+use gpui_kit::{AnyView, App, Div, SharedString, div, prelude::*};
 use i18n::Key;
-use tweak_ui::widgets::{Anchor, Anchored, anchor};
+use tweak_ui::{
+    tokens,
+    widgets::{Anchor, Anchored, anchor, eyebrow},
+};
 
 use super::view::row;
 use crate::ui::text::t;
@@ -67,6 +70,12 @@ impl TabView {
     pub fn new(view: impl Into<AnyView>, listed: Listed) -> Self {
         Self { view: view.into(), listed }
     }
+}
+
+/// A group of settings under its name, a line below it.
+pub(super) fn section(name: Key, cx: &App) -> Div {
+    let tk = tokens(cx);
+    div().flex().flex_col().pt(tk.u(4.5)).pb(tk.u(2.)).border_b_1().border_color(tk.color.stroke_1).child(eyebrow(t(cx, name), cx))
 }
 
 /// `setting`'s row (`row`), anchored for the search; the caller adds the control.

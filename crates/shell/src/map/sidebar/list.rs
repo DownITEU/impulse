@@ -88,8 +88,8 @@ impl Listed {
     fn selected(&self, board: &Board, drawn: usize) -> Option<usize> {
         self.current
             .get_or_init(|| {
-                let open = board.selected.map(Place::Map).or_else(|| board.mark.clone().map(Place::Mine))?;
-                self.places.iter().position(|place| *place == open)
+                let open = board.card.as_ref()?;
+                self.places.iter().position(|place| place == open)
             })
             .filter(|&at| at < drawn)
     }
@@ -243,7 +243,7 @@ impl Sidebar {
             move |sidebar, _, _, cx| {
                 // The row under it opens the pin.
                 cx.stop_propagation();
-                sidebar.board.update(cx, |board, cx| board.toggle_place_found(&toggled, cx));
+                sidebar.board.update(cx, |board, cx| board.toggle_found(&toggled, cx));
             },
         ));
         let words = v_flex()
@@ -300,11 +300,11 @@ fn worded<'a>(words: &'a mut FxHashMap<Place, Words>, map: &Map, board: &Board, 
 
 /// `None`: a pin of the user's deleted since the list was made.
 fn row(map: &Map, board: &Board, place: &Place, cx: &App) -> Option<Row> {
+    let selected = board.card.as_ref() == Some(place);
     Some(match place {
         Place::Map(index) => {
             let pin = &map.pins[*index];
             let (found, color) = (board.saved.found(&pin.id), map.categories[pin.group.0].color);
-            let selected = board.selected == Some(*index);
             // A pack hides it: HIDDEN and who.
             let hider = hiding_pack(board, map, *index);
             let badge = hider.map(|pack| {
@@ -316,7 +316,6 @@ fn row(map: &Map, board: &Board, place: &Place, cx: &App) -> Option<Row> {
         }
         Place::Mine(id) => {
             let pin = board.saved.pin(id)?;
-            let selected = board.mark.as_deref() == Some(&**id);
             let badge = match pack_of(id).and_then(|pack| board.saved.pack(pack)) {
                 Some(pack) => pack_badge(pack),
                 None => div().flex_none().h(px(CHECK)).mt(px(2.)).flex().items_center().child(mine_dot(cx)).into_any_element(),

@@ -92,12 +92,9 @@ impl Board {
         if !self.saved.view().hidden_labels.is_empty() {
             self.saved_mut().view_mut().resolve(&map.regions);
         }
-        let selected = match (&self.map, self.selected) {
-            (Load::Ready(shown), Some(at)) => shown.pins.get(at).and_then(|pin| super::Pinned::source_index(&map, &pin.id)),
-            _ => None,
-        };
+        let card = self.map.ready().zip(self.card.as_ref()).and_then(|(shown, place)| place.carried(shown, &map));
         self.search.install(haystacks);
-        (self.map, self.selected) = (Load::Ready(map), selected);
+        (self.map, self.card) = (Load::Ready(map), card);
         self.index_route();
         self.recount();
         self.want_icons(cx);
@@ -132,7 +129,7 @@ impl Board {
     fn unload(&mut self) {
         self.search.unload();
         (self.map, self.icons, self.settled) = (Load::Pending, None, false);
-        (self.selected, self.mark, self.waiting) = (None, None, None);
+        (self.card, self.waiting) = (None, None);
     }
 }
 

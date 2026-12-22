@@ -172,8 +172,8 @@ fn oversized_and_non_raster_tiles_are_rejected_before_delivery() {
         RgbaImage::new(width, 1).write_to(&mut bytes, ImageFormat::Png).unwrap();
         bytes.into_inner()
     };
-    assert!(media::panel_raster(&png(4096)).is_some());
-    assert!(media::panel_raster(&png(8192)).is_none());
-    assert!(media::panel_raster(b"<svg/>").is_none());
-    assert!(media::panel_raster(&png(1)[..8]).is_none());
+    assert!(media::panel::raster(&png(4096)).is_some());
+    assert!(media::panel::raster(&png(8192)).is_none());
+    assert!(media::panel::raster(b"<svg/>").is_none());
+    assert!(media::panel::raster(&png(1)[..8]).is_none());
 }

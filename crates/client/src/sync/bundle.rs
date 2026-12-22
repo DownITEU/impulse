@@ -1,7 +1,7 @@
 //! A PC's maps in the store: one object, `maps-<device>.jsonl.gz`, only that PC writes, so one request reads or writes
 //! them all. Gzipped lines: a head with the format, then each map's document (compact JSON holds no newline).
 
-use std::io::{Read, Write};
+use std::io::Write;
 
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use model::Ref;
@@ -38,12 +38,7 @@ pub(super) fn open(packed: &[u8]) -> Result<Opened, Unread> {
     if packed.len() as u64 > MAX_BUNDLE {
         return Err(Unread::Damaged("past the bound".to_owned()));
     }
-    let mut bytes = Vec::new();
-    let unpacked = GzDecoder::new(packed).take(MAX_BUNDLE + 1).read_to_end(&mut bytes);
-    unpacked.map_err(|e| Unread::Damaged(format!("unpack: {}", e.kind())))?;
-    if bytes.len() as u64 > MAX_BUNDLE {
-        return Err(Unread::Damaged("past the bound".to_owned()));
-    }
+    let bytes = disk::bounded(GzDecoder::new(packed), MAX_BUNDLE).map_err(|e| Unread::Damaged(format!("unpack: {}", e.kind())))?;
     let mut lines = bytes.split(|byte| *byte == b'\n');
     readable(lines.next().unwrap_or_default(), VERSION)?;
     let mut opened = Opened { maps: Vec::new(), damaged: 0 };

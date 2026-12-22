@@ -9,7 +9,7 @@ use tweak_ui::{
 
 use crate::{
     map::board::{Board, Compare},
-    ui::{assets::Icon, key, text::t},
+    ui::{assets::Icon, key, redraw_on, text::t},
 };
 
 pub struct CompareBar {
@@ -20,7 +20,7 @@ pub struct CompareBar {
 
 impl CompareBar {
     pub fn new(board: Entity<Board>, map: FocusHandle, cx: &mut Context<Self>) -> Self {
-        cx.observe(&board, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&board], cx);
         Self { board, map }
     }
 }

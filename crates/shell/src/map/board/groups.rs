@@ -5,7 +5,7 @@
 use client::map::state::{IconRef, Link, PinEdit, Saved, pack_of};
 use gpui_kit::Context;
 
-use super::{Board, BoardEvent, Target};
+use super::{Board, Target};
 
 /// Where a group of the user's goes: a category that takes one, or a new category of this name and color.
 pub enum Home {
@@ -32,7 +32,7 @@ impl Board {
         let saved = self.content_mut(cx);
         saved.edit_pin(&id, PinEdit::Group(group.clone()));
         saved.view_mut().last_group = group;
-        self.changed(cx);
+        self.edited(cx);
     }
 
     /// A group of the user's, with `target`'s pin in it when it names one.
@@ -45,7 +45,7 @@ impl Board {
         let id = saved.add_group(edit.name, category, color, edit.icon);
         match target.id() {
             Some(_) => self.regroup(target, Some(Link::Own(id.to_string())), cx),
-            None => self.changed(cx),
+            None => self.edited(cx),
         }
     }
 
@@ -57,28 +57,28 @@ impl Board {
         let saved = self.content_mut(cx);
         let (category, color) = home(saved, edit.home, edit.color);
         saved.edit_group(id, edit.name, category, color, edit.icon);
-        self.changed(cx);
+        self.edited(cx);
     }
 
     /// Its pins stay, of no group.
     pub fn delete_group(&mut self, target: &Target, id: &str, cx: &mut Context<Self>) {
         if self.holds(target) && pack_of(id).is_none() {
             self.content_mut(cx).delete_group(id);
-            self.changed(cx);
+            self.edited(cx);
         }
     }
 
     pub fn add_category(&mut self, target: &Target, name: String, color: u32, cx: &mut Context<Self>) {
         if self.holds(target) {
             self.content_mut(cx).add_category(name, color);
-            self.changed(cx);
+            self.edited(cx);
         }
     }
 
     pub fn edit_category(&mut self, target: &Target, id: &str, name: String, color: u32, cx: &mut Context<Self>) {
         if self.holds(target) && pack_of(id).is_none() {
             self.content_mut(cx).edit_category(id, name, color);
-            self.changed(cx);
+            self.edited(cx);
         }
     }
 
@@ -86,7 +86,7 @@ impl Board {
     pub fn delete_category(&mut self, target: &Target, id: &str, cx: &mut Context<Self>) {
         if self.holds(target) && pack_of(id).is_none() {
             self.content_mut(cx).delete_category(id);
-            self.changed(cx);
+            self.edited(cx);
         }
     }
 
@@ -94,14 +94,6 @@ impl Board {
     pub(super) fn new_pin_group(&self) -> Option<Link> {
         let open = self.scope().map(|at| self.layers.group(at).id.clone()).filter(|group| group.pack().is_none());
         open.or_else(|| self.saved.view().last_group.clone().filter(|group| self.layers.at(group).is_some()))
-    }
-
-    /// After a change of the groups or their pins.
-    fn changed(&mut self, cx: &mut Context<Self>) {
-        self.recount();
-        self.save(cx);
-        cx.emit(BoardEvent::Filtered);
-        cx.notify();
     }
 }
 

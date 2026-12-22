@@ -172,6 +172,7 @@ pub const MAP_KEYS_GAME: Key = Key("map-keys-game");
 pub const MAP_PIN_OFF: Key = Key("map-pin-off");
 pub const MAP_FOLLOW_OFF: Key = Key("map-follow-off");
 pub const MAP_TELEPORT_OFF: Key = Key("map-teleport-off");
+pub const MAP_TELEPORT_NO_HEIGHT: Key = Key("map-teleport-no-height");
 pub const MAP_THIS_SPOT: Key = Key("map-this-spot");
 pub const MAP_PIN_NAME_NEW: Key = Key("map-pin-name-new");
 pub const MAP_TELEPORTED: Key = Key("map-teleported");

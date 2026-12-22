@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use client::map::state::{Face, IconRef, Link};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Stateful, Subscription, Toggled, Window,
+    AnyElement, App, Context, Div, Entity, IntoElement, Render, SharedString, Stateful, Subscription, Window,
     component::{
         h_flex,
         input::{InputEvent, InputState},
@@ -17,7 +17,7 @@ use gpui_kit::{
 };
 use tweak_ui::{
     Role, tokens,
-    widgets::{Popover, PopoverHandle, Press, Size, Tipped, Variant, WithTip, button, eyebrow, pressable, text_field, tip, toggle},
+    widgets::{Popover, PopoverHandle, Press, Size, Tipped, Variant, WithTip, button, eyebrow, pressable, text_field, toggle},
 };
 
 use crate::{
@@ -126,13 +126,13 @@ impl IconPicker {
     ) -> Tipped<Stateful<Div>> {
         let picked = current == Some(&pick);
         let (variant, role) = if picked { (Variant::Soft, Role::Accent) } else { (Variant::Ghost, Role::Neutral) };
-        pressable(id, name.clone(), variant, role, Size::Sm, cx)
+        pressable(id, name, variant, role, Size::Sm, cx)
             .w(px(TILE))
             .px_0()
-            .aria_toggled(if picked { Toggled::True } else { Toggled::False })
+            .aria_toggled(picked.into())
             .child(image)
             .on_press(cx.listener(move |picker, _, window, cx| picker.pick(Some(pick.clone()), window, cx)))
-            .tip(tip(name))
+            .tipped()
     }
 }
 

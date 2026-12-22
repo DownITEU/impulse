@@ -1,22 +1,14 @@
 //! The user's preferences in `settings.json` and the look in `theme.json`, kept here alone, and the Settings dialog.
 
-mod advanced;
-mod agreed;
 mod appearance;
-mod engine_rows;
-mod folder_rows;
+mod choices;
 mod folders;
-mod fonts;
 mod index;
 mod language;
-mod layout;
 mod look;
-mod look_fields;
-mod mods;
 mod proxy;
 mod search;
-mod seasons;
-mod toasts;
+mod sources;
 mod view;
 
 use std::{
@@ -53,11 +45,8 @@ use super::{
         text::{Texts, t},
     },
 };
-pub use agreed::Owed;
-pub use layout::{Badges, Lead, Panels, Sort};
+pub use choices::{Badges, Lead, ModsChoices, Owed, Panels, SHOW_FOR, Sort, SyncChoices, ToastChoices};
 use look::Look;
-pub use mods::ModsChoices;
-pub use toasts::{SHOW_FOR, ToastChoices};
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -165,7 +154,7 @@ pub struct Prefs {
     /// Which notes the overlay shows over the game, and how long.
     pub toasts: ToastChoices,
     /// Keeping the maps the same on the user's PCs.
-    pub sync: crate::sync::Choices,
+    pub sync: SyncChoices,
     pub mods: ModsChoices,
     /// On, Impulse does not look for a new version by itself; CHECK NOW still does.
     pub no_update_check: bool,

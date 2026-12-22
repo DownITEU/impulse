@@ -7,7 +7,7 @@ use tweak_ui::{
 };
 
 use super::{Status, Syncer};
-use crate::ui::{assets::Icon, text::t};
+use crate::ui::{assets::Icon, redraw_on, text::t};
 
 /// A press on the chip: whoever shows Settings opens its SYNC tab.
 pub struct OpenSync;
@@ -20,7 +20,7 @@ impl EventEmitter<OpenSync> for SyncChip {}
 
 impl SyncChip {
     pub fn new(sync: Entity<Syncer>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&sync, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&sync], cx);
         Self { sync }
     }
 }

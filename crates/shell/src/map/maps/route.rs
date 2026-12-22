@@ -1,11 +1,9 @@
 //! Tracking a pin: the one pin the player goes to, drawn on both boards as a line and read in a strip. It follows the
 //! live run: a pin found moves it to the next unfound one of its group, and the run's end stops it.
 
-use std::rc::{Rc, Weak};
-
 use client::map::{Place, state::Link};
 use gpui_kit::{Context, Entity};
-use model::{Map, Ref};
+use model::{Point, Ref};
 
 use super::{
     super::board::{Board, Spot},
@@ -16,23 +14,19 @@ use super::{
 pub(super) struct Tracked {
     spot: Spot,
     group: Option<Link>,
-    occurrence: Option<(Weak<Map>, usize)>,
+    /// Where it was: a map may have several pins of its id, and an index is of one copy.
+    point: Point,
 }
 
 impl Tracked {
     pub(super) fn at(board: &Board, place: &Place) -> Option<Self> {
-        let map = board.map.ready()?;
-        let spot = Spot { map: board.id()?.clone(), pin: place.pinned(map) };
-        let occurrence = match place {
-            Place::Map(index) => Some((Rc::downgrade(map), *index)),
-            Place::Mine(_) => None,
-        };
-        Some(Self { spot, group: None, occurrence })
+        let point = board.locate(place)?.at;
+        let spot = Spot { map: board.id()?.clone(), pin: place.pinned(board.map.ready()?) };
+        Some(Self { spot, group: None, point })
     }
 
     fn index(&self, board: &Board) -> Option<usize> {
-        let (copy, index) = self.occurrence.as_ref()?;
-        Rc::ptr_eq(&copy.upgrade()?, board.map.ready()?).then_some(*index)
+        self.spot.pin.index_near(board.map.ready()?, self.point)
     }
 }
 
@@ -41,12 +35,8 @@ impl Maps {
         self.tracked.as_ref().map(|tracked| &tracked.spot)
     }
 
-    /// Tracks `spot` while the game runs.
-    pub fn track(&mut self, spot: Spot, cx: &mut Context<Self>) {
-        self.track_at(Tracked { spot, group: None, occurrence: None }, cx);
-    }
-
-    pub(super) fn track_at(&mut self, tracked: Tracked, cx: &mut Context<Self>) {
+    /// While the game runs.
+    pub(super) fn track(&mut self, tracked: Tracked, cx: &mut Context<Self>) {
         if self.runs.read(cx).live_run().is_none() {
             return;
         }
@@ -76,7 +66,7 @@ impl Maps {
         if let Some(next) = board.next_unfound(player, group, current.as_ref())
             && let Some(tracked) = Tracked::at(board, &next)
         {
-            self.track_at(tracked, cx);
+            self.track(tracked, cx);
         }
     }
 
@@ -133,6 +123,6 @@ impl Maps {
     fn player(&self, cx: &gpui_kit::App) -> Option<[f64; 3]> {
         let (big, live) = (self.board.read(cx), self.live_map.read(cx).board.read(cx));
         let boards = if big.is_open() && !live.is_open() { [big, live] } else { [live, big] };
-        boards.into_iter().find_map(Board::fix)
+        boards.into_iter().find_map(Board::fix).map(|fix| fix.position)
     }
 }

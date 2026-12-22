@@ -13,7 +13,7 @@ use tweak_ui::{
 use super::{Hotkeys, menu::keys_menu};
 use crate::{
     settings::Setting,
-    ui::{key, text::t},
+    ui::{key, redraw_on, text::t},
 };
 
 pub struct GlobalCap {
@@ -26,7 +26,7 @@ impl GlobalCap {
     /// `small`: the kit's own size, as a menu's keycaps; else a Settings row's.
     pub fn make(global: Global, small: bool, hotkeys: &Entity<Hotkeys>, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
-            cx.observe(hotkeys, |_, _, cx| cx.notify()).detach();
+            redraw_on(&[hotkeys], cx);
             Self { hotkeys: hotkeys.clone(), global, small }
         })
     }

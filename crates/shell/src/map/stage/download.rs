@@ -1,10 +1,10 @@
-//! The stage owns the queue; its sibling draws progress without repainting terrain.
+//! The download of the pictures and clips of a map's pins: a view beside the stage, so its progress repaints no terrain.
 
 mod job;
 
-use std::rc::Rc;
+use std::mem;
 
-use client::media::preload::{Include, MAX_PARALLEL, Progress};
+use client::media::preload::{Include, MAX_PARALLEL, Plan, Progress};
 use gpui_kit::{
     App, Context, Div, Entity, FocusHandle, IntoElement, Render, SharedString, TextTransform, Window,
     component::{h_flex, v_flex},
@@ -16,23 +16,25 @@ use i18n::{Arg, Key};
 use tweak_ui::{
     Radius, Role, Text, tokens,
     widgets::{
-        Dropdown, KEY_CONTEXT, MenuEvent, Press, Size, Slider, SliderLook, Variant, WithTip, badge, button, caption, checkbox, clipped,
-        icon, icon_button, list_row, pop, pressable, progress, text, tip, well,
+        Dropdown, KEY_CONTEXT, MenuEvent, MultiSelection, Press, Size, Slider, SliderLook, Variant, WithTip, badge, button, caption,
+        checkbox, clipped, icon, icon_button, list_row, pop, pressable, progress, text, tip, well,
     },
 };
 
 use super::{Menu, Stage};
 use crate::{
-    map::{BUTTON, CONTROLS},
+    Load,
+    map::{
+        BUTTON, CONTROLS,
+        board::{Board, BoardEvent},
+    },
     ui::{
         assets::Icon,
         key,
         text::{sized, t, tf},
     },
 };
-pub(super) use job::{Changed, Download};
-use job::{Counts, Details, Display, fraction, percent};
-use tweak_ui::widgets::MultiSelection;
+use job::{Draft, Job, Phase, fraction, percent};
 
 /// The popover's width, and its padding in units: a field inside is as wide, less the padding on both sides.
 const POPOVER: f32 = 300.;
@@ -50,36 +52,61 @@ fn file_count(n: usize, cx: &App) -> SharedString {
 
 pub(in crate::map) struct DownloadView {
     stage: Entity<Stage>,
+    board: Entity<Board>,
+    // The corner's, which the open popover takes over.
     focus: FocusHandle,
-    display: Display,
-    compact: bool,
+    job: Option<Job>,
+    // The stage's: read in `render`, the stage would redraw this on every pan.
+    menu: Menu,
     help: bool,
-    regions_open: bool,
 }
 
 impl DownloadView {
     pub(in crate::map) fn new(stage: Entity<Stage>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = stage.read(cx).corner_focus.clone();
-        // Reading the stage in render would invalidate the cached chip on every pan.
-        cx.subscribe_in(&stage, window, |view, stage, _: &Changed, window, cx| {
-            let stage = stage.read(cx);
-            let display = stage.display();
-            if let Display::Open(..) = display {
-                let board = stage.board.read(cx);
-                view.compact = board.selected.is_some() || board.open_mark().is_some();
-            } else {
-                view.help = false;
-                if matches!(view.display, Display::Open(..)) && view.focus.contains_focused(window, cx) {
-                    let focus = stage.focus.clone();
-                    focus.focus(window, cx);
+        let (board, focus) = (stage.read(cx).board.clone(), stage.read(cx).corner_focus.clone());
+        cx.observe(&stage, |view, stage, cx| view.follow(stage.read(cx).menu, cx)).detach();
+        // THIS SPOT offers a region while none transfers.
+        cx.observe_self(|view, cx| {
+            let transferring = view.transferring();
+            view.stage.update(cx, |stage, cx| {
+                if mem::replace(&mut stage.transferring, transferring) != transferring {
+                    cx.notify();
                 }
-            }
-            view.regions_open &= view.display.picker().zip(display.picker()).is_some_and(|(old, new)| old.same_options(new));
-            view.display = display;
-            cx.notify();
+            });
         })
         .detach();
-        Self { stage, focus, display: Display::Hidden, compact: false, help: false, regions_open: false }
+        cx.observe_in(&board, window, |view, board, window, cx| {
+            if !matches!(board.read(cx).map, Load::Ready(_)) {
+                view.clear(window, cx);
+            }
+        })
+        .detach();
+        cx.subscribe_in(&board, window, |view, _, event: &BoardEvent, window, cx| match event {
+            // A download is of the map it began on.
+            BoardEvent::Installed { first: true, .. } => view.clear(window, cx),
+            BoardEvent::Installed { .. } => view.refresh(window, cx),
+            _ => {}
+        })
+        .detach();
+        Self { stage, board, focus, job: None, menu: Menu::Closed, help: false }
+    }
+
+    /// The popover is one of the stage's menus, one of which is open at a time.
+    fn set_menu(&self, menu: Menu, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.update(cx, |stage, cx| stage.set_menu(menu, window, cx));
+    }
+
+    /// The stage's menu changed: only a transfer under way outlives the popover.
+    fn follow(&mut self, menu: Menu, cx: &mut Context<Self>) {
+        let last = mem::replace(&mut self.menu, menu);
+        if last == menu {
+            return;
+        }
+        if last == Menu::Media {
+            self.help = false;
+            self.job.take_if(|job| !job.transferring());
+        }
+        cx.notify();
     }
 
     fn status(step: Progress) -> (Icon, Role) {
@@ -92,7 +119,7 @@ impl DownloadView {
         }
     }
 
-    fn chip(&self, step: Progress, window: &Window, cx: &App) -> Div {
+    fn chip(&self, step: Progress, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let (glyph, role) = Self::status(step);
         let ink = tk.color.tone(role).ink;
@@ -105,9 +132,9 @@ impl DownloadView {
             .px(tk.u(2.))
             .aria_expanded(false)
             .child(v_flex().w_full().gap(tk.u(0.5)).child(line).child(bar))
-            .on_press(window.listener_for(&self.stage, |stage, _, window, cx| {
-                stage.take_focus(window, cx);
-                stage.set_menu(Menu::Media, window, cx);
+            .on_press(cx.listener(|view, _, window, cx| {
+                view.stage.update(cx, |stage, cx| stage.take_focus(window, cx));
+                view.set_menu(Menu::Media, window, cx);
             }));
         pop(cx).rounded(tk.radius(Radius::Base)).w(px(84.)).h(px(BUTTON)).child(open)
     }
@@ -116,16 +143,16 @@ impl DownloadView {
         tf(cx, key::MAP_DOWNLOAD_PERCENT, &[("percent", Arg::Num(percent(step) as f64))])
     }
 
-    fn parallel(&self, value: u8, cx: &App) -> Div {
+    fn parallel(value: u8, cx: &Context<Self>) -> Div {
         let label = t(cx, key::MAP_DOWNLOAD_PARALLEL);
         let row = h_flex()
             .justify_between()
             .gap(tokens(cx).u(2.))
             .child(clipped("pin-download-limit-label", Text::Body, label.clone()).min_w_0())
             .child(badge(value.to_string(), Role::Neutral));
-        let stage = self.stage.downgrade();
+        let view = cx.weak_entity();
         let slider = Slider::new("pin-download-parallel", label, value as f32, (1., MAX_PARALLEL as f32), move |n, _, cx| {
-            _ = stage.update(cx, |stage, cx| stage.set_parallel(n.round() as u8, cx));
+            _ = view.update(cx, |view, cx| view.set_parallel(n.round() as u8, cx));
         })
         .steps(MAX_PARALLEL)
         .look(SliderLook::Rail)
@@ -185,7 +212,7 @@ impl DownloadView {
         }))
     }
 
-    fn regions(&self, picker: Rc<MultiSelection>, window: &Window, cx: &Context<Self>) -> Div {
+    fn regions(picker: &MultiSelection, open: bool, cx: &Context<Self>) -> Div {
         let label = t(cx, key::MAP_REGIONS);
         let head = h_flex()
             .h(px(24.))
@@ -195,37 +222,38 @@ impl DownloadView {
                 let picker = picker.clone();
                 row.child(
                     button("download-all", t(cx, key::MAP_DOWNLOAD_WHOLE), Variant::Ghost, Role::Neutral, Size::Sm, cx)
-                        .on_press(window.listener_for(&self.stage, move |stage, _, _, cx| stage.pick_region(&picker, None, cx))),
+                        .on_press(cx.listener(move |view, _, _, cx| view.pick_region(&picker, None, cx))),
                 )
             });
         let view = cx.weak_entity();
-        let field = (*picker).clone();
+        let drawn = picker.clone();
         let on_event = move |event, _: &mut Window, cx: &mut App| {
             _ = view.update(cx, |view, cx| match event {
-                MenuEvent::Open(open) if view.display.picker().is_some_and(|current| current.same_options(&picker)) => {
-                    view.regions_open = open;
-                    cx.notify();
+                MenuEvent::Open(open) => {
+                    if let Some(draft) = view.draft_of(&drawn) {
+                        draft.regions_open = open;
+                        cx.notify();
+                    }
                 }
-                MenuEvent::Pick(at) => view.stage.update(cx, |stage, cx| stage.pick_region(&picker, Some(at), cx)),
-                _ => {}
+                MenuEvent::Pick(at) => view.pick_region(&drawn, Some(at), cx),
             });
         };
         let width = px(POPOVER) - tokens(cx).u(PADDING) * 2.;
-        let menu = Dropdown::windowed_multi("download-regions", label, field, width, on_event, cx)
-            .open(self.regions_open)
-            .when(self.regions_open, |menu| menu.key_context(KEY_CONTEXT))
+        let menu = Dropdown::windowed_multi("download-regions", label, picker.clone(), width, on_event, cx)
+            .open(open)
+            .when(open, |menu| menu.key_context(KEY_CONTEXT))
             .w_full();
         v_flex().gap(tokens(cx).u(1.)).child(head).child(menu)
     }
 
-    fn options(&self, counts: Option<Counts>, mut include: Include, window: &Window, cx: &App) -> Div {
+    fn options(plan: Option<&Plan>, mut include: Include, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let mut row = |key: Key, count: Option<usize>, field: fn(&mut Include) -> &mut bool| {
             let label = t(cx, key);
             let toggle = || {
-                window.listener_for(&self.stage, move |stage, _, _, cx| {
+                cx.listener(move |view, _, _, cx| {
                     cx.stop_propagation();
-                    stage.toggle_media(field, cx);
+                    view.toggle_media(field, cx);
                 })
             };
             let check = checkbox("check", label.clone(), *field(&mut include), cx).on_press(toggle());
@@ -241,14 +269,24 @@ impl DownloadView {
         };
         v_flex()
             .gap(tk.u(0.5))
-            .child(row(key::MAP_DOWNLOAD_PICTURES, counts.map(|c| c.pictures), |include| &mut include.pictures))
-            .child(row(key::MAP_DOWNLOAD_VIDEOS, counts.map(|c| c.videos), |include| &mut include.videos))
+            .child(row(key::MAP_DOWNLOAD_PICTURES, plan.map(Plan::pictures), |include| &mut include.pictures))
+            .child(row(key::MAP_DOWNLOAD_VIDEOS, plan.map(Plan::videos), |include| &mut include.videos))
     }
 
-    fn popover(&self, details: Details, parallel: u8, window: &Window, cx: &Context<Self>) -> Div {
+    fn hint(label: Key, cx: &App) -> Div {
+        text(Text::Body, t(cx, label), cx).text_color(tokens(cx).color.text_2)
+    }
+
+    /// Nothing for no file.
+    fn warning(label: Key, count: usize, cx: &App) -> Option<Div> {
+        let label = (count > 0).then(|| tf(cx, label, &[("count", Arg::Num(count as f64))]))?;
+        Some(h_flex().child(badge(label, Role::Warning).outline(Some(Icon::Info.path()))))
+    }
+
+    fn head(&self, cx: &Context<Self>) -> Div {
         let tk = tokens(cx);
         let close = icon_button("pin-download-close", t(cx, key::CLOSE), icon(Icon::Close.path(), 11., tk.color.text_3), 24., cx)
-            .on_press(window.listener_for(&self.stage, |stage, _, window, cx| stage.set_menu(Menu::Closed, window, cx)));
+            .on_press(cx.listener(|view, _, window, cx| view.set_menu(Menu::Closed, window, cx)));
         let guidance = t(cx, key::MAP_DOWNLOAD_HINT);
         let help = icon_button("pin-download-help", t(cx, key::HELP), icon(Icon::Info.path(), 13., tk.color.text_3), 24., cx)
             .aria_description(guidance.clone())
@@ -257,86 +295,86 @@ impl DownloadView {
                 view.help = !view.help;
                 cx.notify();
             }));
-        let help = if self.help { help.into_any_element() } else { help.tip(tip(guidance.clone())).into_any_element() };
-        let head = h_flex()
+        let help = if self.help { help.into_any_element() } else { help.tip(tip(guidance)).into_any_element() };
+        h_flex()
             .gap(tk.u(1.))
             .child(clipped("pin-download-title", Text::Name, t(cx, key::MAP_DOWNLOAD_TITLE)).min_w_0())
             .child(help)
-            .child(close.ml_auto());
-        let hint = |label| text(Text::Body, label, cx).text_color(tk.color.text_2);
-        let content = v_flex().gap(tk.u(2.5)).child(head).when(self.help, |body| body.child(hint(guidance.clone())));
-        let warning = |key: Key, count: usize| {
-            let label = tf(cx, key, &[("count", Arg::Num(count as f64))]);
-            h_flex().child(badge(label, Role::Warning).outline(Some(Icon::Info.path())))
-        };
-        let content = match details {
-            Details::Draft { picker, include, counts } => {
-                let step = counts.map(|c| c.step);
-                let unavailable = step.map_or(0, |s| s.unavailable);
-                let content = content
-                    .children(picker.map(|picker| self.regions(picker, window, cx)))
-                    .child(self.options(counts, include, window, cx))
-                    .child(Self::estimate(step, cx))
-                    .when(unavailable > 0, |body| body.child(warning(key::MAP_DOWNLOAD_MISSING, unavailable)));
-                if counts.is_some_and(|c| c.pictures + c.videos == 0) {
-                    content.child(hint(t(cx, key::MAP_DOWNLOAD_EMPTY)))
-                } else if step.is_some_and(|s| s.available == 0) {
-                    content.child(hint(t(cx, key::MAP_DOWNLOAD_FULL)))
-                } else {
-                    let label = if step.is_some() { key::SETUP_DOWNLOAD } else { key::SETUP_CHECKING };
-                    let start = button("pin-download-start", t(cx, label), Variant::Solid, Role::Accent, Size::Md, cx).on_press_unless(
-                        step.is_none_or(|s| s.total == 0),
-                        window.listener_for(&self.stage, |stage, _, window, cx| stage.start_download(window, cx)),
-                    );
-                    content.child(self.parallel(parallel, cx)).child(start.aria_description(guidance))
-                }
-            }
-            Details::Transfer(step) => {
-                let stats = tf(
-                    cx,
-                    key::MAP_DOWNLOAD_PROGRESS,
-                    &[("done", Arg::Str(&file_count(step.done, cx))), ("total", Arg::Str(&file_count(step.total, cx)))],
-                );
-                let (_, role) = Self::status(step);
-                let bar = progress("pin-download-detail", stats.clone(), fraction(step)).role(role);
-                let row = h_flex().justify_between().child(text(Text::Body, stats, cx)).child(badge(Self::percent(step, cx), role));
-                let label = if step.finished() { key::DONE } else { key::CANCEL };
-                let action = button("pin-download-stop", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx).on_press(
-                    window.listener_for(&self.stage, |stage, _, window, cx| {
-                        stage.download = None;
-                        stage.set_menu(Menu::Closed, window, cx);
-                    }),
-                );
-                content
-                    .child(row)
-                    .child(bar)
-                    .child(Self::volume(step, cx))
-                    .when(!step.finished(), |body| body.child(Self::speed(step, cx)).child(self.parallel(parallel, cx)))
-                    .when(step.full, |body| body.child(hint(t(cx, key::MAP_DOWNLOAD_FULL))))
-                    .when(step.failed > 0, |body| body.child(warning(key::MAP_DOWNLOAD_FAILED, step.failed)))
-                    .child(action)
-            }
+            .child(close.ml_auto())
+    }
+
+    fn popover(&self, job: &Job, cx: &Context<Self>) -> Div {
+        let tk = tokens(cx);
+        let content =
+            v_flex().gap(tk.u(2.5)).child(self.head(cx)).when(self.help, |body| body.child(Self::hint(key::MAP_DOWNLOAD_HINT, cx)));
+        let content = match &job.phase {
+            Phase::Draft(draft) => Self::draft_body(content, draft, job.parallel.get(), cx),
+            Phase::Transfer { step, .. } => Self::transfer_body(content, *step, job.parallel.get(), cx),
         };
         pop(cx).w(px(POPOVER)).p(tk.u(PADDING)).child(content)
+    }
+
+    /// What to download, what it takes, and the start.
+    fn draft_body(content: Div, draft: &Draft, parallel: u8, cx: &Context<Self>) -> Div {
+        let plan = draft.plan();
+        let step = plan.map(|plan| plan.progress(draft.include));
+        let content = content
+            .children(draft.picker().map(|picker| Self::regions(picker, draft.regions_open, cx)))
+            .child(Self::options(plan, draft.include, cx))
+            .child(Self::estimate(step, cx))
+            .children(Self::warning(key::MAP_DOWNLOAD_MISSING, step.map_or(0, |step| step.unavailable), cx));
+        if plan.is_some_and(|plan| plan.pictures() + plan.videos() == 0) {
+            return content.child(Self::hint(key::MAP_DOWNLOAD_EMPTY, cx));
+        }
+        if step.is_some_and(|step| step.available == 0) {
+            return content.child(Self::hint(key::MAP_DOWNLOAD_FULL, cx));
+        }
+        let label = if step.is_some() { key::SETUP_DOWNLOAD } else { key::SETUP_CHECKING };
+        let start = button("pin-download-start", t(cx, label), Variant::Solid, Role::Accent, Size::Md, cx)
+            .on_press_unless(step.is_none_or(|step| step.total == 0), cx.listener(|view, _, window, cx| view.start(window, cx)))
+            .aria_description(t(cx, key::MAP_DOWNLOAD_HINT));
+        content.child(Self::parallel(parallel, cx)).child(start)
+    }
+
+    /// How far it is, how fast, and CANCEL or DONE.
+    fn transfer_body(content: Div, step: Progress, parallel: u8, cx: &Context<Self>) -> Div {
+        let (done, total) = (file_count(step.done, cx), file_count(step.total, cx));
+        let stats = tf(cx, key::MAP_DOWNLOAD_PROGRESS, &[("done", Arg::Str(&done)), ("total", Arg::Str(&total))]);
+        let (_, role) = Self::status(step);
+        let bar = progress("pin-download-detail", stats.clone(), fraction(step)).role(role);
+        let row = h_flex().justify_between().child(text(Text::Body, stats, cx)).child(badge(Self::percent(step, cx), role));
+        let label = if step.finished() { key::DONE } else { key::CANCEL };
+        let stop = button("pin-download-stop", t(cx, label), Variant::Outline, Role::Neutral, Size::Sm, cx)
+            .on_press(cx.listener(|view, _, window, cx| view.clear(window, cx)));
+        content
+            .child(row)
+            .child(bar)
+            .child(Self::volume(step, cx))
+            .when(!step.finished(), |body| body.child(Self::speed(step, cx)).child(Self::parallel(parallel, cx)))
+            .when(step.full, |body| body.child(Self::hint(key::MAP_DOWNLOAD_FULL, cx)))
+            .children(Self::warning(key::MAP_DOWNLOAD_FAILED, step.failed, cx))
+            .child(stop)
     }
 }
 
 impl Render for DownloadView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(job) = &self.job else { return div() };
         let corner = v_flex().size_full().items_end().justify_end().pr(px(BUTTON) + tokens(cx).u(2.));
-        match &self.display {
-            Display::Hidden => div(),
-            Display::Chip(step) => corner.child(self.chip(*step, window, cx).occlude()),
-            Display::Open(details, parallel) => corner.child(
+        match (&job.phase, self.menu) {
+            (_, Menu::Media) => corner.child(
                 div()
                     .id("pin-download")
                     .occlude()
                     .track_focus(&self.focus)
                     .min_h_0()
-                    .when(self.compact, |pop| pop.max_h(px(CONTROLS)))
+                    // Under the open card, which ends above the corner's buttons.
+                    .when(self.board.read(cx).card.is_some(), |pop| pop.max_h(px(CONTROLS)))
                     .overflow_y_scroll()
-                    .child(self.popover(details.clone(), *parallel, window, cx)),
+                    .child(self.popover(job, cx)),
             ),
+            (Phase::Transfer { step, .. }, Menu::Closed) => corner.child(self.chip(*step, cx).occlude()),
+            _ => div(),
         }
     }
 }

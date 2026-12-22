@@ -18,9 +18,8 @@ impl CheatList {
     }
 
     pub(super) fn show_row(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(game) = self.selected(cx) else { return };
         self.clear_filters(window, cx);
-        self.trainers.update(cx, |trainers, cx| trainers.reveal(&game, index, cx));
+        self.to_trainer(cx, |trainers, game, cx| trainers.reveal(game, index, cx));
         self.select_row(index, window, cx);
     }
 
@@ -43,8 +42,7 @@ impl CheatList {
     }
 
     fn select_row(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(printed) = &self.printed else { return };
-        let Some(sheet) = self.trainers.read(cx).sheet(&printed.game) else { return };
+        let (Some(printed), Some(sheet)) = (&self.printed, self.sheet(cx)) else { return };
         self.selection = Some((index, printed.trail(sheet, index)));
         self.tree_focus.focus(window, cx);
         self.reveal = Some(index);
@@ -56,8 +54,7 @@ impl CheatList {
             return self.land(index, window, cx);
         }
         self.select_row(index, window, cx);
-        let Some(game) = self.selected(cx) else { return };
-        if let Some(id) = self.trainers.read(cx).sheet(&game).and_then(|s| s.branch(index)).map(str::to_owned) {
+        if let Some(id) = self.sheet(cx).and_then(|sheet| sheet.branch(index)).map(str::to_owned) {
             self.toggle_fold(&id, cx);
         }
     }
@@ -75,9 +72,7 @@ impl CheatList {
         } else if !self.tree_focus.is_focused(window) {
             return;
         }
-        let (Some(shown), Some(printed)) = (&self.shown, &self.printed) else { return };
-        let game = printed.game.clone();
-        let Some(sheet) = self.trainers.read(cx).sheet(&game) else { return };
+        let (Some(shown), Some(sheet)) = (&self.shown, self.sheet(cx)) else { return };
         let lines = &shown.listing.lines;
         let at = self.selected_row().and_then(|i| shown.positions[i]);
         let row = |line: &Line| match line {

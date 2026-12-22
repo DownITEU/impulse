@@ -9,13 +9,13 @@ use i18n::Key;
 use sound::Cue;
 use tweak_ui::{
     tokens,
-    widgets::{Press, WithTip, icon, icon_button, switch, tip},
+    widgets::{Press, WithTip, icon, icon_button, switch},
 };
 
 use super::Cues;
 use crate::{
     settings::{Setting, Settings, setting, setting_about},
-    ui::{assets::Icon, key, text::t},
+    ui::{assets::Icon, key, redraw_on, text::t},
 };
 
 /// Each cue's id, title and hint.
@@ -41,8 +41,7 @@ pub struct SoundsView {
 
 impl SoundsView {
     pub fn new(settings: Entity<Settings>, cues: Entity<Cues>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&settings, |_, _, cx| cx.notify()).detach();
-        cx.observe(&cues, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&settings, &cues], cx);
         Self { settings, cues }
     }
 
@@ -61,16 +60,15 @@ impl Render for SoundsView {
             let sounds = &self.settings.read(cx).prefs().cues;
             let on = sounds.plays(cue);
             let file = sounds.file(cue).and_then(|file| file.file_name()).map(|name| name.to_string_lossy().into_owned());
-            let (listen, choose, reset) = (t(cx, key::SOUNDS_LISTEN), t(cx, key::SOUNDS_CHOOSE), t(cx, key::SOUNDS_RESET));
-            let listen = icon_button(("listen", at), listen.clone(), glyph(Icon::Play), 28., cx)
+            let listen = icon_button(("listen", at), t(cx, key::SOUNDS_LISTEN), glyph(Icon::Play), 28., cx)
                 .on_press(cx.listener(move |view, _, _, cx| view.cues.read(cx).play(cue, cx)))
-                .tip(tip(listen));
-            let choose = icon_button(("choose", at), choose.clone(), glyph(Icon::Folder), 28., cx)
+                .tipped();
+            let choose = icon_button(("choose", at), t(cx, key::SOUNDS_CHOOSE), glyph(Icon::Folder), 28., cx)
                 .on_press(cx.listener(move |view, _, _, cx| view.cues.update(cx, |cues, cx| cues.choose(cue, cx))))
-                .tip(tip(choose));
-            let reset = icon_button(("reset", at), reset.clone(), glyph(Icon::Close), 28., cx)
+                .tipped();
+            let reset = icon_button(("reset", at), t(cx, key::SOUNDS_RESET), glyph(Icon::Close), 28., cx)
                 .on_press(cx.listener(move |view, _, _, cx| view.cues.update(cx, |cues, cx| cues.clear(cue, cx))))
-                .tip(tip(reset));
+                .tipped();
             let toggle = switch(id, t(cx, entry.title), on, cx).ml(tk.u(1.5)).on_press(cx.listener(move |view, _, _, cx| {
                 view.settings.update(cx, |settings, cx| settings.edit(|prefs| prefs.cues.set(cue, !on), cx));
             }));

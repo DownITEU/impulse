@@ -34,6 +34,32 @@ pub fn map(scope: &Scope, map: wire::Map) -> Result<Map> {
 }
 
 fn convert(scope: &Scope, map: wire::Map) -> Result<Map> {
+    bounded(&map)?;
+    ensure!(map.background <= RGB, "background {:#x}", map.background);
+
+    let (mut sets, mut pins, mut regions) = (HashSet::new(), HashSet::new(), HashSet::new());
+    let mut tile_sets = Vec::new();
+    for set in map.tile_sets {
+        fresh(&mut sets, "tile set", &set.id)?;
+        tile_sets.extend(tile_set(scope, set)?);
+    }
+    ensure!(!tile_sets.is_empty(), "no tile set on the plugin's hosts");
+    let (categories, groups) = categories(scope, map.categories)?;
+
+    Ok(Map {
+        tile_sets,
+        background: map.background,
+        categories,
+        pins: map.pins.into_iter().map(|given| pin(scope, given, &groups, &mut pins)).collect::<Result<_>>()?,
+        regions: map.regions.into_iter().map(|given| region(given, &mut regions)).collect::<Result<_>>()?,
+        labels: map.labels.into_iter().map(label).collect::<Result<_>>()?,
+        frame: None,
+        teleport: false,
+        unfinished: map.unfinished,
+    })
+}
+
+fn bounded(map: &wire::Map) -> Result<()> {
     let groups = map.categories.iter().map(|category| category.groups.len()).sum();
     let points = map.regions.iter().flat_map(|region| &region.outlines).map(Vec::len).sum();
     let counts = [
@@ -47,19 +73,16 @@ fn convert(scope: &Scope, map: wire::Map) -> Result<Map> {
     for (what, count, most) in counts {
         ensure!(count <= most, "{count} {what}, past {most}");
     }
-    ensure!(map.background <= RGB, "background {:#x}", map.background);
+    Ok(())
+}
 
-    let mut seen = HashSet::new();
-    let mut tile_sets = Vec::new();
-    for set in map.tile_sets {
-        fresh(&mut seen, "tile set", &set.id)?;
-        tile_sets.extend(tile_set(scope, set)?);
-    }
-    ensure!(!tile_sets.is_empty(), "no tile set on the plugin's hosts");
+/// Where a group is, by its id.
+type Groups = HashMap<String, (usize, usize)>;
 
-    let (mut at, mut named) = (HashMap::new(), HashSet::new());
+fn categories(scope: &Scope, given: Vec<wire::Category>) -> Result<(Vec<Category>, Groups)> {
+    let (mut at, mut named) = (Groups::new(), HashSet::new());
     let mut categories = Vec::new();
-    for (index, category) in map.categories.into_iter().enumerate() {
+    for (index, category) in given.into_iter().enumerate() {
         ensure!(category.color <= RGB, "category {:?}: color", category.name);
         if let Some(id) = &category.id {
             fresh(&mut named, "category", id)?;
@@ -81,67 +104,51 @@ fn convert(scope: &Scope, map: wire::Map) -> Result<Map> {
             groups,
         });
     }
+    Ok((categories, at))
+}
 
-    let mut seen = HashSet::new();
-    let pins = map.pins.into_iter().map(|pin| {
-        fresh(&mut seen, "pin", &pin.id)?;
-        let group = *at.get(&pin.group).with_context(|| format!("pin {:?}: no group {:?}", pin.id, pin.group))?;
-        ensure!(pin.description.len() <= DESCRIPTION, "pin {:?}: description of {} bytes", pin.id, pin.description.len());
-        let image = pin.image.and_then(|image| Some(Picture { preview: media(scope, &image.preview)?, full: media(scope, &image.full)? }));
-        Ok(Pin {
-            at: point(pin.at)?,
-            name: text("pin name", pin.name, NAME)?,
-            description: links::filter(&pin.description, scope),
-            group,
-            image,
-            video: pin.video.and_then(|video| media(scope, &video)),
-            position: None,
-            level: None,
-            id: pin.id,
-        })
-    });
-    let pins = pins.collect::<Result<_>>()?;
+fn pin(scope: &Scope, pin: wire::Pin, groups: &Groups, seen: &mut HashSet<String>) -> Result<Pin> {
+    fresh(seen, "pin", &pin.id)?;
+    let group = *groups.get(&pin.group).with_context(|| format!("pin {:?}: no group {:?}", pin.id, pin.group))?;
+    ensure!(pin.description.len() <= DESCRIPTION, "pin {:?}: description of {} bytes", pin.id, pin.description.len());
+    let image = pin.image.and_then(|image| Some(Picture { preview: media(scope, &image.preview)?, full: media(scope, &image.full)? }));
+    Ok(Pin {
+        at: point(pin.at)?,
+        name: text("pin name", pin.name, NAME)?,
+        description: links::filter(&pin.description, scope),
+        group,
+        image,
+        video: pin.video.and_then(|video| media(scope, &video)),
+        position: None,
+        level: None,
+        id: pin.id,
+    })
+}
 
-    let mut seen = HashSet::new();
-    let regions = map.regions.into_iter().map(|region| {
-        fresh(&mut seen, "region", &region.id)?;
-        ensure!(region.color <= RGB, "region {:?}: color", region.id);
-        ensure!(region.thickness > 0. && region.thickness <= 64., "region {:?}: thickness {}", region.id, region.thickness);
-        let rings = region.outlines.into_iter().filter(|ring| ring.len() >= 3);
-        Ok(Region {
-            name: text("region name", region.name, NAME)?,
-            color: region.color,
-            thickness: region.thickness,
-            outlines: rings.map(|ring| ring.into_iter().map(point).collect()).collect::<Result<_>>()?,
-            zoom: zoom(region.zoom)?,
-            id: region.id,
-        })
-    });
-    let regions = regions.collect::<Result<_>>()?;
+fn region(region: wire::Region, seen: &mut HashSet<String>) -> Result<Region> {
+    fresh(seen, "region", &region.id)?;
+    ensure!(region.color <= RGB, "region {:?}: color", region.id);
+    ensure!(region.thickness > 0. && region.thickness <= 64., "region {:?}: thickness {}", region.id, region.thickness);
+    let rings = region.outlines.into_iter().filter(|ring| ring.len() >= 3);
+    Ok(Region {
+        name: text("region name", region.name, NAME)?,
+        color: region.color,
+        thickness: region.thickness,
+        outlines: rings.map(|ring| ring.into_iter().map(point).collect()).collect::<Result<_>>()?,
+        zoom: zoom(region.zoom)?,
+        id: region.id,
+    })
+}
 
-    let labels = map.labels.into_iter().map(|label| {
-        ensure!(label.color <= RGB, "label {:?}: color", label.text);
-        ensure!((1. ..=200.).contains(&label.size), "label {:?}: size {}", label.text, label.size);
-        Ok(Label {
-            text: text("label", label.text, NAME)?,
-            color: label.color,
-            size: label.size,
-            at: point(label.at)?,
-            zoom: zoom(label.zoom)?,
-        })
-    });
-    let labels = labels.collect::<Result<_>>()?;
-
-    Ok(Map {
-        tile_sets,
-        background: map.background,
-        categories,
-        pins,
-        regions,
-        labels,
-        frame: None,
-        teleport: false,
-        unfinished: map.unfinished,
+fn label(label: wire::Label) -> Result<Label> {
+    ensure!(label.color <= RGB, "label {:?}: color", label.text);
+    ensure!((1. ..=200.).contains(&label.size), "label {:?}: size {}", label.text, label.size);
+    Ok(Label {
+        text: text("label", label.text, NAME)?,
+        color: label.color,
+        size: label.size,
+        at: point(label.at)?,
+        zoom: zoom(label.zoom)?,
     })
 }
 

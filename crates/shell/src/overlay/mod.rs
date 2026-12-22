@@ -21,10 +21,7 @@ mod unavailable;
 mod warning;
 mod wine;
 
-use std::{
-    iter,
-    sync::{Arc, Mutex, PoisonError},
-};
+use std::{iter, sync::Arc};
 
 use anyhow::Result;
 use blocking::unblock;
@@ -150,16 +147,10 @@ impl Layer {
             let asks = asks.clone();
             cx.spawn(async move |layer, cx| match unblock(move || watch(&asks)).await {
                 Ok(watch) => {
-                    let slot = Arc::new(Mutex::new(Some(watch)));
-                    let hold = slot.clone();
                     let _ = layer.update(cx, |layer, _| {
-                        layer.watch = hold.lock().unwrap_or_else(PoisonError::into_inner).take();
+                        layer.watch = Some(watch);
                         let _ = layer.asks.unbounded_send(Ask::Recheck);
                     });
-                    let unused = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
-                    if let Some(unused) = unused {
-                        unblock(move || drop(unused)).await;
-                    }
                 }
                 Err(e) => log::warn!("overlay: {e}"),
             })
@@ -340,14 +331,6 @@ impl Layer {
         if playing != self.playing {
             self.playing = playing;
             cx.emit(playing);
-        }
-    }
-}
-
-impl Drop for Layer {
-    fn drop(&mut self) {
-        if let Some(watch) = self.watch.take() {
-            unblock(move || drop(watch)).detach();
         }
     }
 }

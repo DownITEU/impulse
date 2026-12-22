@@ -142,14 +142,12 @@ impl EventEmitter<OwnersChanged> for Library {}
 const ASK_AGAIN: Duration = Duration::from_secs(3600);
 
 impl Library {
-    #[expect(clippy::too_many_arguments, reason = "the slices it lists against, and the window it hears coming back")]
     pub fn new(
         registry: Arc<Registry>,
         paths: &Paths,
         settings: Entity<Settings>,
         sources: &Entity<Sources>,
         engines: Entity<Engines>,
-        holds: Holds,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -175,7 +173,7 @@ impl Library {
             registry,
             settings,
             engines,
-            holds,
+            holds: Holds::default(),
             paths: paths.clone(),
             picked: Picked::load(paths),
             links: Links::maps(paths),
@@ -243,6 +241,11 @@ impl Library {
     /// The engines, as the list was last resolved against them: a switch relinks and notifies.
     pub fn engines<'a>(&self, cx: &'a App) -> &'a Engines {
         self.engines.read(cx)
+    }
+
+    /// What the runs hold, written by them.
+    pub fn holds(&self) -> &Holds {
+        &self.holds
     }
 
     /// No source has a catalog: the games are the launchers' alone.

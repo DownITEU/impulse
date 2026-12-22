@@ -4,8 +4,8 @@ mod seal;
 mod stored;
 
 use std::{
-    fs::{self, File},
-    io::{self, Seek, SeekFrom, Write},
+    fs::{self, File, Metadata},
+    io::{self, ErrorKind, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicU32, Ordering},
@@ -109,6 +109,26 @@ impl Drop for Staged {
     }
 }
 
+/// All of `from`; past `most` bytes it is an error, `FileTooLarge`.
+pub fn bounded(from: impl Read, most: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    // Judged by the bytes that came: the size a header or a listing tells may be wrong.
+    from.take(most + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > most {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    Ok(bytes)
+}
+
+/// [`bounded`] of a file; one that is larger already is not read.
+pub fn bounded_file(path: &Path, most: u64) -> io::Result<Vec<u8>> {
+    let file = File::open(path)?;
+    if file.metadata()?.len() > most {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    bounded(file, most)
+}
+
 /// Whether two paths name one folder: through links, else by their text in any case.
 pub fn same_dir(a: &Path, b: &Path) -> bool {
     match (fs::canonicalize(a), fs::canonicalize(b)) {
@@ -119,16 +139,31 @@ pub fn same_dir(a: &Path, b: &Path) -> bool {
 
 /// Bytes under `path`, a file or a folder (blocking); what cannot be read counts as nothing.
 pub fn size(path: &Path) -> u64 {
-    let Ok(meta) = fs::symlink_metadata(path) else { return 0 };
+    fs::symlink_metadata(path).map_or(0, |meta| sized(path, &meta))
+}
+
+/// The files go by their folder's listing, which has the sizes: asking each by its path takes many times longer.
+fn sized(path: &Path, meta: &Metadata) -> u64 {
     if !meta.is_dir() {
         return meta.len();
     }
-    fs::read_dir(path).into_iter().flatten().flatten().map(|entry| size(&entry.path())).sum()
+    let entries = fs::read_dir(path).into_iter().flatten().flatten();
+    entries.map(|entry| entry.metadata().map_or(0, |meta| sized(&entry.path(), &meta))).sum()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folders_size_counts_what_lies_deeper_and_a_missing_one_is_nothing() {
+        let dir = std::env::temp_dir().join(format!("impulse-disk-size-{}", process::id()));
+        fs::create_dir_all(dir.join("a/b")).unwrap();
+        fs::write(dir.join("one"), [0; 5]).unwrap();
+        fs::write(dir.join("a/b/two"), [0; 7]).unwrap();
+        assert_eq!((size(&dir), size(&dir.join("one")), size(&dir.join("none"))), (12, 5, 0));
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn replace_takes_a_long_name_and_leaves_no_temporary_file_when_it_fails() {
@@ -156,6 +191,12 @@ mod tests {
         let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         assert_eq!((names, fs::read(dir.join("kept")).unwrap()), (vec!["kept".into()], b"kept".to_vec()));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_bounded_read_is_whole_or_an_error() {
+        assert_eq!(bounded(&b"four"[..], 4).unwrap(), b"four");
+        assert_eq!(bounded(&b"fives"[..], 4).unwrap_err().kind(), ErrorKind::FileTooLarge);
     }
 
     #[test]

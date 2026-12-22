@@ -3,10 +3,10 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{App, Div, ElementId, Global, ParentElement, SharedString, Stateful, Styled, Window, px};
+use gpui_kit::{App, Context, Div, ElementId, Entity, Global, ParentElement, SharedString, Stateful, Styled, Window, px};
 use tweak_ui::{
     Role, Text, tokens,
-    widgets::{Size, Variant, badge, eyebrow, panel, pressable, text},
+    widgets::{Size, Toast, Toasts, Variant, badge, eyebrow, panel, pressable, text},
 };
 
 pub mod anchor;
@@ -29,6 +29,43 @@ impl Global for Look {}
 
 /// What a menu's or a search's row does when chosen.
 pub type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Whether a press on `what` is its second in a row: the first only arms it.
+pub fn pressed_again<T: PartialEq>(armed: &mut Option<T>, what: T) -> bool {
+    let again = armed.as_ref() == Some(&what);
+    *armed = (!again).then_some(what);
+    again
+}
+
+/// A link from a source, a feed or a note: only a web address opens, never another app.
+pub fn open_web(url: &str, cx: &mut App) {
+    if url.starts_with("https://") || url.starts_with("http://") {
+        cx.open_url(url);
+    }
+}
+
+/// An entity of any type, for `redraw_on`.
+pub trait Redraws<V> {
+    fn redraw(&self, cx: &mut Context<V>);
+}
+
+impl<V: 'static, T: 'static> Redraws<V> for Entity<T> {
+    fn redraw(&self, cx: &mut Context<V>) {
+        cx.observe(self, |_, _, cx| cx.notify()).detach();
+    }
+}
+
+/// Draws the view again whenever one of `entities` changes.
+pub fn redraw_on<V>(entities: &[&dyn Redraws<V>], cx: &mut Context<V>) {
+    entities.iter().for_each(|entity| entity.redraw(cx));
+}
+
+/// Shows `note` in the window's toasts, if it has any.
+pub fn say(note: Toast, window: &mut Window, cx: &mut App) {
+    if let Some(toasts) = Toasts::of(window, cx) {
+        toasts.push(note, cx);
+    }
+}
 
 /// A status bar button: a ghost one, as low as the bar's text.
 pub fn status_button(id: impl Into<ElementId>, name: impl Into<SharedString>, cx: &App) -> Stateful<Div> {

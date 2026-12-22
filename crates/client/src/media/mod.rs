@@ -4,11 +4,13 @@
 
 mod claim;
 pub mod limit;
+pub mod panel;
 pub mod preload;
 mod square;
 
 use std::{
     fs,
+    io::ErrorKind,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -17,7 +19,6 @@ use anyhow::{Result, anyhow, bail};
 use model::{FailureKind, Image};
 use sha2::{Digest, Sha256};
 
-use square::is_square;
 pub use square::{Squares, local_picture, thumbnail};
 
 use crate::{
@@ -137,82 +138,9 @@ pub fn tile(cache: &Path, url: &str, registry: &Registry) -> Fetched {
     }
 }
 
-/// The panel accepts only single, bounded rasters for both terrain and photos.
-pub fn panel_raster(bytes: &[u8]) -> Option<(image::ImageFormat, u32, u32)> {
-    use image::{
-        ImageDecoder, ImageFormat,
-        codecs::{jpeg::JpegDecoder, png::PngDecoder, webp::WebPDecoder},
-    };
-    let format = image::guess_format(bytes).ok()?;
-    let input = std::io::Cursor::new(bytes);
-    let size = match format {
-        ImageFormat::Png => {
-            let decoder = PngDecoder::with_limits(input, image::Limits::default()).ok()?;
-            if decoder.is_apng().ok()? {
-                return None;
-            }
-            decoder.dimensions()
-        }
-        ImageFormat::WebP => {
-            let decoder = WebPDecoder::new(input).ok()?;
-            if decoder.has_animation() {
-                return None;
-            }
-            decoder.dimensions()
-        }
-        ImageFormat::Jpeg => JpegDecoder::new(input).ok()?.dimensions(),
-        _ => return None,
-    };
-    let (w @ 1..=4096, h @ 1..=4096) = size else { return None };
-    Some((format, w, h))
-}
-
-/// The panel's smaller limit must not mark a tile absent for the desktop.
-pub fn panel_tile(cache: &Path, url: &str, registry: &Registry, limit: usize) -> Fetched {
-    panel_bytes(cache, url, registry, limit, &ABSENT_TILE)
-}
-
-pub(crate) fn panel_picture(cache: &Path, url: &str, registry: &Registry, limit: usize) -> Fetched {
-    panel_bytes(cache, url, registry, limit, &ABSENT)
-}
-
-fn bounded(path: &Path, limit: usize) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    fs::File::open(path)?.take(limit as u64 + 1).read_to_end(&mut bytes)?;
-    Ok(bytes)
-}
-
-fn panel_bytes(cache: &Path, url: &str, registry: &Registry, limit: usize, absent: &[u16]) -> Fetched {
-    let path = file(cache, url);
-    let bytes = match bounded(&path, limit) {
-        Ok(bytes) => {
-            touch(&path);
-            bytes
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => match download(&path, url, absent, registry, Download::Panel(limit)) {
-            Ok(Some(bytes)) => bytes,
-            Ok(None) => return Fetched::Absent,
-            Err(e) if e.is::<fetch::Refused>() => return Fetched::Absent,
-            Err(_) => return Fetched::Retry,
-        },
-        Err(_) => return Fetched::Retry,
-    };
-    if bytes.is_empty() || bytes.len() > limit { Fetched::Absent } else { Fetched::Ready(bytes) }
-}
-
 /// `url`'s kept bytes, never asked for (blocking); `None` when not kept or absent.
 pub fn cached(cache: &Path, url: &str) -> Option<Vec<u8>> {
     fs::read(file(cache, url)).ok().filter(|bytes| !bytes.is_empty())
-}
-
-/// What the remote panel may have of `image` (blocking): a URL's kept bytes, or a square; never another file of this PC.
-pub fn panel_art(cache: &Path, image: &Image) -> Option<Vec<u8>> {
-    match image {
-        Image::Url(url) => cached(cache, url),
-        Image::File(path) if is_square(cache, path) => fs::read(path).ok().filter(|bytes| !bytes.is_empty()),
-        Image::File(_) => None,
-    }
 }
 
 /// Whether `image` can show (blocking): a file still there, a URL the server did not answer 404 for.
@@ -270,13 +198,14 @@ fn download(file: &Path, url: &str, absent: &[u16], registry: &Registry, mode: D
         let timeout = if matches!(mode, Download::Panel(_)) { Duration::from_secs(10) } else { TIMEOUT };
         let claim = claim::Claim::take(file, timeout)?;
         let kept = match mode {
-            Download::Panel(limit) => bounded(file, limit),
+            Download::Panel(limit) => disk::bounded_file(file, limit as u64),
             _ => fs::read(file),
         };
-        if let Ok(bytes) = kept {
-            return Ok((!bytes.is_empty()).then_some(bytes));
+        match kept {
+            Ok(bytes) => return Ok((!bytes.is_empty()).then_some(bytes)),
+            Err(e) if e.kind() == ErrorKind::FileTooLarge => return Ok(None),
+            Err(_) => Some(claim),
         }
-        Some(claim)
     } else {
         None
     };
@@ -287,7 +216,7 @@ fn download(file: &Path, url: &str, absent: &[u16], registry: &Registry, mode: D
         return Ok(None);
     }
     let bytes = if present(url, absent, status, body.is_empty())? { body } else { Vec::new() };
-    match limit::store(file, &bytes) {
+    match disk::replace(file, &bytes) {
         Ok(()) => {}
         Err(e) if matches!(mode, Download::Persist) => return Err(e),
         Err(e) => log::warn!("media not cached: {e:#}"),
@@ -346,23 +275,6 @@ mod tests {
     use super::*;
     use crate::Capabilities;
 
-    #[test]
-    fn the_panel_gets_a_square_but_not_its_source_or_another_file_of_the_cache() {
-        let cache = std::env::temp_dir().join(format!("impulse-media-panel-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&cache);
-        fs::create_dir_all(&cache).unwrap();
-        let source = cache.join("icon.png");
-        image::RgbaImage::new(8, 8).save_with_format(&source, image::ImageFormat::Png).unwrap();
-        let art = model::Art { icon: Some(Image::File(source.clone())), ..model::Art::default() };
-        let square = thumbnail(&cache, &art, Squares::Make).unwrap();
-        assert_eq!(panel_art(&cache, &Image::File(square.clone())), fs::read(&square).ok());
-        assert_eq!(panel_art(&cache, &Image::File(source)), None, "the source is another file of this PC");
-        let other = cache.join("other.png");
-        fs::write(&other, b"not a square").unwrap();
-        assert_eq!(panel_art(&cache, &Image::File(other)), None);
-        let _ = fs::remove_dir_all(cache);
-    }
-
     /// Answers `<path>` with its bytes, `gone` with `NotFound`, `refused` with `Refused`; counts requests.
     pub(super) struct Server(AtomicUsize);
 
@@ -397,31 +309,6 @@ mod tests {
 
     pub(super) fn asked(server: &Server) -> usize {
         server.0.load(Ordering::Relaxed)
-    }
-
-    #[test]
-    fn a_small_animation_is_not_a_panel_photo() {
-        let mut png = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::new(1, 1).write_to(&mut png, image::ImageFormat::Png).unwrap();
-        assert!(panel_raster(png.get_ref()).is_some());
-        // Two frames, looping forever. The animation control chunk follows IHDR.
-        png.get_mut().splice(33..33, *b"\0\0\0\x08acTL\0\0\0\x02\0\0\0\0\xf3\x8d\x93\x70");
-        png.set_position(0);
-        assert!(image::codecs::png::PngDecoder::new(&mut png).unwrap().is_apng().unwrap());
-        assert!(panel_raster(png.get_ref()).is_none());
-    }
-
-    #[test]
-    fn a_panel_tile_obeys_the_limit_on_cold_and_cached_reads() {
-        let (cache, registry, server) = served("panel-tile");
-        let url = "server://cdn/tile";
-        assert!(matches!(panel_tile(&cache, url, &registry, 5), Fetched::Absent));
-        assert!(!file(&cache, url).exists());
-        assert!(matches!(panel_tile(&cache, url, &registry, url.len()), Fetched::Ready(bytes) if bytes == url.as_bytes()));
-        assert!(matches!(panel_tile(&cache, url, &registry, 5), Fetched::Absent));
-        assert!(matches!(tile(&cache, url, &registry), Fetched::Ready(bytes) if bytes == url.as_bytes()));
-        assert_eq!(asked(&server), 2);
-        let _ = fs::remove_dir_all(cache);
     }
 
     #[test]

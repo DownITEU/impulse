@@ -1,20 +1,37 @@
+mod art;
+
 use std::path::PathBuf;
 
+use anyhow::{Context, Result};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use model::Install;
 
 use super::{
+    command::{Ask, Command},
     found,
     registry::{self, Key, LOCAL_MACHINE, UNINSTALL, View},
-    ubisoft_art,
 };
 
 const INSTALLS: &str = r"SOFTWARE\Ubisoft\Launcher\Installs";
-pub const LAUNCHER: &str = "UbisoftGameLauncher.exe";
+const LAUNCHER: &str = "UbisoftGameLauncher.exe";
 
 /// Ubisoft Connect's folder, when its game launcher is there.
 pub fn launcher() -> Option<PathBuf> {
     let dir = PathBuf::from(registry::value(LOCAL_MACHINE, r"SOFTWARE\Ubisoft\Launcher", "InstallDir", View::Wow32)?);
     dir.join(LAUNCHER).is_file().then_some(dir)
+}
+
+pub fn command(ask: &Ask, launcher: Option<PathBuf>) -> Result<Option<Command>> {
+    let id = ask.plain_id(b"")?;
+    let encoded = match ask.arguments {
+        // Like JS `btoa`: a byte per character, Latin-1 only.
+        Some(arguments) => {
+            let bytes: Option<Vec<u8>> = arguments.chars().map(|c| u8::try_from(c).ok()).collect();
+            format!(" -upc_arguments {}", STANDARD.encode(bytes.context("unexpected Ubisoft start arguments")?))
+        }
+        None => String::new(),
+    };
+    Ok(launcher.map(|dir| Command::launcher(dir, LAUNCHER, format!("-upc_uplay_id {id}{encoded}"))))
 }
 
 pub fn apps() -> Vec<Install> {
@@ -29,7 +46,7 @@ pub fn apps() -> Vec<Install> {
         .collect();
     if !installs.is_empty() {
         let ids: Vec<u32> = installs.iter().map(|(id, _)| *id).collect();
-        let mut art = ubisoft_art::read(&ids);
+        let mut art = art::read(&ids);
         for (id, install) in &mut installs {
             install.art = art.remove(id).unwrap_or_default();
         }

@@ -757,6 +757,7 @@ map-keys-game = Oyun öndeyken
 map-pin-off = Olduğun yeri işaretlemek için oyunu başlat
 map-follow-off = Takip etmek için oyunu başlat
 map-teleport-off = Işınlanmak için oyunu başlat
+# map-teleport-no-height = The trainer has not told your height
 map-this-spot = Bu nokta
 map-pin-name-new = İşaretim { $number }
 map-teleported = Işınlanıldı

@@ -5,10 +5,7 @@ use std::rc::Rc;
 use client::map::state::{OwnCategory, palette};
 use gpui_kit::{
     Context, Entity, IntoElement, Render, Subscription, Window,
-    component::{
-        h_flex,
-        input::{InputEvent, InputState},
-    },
+    component::{h_flex, input::InputState},
     prelude::*,
 };
 use tweak_ui::{
@@ -21,7 +18,7 @@ use crate::{
     map::board::{Board, Target},
     ui::{
         dialog::{Kept, captioned, form, form_buttons, show, titled},
-        input::{input, trimmed},
+        input::{form_input, trimmed},
         key,
         text::t,
     },
@@ -42,13 +39,9 @@ pub struct CategoryEditor {
 
 impl CategoryEditor {
     pub fn new(board: Entity<Board>, target: Target, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (name, named) = input(key::MAP_GROUP_NAME, window, cx);
-        let typed = cx.subscribe_in(&name, window, |editor, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => editor.keep(window, cx),
-            _ => cx.notify(),
-        });
+        let (name, typed) = form_input(key::MAP_GROUP_NAME, Self::keep, window, cx);
         let color = palette(board.read(cx).layers.categories.len());
-        Self { board, target, category: None, name, color, dialog: None, _typed: Subscription::join(typed, named) }
+        Self { board, target, category: None, name, color, dialog: None, _typed: typed }
     }
 
     /// EDIT CATEGORY of My map's `category`, as it is.

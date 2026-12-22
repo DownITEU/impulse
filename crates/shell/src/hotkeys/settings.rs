@@ -16,7 +16,7 @@ use tweak_ui::{
 use super::{GlobalCap, Hotkeys, setting as global_setting};
 use crate::{
     settings::{Setting, setting},
-    ui::{dialog::ask, key, text::t},
+    ui::{dialog::ask, key, redraw_on, text::t},
 };
 
 const GROUPS: [(Message, &[Global]); 5] = [
@@ -44,7 +44,7 @@ pub struct HotkeySettings {
 
 impl HotkeySettings {
     pub fn new(hotkeys: Entity<Hotkeys>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&hotkeys, |_, _, cx| cx.notify()).detach();
+        redraw_on(&[&hotkeys], cx);
         let globals = GROUPS.iter().flat_map(|(_, globals)| globals.iter());
         let caps = globals.map(|&global| GlobalCap::make(global, false, &hotkeys, cx)).collect();
         Self { hotkeys, caps }

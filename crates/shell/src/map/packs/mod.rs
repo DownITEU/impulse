@@ -9,10 +9,7 @@ mod import;
 use client::map::state::{Pack, PackCounts};
 use gpui_kit::{AnyElement, App, SharedString, prelude::*};
 use i18n::Arg;
-use tweak_ui::{
-    Role,
-    widgets::{Toast, Toasts, badge},
-};
+use tweak_ui::{Role, widgets::badge};
 
 pub use compare::CompareBar;
 pub use details::{OnCompare, details};
@@ -32,10 +29,4 @@ fn counts(counts: PackCounts, cx: &App) -> SharedString {
 /// A pack's initials, on its row and on what it brings.
 pub(super) fn pack_badge(pack: &Pack) -> AnyElement {
     badge(pack.badge.to_string(), Role::Info).into_any_element()
-}
-
-pub(super) fn say(note: Toast, window: &mut gpui_kit::Window, cx: &mut App) {
-    if let Some(toasts) = Toasts::of(window, cx) {
-        toasts.push(note, cx);
-    }
 }
